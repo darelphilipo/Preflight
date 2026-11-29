@@ -1,0 +1,95 @@
+name: OpenCode GitHub Bot
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: "opencode-bot-${{ github.event.issue.number }}"
+  cancel-in-progress: false
+
+jobs:
+  respond:
+    if: |
+      startsWith(github.event.comment.body, '/opencode') &&
+      github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Acknowledge command
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.reactions.createForIssueComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              comment_id: context.payload.comment.id,
+              content: 'eyes'
+            });
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies and OpenCode v2 CLI
+        run: |
+          npm install
+          npm install -g @opencode/cli@2.3.0
+
+      - name: Execute /opencode request
+        env:
+          OPENCODE_KEY: ${{ secrets.OPENCODE_KEY }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        run: |
+          BRANCH="opencode/issue-${{ github.event.issue.number }}"
+          git checkout -B "$BRANCH"
+          PROMPT="Read AGENTS.md, CONTEXT.md, and TASKS.md. Fulfill this GitHub Issue request from the repo owner. Issue Title: ${ISSUE_TITLE}. Issue Body: ${ISSUE_BODY}. Command: ${COMMENT_BODY}. Run npm run build to verify."
+          opencode run --model opencode/deepseek-v4.1-flash-free "$PROMPT"
+
+      - name: Push branch and open PR
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BRANCH="opencode/issue-${{ github.event.issue.number }}"
+          git config user.name "opencode-bot[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git status --porcelain | grep -q .; then
+            git add -A
+            git commit -m "feat(opencode): address issue #${{ github.event.issue.number }}"
+            git push -f origin "$BRANCH"
+            PR_URL=$(gh pr create --fill --base main --head "$BRANCH" --title "OpenCode: ${{ github.event.issue.title }}" --body "Automated changes for #${{ github.event.issue.number }}" || gh pr view "$BRANCH" --json url -q .url)
+            echo "pr_url=$PR_URL" >> "$GITHUB_OUTPUT"
+          else
+            echo "pr_url=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Reply on issue
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const prUrl = "${{ steps.pr.outputs.pr_url }}";
+            const body = prUrl
+              ? `OpenCode finished working on this request and opened a PR: ${prUrl}`
+              : `OpenCode ran on this request, but no file changes were needed.`;
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body
+            });

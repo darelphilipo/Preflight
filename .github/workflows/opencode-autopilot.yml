@@ -1,0 +1,70 @@
+name: OpenCode Autopilot
+
+on:
+  schedule:
+    - cron: "30 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      task_hint:
+        description: "Optional specific task ID or instruction (e.g. T1)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: "opencode-autopilot"
+  cancel-in-progress: false
+
+jobs:
+  autopilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies and OpenCode v2 CLI
+        run: |
+          npm install
+          npm install -g @opencode/cli@2.3.0
+
+      - name: Run OpenCode Autonomous Task
+        env:
+          OPENCODE_KEY: ${{ secrets.OPENCODE_KEY }}
+          TASK_HINT: ${{ github.event.inputs.task_hint }}
+        run: |
+          PROMPT="Read AGENTS.md, CONTEXT.md, and TASKS.md. Pick the next unblocked task from Queue (or follow this hint if non-empty: '${TASK_HINT}'). Implement it completely, run npm run build to verify zero errors, update TASKS.md and CONTEXT.md, and leave the repo clean."
+          opencode run --model opencode/deepseek-v4.1-flash-free "$PROMPT"
+
+      - name: Verify build and push (with checkpoint fallback)
+        run: |
+          git config user.name "opencode-autopilot[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git status --porcelain | grep -q .; then
+            if [ ! -f vite.config.ts ] || npm run build; then
+              git add -A
+              git commit -m "feat(opencode): complete queued Preflight task"
+              git push origin main
+            else
+              echo "Build failed — saving progress to wip/opencode-checkpoint"
+              git checkout -B wip/opencode-checkpoint
+              git add -A
+              git commit -m "wip(opencode): checkpoint partial progress"
+              git push -f origin wip/opencode-checkpoint
+              exit 1
+            fi
+          else
+            echo "No changes produced by OpenCode."
+          fi
