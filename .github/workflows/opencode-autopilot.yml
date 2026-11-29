@@ -13,6 +13,8 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  pages: write
+  id-token: write
 
 concurrency:
   group: "opencode-autopilot"
@@ -21,6 +23,8 @@ concurrency:
 jobs:
   autopilot:
     runs-on: ubuntu-latest
+    outputs:
+      pushed: ${{ steps.verify.outputs.pushed }}
     timeout-minutes: 25
     steps:
       - name: Checkout
@@ -81,6 +85,7 @@ jobs:
           echo "tokens=$TOKENS" >> "$GITHUB_OUTPUT"
 
       - name: Verify Build, Dual-Viewport E2E, Log Telemetry & Push
+        id: verify
         env:
           RUN_DURATION: ${{ steps.opencode.outputs.duration }}
           RUN_TIMED_OUT: ${{ steps.opencode.outputs.timed_out }}
@@ -145,6 +150,7 @@ jobs:
           git add -A
             git commit -m "feat(opencode): autonomous run #${{ github.run_number }} (${RUN_DURATION})"
             git push origin main
+            echo "pushed=true" >> "$GITHUB_OUTPUT"
           elif [ "$OUTCOME" = "checkpoint" ]; then
             git checkout -B wip/opencode-checkpoint
             git checkout -- .github/workflows/ 2>/dev/null || true
@@ -166,3 +172,8 @@ jobs:
               git push origin main
             fi
           fi
+
+  deploy:
+    needs: autopilot
+    if: needs.autopilot.outputs.pushed == 'true'
+    uses: ./.github/workflows/deploy-pages.yml
