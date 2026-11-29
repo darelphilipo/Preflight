@@ -77,7 +77,12 @@ export function makeArticle(index: number, topicId: string): TestArticle {
       index === 1
         ? `Field notes on battery chemistry from the ${topicId} desk.`
         : `A long read about deep ocean mapping and the ${topicId} teams behind it.`,
-    html: `<p>${"word ".repeat(120)}</p>`,
+    html: [
+      `<p>${"word ".repeat(600)}</p>`,
+      // A real external link, so the reader's offline interception is provable.
+      `<p><a href="https://example.com/report/${topicId}/${index}">Read the full report</a></p>`,
+      `<p>${"word ".repeat(600)}</p>`,
+    ].join(""),
     imageUrls: [`./data/images/${topicId}-${index}.webp`],
     wordCount: 3000,
     readMinutes: 14,

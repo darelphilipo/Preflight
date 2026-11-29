@@ -168,3 +168,87 @@ export async function setArticleRead(articleId: string, isRead: boolean): Promis
     // Blocked storage: the toggle still applies for this render.
   }
 }
+
+/**
+ * T5a — Patch one story's reading state and return a fresh view.
+ *
+ * `EditionView` precomputes `cover`, `readCount` and `remainingMinutes`, so a
+ * reader that finishes a story must refresh all three or the masthead would keep
+ * promising time that has already been spent. Pure: no Dexie write here.
+ */
+export function patchEditionStory(
+  view: EditionView,
+  articleId: string,
+  patch: Partial<Pick<ArticleRow, "isRead" | "isBookmarked" | "scrollProgress">>
+): EditionView {
+  const stories = view.stories.map((story) =>
+    story.article.id === articleId
+      ? { ...story, article: { ...story.article, ...patch } }
+      : story
+  );
+
+  const readMinutesOf = (story: EditionStory) =>
+    story.content?.readMinutes ?? story.article.readMinutes ?? 0;
+
+  return {
+    ...view,
+    stories,
+    cover: stories.find((story) => story.content) ?? stories[0] ?? null,
+    readCount: stories.filter((story) => story.article.isRead).length,
+    remainingMinutes: stories
+      .filter((story) => !story.article.isRead)
+      .reduce((sum, story) => sum + readMinutesOf(story), 0),
+  };
+}
+
+/**
+ * Persist how far through a story the traveller got (0…1).
+ *
+ * Called from a debounced scroll handler, so it must stay a single tiny row
+ * write — never a rewrite of the 40 KB body in `articleContent`.
+ */
+export async function saveScrollProgress(articleId: string, progress: number): Promise<void> {
+  const clamped = Math.min(1, Math.max(0, progress));
+
+  try {
+    await db.articles.update(articleId, { scrollProgress: clamped });
+  } catch {
+    // Blocked storage: the reader still resumes within this session.
+  }
+}
+
+/** Pin or unpin a story in the Saved library (T6 renders the list). */
+export async function setArticleBookmarked(
+  articleId: string,
+  isBookmarked: boolean
+): Promise<void> {
+  try {
+    await db.articles.update(articleId, { isBookmarked });
+  } catch {
+    // Blocked storage: the button still reflects the tap for this render.
+  }
+}
+
+/**
+ * T5b — Keep a link for after landing instead of letting it die mid-flight.
+ *
+ * Only the URL, its visible label and the story it came from are stored: no
+ * cookies, no referrer, nothing that identifies the reader.
+ */
+export async function queueLink(input: {
+  url: string;
+  title: string;
+  fromArticleId?: string;
+}): Promise<boolean> {
+  try {
+    await db.queuedLinks.add({
+      url: input.url,
+      title: input.title.slice(0, 200),
+      fromArticleId: input.fromArticleId,
+      savedAt: Date.now(),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}

@@ -10,6 +10,7 @@ import {
   type ImageMode,
 } from "../db/preflightDb";
 import { trackEvent } from "./analytics";
+import { noteNetworkReachable } from "./useOnlineStatus";
 
 /**
  * T2c — Per-topic flight packer & offline verifier.
@@ -261,6 +262,11 @@ async function readCatalogJson<T>(
 
     const text = await response.text();
     const parsed = parseCatalogJson<T>(path, text, validate);
+
+    // T5a: a validated live 200 is proof the radios really work. `navigator.onLine`
+    // can be stuck at `false` behind a VPN/proxy, which would otherwise block
+    // packing for a traveller who is demonstrably online.
+    noteNetworkReachable();
 
     if (cache) {
       try {

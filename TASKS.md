@@ -9,15 +9,9 @@
 
 ## In Progress
 
-_(none — next up is T5)_
+_(none — next up is T6)_
 
 ## Queue
-
-- [ ] **T5 — Zero-Chrome Cabin Reader & Scroll Resume (`src/components/ArticleReader.tsx`)**
-  - **Goal:** Solve dark-cabin eye strain, lost reading position, and broken external links offline.
-  - **Scope:** Build `ArticleReader.tsx` with edge-to-edge typography, top 2px sticky reading-progress hairline, auto-hiding bottom bar on scroll with only 4 controls (Back, Light/Sepia/OLED Theme, Font `A-/A+`, Bookmark), debounced `scrollProgress` save/resume in Dexie, and offline external `<a>` click interception saving to `queuedLinks` with a calm toast ("Saved to Read After Landing"). Track `article_opened` / `article_completed`. Stick to smooth single-column vertical scroll (no page-curl gimmicks) with a quiet **Next story →** link at the bottom of each article.
-  - have a successful live fetchCatalogIndex() (non-cached network 200) mark connectivity as online when simulatedOffline is false, so real online users behind VPNs/proxies are never locked out of packing an edition.
-  - **Acceptance:** Mobile & desktop Playwright tests verify reader open, scroll resume across reload, and offline external-link interception; `README.md` updated.
 
 - [ ] **T6 — Saved Library, Highlights, Markdown Export & iOS Guardrail (`src/components/SavedLibrary.tsx`)**
   - **Goal:** Solve post-Pocket lock-in anxiety and iOS Safari 7-day storage eviction.
@@ -45,6 +39,7 @@ _(none — next up is T5)_
   - **Acceptance:** Mobile & desktop Playwright tests verify puzzle rendering, input, reload persistence, and zero horizontal overflow; `README.md` updated.
 
 ## Done
+- [x] **T5 — Zero-Chrome Cabin Reader & Scroll Resume:** `src/components/ArticleReader.tsx` opens a packed story as a full-screen column of type (2px progress hairline, auto-hiding 4-control bar, A-/A+ text sizing, in-reader theme cycle, bookmark, quiet **Next story →**), saves `scrollProgress` to Dexie on a 400 ms debounce and resumes it on the next open, marks a story read at 90% and emits `article_opened` / `article_completed` / `article_bookmarked`; an offline external link is queued to `queuedLinks` with a "Saved to Read After Landing" toast (`link_queued`, host only). A validated live catalog 200 now calls `noteNetworkReachable()` so a stuck `navigator.onLine` (VPN/proxy) can never block packing, and `useTheme` became a shared store so the header and reader controls agree. `e2e/reader.spec.ts` adds 4 tests × 2 viewports — 66/66 green.
 - [x] **T4 — Calm In-Flight Magazine Cover & Instant Offline Search:** Story bodies now live in Dexie (`articleContent`, schema v2) and are written in the same transaction as the edition swap; `src/lib/edition.ts` joins reading state + bodies into `getEditionView()` / `searchEdition()`; `EditionHome.tsx` is the real Mode 2 cover (time-left masthead, cover hero with typographic fallback, topic chapters, read dimming, persisted **Hide read**, instant offline search, scroll position kept across tab switches); emits `chapter_selected` / `hide_read_toggled` / `story_marked_read` / `offline_search` (length + hits only) and adds `e2e/edition-cover.spec.ts` — 58/58 green across both viewports.
 - [x] **T3c — Offline Packer Edge-Case Hardening (issue fix):** `resolveUrl()` now anchors on `import.meta.env.BASE_URL` (never `document.baseURI`), `readCatalogJson()` parses + validates JSON before caching (`PackError("invalid")`, no `SyntaxError` leaks), `verifyImage()` requires an `image/*` content-type and enforces the byte budget on cache hits, `pruneImageCache()` clears every image the active edition does not own after the Dexie swap, the boarding card tells the truth about failed packs, `flushAnalytics()` is single-flight and prunes 30-day-old synced rows, and preference helpers survive blocked IndexedDB — 50/50 green across both viewports.
 - [x] **T3b — Simulate Offline Toggle & Open Magazine Handoff:** Added the in-memory "simulate offline" store to `src/lib/useOnlineStatus.ts` (shared by the shell banner, the boarding card and analytics `isOffline`), a quiet switch that blocks packing with honest wording, and **Open Magazine →** on the Flight ready panel; emits `offline_simulated` / `magazine_opened` and adds `e2e/offline-simulation.spec.ts` — 32/32 green.

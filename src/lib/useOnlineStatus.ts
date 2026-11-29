@@ -15,6 +15,16 @@ type Listener = () => void;
 
 const listeners = new Set<Listener>();
 let simulatedOffline = false;
+/**
+ * T5a: proof that the network really works.
+ *
+ * `navigator.onLine` only reports whether an interface is up. A VPN, a corporate
+ * proxy or a captive portal can leave it stuck on `false` while the catalog
+ * fetches perfectly, which used to lock a genuinely online traveller out of
+ * packing. A live catalog 200 is better evidence than the flag, so it counts as
+ * online until the browser reports an `offline` event.
+ */
+let liveNetworkConfirmed = false;
 
 function notify(): void {
   for (const listener of listeners) listener();
@@ -24,7 +34,12 @@ function subscribe(listener: Listener): () => void {
   listeners.add(listener);
 
   // A real network change must re-render every subscriber too.
-  const handleRadioChange = () => notify();
+  const handleRadioChange = () => {
+    // A reported loss of connectivity always wins over an older successful
+    // fetch, so the app can go offline again without a reload.
+    if (typeof navigator !== "undefined" && !navigator.onLine) liveNetworkConfirmed = false;
+    notify();
+  };
   window.addEventListener("online", handleRadioChange);
   window.addEventListener("offline", handleRadioChange);
 
@@ -35,9 +50,23 @@ function subscribe(listener: Listener): () => void {
   };
 }
 
+/**
+ * Record that a real network round-trip just succeeded (T5a).
+ *
+ * Called by the packer after a live catalog response is parsed. It is deliberately
+ * a one-way ratchet within a session: one working request proves the radios work,
+ * and only the browser's own `offline` event clears it.
+ */
+export function noteNetworkReachable(): void {
+  if (liveNetworkConfirmed) return;
+  liveNetworkConfirmed = true;
+  notify();
+}
+
 /** The browser's real connectivity, ignoring the simulation override. */
 export function isBrowserOnline(): boolean {
-  return typeof navigator === "undefined" ? true : navigator.onLine;
+  if (typeof navigator === "undefined") return true;
+  return navigator.onLine || liveNetworkConfirmed;
 }
 
 /** True while the traveller has flipped the "Simulate offline" switch on. */

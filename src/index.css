@@ -128,6 +128,112 @@
       linear-gradient(150deg, var(--pf-surface-2) 0%, var(--pf-surface) 100%);
   }
 
+  /* T5: the packed story body. Sizes are in `em` so the reader's A-/A+ control
+     (an inline font-size) scales every heading, quote and caption with it. */
+  .reader-body {
+    line-height: 1.72;
+    letter-spacing: 0.003em;
+    overflow-wrap: anywhere;
+  }
+
+  .reader-body > * + * {
+    margin-top: 1.15em;
+  }
+
+  .reader-body p,
+  .reader-body li {
+    text-wrap: pretty;
+  }
+
+  .reader-body h2 {
+    font-family: var(--font-serif);
+    font-size: 1.42em;
+    line-height: 1.2;
+    font-weight: 600;
+    margin-top: 1.6em;
+  }
+
+  .reader-body h3 {
+    font-family: var(--font-serif);
+    font-size: 1.18em;
+    line-height: 1.25;
+    font-weight: 600;
+    margin-top: 1.5em;
+  }
+
+  .reader-body h4 {
+    font-size: 1em;
+    font-weight: 700;
+    margin-top: 1.4em;
+  }
+
+  .reader-body a {
+    color: var(--pf-accent);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+
+  .reader-body blockquote {
+    border-left: 2px solid var(--pf-accent);
+    padding-left: 1em;
+    font-style: italic;
+    color: var(--pf-muted);
+  }
+
+  .reader-body ul,
+  .reader-body ol {
+    padding-left: 1.3em;
+  }
+
+  .reader-body ul {
+    list-style: disc;
+  }
+
+  .reader-body ol {
+    list-style: decimal;
+  }
+
+  .reader-body li + li {
+    margin-top: 0.4em;
+  }
+
+  .reader-body img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 0.9rem;
+  }
+
+  .reader-body figure {
+    margin-inline: 0;
+  }
+
+  .reader-body figcaption {
+    margin-top: 0.5em;
+    font-size: 0.78em;
+    line-height: 1.5;
+    color: var(--pf-muted);
+  }
+
+  .reader-body pre {
+    overflow-x: auto;
+    border-radius: 0.9rem;
+    background: var(--pf-surface-2);
+    padding: 0.9em 1em;
+    font-size: 0.82em;
+  }
+
+  .reader-body code {
+    font-size: 0.88em;
+  }
+
+  .reader-body hr {
+    border: 0;
+    border-top: 1px solid var(--pf-line);
+    margin-block: 1.8em;
+  }
+
   [data-theme="oled"] .cover-skeleton {
     background-image:
       radial-gradient(

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Check, Clock3, EyeOff, Search, X } from "lucide-react";
+import ArticleReader, { type StoryPatch } from "./ArticleReader";
 import { getPreference, setPreference } from "../db/preflightDb";
 import { trackEvent } from "../lib/analytics";
 import {
   formatReadingTime,
   getEditionView,
+  patchEditionStory,
   searchEdition,
   setArticleRead,
   type EditionStory,
@@ -47,9 +49,11 @@ function plural(count: number, one: string, many: string): string {
 function StoryCard({
   story,
   onToggleRead,
+  onOpen,
 }: {
   story: EditionStory;
   onToggleRead: (story: EditionStory) => void;
+  onOpen: (story: EditionStory) => void;
 }) {
   const content = story.content;
   if (!content) return null;
@@ -83,21 +87,31 @@ function StoryCard({
           <Clock3 className="size-3.5" aria-hidden />
           {content.readMinutes} min read
         </p>
-        <button
-          type="button"
-          aria-pressed={isRead}
-          aria-label={isRead ? "Mark as unread" : "Mark as read"}
-          data-testid={`mark-read-${story.article.id}`}
-          onClick={() => onToggleRead(story)}
-          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.7rem] font-semibold transition-colors ${
-            isRead
-              ? "border-accent/50 bg-accent/10 text-accent"
-              : "border-line bg-surface text-muted hover:text-ink"
-          }`}
-        >
-          <Check className="size-3.5" aria-hidden />
-          {isRead ? "Read" : "Mark read"}
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            data-testid={`open-${story.article.id}`}
+            onClick={() => onOpen(story)}
+            className="inline-flex items-center gap-1 rounded-full border border-ink bg-ink px-3 py-1 text-[0.7rem] font-semibold text-canvas transition-opacity hover:opacity-85"
+          >
+            Read story
+          </button>
+          <button
+            type="button"
+            aria-pressed={isRead}
+            aria-label={isRead ? "Mark as unread" : "Mark as read"}
+            data-testid={`mark-read-${story.article.id}`}
+            onClick={() => onToggleRead(story)}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.7rem] font-semibold transition-colors ${
+              isRead
+                ? "border-accent/50 bg-accent/10 text-accent"
+                : "border-line bg-surface text-muted hover:text-ink"
+            }`}
+          >
+            <Check className="size-3.5" aria-hidden />
+            {isRead ? "Read" : "Mark read"}
+          </button>
+        </div>
       </div>
     </article>
   );
@@ -106,9 +120,11 @@ function StoryCard({
 function CoverStory({
   story,
   onToggleRead,
+  onOpen,
 }: {
   story: EditionStory;
   onToggleRead: (story: EditionStory) => void;
+  onOpen: (story: EditionStory) => void;
 }) {
   const content = story.content;
   if (!content) return null;
@@ -193,6 +209,18 @@ function CoverStory({
               {isRead ? "Read" : "Mark read"}
             </button>
           </div>
+
+          <button
+            type="button"
+            data-testid="open-cover-story"
+            onClick={() => onOpen(story)}
+            className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[0.8rem] font-semibold transition-opacity hover:opacity-90 ${
+              hero ? "bg-white text-black" : "bg-ink text-canvas"
+            }`}
+          >
+            Read story
+            <span aria-hidden>→</span>
+          </button>
         </div>
       </div>
     </article>
@@ -229,6 +257,8 @@ export default function EditionHome() {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<EditionStory[]>([]);
   const [searchSettled, setSearchSettled] = useState(false);
+  // T5: the story currently open in the zero-chrome reader (null = on the cover).
+  const [readingId, setReadingId] = useState<string | null>(null);
   const searchInput = useRef<HTMLInputElement | null>(null);
   const restoreScrollTo = useRef(editionScrollY);
 
@@ -346,6 +376,21 @@ export default function EditionHome() {
     });
   }, []);
 
+  /**
+   * The reader owns its own reading state while open; this mirrors every change
+   * back into the cover so the time-left stamp and read dimming are already
+   * correct when the traveller closes it.
+   */
+  const patchStory = useCallback((articleId: string, patch: StoryPatch) => {
+    setView((current) => (current ? patchEditionStory(current, articleId, patch) : current));
+  }, []);
+
+  const openStory = useCallback((story: EditionStory) => {
+    setReadingId(story.article.id);
+  }, []);
+
+  const closeReader = useCallback(() => setReadingId(null), []);
+
   const selectChapter = useCallback((topicId: string | null) => {
     setActiveTopic(topicId);
     void trackEvent("chapter_selected", { topicId: topicId ?? "all" });
@@ -448,6 +493,11 @@ export default function EditionHome() {
 
   const editionMinutes = view.totalReadMinutes;
   const everythingRead = view.readCount === view.stories.length;
+  // The reader overlays the cover instead of replacing it, so the edition's own
+  // scroll position survives a story being opened and closed.
+  const readingStory = readingId
+    ? (view.stories.find((story) => story.article.id === readingId) ?? null)
+    : null;
 
   return (
     <section aria-labelledby="edition-heading" className="space-y-7">
@@ -489,7 +539,7 @@ export default function EditionHome() {
         </div>
       ) : (
         <>
-          {cover && <CoverStory story={cover} onToggleRead={toggleRead} />}
+          {cover && <CoverStory story={cover} onToggleRead={toggleRead} onOpen={openStory} />}
 
           <div>
             <div className="flex items-center justify-between gap-3">
@@ -610,7 +660,7 @@ export default function EditionHome() {
             <ol data-testid="story-list" className="divide-y divide-line">
               {listStories.map((story) => (
                 <li key={story.article.id} className="py-5 first:pt-0 last:pb-0">
-                  <StoryCard story={story} onToggleRead={toggleRead} />
+                  <StoryCard story={story} onToggleRead={toggleRead} onOpen={openStory} />
                 </li>
               ))}
             </ol>
@@ -627,6 +677,17 @@ export default function EditionHome() {
             </p>
           )}
         </>
+      )}
+
+      {readingStory && (
+        <ArticleReader
+          key={readingStory.article.id}
+          story={readingStory}
+          stories={view.stories}
+          onClose={closeReader}
+          onNavigate={(next) => setReadingId(next.article.id)}
+          onStoryPatch={patchStory}
+        />
       )}
     </section>
   );

@@ -1,0 +1,556 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bookmark,
+  Coffee,
+  Minus,
+  MoonStar,
+  Plus,
+  Sun,
+  type LucideIcon,
+} from "lucide-react";
+import { getPreference, setPreference, type FontFamily } from "../db/preflightDb";
+import { trackEvent } from "../lib/analytics";
+import {
+  queueLink,
+  saveScrollProgress,
+  setArticleBookmarked,
+  setArticleRead,
+  type EditionStory,
+} from "../lib/edition";
+import { isConnected } from "../lib/useOnlineStatus";
+import { useTheme } from "../lib/useTheme";
+import type { Theme } from "../lib/theme";
+
+/**
+ * T5 — the zero-chrome cabin reader.
+ *
+ * A packed story opens as a full-screen column of type: no tabs, no header, no
+ * cards. The only chrome is a 2px reading-progress hairline and a bottom bar
+ * that hides itself while you read and returns the moment you scroll back up.
+ *
+ * Everything here must survive airplane mode, which means:
+ *  - the body is already in IndexedDB (`articleContent.html`, sanitized at build
+ *    time by `scripts/build-feeds.mjs`), never re-fetched;
+ *  - scroll position is saved to Dexie (debounced) and resumed on the next open;
+ *  - an external link tapped offline is queued for after landing instead of
+ *    dead-ending in the browser's error page.
+ */
+
+/** How long the reader waits after the last scroll event before persisting. */
+const SCROLL_SAVE_MS = 400;
+/** Past this fraction the story counts as finished (the last line is in view). */
+const COMPLETE_AT = 0.9;
+const MIN_FONT_SIZE = 16;
+const MAX_FONT_SIZE = 22;
+const TOAST_MS = 4_000;
+
+const THEME_CYCLE: { id: Theme; label: string; icon: LucideIcon }[] = [
+  { id: "light", label: "Light", icon: Sun },
+  { id: "sepia", label: "Sepia", icon: Coffee },
+  { id: "oled", label: "Cabin dim", icon: MoonStar },
+];
+
+export type StoryPatch = {
+  isRead?: boolean;
+  isBookmarked?: boolean;
+  scrollProgress?: number;
+};
+
+type ArticleReaderProps = {
+  story: EditionStory;
+  /** The whole edition, newest first — used for the quiet "Next story →" link. */
+  stories: EditionStory[];
+  onClose: () => void;
+  onNavigate: (story: EditionStory) => void;
+  onStoryPatch: (articleId: string, patch: StoryPatch) => void;
+};
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return "unknown";
+  }
+}
+
+/** One icon button in the auto-hiding bar. */
+function BarButton({
+  label,
+  testId,
+  onClick,
+  pressed,
+  disabled,
+  children,
+}: {
+  label: string;
+  testId: string;
+  onClick: () => void;
+  pressed?: boolean;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      aria-pressed={pressed}
+      data-testid={testId}
+      onClick={onClick}
+      disabled={disabled}
+      className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 transition-colors disabled:opacity-35 ${
+        pressed ? "text-accent" : "text-muted hover:text-ink"
+      }`}
+    >
+      {children}
+      <span aria-hidden className="text-[0.56rem] font-semibold uppercase tracking-[0.1em]">
+        {label}
+      </span>
+    </button>
+  );
+}
+
+export default function ArticleReader({
+  story,
+  stories,
+  onClose,
+  onNavigate,
+  onStoryPatch,
+}: ArticleReaderProps) {
+  const content = story.content;
+  const { theme, setTheme } = useTheme();
+
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const lastTop = useRef(0);
+  const progressRef = useRef(0);
+  const saveTimer = useRef<number | null>(null);
+  const toastTimer = useRef<number | null>(null);
+  const restored = useRef(false);
+  const completed = useRef(false);
+  const opened = useRef<string | null>(null);
+
+  const [fontSize, setFontSize] = useState(18);
+  const [fontFamily, setFontFamily] = useState<FontFamily>("serif");
+  const [progress, setProgress] = useState(0);
+  const [barHidden, setBarHidden] = useState(false);
+  const [bookmarked, setBookmarked] = useState(story.article.isBookmarked);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const articleId = story.article.id;
+  const topicId = content?.topicId ?? story.article.topicId;
+  const readMinutes = content?.readMinutes ?? story.article.readMinutes;
+
+  // The traveller's own type preference, read once per open.
+  useEffect(() => {
+    let cancelled = false;
+
+    void (async () => {
+      const [size, family] = await Promise.all([
+        getPreference("fontSize"),
+        getPreference("fontFamily"),
+      ]);
+      if (cancelled) return;
+      setFontSize(Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, size)));
+      setFontFamily(family);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // One `article_opened` per story visit — anonymous counts only.
+  useEffect(() => {
+    if (!content || opened.current === articleId) return;
+    opened.current = articleId;
+    void trackEvent("article_opened", {
+      topicId,
+      readMinutes,
+      resumed: story.article.scrollProgress > 0.02,
+    });
+  }, [content, articleId, topicId, readMinutes, story.article.scrollProgress]);
+
+  const persist = useCallback(
+    (value: number) => {
+      const clamped = Math.min(1, Math.max(0, value));
+      onStoryPatch(articleId, { scrollProgress: clamped });
+      void saveScrollProgress(articleId, clamped);
+    },
+    [articleId, onStoryPatch]
+  );
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), TOAST_MS);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    };
+  }, []);
+
+  // Resume where the reader left off. A layout effect measures the real height
+  // before paint, and one animation frame later re-checks it in case an image
+  // changed the column height.
+  useLayoutEffect(() => {
+    if (!content || restored.current) return;
+    const el = scrollRef.current;
+    if (!el) return;
+
+    restored.current = true;
+    const saved = story.article.scrollProgress;
+
+    const measure = () => {
+      const max = el.scrollHeight - el.clientHeight;
+
+      if (max <= 0) {
+        // A story short enough to fit on one screen is already fully read.
+        progressRef.current = 1;
+        setProgress(1);
+        return;
+      }
+
+      if (saved > 0.02 && saved < 0.98) {
+        el.scrollTop = saved * max;
+        lastTop.current = el.scrollTop;
+        progressRef.current = saved;
+        setProgress(saved);
+      }
+    };
+
+    measure();
+    const frame = requestAnimationFrame(measure);
+    return () => cancelAnimationFrame(frame);
+  }, [content, story.article.scrollProgress]);
+
+  // Keep the external-link targets safe for the online case.
+  useEffect(() => {
+    const root = bodyRef.current;
+    if (!root) return;
+
+    root.querySelectorAll("a[href]").forEach((anchor) => {
+      anchor.setAttribute("target", "_blank");
+      anchor.setAttribute("rel", "noopener noreferrer");
+    });
+  }, [content]);
+
+  const handleScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+
+    const max = el.scrollHeight - el.clientHeight;
+    const next = max > 0 ? Math.min(1, Math.max(0, el.scrollTop / max)) : 1;
+
+    progressRef.current = next;
+    setProgress(next);
+
+    // Downward reading hides the bar; scrolling back up brings it home.
+    const delta = el.scrollTop - lastTop.current;
+    if (Math.abs(delta) > 6) {
+      setBarHidden(delta > 0 && el.scrollTop > 64);
+      lastTop.current = el.scrollTop;
+    }
+
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    saveTimer.current = window.setTimeout(() => persist(next), SCROLL_SAVE_MS);
+  }, [persist]);
+
+  // Flush the last position on the way out, even if the debounce was still pending.
+  useEffect(() => {
+    return () => {
+      if (saveTimer.current) window.clearTimeout(saveTimer.current);
+      void saveScrollProgress(articleId, progressRef.current);
+    };
+  }, [articleId]);
+
+  // Finishing a story takes its minutes off the edition's clock.
+  useEffect(() => {
+    if (progress < COMPLETE_AT || completed.current) return;
+    completed.current = true;
+
+    if (!story.article.isRead) {
+      onStoryPatch(articleId, { isRead: true });
+      void setArticleRead(articleId, true);
+      void trackEvent("article_completed", { topicId, readMinutes });
+    }
+  }, [progress, articleId, topicId, readMinutes, onStoryPatch, story.article.isRead]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  const toggleBookmark = useCallback(() => {
+    const next = !bookmarked;
+    setBookmarked(next);
+    onStoryPatch(articleId, { isBookmarked: next });
+    void setArticleBookmarked(articleId, next);
+    void trackEvent("article_bookmarked", { bookmarked: next, topicId });
+  }, [bookmarked, articleId, topicId, onStoryPatch]);
+
+  const changeFontSize = useCallback(
+    (delta: number) => {
+      setFontSize((current) => {
+        const next = Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, current + delta));
+        if (next !== current) void setPreference("fontSize", next);
+        return next;
+      });
+    },
+    []
+  );
+
+  const cycleTheme = useCallback(() => {
+    const index = THEME_CYCLE.findIndex((entry) => entry.id === theme);
+    const next = THEME_CYCLE[(index + 1) % THEME_CYCLE.length];
+    setTheme(next.id);
+    void trackEvent("theme_changed", { theme: next.id, previousTheme: theme });
+  }, [theme, setTheme]);
+
+  /**
+   * Offline links must not dead-end. With the radios off, the tap is captured and
+   * the URL is queued for "Read After Landing"; online, the browser opens it in a
+   * new tab as usual.
+   */
+  const handleBodyClick = useCallback(
+    (event: ReactMouseEvent<HTMLDivElement>) => {
+      const anchor = (event.target as HTMLElement | null)?.closest?.("a");
+      if (!anchor) return;
+
+      const href = anchor.getAttribute("href") ?? "";
+      if (!/^https?:\/\//i.test(href)) return;
+      if (isConnected()) return;
+
+      event.preventDefault();
+      event.stopPropagation();
+
+      const title = anchor.textContent?.trim() || href;
+      void queueLink({ url: href, title, fromArticleId: articleId }).then((saved) => {
+        showToast(
+          saved
+            ? "Saved to Read After Landing"
+            : "This device could not save that link."
+        );
+      });
+      void trackEvent("link_queued", { host: hostOf(href) });
+    },
+    [articleId, showToast]
+  );
+
+  const index = stories.findIndex((entry) => entry.article.id === articleId);
+  const nextStory = index >= 0 ? (stories[index + 1] ?? null) : null;
+  const themeEntry = THEME_CYCLE.find((entry) => entry.id === theme) ?? THEME_CYCLE[0];
+  const ThemeIcon = themeEntry.icon;
+
+  if (!content) {
+    return (
+      <div
+        data-testid="article-reader"
+        className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-canvas px-6 text-center"
+      >
+        <p className="font-serif text-xl font-semibold">This story has no saved text.</p>
+        <p className="max-w-[32ch] text-[0.9rem] leading-relaxed text-muted">
+          Repack the edition on Wi-Fi once and the full article will be readable offline.
+        </p>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-full border border-line bg-surface px-4 py-2 text-sm font-semibold"
+        >
+          Back to edition
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <section
+      data-testid="article-reader"
+      aria-label={`Reading ${content.title}`}
+      className="fixed inset-0 z-50 flex flex-col bg-canvas text-ink"
+    >
+      {/* 2px reading-progress hairline */}
+      <div aria-hidden className="absolute inset-x-0 top-0 z-20 h-0.5 bg-line/50">
+        <div
+          data-testid="reader-progress"
+          data-progress={progress.toFixed(3)}
+          role="progressbar"
+          aria-label="Reading progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(progress * 100)}
+          className="h-full bg-accent transition-[width] duration-150 ease-out"
+          style={{ width: `${Math.round(progress * 1000) / 10}%` }}
+        />
+      </div>
+
+      <div
+        ref={scrollRef}
+        onScroll={handleScroll}
+        data-testid="reader-scroll"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+      >
+        <article className="mx-auto w-full max-w-[40rem] px-5 pt-[calc(env(safe-area-inset-top,0px)+1.5rem)] pb-44">
+          <p className="flex flex-wrap items-center gap-x-2 text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-muted">
+            <span>{content.topicName}</span>
+            <span aria-hidden>·</span>
+            <span className="normal-case tracking-normal">{content.sourceName}</span>
+          </p>
+
+          <h1
+            data-testid="reader-title"
+            className="mt-2 font-serif text-[1.85rem] leading-[1.12] font-semibold tracking-tight text-balance"
+          >
+            {content.title}
+          </h1>
+
+          <p className="mt-2 flex flex-wrap items-center gap-x-2 text-[0.78rem] font-medium text-muted">
+            {content.byline && <span>{content.byline}</span>}
+            {content.byline && <span aria-hidden>·</span>}
+            <span>{content.readMinutes} min read</span>
+            {story.article.isRead && (
+              <>
+                <span aria-hidden>·</span>
+                <span data-testid="reader-finished" className="text-accent">
+                  Finished
+                </span>
+              </>
+            )}
+          </p>
+
+          <hr className="mt-5 border-line" />
+
+          {/* `html` is sanitized with DOMPurify inside scripts/build-feeds.mjs, so
+              the offline edition only ever contains allow-listed markup. */}
+          <div
+            ref={bodyRef}
+            data-testid="reader-body"
+            onClick={handleBodyClick}
+            className="reader-body mt-5"
+            style={{
+              fontSize: `${fontSize}px`,
+              fontFamily: fontFamily === "serif" ? "var(--font-serif)" : "var(--font-sans)",
+            }}
+            dangerouslySetInnerHTML={{ __html: content.html }}
+          />
+
+          <footer className="mt-10 border-t border-line pt-6">
+            <p className="text-[0.72rem] font-semibold uppercase tracking-[0.14em] text-muted">
+              End of story
+            </p>
+
+            {nextStory?.content ? (
+              <button
+                type="button"
+                data-testid="reader-next"
+                onClick={() => onNavigate(nextStory)}
+                className="mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3 text-left transition-colors hover:border-accent/50"
+              >
+                <span className="min-w-0">
+                  <span className="block text-[0.62rem] font-semibold uppercase tracking-[0.14em] text-muted">
+                    Next story
+                  </span>
+                  <span className="mt-1 block truncate font-serif text-[1.05rem] font-semibold">
+                    {nextStory.content.title}
+                  </span>
+                </span>
+                <ArrowRight className="size-4 shrink-0 text-accent" aria-hidden />
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid="reader-finish-edition"
+                onClick={onClose}
+                className="mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-dashed border-line px-4 py-3 text-left text-sm font-semibold text-muted transition-colors hover:text-ink"
+              >
+                That is the last story — back to the cover
+                <ArrowLeft className="size-4 shrink-0" aria-hidden />
+              </button>
+            )}
+          </footer>
+        </article>
+      </div>
+
+      {toast && (
+        <p
+          role="status"
+          data-testid="reader-toast"
+          className="pointer-events-none absolute inset-x-4 bottom-[calc(env(safe-area-inset-bottom,0px)+5.5rem)] z-30 mx-auto max-w-sm rounded-full border border-line bg-ink px-4 py-2 text-center text-[0.78rem] font-medium text-canvas shadow-lg"
+        >
+          {toast}
+        </p>
+      )}
+
+      {/* Four controls, and nothing else. Hides on the way down the page. */}
+      <div
+        data-testid="reader-bar"
+        data-hidden={barHidden ? "true" : "false"}
+        className={`absolute inset-x-0 bottom-0 z-20 border-t border-line bg-canvas/95 backdrop-blur-xl transition-transform duration-200 ease-out ${
+          barHidden ? "translate-y-full" : "translate-y-0"
+        }`}
+      >
+        <div className="mx-auto flex w-full max-w-[40rem] items-stretch gap-1 px-3 pt-1 pb-[calc(env(safe-area-inset-bottom,0px)+0.35rem)]">
+          <BarButton label="Back" testId="reader-back" onClick={onClose}>
+            <ArrowLeft className="size-5" aria-hidden />
+          </BarButton>
+
+          <BarButton
+            label={themeEntry.label}
+            testId="reader-theme"
+            onClick={cycleTheme}
+          >
+            <ThemeIcon className="size-5" aria-hidden />
+          </BarButton>
+
+          <div className="flex min-w-0 flex-1 items-center justify-center gap-0.5">
+            <button
+              type="button"
+              aria-label="Smaller text"
+              data-testid="reader-font-down"
+              onClick={() => changeFontSize(-1)}
+              disabled={fontSize <= MIN_FONT_SIZE}
+              className="grid size-8 place-items-center rounded-xl text-muted transition-colors hover:text-ink disabled:opacity-35"
+            >
+              <Minus className="size-4" aria-hidden />
+            </button>
+            <span
+              aria-hidden
+              data-testid="reader-font-size"
+              className="min-w-6 text-center text-[0.7rem] font-semibold tabular-nums text-muted"
+            >
+              {fontSize}
+            </span>
+            <button
+              type="button"
+              aria-label="Larger text"
+              data-testid="reader-font-up"
+              onClick={() => changeFontSize(1)}
+              disabled={fontSize >= MAX_FONT_SIZE}
+              className="grid size-8 place-items-center rounded-xl text-muted transition-colors hover:text-ink disabled:opacity-35"
+            >
+              <Plus className="size-4" aria-hidden />
+            </button>
+          </div>
+
+          <BarButton
+            label={bookmarked ? "Saved" : "Save"}
+            testId="reader-bookmark"
+            onClick={toggleBookmark}
+            pressed={bookmarked}
+          >
+            <Bookmark className="size-5" fill={bookmarked ? "currentColor" : "none"} aria-hidden />
+          </BarButton>
+        </div>
+      </div>
+    </section>
+  );
+}
