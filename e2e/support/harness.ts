@@ -40,10 +40,24 @@ export async function gotoApp(page: Page): Promise<void> {
   await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
 }
 
-/** Assert the page did not throw: no uncaught exceptions and no console errors. */
-export function expectNoErrors(errors: ShellErrors): void {
+/**
+ * Assert the page did not throw: no uncaught exceptions and no console errors.
+ *
+ * `allowConsole` exists only for specs that inject a failure on purpose (for
+ * example a 500 image response proving per-image fault isolation). Never use it
+ * to paper over an error the app itself produced.
+ */
+export function expectNoErrors(
+  errors: ShellErrors,
+  options: { allowConsole?: RegExp[] } = {}
+): void {
+  const allowed = options.allowConsole ?? [];
+  const unexpected = errors.consoleErrors.filter(
+    (message) => !allowed.some((pattern) => pattern.test(message))
+  );
+
   expect(errors.pageErrors, "uncaught page errors").toEqual([]);
-  expect(errors.consoleErrors, "console errors").toEqual([]);
+  expect(unexpected, "console errors").toEqual([]);
 }
 
 /**

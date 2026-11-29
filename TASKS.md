@@ -8,14 +8,10 @@
 - Add OPML export of enabled topics.
 
 ## In Progress
-_(none — next up is T2c)_
+
+_(none — next up is T3)_
 
 ## Queue
-
-- [ ] **T2c — Per-Topic Flight Packer & Offline Verifier (`src/lib/flightPacker.ts`)**
-  - **Goal:** Fetch only selected topics (`./data/index.json` + `./data/topics/<id>.json`) and verify every cached image before takeoff.
-  - **Scope:** Fetch `./data/index.json` for topic list/counts; on pack, fetch only selected `./data/topics/<id>.json` files, size to flight duration (`1h ≈ 11k words`, `3h ≈ 33k words`, `6h+ ≈ 65k words`), enforce a hard **45 MB** ceiling, explicitly fetch and verify each article's `imageUrls` into `Cache Storage` (`preflight-images-v1`) with per-image fault isolation, set `verifiedOffline: true` + `verifiedImageCount` in Dexie, call `navigator.storage.persist()`, and emit `pack_started` / `pack_completed` analytics.
-  - **Acceptance:** Playwright test using mocked `./data/index.json` + `./data/topics/tech.json` verifies Dexie + Cache Storage population; `npm run build` and `npm run test:e2e` pass.
 
 - [ ] **T3 — Distraction-Free Boarding Card Setup (`src/components/PreflightSetup.tsx`)**
   - **Goal:** Implement Mode 1 (3-tap pre-flight setup with zero settings clutter).
@@ -58,6 +54,7 @@ _(none — next up is T2c)_
   - **Acceptance:** Mobile & desktop Playwright tests verify puzzle rendering, input, reload persistence, and zero horizontal overflow; `README.md` updated.
 
 ## Done
+- [x] **T2c — Per-Topic Flight Packer & Offline Verifier:** Added `src/lib/flightPacker.ts` (index + selected-topic fetch, word-budgeted round-robin selection, 45 MB ceiling, per-image Cache Storage verification with fault isolation, Dexie edition/article rows, `navigator.storage.persist()`, `pack_started`/`pack_completed`/`pack_failed` analytics) with a minimal pack trigger in `PreflightSetup.tsx` and dual-viewport E2E — 18/18 green.
 - [x] **T2b — Dexie.js Database & Anonymous Offline-Safe Analytics:** Added `src/db/preflightDb.ts` (`preflight-db` v1 with all 6 typed tables + preference helpers), `src/lib/analytics.ts` (`trackEvent`, `flushAnalytics`, `getLocalStats`, `setAnalyticsOptOut`; offline-safe, zero-PII, no-op without `VITE_ANALYTICS_URL`), wired `app_opened` + `theme_changed`, and added dual-viewport E2E for schema, offline queueing and reload durability — 14/14 green.
 - [x] **T2a — Dual-Viewport Playwright Regression Harness:** Added `playwright.config.ts` (`mobile` 390x844 + `desktop` 1280x800 against the production `vite preview` build), `e2e/regression.spec.ts` (shell, zero console/page errors, 3 themes + persistence, tab navigation, no horizontal overflow), and `e2e/support/harness.ts`; `npm run test:e2e` now typechecks specs via `tsconfig.e2e.json` first — 10/10 green.
 - [x] **T0 — Repository Bootstrap:** Created `feeds.json`, `scripts/build-feeds.mjs`, OpenCode v2 config, and GitHub Actions workflows.
