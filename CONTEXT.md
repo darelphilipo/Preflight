@@ -4,7 +4,7 @@
 
 ## 1. Current App State (Updated: 2026-11-29)
 - **Live URL:** `https://darelphilipo.github.io/Preflight/`
-- **Completed Milestones:** `T0` (Repo Bootstrap & CI), `T1` (Mobile-First Vite PWA Shell, commit `c9ca2f5`).
+- **Completed Milestones:** `T0` (Repo Bootstrap & CI), `T1` (Mobile-First Vite PWA Shell, commit `c9ca2f5`), `T2a` (Dual-Viewport Playwright Regression Harness).
 - **Feed Pipeline Status (v2 Ephemeral Pages-Only):** `deploy-pages.yml` runs `npm run sync:feeds` every 6 hours and on every push to `main`, generating `public/data/index.json`, `public/data/topics/<id>.json`, and `public/data/images/*.webp` directly into the GitHub Pages build (`dist/data/`) without committing images into `.git` history (`public/data/` is gitignored).
 - **Existing Source Files (`src/`):**
   - `src/App.tsx`, `src/main.tsx`, `src/index.css` (Light / Sepia / OLED CSS theme tokens), `src/vite-env.d.ts`
@@ -12,9 +12,15 @@
   - `src/components/EditionHome.tsx` (T1 placeholder)
   - `src/components/SavedLibrary.tsx` (T1 placeholder — reuse this name for T6)
   - `src/components/ThemeSwitcher.tsx`
-  - `src/lib/theme.ts`
+  - `src/lib/theme.ts`, `src/lib/useTheme.ts`
   - `src/lib/useOnlineStatus.ts` (extend this for T3's "Simulate Offline" toggle)
-- **Not Yet Created:** `playwright.config.ts`, `e2e/`, `src/db/preflightDb.ts`, `src/lib/analytics.ts`, `src/lib/flightPacker.ts`, `src/components/ArticleReader.tsx`.
+- **Test Harness (T2a):**
+  - `playwright.config.ts` — projects `mobile` (390x844, Pixel 7 UA, touch) + `desktop` (1280x800); `webServer` runs `npm run build && vite preview --host 127.0.0.1 --port 4173`.
+  - `e2e/support/harness.ts` — `watchForErrors`, `gotoApp`, `expectNoErrors`, `expectNoHorizontalOverflow`, `TABS`, `THEMES`. **Reuse these in every new spec.**
+  - `e2e/regression.spec.ts` — 5 tests × 2 projects = 10 assertions-of-record.
+  - `tsconfig.e2e.json` — typechecks `e2e/**` + `playwright.config.ts` (kept OUT of `tsc -b` so `npm run build` stays app-only).
+  - Scripts: `test:e2e` (= typecheck + run all), `test:e2e:mobile`, `test:e2e:desktop`, `typecheck:e2e`.
+- **Not Yet Created:** `src/db/preflightDb.ts`, `src/lib/analytics.ts`, `src/lib/flightPacker.ts`, `src/components/ArticleReader.tsx`.
 
 ## 2. Architecture & Key Decisions Log (ADRs)
 - **ADR-001 (Ephemeral Zero-Bloat Static RSS):** Build `public/data/` on the fly inside `deploy-pages.yml` (every 6h + on push) so images never bloat `.git` history while still serving same-origin from GitHub Pages with zero CORS issues.
@@ -23,6 +29,7 @@
 - **ADR-004 (2-Mode Distraction-Free Mobile UI):** Keep the UX ruthlessly focused on Mode 1 (Boarding Card: 3 taps to pack) and Mode 2 (In-Flight Magazine + zero-chrome Reader with auto-hiding 4-icon bottom bar).
 - **ADR-005 (Offline-First Anonymous Analytics):** Queue zero-PII events in Dexie (`analyticsQueue`) for local Reading Stats and optional cookieless flush when online (`VITE_ANALYTICS_URL`).
 - **ADR-006 (Dual-Viewport E2E Gate):** Every feature PR/run must pass Playwright regression tests at both `390x844` (mobile) and `1280x800` (desktop).
+- **ADR-007 (Test the Production Build, Not the Dev Server):** Playwright runs against `vite preview` serving `dist/`, so the PWA/service worker, hashed asset paths, and GitHub Pages base path are all inside the test loop. The `webServer` command rebuilds first, so the gate can never test stale code. Specs are typechecked separately (`tsconfig.e2e.json`) and kept out of `tsc -b` so `npm run build` stays app-only.
 
 ## 3. Data Contracts
 ### `public/data/index.json`
@@ -45,3 +52,7 @@
 ## 5. Known Roadblocks, Gotchas & Fixes
 - **GitHub Pages Base Path:** Repo name is capitalized (`Preflight`), so `VITE_BASE` in CI resolves to `/Preflight/`. Always use relative paths (`./data/index.json`, `./data/topics/<id>.json`, `./data/images/...`).
 - **E2E Fixture Data:** Since `public/data/` is gitignored, Playwright tests must either run `npm run sync:feeds` or mock `./data/index.json` and `./data/topics/*.json` deterministically via `page.route(...)` so CI E2E tests are fast and never flaky on third-party RSS downtime.
+- **`vite preview` binds IPv6 only (E2E webServer hang):** Vite's default host `localhost` resolved to `::1` here, so Playwright's IPv4 health-check on `127.0.0.1` never connected and the run died with "Timed out waiting 180000ms from config.webServer". Fix: always pass `--host 127.0.0.1` to `vite preview` (already in `playwright.config.ts`). Symptom to recognise: `curl 127.0.0.1:4173` → `000` while `curl localhost:4173` → `200`.
+- **Playwright `baseURL` + sub-path:** `baseURL` ends in `/preflight/`, so `page.goto("/")` resolves to the *origin root* and 404s. Use the relative `page.goto("./")` — wrapped in `gotoApp()` from `e2e/support/harness.ts`, so specs never get this wrong.
+- **Horizontal-overflow checks need non-zero-height offenders:** Chromium excludes a zero-height, over-wide element from the scrollable overflow area, so `documentElement.scrollWidth` stays at the viewport width. When validating the overflow gate, inject `{ width: 2400, height: 40 }` — a bare `{ width: 2400 }` silently passes and makes the gate look broken.
+- **CI installs Chromium only:** both Playwright projects are Chromium-based (`Pixel 7` + `Desktop Chrome`). Adding a WebKit/Firefox project would require updating the `npx playwright install` step, which lives in `.github/workflows/` and must NOT be edited by the agent.

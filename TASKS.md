@@ -8,14 +8,9 @@
 - Add OPML export of enabled topics.
 
 ## In Progress
-_(none — start with T2a)_
+_(none — next up is T2b)_
 
 ## Queue
-
-- [ ] **T2a — Dual-Viewport Playwright Regression Harness (Mobile + Desktop)**
-  - **Goal:** Establish the permanent regression gate before feature work scales.
-  - **Scope:** Add `playwright.config.ts` with two projects (`mobile` at `390x844` and `desktop` at `1280x800`) serving the built app via `vite preview`, plus `e2e/regression.spec.ts` verifying initial shell load, zero console/page errors, theme switcher (Light/Sepia/OLED), navigation switching, and no horizontal overflow on both viewports.
-  - **Acceptance:** `npm run build` and `npm run test:e2e` pass on both `mobile` and `desktop`.
 
 - [ ] **T2b — Dexie.js Database & Anonymous Offline-Safe Analytics (`src/db/preflightDb.ts`, `src/lib/analytics.ts`)**
   - **Goal:** Bake in local persistence and zero-PII anonymous usage analytics from the start.
@@ -53,5 +48,6 @@ _(none — start with T2a)_
   - **Acceptance:** Full `npm run test:e2e` suite passes green on both viewports.
 
 ## Done
+- [x] **T2a — Dual-Viewport Playwright Regression Harness:** Added `playwright.config.ts` (`mobile` 390x844 + `desktop` 1280x800 against the production `vite preview` build), `e2e/regression.spec.ts` (shell, zero console/page errors, 3 themes + persistence, tab navigation, no horizontal overflow), and `e2e/support/harness.ts`; `npm run test:e2e` now typechecks specs via `tsconfig.e2e.json` first — 10/10 green.
 - [x] **T0 — Repository Bootstrap:** Created `feeds.json`, `scripts/build-feeds.mjs`, OpenCode v2 config, and GitHub Actions workflows.
 - [x] **T1 — Scaffold Mobile-First Vite PWA Shell (`c9ca2f5`):** Created `index.html`, base-aware `vite.config.ts`, `src/index.css` Light/Sepia/OLED themes, icon set, `src/lib/useOnlineStatus.ts`, and mobile/desktop shell views.

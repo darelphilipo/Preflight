@@ -13,6 +13,7 @@ Preflight is a free, zero-login, mobile-first browser app that packs curated new
 ---
 
 ## Autonomous Build & Operations Setup
-- **Feed Sync:** `.github/workflows/sync-feeds.yml` runs every 6 hours via `scripts/build-feeds.mjs` and deploys updated static feeds to GitHub Pages.
+- **Feed Sync:** `.github/workflows/deploy-pages.yml` runs `npm run sync:feeds` (`scripts/build-feeds.mjs`) every 6 hours and on every push to `main`, emitting per-topic JSON plus compressed WebP images directly into the GitHub Pages build (nothing is committed to git).
+- **Regression Gate:** `npm run test:e2e` typechecks the specs, rebuilds the app, serves the production build with `vite preview`, and runs Playwright on **both** viewports — `mobile` (`390x844`) and `desktop` (`1280x800`). Every test fails the build on console errors, uncaught exceptions, or horizontal overflow. Use `npm run test:e2e:mobile` / `npm run test:e2e:desktop` to run one viewport while iterating.
 - **Autopilot:** `.github/workflows/opencode-autopilot.yml` runs `@opencode/cli@latest` (`opencode/deepseek-v4.1-flash-free`) every 6 hours against `TASKS.md`, enforces dual-viewport Playwright regression tests (`390x844` mobile + `1280x800` desktop), updates `CONTEXT.md` and `README.md`, and logs duration, timeouts, and token usage to `RUN_LOG.md`.
 - **Interactive Bot:** Comment `/opencode <instruction>` on any GitHub Issue or PR to trigger `.github/workflows/opencode-bot.yml` from your phone.

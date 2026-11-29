@@ -5,3 +5,5 @@ Tracks wall-clock duration, timeouts, token usage, build/E2E health, and outcome
 | Date (UTC) | Run ID | Workflow | Duration | Timed Out | Tokens / Usage | Build | E2E (Mob+Web) | Outcome | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 2026-11-29 | bootstrap | autopilot | n/a | no | n/a | pass | n/a | main (`c9ca2f5`) | Completed T1 Vite PWA shell before telemetry enabled |
+| 2026-11-29 | T2a | autopilot | ~15 min | no | n/a | pass | pass (10/10, mobile+desktop) | T2a done | Added dual-viewport Playwright gate; negative-control verified console-error + overflow assertions actually fail |
+| 2026-11-29 18:13 | #4 | autopilot | 504s | no | 1.7m tokens | pass | pass | main | exit=0 |

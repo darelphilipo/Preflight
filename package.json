@@ -9,7 +9,10 @@
     "preview": "vite preview",
     "sync:feeds": "node scripts/build-feeds.mjs",
     "icons": "node scripts/generate-icons.mjs",
-    "test:e2e": "playwright test"
+    "typecheck:e2e": "tsc -p tsconfig.e2e.json",
+    "test:e2e": "npm run typecheck:e2e && playwright test",
+    "test:e2e:mobile": "npm run typecheck:e2e && playwright test --project=mobile",
+    "test:e2e:desktop": "npm run typecheck:e2e && playwright test --project=desktop"
   },
   "dependencies": {
     "dexie": "^4.0.11",
