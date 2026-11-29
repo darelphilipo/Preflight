@@ -113,7 +113,9 @@ jobs:
           echo "e2e=$E2E_STATUS" >> "$GITHUB_OUTPUT"
 
           if git status --porcelain | grep -q .; then
-            git add -A
+            git checkout -- .github/workflows/ 2>/dev/null || true
+          git clean -fd .github/workflows/ 2>/dev/null || true
+          git add -A
             git commit -m "feat(opencode): address issue #${{ github.event.issue.number }} (${RUN_DURATION})"
             git push -f origin "$BRANCH"
             PR_URL=$(gh pr create --fill --base main --head "$BRANCH" --title "OpenCode: ${{ github.event.issue.title }}" --body "Automated changes for #${{ github.event.issue.number }} | Duration: ${RUN_DURATION} | Build: ${BUILD_STATUS} | E2E: ${E2E_STATUS}" || gh pr view "$BRANCH" --json url -q .url)

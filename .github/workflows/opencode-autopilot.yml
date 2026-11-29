@@ -140,12 +140,16 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
           if [ "$OUTCOME" = "main" ]; then
-            git add -A
+            git checkout -- .github/workflows/ 2>/dev/null || true
+          git clean -fd .github/workflows/ 2>/dev/null || true
+          git add -A
             git commit -m "feat(opencode): autonomous run #${{ github.run_number }} (${RUN_DURATION})"
             git push origin main
           elif [ "$OUTCOME" = "checkpoint" ]; then
             git checkout -B wip/opencode-checkpoint
-            git add -A
+            git checkout -- .github/workflows/ 2>/dev/null || true
+          git clean -fd .github/workflows/ 2>/dev/null || true
+          git add -A
             git commit -m "wip(opencode): checkpoint run #${{ github.run_number }} (build=${BUILD_STATUS}, e2e=${E2E_STATUS}, timeout=${RUN_TIMED_OUT})"
             git push -f origin wip/opencode-checkpoint
             # Still log telemetry on main so timeout/failure trends are tracked
