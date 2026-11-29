@@ -17,5 +17,5 @@ Preflight curates RSS feeds into a static, CORS-free offline magazine edition ho
 ## Included Workflows
 - `.github/workflows/sync-feeds.yml` — Fetches curated RSS feeds from `feeds.json` every 6 hours, extracts full articles with Readability, sanitizes HTML with DOMPurify, compresses images to WebP (<= 800px), and triggers Pages deploy.
 - `.github/workflows/deploy-pages.yml` — Builds and deploys the static PWA to GitHub Pages.
-- `.github/workflows/opencode-autopilot.yml` — Runs `@opencode/cli@2.3.0` (`opencode/deepseek-v4.1-flash-free`) every 6 hours against `TASKS.md`, with `wip/opencode-checkpoint` fallback if a build fails.
+- `.github/workflows/opencode-autopilot.yml` — Runs `@opencode/cli@latest` (`opencode/deepseek-v4.1-flash-free`) every 6 hours against `TASKS.md`, with `wip/opencode-checkpoint` fallback if a build fails.
 - `.github/workflows/opencode-bot.yml` — Listens for `/opencode ...` comments from the repo owner on Issues/PRs and opens a PR with the requested changes.

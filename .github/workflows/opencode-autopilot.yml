@@ -36,7 +36,7 @@ jobs:
       - name: Install dependencies and OpenCode v2 CLI
         run: |
           npm install
-          npm install -g @opencode/cli@2.3.0
+          npm install -g @opencode/cli@latest
 
       - name: Run OpenCode Autonomous Task
         env:
