@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Preflight — Offline Magazine</title>
+    <meta
+      name="description"
+      content="A mobile-first, browser-only offline magazine. Pack full articles and images before takeoff, then read with the radios off."
+    />
+    <meta name="theme-color" content="#f6f3ec" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Preflight" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
+    <link rel="apple-touch-icon" href="%BASE_URL%apple-touch-icon.png" />
+    <script>
+      // Apply the saved reading theme before first paint to avoid a flash.
+      try {
+        var savedTheme = localStorage.getItem("preflight:theme");
+        if (savedTheme === "light" || savedTheme === "sepia" || savedTheme === "oled") {
+          document.documentElement.dataset.theme = savedTheme;
+        }
+      } catch {
+        /* private mode or blocked storage — keep the default light theme */
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript>Preflight needs JavaScript enabled to read offline editions.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

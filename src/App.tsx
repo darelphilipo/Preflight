@@ -1,0 +1,102 @@
+import { useState, type ComponentType } from "react";
+import { Bookmark, BookOpen, PlaneTakeoff, WifiOff, type LucideIcon } from "lucide-react";
+import { ThemeSwitcher } from "./components/ThemeSwitcher";
+import PreflightSetup from "./components/PreflightSetup";
+import EditionHome from "./components/EditionHome";
+import SavedLibrary from "./components/SavedLibrary";
+import { useOnlineStatus } from "./lib/useOnlineStatus";
+
+type TabId = "preflight" | "edition" | "saved";
+
+const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
+  { id: "preflight", label: "Pre-Flight", icon: PlaneTakeoff },
+  { id: "edition", label: "Edition", icon: BookOpen },
+  { id: "saved", label: "Saved", icon: Bookmark },
+];
+
+const VIEWS: Record<TabId, ComponentType> = {
+  preflight: PreflightSetup,
+  edition: EditionHome,
+  saved: SavedLibrary,
+};
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<TabId>("preflight");
+  const isOnline = useOnlineStatus();
+  const ActiveView = VIEWS[activeTab];
+
+  return (
+    <div className="flex min-h-dvh flex-col bg-canvas text-ink">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:rounded-full focus:bg-ink focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-canvas"
+      >
+        Skip to content
+      </a>
+
+      <header className="sticky top-0 z-30 border-b border-line bg-canvas/85 backdrop-blur-xl">
+        <div className="mx-auto flex w-full max-w-2xl items-center gap-3 px-5 pt-[calc(env(safe-area-inset-top,0px)+0.85rem)] pb-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-ink text-canvas">
+              <PlaneTakeoff className="size-4 -rotate-12" strokeWidth={2} aria-hidden />
+            </span>
+            <div className="min-w-0">
+              <p className="font-serif text-[1.05rem] leading-none font-semibold tracking-tight">
+                Preflight
+              </p>
+              <p className="mt-1 truncate text-[0.62rem] uppercase tracking-[0.2em] text-muted">
+                Offline edition
+              </p>
+            </div>
+          </div>
+          <div className="ml-auto">
+            <ThemeSwitcher />
+          </div>
+        </div>
+
+        {!isOnline && (
+          <div
+            role="status"
+            className="border-t border-line bg-surface-2/70 px-5 py-1.5 text-[0.72rem] font-medium text-muted"
+          >
+            <span className="mx-auto flex w-full max-w-2xl items-center gap-2">
+              <WifiOff className="size-3.5 shrink-0 text-accent" aria-hidden />
+              Airplane mode — everything here is served from this device.
+            </span>
+          </div>
+        )}
+      </header>
+
+      <main id="main" className="mx-auto w-full max-w-2xl flex-1 px-5 pt-6 pb-32">
+        <ActiveView />
+      </main>
+
+      <nav
+        aria-label="Primary"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-canvas/90 backdrop-blur-xl"
+      >
+        <div className="mx-auto flex w-full max-w-2xl items-stretch gap-1 px-3 pt-1.5 pb-[calc(env(safe-area-inset-bottom,0px)+0.4rem)]">
+          {TABS.map(({ id, label, icon: Icon }) => {
+            const isActive = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setActiveTab(id)}
+                aria-current={isActive ? "page" : undefined}
+                className={`flex flex-1 flex-col items-center gap-1 rounded-2xl px-2 py-2 transition-colors ${
+                  isActive ? "text-accent" : "text-muted hover:bg-surface-2 hover:text-ink"
+                }`}
+              >
+                <Icon className="size-5" strokeWidth={isActive ? 2.3 : 1.9} aria-hidden />
+                <span className="text-[0.62rem] font-semibold uppercase tracking-[0.12em]">
+                  {label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}
