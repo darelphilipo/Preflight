@@ -29,12 +29,12 @@ _(none — next up is T2b)_
 
 - [ ] **T4 — Calm In-Flight Magazine Cover & Instant Offline Search (`src/components/EditionHome.tsx`)**
   - **Goal:** Implement Mode 2 Cover (editorial magazine hierarchy, zero noisy chrome, fast offline search).
-  - **Scope:** Replace placeholder `EditionHome.tsx` with a minimal masthead showing remaining edition reading time (`2h 40m left`), one bold **Cover Story** hero (typographic fallback if no image), horizontal **Topic Chapter** pills, clean story cards with source + reading-time badge + subtle read dimming, and an expandable instant client-side offline search bar querying Dexie (`offline_search` analytics event).
+  - **Scope:** Replace placeholder `EditionHome.tsx` with a minimal masthead showing remaining edition reading time (`2h 40m left`), one bold **Cover Story** hero (typographic fallback if no image), horizontal **Topic Chapter** pills, clean story cards with source + reading-time badge + subtle read dimming, and an expandable instant client-side offline search bar querying Dexie (`offline_search` analytics event). Add a 1-tap **Hide read** toggle so the edition visibly shrinks as stories are finished, preserve the Edition list scroll position when returning from an article or toggling a bookmark, and use open editorial whitespace/hairlines (no cramped nested boxes).
   - **Acceptance:** Mobile & desktop Playwright tests verify cover story, chapter filtering, and offline search; `README.md` updated.
 
 - [ ] **T5 — Zero-Chrome Cabin Reader & Scroll Resume (`src/components/ArticleReader.tsx`)**
   - **Goal:** Solve dark-cabin eye strain, lost reading position, and broken external links offline.
-  - **Scope:** Build `ArticleReader.tsx` with edge-to-edge typography, top 2px sticky reading-progress hairline, auto-hiding bottom bar on scroll with only 4 controls (Back, Light/Sepia/OLED Theme, Font `A-/A+`, Bookmark), debounced `scrollProgress` save/resume in Dexie, and offline external `<a>` click interception saving to `queuedLinks` with a calm toast ("Saved to Read After Landing"). Track `article_opened` / `article_completed`.
+  - **Scope:** Build `ArticleReader.tsx` with edge-to-edge typography, top 2px sticky reading-progress hairline, auto-hiding bottom bar on scroll with only 4 controls (Back, Light/Sepia/OLED Theme, Font `A-/A+`, Bookmark), debounced `scrollProgress` save/resume in Dexie, and offline external `<a>` click interception saving to `queuedLinks` with a calm toast ("Saved to Read After Landing"). Track `article_opened` / `article_completed`. Stick to smooth single-column vertical scroll (no page-curl gimmicks) with a quiet **Next story →** link at the bottom of each article.
   - **Acceptance:** Mobile & desktop Playwright tests verify reader open, scroll resume across reload, and offline external-link interception; `README.md` updated.
 
 - [ ] **T6 — Saved Library, Highlights, Markdown Export & iOS Guardrail (`src/components/SavedLibrary.tsx`)**
