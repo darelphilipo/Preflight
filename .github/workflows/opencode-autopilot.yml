@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       task_hint:
-        description: "Optional specific task ID or instruction (e.g. T1)"
+        description: "Optional specific task ID or instruction (e.g. T2a)"
         required: false
         default: ""
 
@@ -32,38 +32,133 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
-      - name: Install dependencies and OpenCode v2 CLI
+      - name: Install dependencies and OpenCode CLI
         run: |
-          npm install
+          npm ci || npm install
           npm install -g @opencode/cli@latest
 
-      - name: Run OpenCode Autonomous Task
+      - name: Install Playwright Chromium (if configured)
+        run: |
+          if [ -f playwright.config.ts ] || [ -f playwright.config.js ] || grep -q '"@playwright/test"' package.json; then
+            npx playwright install --with-deps chromium
+          fi
+
+      - name: Run OpenCode Autonomous Chunk (Soft-Capped at 18m)
+        id: opencode
         env:
           OPENCODE_KEY: ${{ secrets.OPENCODE_KEY }}
           TASK_HINT: ${{ github.event.inputs.task_hint }}
         run: |
-          PROMPT="Read AGENTS.md, CONTEXT.md, and TASKS.md. Pick the next unblocked task from Queue (or follow this hint if non-empty: '${TASK_HINT}'). Implement it completely, run npm run build to verify zero errors, update TASKS.md and CONTEXT.md, and leave the repo clean."
-          opencode run --model opencode/deepseek-v4.1-flash-free "$PROMPT"
+          START_EPOCH=$(date +%s)
+          echo "start_epoch=$START_EPOCH" >> "$GITHUB_OUTPUT"
 
-      - name: Verify build and push (with checkpoint fallback)
+          PROMPT="Follow AGENTS.md strictly. Step 0: Audit git log, src/, e2e/, CONTEXT.md, and TASKS.md so you never duplicate finished work; reprioritize if needed. Step 1: Resume any In Progress task or pick ONE small completable chunk from Queue (or follow this hint if non-empty: '${TASK_HINT}'). If a task is too big for one 15-minute run, split it in TASKS.md and complete only the first sub-task. Step 2: Implement it cleanly, emit anonymous analytics via src/lib/analytics.ts when applicable, and add/update Playwright regression tests for BOTH mobile (390x844) and desktop (1280x800). Step 3: Run npm run build and (if playwright.config.ts exists) npm run test:e2e. Step 4: If nearing time cap, leave code compiling cleanly and move the task to In Progress with exact Handoff notes. Step 5: Update CONTEXT.md (key decisions, incremental builds, gotchas) and README.md ('What Preflight Does') if user-facing features changed."
+
+          set +e
+          timeout --signal=INT --kill-after=60s 18m             opencode run --model opencode/deepseek-v4.1-flash-free "$PROMPT"             2>&1 | tee /tmp/opencode-run.log
+          EXIT_CODE=${PIPESTATUS[0]}
+          set -e
+
+          END_EPOCH=$(date +%s)
+          DURATION=$((END_EPOCH - START_EPOCH))
+          TIMED_OUT="no"
+          if [ "$EXIT_CODE" -eq 124 ] || [ "$EXIT_CODE" -eq 130 ] || [ "$EXIT_CODE" -eq 137 ]; then
+            TIMED_OUT="yes"
+          fi
+
+          # Best-effort token/usage extraction from CLI log or opencode stats
+          TOKENS=$(grep -Eoi '([0-9,]+[kKmM]?[[:space:]]*(tokens|tok)|input[^,;\n]*output[^,;\n]*)' /tmp/opencode-run.log | tail -n 1 | tr '|' '/' | cut -c1-48 || true)
+          if [ -z "$TOKENS" ]; then
+            TOKENS=$(opencode stats 2>/dev/null | grep -Eoi '[0-9.,]+[kKmM]?[[:space:]]*tokens?' | tail -n 1 || true)
+          fi
+          [ -z "$TOKENS" ] && TOKENS="n/a"
+
+          echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
+          echo "duration=${DURATION}s" >> "$GITHUB_OUTPUT"
+          echo "timed_out=$TIMED_OUT" >> "$GITHUB_OUTPUT"
+          echo "tokens=$TOKENS" >> "$GITHUB_OUTPUT"
+
+      - name: Verify Build, Dual-Viewport E2E, Log Telemetry & Push
+        env:
+          RUN_DURATION: ${{ steps.opencode.outputs.duration }}
+          RUN_TIMED_OUT: ${{ steps.opencode.outputs.timed_out }}
+          RUN_TOKENS: ${{ steps.opencode.outputs.tokens }}
+          RUN_EXIT: ${{ steps.opencode.outputs.exit_code }}
         run: |
           git config user.name "opencode-autopilot[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          if git status --porcelain | grep -q .; then
-            if [ ! -f vite.config.ts ] || npm run build; then
-              git add -A
-              git commit -m "feat(opencode): complete queued Preflight task"
-              git push origin main
+          BUILD_STATUS="skip"
+          E2E_STATUS="skip"
+          OUTCOME="no-op"
+
+          if [ -f vite.config.ts ] || [ -f vite.config.js ]; then
+            if npm run build; then
+              BUILD_STATUS="pass"
             else
-              echo "Build failed — saving progress to wip/opencode-checkpoint"
-              git checkout -B wip/opencode-checkpoint
-              git add -A
-              git commit -m "wip(opencode): checkpoint partial progress"
-              git push -f origin wip/opencode-checkpoint
-              exit 1
+              BUILD_STATUS="fail"
             fi
+          fi
+
+          if [ "$BUILD_STATUS" = "pass" ] && { [ -f playwright.config.ts ] || [ -f playwright.config.js ]; }; then
+            if npm run test:e2e; then
+              E2E_STATUS="pass"
+            else
+              E2E_STATUS="fail"
+            fi
+          fi
+
+          NOW_UTC=$(date -u +"%Y-%m-%d %H:%M")
+          CHANGED=$(git status --porcelain | wc -l | tr -d ' ')
+
+          if [ "$CHANGED" -gt 0 ]; then
+            if [ "$BUILD_STATUS" != "fail" ] && [ "$E2E_STATUS" != "fail" ] && [ "$RUN_TIMED_OUT" = "no" ]; then
+              OUTCOME="main"
+            else
+              OUTCOME="checkpoint"
+            fi
+          fi
+
+          # Append telemetry row to RUN_LOG.md
+          if [ ! -f RUN_LOG.md ]; then
+            echo "| Date (UTC) | Run ID | Workflow | Duration | Timed Out | Tokens / Usage | Build | E2E (Mob+Web) | Outcome | Notes |" > RUN_LOG.md
+            echo "| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |" >> RUN_LOG.md
+          fi
+          NOTE="exit=${RUN_EXIT}"
+          [ -n "${{ github.event.inputs.task_hint }}" ] && NOTE="hint=${{ github.event.inputs.task_hint }}, exit=${RUN_EXIT}"
+          echo "| ${NOW_UTC} | #${{ github.run_number }} | autopilot | ${RUN_DURATION} | ${RUN_TIMED_OUT} | ${RUN_TOKENS} | ${BUILD_STATUS} | ${E2E_STATUS} | ${OUTCOME} | ${NOTE} |" >> RUN_LOG.md
+
+          # Write GitHub Actions Step Summary for mobile visibility
+          {
+            echo "### OpenCode Autopilot Run #${{ github.run_number }}"
+            echo "- **Duration:** ${RUN_DURATION} (Timed out: ${RUN_TIMED_OUT})"
+            echo "- **Tokens / Usage:** ${RUN_TOKENS}"
+            echo "- **Build:** ${BUILD_STATUS} | **E2E (Mobile + Desktop):** ${E2E_STATUS}"
+            echo "- **Outcome:** ${OUTCOME}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$OUTCOME" = "main" ]; then
+            git add -A
+            git commit -m "feat(opencode): autonomous run #${{ github.run_number }} (${RUN_DURATION})"
+            git push origin main
+          elif [ "$OUTCOME" = "checkpoint" ]; then
+            git checkout -B wip/opencode-checkpoint
+            git add -A
+            git commit -m "wip(opencode): checkpoint run #${{ github.run_number }} (build=${BUILD_STATUS}, e2e=${E2E_STATUS}, timeout=${RUN_TIMED_OUT})"
+            git push -f origin wip/opencode-checkpoint
+            # Still log telemetry on main so timeout/failure trends are tracked
+            git checkout main
+            git checkout wip/opencode-checkpoint -- RUN_LOG.md
+            git add RUN_LOG.md
+            git commit -m "chore(telemetry): log autopilot run #${{ github.run_number }}" || true
+            git push origin main || true
+            exit 1
           else
-            echo "No changes produced by OpenCode."
+            git add RUN_LOG.md
+            if ! git diff --cached --quiet; then
+              git commit -m "chore(telemetry): log no-op run #${{ github.run_number }}"
+              git push origin main
+            fi
           fi

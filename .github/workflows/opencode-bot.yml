@@ -41,38 +41,82 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
-      - name: Install dependencies and OpenCode v2 CLI
+      - name: Install dependencies and OpenCode CLI
         run: |
-          npm install
+          npm ci || npm install
           npm install -g @opencode/cli@latest
+          if [ -f playwright.config.ts ] || [ -f playwright.config.js ] || grep -q '"@playwright/test"' package.json; then
+            npx playwright install --with-deps chromium
+          fi
 
-      - name: Execute /opencode request
+      - name: Execute /opencode request (Soft-Capped at 18m)
+        id: opencode
         env:
           OPENCODE_KEY: ${{ secrets.OPENCODE_KEY }}
           ISSUE_TITLE: ${{ github.event.issue.title }}
           ISSUE_BODY: ${{ github.event.issue.body }}
           COMMENT_BODY: ${{ github.event.comment.body }}
         run: |
+          START_EPOCH=$(date +%s)
           BRANCH="opencode/issue-${{ github.event.issue.number }}"
           git checkout -B "$BRANCH"
-          PROMPT="Read AGENTS.md, CONTEXT.md, and TASKS.md. Fulfill this GitHub Issue request from the repo owner. Issue Title: ${ISSUE_TITLE}. Issue Body: ${ISSUE_BODY}. Command: ${COMMENT_BODY}. Run npm run build to verify."
-          opencode run --model opencode/deepseek-v4.1-flash-free "$PROMPT"
 
-      - name: Push branch and open PR
+          PROMPT="Follow AGENTS.md strictly. Read CONTEXT.md and TASKS.md. Fulfill this GitHub Issue request from the repo owner. Issue Title: ${ISSUE_TITLE}. Issue Body: ${ISSUE_BODY}. Command: ${COMMENT_BODY}. Add/update dual-viewport Playwright tests (390x844 mobile + 1280x800 desktop), run npm run build and npm run test:e2e if configured, and update CONTEXT.md and README.md."
+
+          set +e
+          timeout --signal=INT --kill-after=60s 18m             opencode run --model opencode/deepseek-v4.1-flash-free "$PROMPT"             2>&1 | tee /tmp/opencode-bot.log
+          EXIT_CODE=${PIPESTATUS[0]}
+          set -e
+
+          END_EPOCH=$(date +%s)
+          DURATION=$((END_EPOCH - START_EPOCH))
+          TIMED_OUT="no"
+          if [ "$EXIT_CODE" -eq 124 ] || [ "$EXIT_CODE" -eq 130 ] || [ "$EXIT_CODE" -eq 137 ]; then
+            TIMED_OUT="yes"
+          fi
+          TOKENS=$(grep -Eoi '([0-9,]+[kKmM]?[[:space:]]*(tokens|tok)|input[^,;\n]*output[^,;\n]*)' /tmp/opencode-bot.log | tail -n 1 | tr '|' '/' | cut -c1-48 || true)
+          [ -z "$TOKENS" ] && TOKENS="n/a"
+
+          echo "duration=${DURATION}s" >> "$GITHUB_OUTPUT"
+          echo "timed_out=$TIMED_OUT" >> "$GITHUB_OUTPUT"
+          echo "tokens=$TOKENS" >> "$GITHUB_OUTPUT"
+
+      - name: Verify, Log Telemetry & Open PR
         id: pr
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_DURATION: ${{ steps.opencode.outputs.duration }}
+          RUN_TIMED_OUT: ${{ steps.opencode.outputs.timed_out }}
+          RUN_TOKENS: ${{ steps.opencode.outputs.tokens }}
         run: |
           BRANCH="opencode/issue-${{ github.event.issue.number }}"
           git config user.name "opencode-bot[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
+          BUILD_STATUS="skip"
+          E2E_STATUS="skip"
+          if [ -f vite.config.ts ] || [ -f vite.config.js ]; then
+            npm run build && BUILD_STATUS="pass" || BUILD_STATUS="fail"
+          fi
+          if [ "$BUILD_STATUS" = "pass" ] && { [ -f playwright.config.ts ] || [ -f playwright.config.js ]; }; then
+            npm run test:e2e && E2E_STATUS="pass" || E2E_STATUS="fail"
+          fi
+
+          NOW_UTC=$(date -u +"%Y-%m-%d %H:%M")
+          if [ -f RUN_LOG.md ]; then
+            echo "| ${NOW_UTC} | #${{ github.run_number }} | bot (#${{ github.event.issue.number }}) | ${RUN_DURATION} | ${RUN_TIMED_OUT} | ${RUN_TOKENS} | ${BUILD_STATUS} | ${E2E_STATUS} | pr | issue #${{ github.event.issue.number }} |" >> RUN_LOG.md
+          fi
+
+          echo "build=$BUILD_STATUS" >> "$GITHUB_OUTPUT"
+          echo "e2e=$E2E_STATUS" >> "$GITHUB_OUTPUT"
+
           if git status --porcelain | grep -q .; then
             git add -A
-            git commit -m "feat(opencode): address issue #${{ github.event.issue.number }}"
+            git commit -m "feat(opencode): address issue #${{ github.event.issue.number }} (${RUN_DURATION})"
             git push -f origin "$BRANCH"
-            PR_URL=$(gh pr create --fill --base main --head "$BRANCH" --title "OpenCode: ${{ github.event.issue.title }}" --body "Automated changes for #${{ github.event.issue.number }}" || gh pr view "$BRANCH" --json url -q .url)
+            PR_URL=$(gh pr create --fill --base main --head "$BRANCH" --title "OpenCode: ${{ github.event.issue.title }}" --body "Automated changes for #${{ github.event.issue.number }} | Duration: ${RUN_DURATION} | Build: ${BUILD_STATUS} | E2E: ${E2E_STATUS}" || gh pr view "$BRANCH" --json url -q .url)
             echo "pr_url=$PR_URL" >> "$GITHUB_OUTPUT"
           else
             echo "pr_url=" >> "$GITHUB_OUTPUT"
@@ -83,9 +127,14 @@ jobs:
         with:
           script: |
             const prUrl = "${{ steps.pr.outputs.pr_url }}";
+            const summary = `Duration: \`${{ steps.opencode.outputs.duration }}\` | Timed out: \`${{ steps.opencode.outputs.timed_out }}\` | Tokens: \`${{ steps.opencode.outputs.tokens }}\` | Build: \`${{ steps.pr.outputs.build }}\` | E2E: \`${{ steps.pr.outputs.e2e }}\``;
             const body = prUrl
-              ? `OpenCode finished working on this request and opened a PR: ${prUrl}`
-              : `OpenCode ran on this request, but no file changes were needed.`;
+              ? `OpenCode finished and opened a PR: ${prUrl}
+
+${summary}`
+              : `OpenCode ran on this request, but no file changes were needed.
+
+${summary}`;
             await github.rest.issues.createComment({
               owner: context.repo.owner,
               repo: context.repo.repo,

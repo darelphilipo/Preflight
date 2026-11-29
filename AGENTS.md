@@ -1,28 +1,56 @@
 # Preflight — Autonomous Agent Operating Rules
 
-You are building **Preflight**, a mobile-first, 100% browser-only offline magazine reader hosted free on GitHub Pages.
+You are building **Preflight**, a mobile-first, 100% browser-only offline magazine reader hosted free on GitHub Pages (`https://darelphilipo.github.io/Preflight/`).
 
 ## Non-Negotiable Product & Architecture Constraints
-1. **Zero Backend & Zero Subscriptions:** Everything runs statically on GitHub Pages (`/preflight/`). Never introduce paid APIs, server databases, user accounts, or runtime AI calls.
-2. **CORS-Free Static Ingestion:** RSS feeds are fetched, extracted (`@mozilla/readability`), sanitized (`DOMPurify`), and image-optimized (`sharp` WebP <= 800px) in GitHub Actions via `scripts/build-feeds.mjs`, outputting `public/data/catalog.json` and `public/data/images/*`. The browser only fetches same-origin static assets from GitHub Pages.
-3. **Mobile-First & Airplane-Mode Safe:**
-   - Primary viewport target is `390x844` (mobile portrait), scaling cleanly to desktop.
-   - App shell must precache via `vite-plugin-pwa` (Workbox Cache-First).
-   - Structured data (editions, articles, reading progress, bookmarks, highlights) lives in **IndexedDB via Dexie.js**.
-   - Compressed article images live in **Cache Storage** (`preflight-images-v1`) so the Service Worker serves them seamlessly in airplane mode.
-   - Enforce a **45 MB hard cap** per flight pack and call `navigator.storage.persist()` on first sync to protect against iOS Safari eviction.
-4. **Editorial Magazine Feel:**
-   - Never render a bare utilitarian RSS link list.
-   - Promote a high-res landscape story to an **Edition Cover Hero**, group remaining pieces into **Topic Chapters**, show deterministic reading-time badges (`wordCount / 220`), and support Light, Sepia, and true OLED Cabin-Dim Dark themes.
-5. **Security & Offline Grace:**
-   - All article HTML must already be sanitized with `DOMPurify` during build; never inject unsanitized HTML.
-   - Intercept external `<a href>` clicks inside articles while offline and display a non-destructive toast ("Offline — link copied or queued for landing") instead of navigating to a browser offline error page.
+1. **Zero Backend & Zero Subscriptions:** Everything runs statically on GitHub Pages (`/Preflight/`). Never introduce paid APIs, server databases, user accounts, or runtime AI calls.
+2. **CORS-Free Static Ingestion:** RSS feeds are fetched, extracted (`@mozilla/readability`), sanitized (`DOMPurify`), and image-optimized (`sharp` WebP <= 800px) in GitHub Actions via `scripts/build-feeds.mjs`, outputting `public/data/catalog.json` and `public/data/images/*`.
+3. **Offline-First & Airplane-Mode Safe:**
+   - App shell precaches via `vite-plugin-pwa` (Workbox Cache-First) and never blocks startup on network requests.
+   - Structured data lives in **IndexedDB via Dexie.js** (`preflight-db`); compressed article images live in **Cache Storage** (`preflight-images-v1`).
+   - Enforce a **45 MB hard cap** per flight pack and call `navigator.storage.persist()` on first sync.
+4. **Privacy-First Anonymous Analytics (Baked In):**
+   - Every new user-facing feature must emit anonymous, zero-PII events via `src/lib/analytics.ts` (never log article URLs with tokens, emails, IPs, or personal identifiers).
+   - Events queue locally in Dexie (`analyticsQueue`) so offline usage is captured safely and only flushed when online if `VITE_ANALYTICS_URL` is configured.
+5. **Dual-Viewport Regression Testing (Mandatory Gate):**
+   - Every new feature or UI change must add or update Playwright tests in `e2e/` covering **both** `mobile` (`390x844`) and `desktop` (`1280x800`) viewports.
+   - Maintain a growing regression suite so prior features never silently break.
 
-## Workflow Protocol (Every Run)
-1. Read `CONTEXT.md` and `TASKS.md`.
-2. Pick **one** highest-priority unblocked task from `TASKS.md` (`Queue`), move it to `In Progress`, and implement it completely.
-3. Verify before marking `Done`:
-   - Run `npm run build` (must exit 0 with zero TypeScript or Vite errors).
-   - If UI or offline caching changed, run Playwright checks (once `T7` is present).
-4. Move completed task to `Done` in `TASKS.md` with a concise 1-line summary and update `CONTEXT.md` if schemas or file paths changed.
-5. Never commit `node_modules/`, secrets, or broken builds to `main`.
+## Mandatory 6-Step Execution Protocol (Every Run)
+
+### Step 0 — Audit & Triage (Prevent Duplicate Effort)
+1. Read `CONTEXT.md`, `TASKS.md`, and the last 5 rows of `RUN_LOG.md`.
+2. Inspect `git log -n 5 --stat` and check existing files in `src/` and `e2e/`.
+3. **Reconcile `TASKS.md` first:**
+   - If a queued task is already implemented and verified in the repo, move it to `Done` immediately (never redo finished work).
+   - If a blocking bug, missing dependency, or failing regression exists, you may reprioritize `Queue` (and log why in `CONTEXT.md`).
+
+### Step 1 — Right-Sized Chunk Selection
+1. Always resume any task currently in `In Progress` before picking from `Queue`.
+2. Scope your work to **one small, completable chunk** that finishes comfortably inside a 15-minute window.
+3. If the next task is too large for one run, split it cleanly into sub-tasks (e.g., `T3a`, `T3b`) in `TASKS.md` and take only the first sub-task.
+4. Move the active task to `In Progress` right away.
+
+### Step 2 — Implement, Instrument & Test
+1. Implement the scoped chunk cleanly, reusing existing hooks and components (`src/lib/useOnlineStatus.ts`, `src/components/SavedLibrary.tsx`, etc.).
+2. Instrument key interactions with `trackEvent(...)` from `src/lib/analytics.ts` (once `T2b` is built).
+3. Add or update Playwright E2E regression tests in `e2e/` for **both** mobile (`390x844`) and desktop (`1280x800`).
+4. Run `npm run build` and (once `playwright.config.ts` exists) `npm run test:e2e`.
+
+### Step 3 — Graceful Time-Cap Handoff
+- If you are approaching the run time limit or hit an unresolved blocker:
+  - Do **not** leave broken TypeScript or half-deleted files.
+  - Keep the task in `In Progress` in `TASKS.md` and add a `**Handoff:**` bullet stating exactly what is done, what remains, and which file/line the next run should resume from.
+  - Record the roadblock in `CONTEXT.md` under **Known Roadblocks & Gotchas**.
+
+### Step 4 — Self-Improving `CONTEXT.md` Update
+- Before finishing, update `CONTEXT.md` with:
+  - Any new files, schemas, or exports added.
+  - Key architectural decisions made and why.
+  - Any build/CI/browser gotchas discovered and how they were solved (prune obsolete notes so `CONTEXT.md` stays concise and high-signal).
+
+### Step 5 — User-Facing `README.md` Sync
+- Whenever a run ships a user-facing capability, update the `## What Preflight Does` section in `README.md` in plain, traveler-friendly language so the README always reflects what the live app actually does today.
+
+### Step 6 — Close Out Task
+- If `npm run build` and `npm run test:e2e` pass and all acceptance criteria are met, move the task from `In Progress` to `Done` in `TASKS.md` with a 1-line summary.

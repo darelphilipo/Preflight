@@ -1,21 +1,18 @@
-# Preflight — Mobile Browser-Only Offline Magazine
+# Preflight — Your Offline Reading Companion for Flights
 
-Preflight curates RSS feeds into a static, CORS-free offline magazine edition hosted on **GitHub Pages**, built autonomously with **OpenCode v2** and **GitHub Actions**.
+**Live App:** https://darelphilipo.github.io/Preflight/
 
-## 5-Minute GitHub Setup
+Preflight is a free, zero-login, mobile-first browser app that packs curated news and longreads into a calm, magazine-style offline edition before you board—so you can read with images and zero dead links in airplane mode.
 
-1. **Create a new GitHub repo** named `preflight` and push this starter folder to `main`.
-2. **Add your OpenCode secret:** Go to **Settings → Secrets and variables → Actions → New repository secret** and add `OPENCODE_KEY`.
-3. **Enable GitHub Pages & Action write permissions:**
-   - **Settings → Pages → Build and deployment → Source:** `GitHub Actions`
-   - **Settings → Actions → General → Workflow permissions:** `Read and write permissions` + check **Allow GitHub Actions to create and approve pull requests**
-4. **Kick off your first runs:**
-   - Go to **Actions → Sync RSS Feeds → Run workflow** to generate your first `public/data/catalog.json` + compressed WebP images.
-   - Go to **Actions → OpenCode Autopilot → Run workflow** (leave `task_hint` blank or enter `T1`) to let OpenCode scaffold the mobile PWA shell.
-   - Or open any GitHub Issue and comment `/opencode <your instruction>` to trigger **OpenCode GitHub Bot** from your phone.
+## What Preflight Does
+*(Automatically kept up to date by OpenCode as features ship)*
+- **Installable Mobile PWA Shell:** Runs directly in Chrome, Firefox, or Safari with Light, Paper Sepia, and Cabin-Dim OLED Dark themes plus offline status detection.
+- **Automated Static RSS Catalog:** Refreshes curated Tech, Science, Design, World, and Longreads feeds every 6 hours with full-article extraction and compressed WebP images (no CORS issues, no backend servers).
+- **Coming Next:** One-tap flight-duration packing (`1h / 3h / 6h+`), verified offline image caching, magazine cover & chapter view, distraction-free reader with scroll resume, and zero-lock-in Markdown highlight export.
 
-## Included Workflows
-- `.github/workflows/sync-feeds.yml` — Fetches curated RSS feeds from `feeds.json` every 6 hours, extracts full articles with Readability, sanitizes HTML with DOMPurify, compresses images to WebP (<= 800px), and triggers Pages deploy.
-- `.github/workflows/deploy-pages.yml` — Builds and deploys the static PWA to GitHub Pages.
-- `.github/workflows/opencode-autopilot.yml` — Runs `@opencode/cli@latest` (`opencode/deepseek-v4.1-flash-free`) every 6 hours against `TASKS.md`, with `wip/opencode-checkpoint` fallback if a build fails.
-- `.github/workflows/opencode-bot.yml` — Listens for `/opencode ...` comments from the repo owner on Issues/PRs and opens a PR with the requested changes.
+---
+
+## Autonomous Build & Operations Setup
+- **Feed Sync:** `.github/workflows/sync-feeds.yml` runs every 6 hours via `scripts/build-feeds.mjs` and deploys updated static feeds to GitHub Pages.
+- **Autopilot:** `.github/workflows/opencode-autopilot.yml` runs `@opencode/cli@latest` (`opencode/deepseek-v4.1-flash-free`) every 6 hours against `TASKS.md`, enforces dual-viewport Playwright regression tests (`390x844` mobile + `1280x800` desktop), updates `CONTEXT.md` and `README.md`, and logs duration, timeouts, and token usage to `RUN_LOG.md`.
+- **Interactive Bot:** Comment `/opencode <instruction>` on any GitHub Issue or PR to trigger `.github/workflows/opencode-bot.yml` from your phone.
