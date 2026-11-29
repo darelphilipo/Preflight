@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .vite/
+public/data/
 playwright-report/
 test-results/
 .env

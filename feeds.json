@@ -1,11 +1,12 @@
 {
-  "version": 1,
-  "maxTotalImageMB": 35,
+  "version": 2,
+  "maxTotalImageMB": 38,
   "maxImageWidthPx": 800,
   "topics": [
     {
       "id": "tech",
-      "name": "Tech",
+      "name": "Tech & Engineering",
+      "minWords": 120,
       "feeds": [
         {
           "id": "ars-technica",
@@ -17,13 +18,26 @@
           "id": "the-verge",
           "name": "The Verge",
           "url": "https://www.theverge.com/rss/index.xml",
-          "maxItems": 6
+          "maxItems": 5
+        },
+        {
+          "id": "hn-top",
+          "name": "Hacker News",
+          "url": "https://hnrss.org/frontpage?points=100",
+          "maxItems": 5
+        },
+        {
+          "id": "rest-of-world",
+          "name": "Rest of World",
+          "url": "https://restofworld.org/feed/latest",
+          "maxItems": 5
         }
       ]
     },
     {
       "id": "science",
-      "name": "Science",
+      "name": "Science & Space",
+      "minWords": 120,
       "feeds": [
         {
           "id": "quanta",
@@ -41,7 +55,8 @@
     },
     {
       "id": "design",
-      "name": "Design",
+      "name": "Design & Craft",
+      "minWords": 120,
       "feeds": [
         {
           "id": "smashing",
@@ -59,13 +74,20 @@
     },
     {
       "id": "world",
-      "name": "World",
+      "name": "World News",
+      "minWords": 120,
       "feeds": [
         {
           "id": "bbc-world",
           "name": "BBC World",
           "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
           "maxItems": 6
+        },
+        {
+          "id": "al-jazeera",
+          "name": "Al Jazeera",
+          "url": "https://www.aljazeera.com/xml/rss/all.xml",
+          "maxItems": 5
         },
         {
           "id": "npr-news",
@@ -77,12 +99,13 @@
     },
     {
       "id": "longreads",
-      "name": "Longreads",
+      "name": "Deep Longreads",
+      "minWords": 250,
       "feeds": [
         {
           "id": "aeon",
           "name": "Aeon Essays",
-          "url": "https://aeon.co/feed.rss",
+          "url": "https://aeon.co/feed",
           "maxItems": 4
         },
         {
@@ -90,6 +113,25 @@
           "name": "Longreads",
           "url": "https://longreads.com/feed/",
           "maxItems": 4
+        }
+      ]
+    },
+    {
+      "id": "breaks",
+      "name": "Light Breaks",
+      "minWords": 5,
+      "feeds": [
+        {
+          "id": "xkcd",
+          "name": "xkcd",
+          "url": "https://xkcd.com/rss.xml",
+          "maxItems": 5
+        },
+        {
+          "id": "lifehacker",
+          "name": "Lifehacker",
+          "url": "https://lifehacker.com/rss",
+          "maxItems": 5
         }
       ]
     }

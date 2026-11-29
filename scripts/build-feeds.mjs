@@ -10,12 +10,20 @@ import sharp from "sharp";
 const ROOT = process.cwd();
 const FEEDS_FILE = path.join(ROOT, "feeds.json");
 const DATA_DIR = path.join(ROOT, "public", "data");
+const TOPICS_DIR = path.join(DATA_DIR, "topics");
 const IMG_DIR = path.join(DATA_DIR, "images");
-const CATALOG_FILE = path.join(DATA_DIR, "catalog.json");
+const INDEX_FILE = path.join(DATA_DIR, "index.json");
 
-const USER_AGENT = "PreflightRSSBot/1.0 (+https://github.com/darelphilipo/preflight)";
+const USER_AGENT = "PreflightRSSBot/2.0 (+https://github.com/darelphilipo/Preflight)";
 const FETCH_TIMEOUT_MS = 12000;
 const WORDS_PER_MINUTE = 220;
+
+const PAYWALL_PATTERNS = [
+  /subscribe to continue reading/i,
+  /create a free account to read/i,
+  /this article is for subscribers only/i,
+  /sign in to read the full/i,
+];
 
 const xmlParser = new XMLParser({
   ignoreAttributes: false,
@@ -72,20 +80,23 @@ function stripTags(html) {
   return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 }
 
+function looksPaywalled(text) {
+  return PAYWALL_PATTERNS.some((re) => re.test(text));
+}
+
 function sanitizeHtml(rawHtml, baseUrl) {
   const dom = new JSDOM(`<!doctype html><html><body>${rawHtml}</body></html>`, { url: baseUrl });
   const DOMPurify = createDOMPurify(dom.window);
-  const clean = DOMPurify.sanitize(dom.window.document.body.innerHTML, {
+  return DOMPurify.sanitize(dom.window.document.body.innerHTML, {
     FORBID_TAGS: ["script", "style", "iframe", "form", "input", "button", "noscript"],
     FORBID_ATTR: ["style", "onclick", "onerror", "onload"],
   });
-  return clean;
 }
 
-async function extractFullArticle(url, fallbackHtml) {
+async function extractFullArticle(url, fallbackHtml, skipFullFetch) {
   const fallbackWords = stripTags(fallbackHtml || "").split(/\s+/).filter(Boolean).length;
-  if (fallbackWords >= 200) {
-    return { html: fallbackHtml, byline: "" };
+  if (skipFullFetch || fallbackWords >= 220) {
+    return { html: fallbackHtml || "", byline: "" };
   }
   try {
     const res = await fetchWithTimeout(url);
@@ -121,7 +132,7 @@ async function downloadAndCompressImage(imgUrl, maxWidthPx, budgetState) {
     if (!contentType.startsWith("image/") || contentType.includes("svg")) return null;
 
     const rawBuf = Buffer.from(await res.arrayBuffer());
-    if (rawBuf.byteLength < 1024) return null; // skip 1x1 tracking pixels
+    if (rawBuf.byteLength < 1024) return null;
 
     const outBuf = await sharp(rawBuf)
       .rotate()
@@ -186,20 +197,24 @@ async function localizeImages(cleanHtml, articleUrl, maxWidthPx, budgetState) {
 
 async function main() {
   const config = JSON.parse(await fs.readFile(FEEDS_FILE, "utf-8"));
-  await fs.rm(IMG_DIR, { recursive: true, force: true });
+  await fs.rm(DATA_DIR, { recursive: true, force: true });
+  await fs.mkdir(TOPICS_DIR, { recursive: true });
   await fs.mkdir(IMG_DIR, { recursive: true });
 
   const budgetState = {
-    maxBytes: (config.maxTotalImageMB || 35) * 1024 * 1024,
+    maxBytes: (config.maxTotalImageMB || 38) * 1024 * 1024,
     usedBytes: 0,
     seen: new Map(),
   };
 
-  const articles = [];
-  const topicSummaries = [];
+  const generatedAt = new Date().toISOString();
+  const topicIndex = [];
+  let totalArticles = 0;
 
   for (const topic of config.topics) {
-    let topicCount = 0;
+    const topicArticles = [];
+    const minWords = topic.minWords ?? 120;
+
     for (const feed of topic.feeds) {
       console.log(`Fetching [${topic.id}] ${feed.name}...`);
       try {
@@ -220,7 +235,12 @@ async function main() {
             extractText(item.description) ||
             extractText(item.summary);
 
-          const { html: extractedHtml, byline } = await extractFullArticle(link, fallbackHtml);
+          const skipFullFetch = feed.id === "xkcd";
+          const { html: extractedHtml, byline } = await extractFullArticle(
+            link,
+            fallbackHtml,
+            skipFullFetch
+          );
           const cleanHtml = sanitizeHtml(extractedHtml, link);
           const localized = await localizeImages(
             cleanHtml,
@@ -231,15 +251,16 @@ async function main() {
 
           const plainText = stripTags(localized.html);
           const wordCount = plainText.split(/\s+/).filter(Boolean).length;
-          if (wordCount < 60) continue;
+          const hasComicImage = feed.id === "xkcd" && localized.imageUrls.length > 0;
+          if (!hasComicImage && (wordCount < minWords || looksPaywalled(plainText))) continue;
 
           const readMinutes = Math.max(1, Math.round(wordCount / WORDS_PER_MINUTE));
-          const publishedRaw = item.pubDate || item.published || item.updated || new Date().toISOString();
+          const publishedRaw = item.pubDate || item.published || item.updated || generatedAt;
           const publishedAt = Number.isNaN(Date.parse(publishedRaw))
-            ? new Date().toISOString()
+            ? generatedAt
             : new Date(publishedRaw).toISOString();
 
-          articles.push({
+          topicArticles.push({
             id: shortHash(link),
             topicId: topic.id,
             sourceId: feed.id,
@@ -256,27 +277,47 @@ async function main() {
             readMinutes,
             estimatedBytes: Buffer.byteLength(localized.html, "utf-8") + localized.imageBytes,
           });
-          topicCount += 1;
         }
       } catch (err) {
         console.warn(`  [feed-skipped] ${feed.name}: ${err.message}`);
       }
     }
-    topicSummaries.push({ id: topic.id, name: topic.name, articleCount: topicCount });
+
+    topicArticles.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+    const topicPayload = {
+      generatedAt,
+      topic: { id: topic.id, name: topic.name },
+      articles: topicArticles,
+    };
+    const topicFileRel = `./data/topics/${topic.id}.json`;
+    await fs.writeFile(
+      path.join(TOPICS_DIR, `${topic.id}.json`),
+      JSON.stringify(topicPayload),
+      "utf-8"
+    );
+
+    const estimatedBytes = topicArticles.reduce((sum, a) => sum + a.estimatedBytes, 0);
+    topicIndex.push({
+      id: topic.id,
+      name: topic.name,
+      articleCount: topicArticles.length,
+      estimatedBytes,
+      file: topicFileRel,
+    });
+    totalArticles += topicArticles.length;
   }
 
-  articles.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
-
-  const catalog = {
-    generatedAt: new Date().toISOString(),
+  const indexPayload = {
+    version: 2,
+    generatedAt,
+    totalArticles,
     totalImagesBytes: budgetState.usedBytes,
-    topics: topicSummaries,
-    articles,
+    topics: topicIndex,
   };
 
-  await fs.writeFile(CATALOG_FILE, JSON.stringify(catalog, null, 2), "utf-8");
+  await fs.writeFile(INDEX_FILE, JSON.stringify(indexPayload, null, 2), "utf-8");
   console.log(
-    `Done: ${articles.length} articles, ${(budgetState.usedBytes / (1024 * 1024)).toFixed(2)} MB images.`
+    `Done: ${totalArticles} articles across ${topicIndex.length} topics, ${(budgetState.usedBytes / (1024 * 1024)).toFixed(2)} MB images.`
   );
 }
 
