@@ -54,3 +54,5 @@ You are building **Preflight**, a mobile-first, 100% browser-only offline magazi
 
 ### Step 6 — Close Out Task
 - If `npm run build` and `npm run test:e2e` pass and all acceptance criteria are met, move the task from `In Progress` to `Done` in `TASKS.md` with a 1-line summary.
+
+6. **Never edit `.github/workflows/`:** GitHub Actions' `GITHUB_TOKEN` cannot push workflow files—never create or modify files under `.github/workflows/`.
