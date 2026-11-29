@@ -305,7 +305,9 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
               "story",
               "stories"
             )} on this device.`
-          : "Edition saved — every article still reads offline."
+          : packed.status === "partial"
+            ? "Edition saved — every article still reads offline."
+            : "Nothing could be packed — no story made it into this edition. Try again on Wi-Fi."
       );
     } catch (error) {
       setState("error");

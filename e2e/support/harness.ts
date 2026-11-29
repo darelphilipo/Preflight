@@ -94,6 +94,30 @@ export const THEMES = [
 ] as const;
 
 /* -------------------------------------------------------------------------- */
+/*  Cache Storage helpers (T2c / T3c)                                          */
+/* -------------------------------------------------------------------------- */
+
+/** Cache Storage buckets the packer owns (must match `src/lib/flightPacker.ts`). */
+export const IMAGE_CACHE = "preflight-images-v1";
+export const CATALOG_CACHE = "preflight-catalog-v1";
+
+/** Paths of every entry in the packer's two Cache Storage buckets. */
+export async function readCachePaths(
+  page: Page
+): Promise<{ images: string[]; catalog: string[] }> {
+  return page.evaluate(async ({ imageCache, catalogCache }) => {
+    const toPath = (request: Request) => new URL(request.url).pathname;
+    const images = await caches.open(imageCache);
+    const catalog = await caches.open(catalogCache);
+
+    return {
+      images: (await images.keys()).map(toPath),
+      catalog: (await catalog.keys()).map(toPath),
+    };
+  }, { imageCache: IMAGE_CACHE, catalogCache: CATALOG_CACHE });
+}
+
+/* -------------------------------------------------------------------------- */
 /*  IndexedDB helpers (T2b)                                                    */
 /* -------------------------------------------------------------------------- */
 

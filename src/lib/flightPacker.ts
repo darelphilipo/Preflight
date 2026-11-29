@@ -86,7 +86,7 @@ export interface TopicPayload {
   articles: CatalogArticle[];
 }
 
-export type PackErrorCode = "network" | "http" | "empty";
+export type PackErrorCode = "network" | "http" | "empty" | "invalid";
 
 export class PackError extends Error {
   readonly code: PackErrorCode;
@@ -131,13 +131,37 @@ function emptyProgress(): PackProgress {
 /* -------------------------------------------------------------------------- */
 
 /**
- * Catalog payloads use relative paths (`./data/...`). Resolve them against the
- * document base so GitHub Pages' `/Preflight/` sub-path is preserved.
+ * The app's public base as an absolute URL, always ending in a single `/`.
+ *
+ * `import.meta.env.BASE_URL` is the *build-time* base (`/Preflight/` on GitHub
+ * Pages), which is the only value that is correct no matter which URL the page
+ * happened to be loaded from. `document.baseURI` is deliberately NOT used: it
+ * follows the current document URL, so `/Preflight` (no trailing slash) or a
+ * nested route such as `/Preflight/nested/route/` would resolve `./data/...`
+ * to a 404.
+ */
+function publicBaseUrl(): string {
+  const raw = (import.meta.env.BASE_URL || "/").trim();
+  const withSlash = raw.endsWith("/") ? raw : `${raw}/`;
+
+  // A fully-qualified base (assets on a CDN) is already absolute.
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(withSlash)) return withSlash;
+
+  const origin =
+    typeof window === "undefined" ? "http://localhost" : window.location.origin;
+  const path = withSlash.startsWith("/") ? withSlash : `/${withSlash}`;
+
+  return `${origin}${path}`;
+}
+
+/**
+ * Resolve a catalog-relative path (`./data/...`) against the configured base,
+ * so GitHub Pages' `/Preflight/` sub-path is preserved even when the page URL
+ * has no trailing slash or lives on a nested route. Absolute URLs pass through.
  */
 function resolveUrl(path: string): string {
-  const base = typeof document === "undefined" ? "http://localhost/" : document.baseURI;
   try {
-    return new URL(path, base).toString();
+    return new URL(path, publicBaseUrl()).toString();
   } catch {
     return path;
   }
@@ -153,49 +177,117 @@ async function openCache(name: string): Promise<Cache | null> {
   }
 }
 
+/* -------------------------------------------------------------------------- */
+/*  Catalog validation                                                         */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Cheap structural guards. A captive portal answers *everything* with its own
+ * HTML login page and HTTP 200, so `response.ok` proves nothing — the payload
+ * has to look like a catalog before it is trusted or cached.
+ */
+function isCatalogIndexShape(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  const topics = (value as { topics?: unknown }).topics;
+  return Array.isArray(topics);
+}
+
+function isTopicPayloadShape(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  const payload = value as { topic?: unknown; articles?: unknown };
+  return Boolean(payload.topic) && Array.isArray(payload.articles);
+}
+
+/** Parse + validate catalog text. Never lets a raw `SyntaxError` escape. */
+function parseCatalogJson<T>(
+  path: string,
+  text: string,
+  validate?: (value: unknown) => boolean
+): T {
+  let parsed: unknown;
+
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    throw new PackError("invalid", `${path} did not contain valid JSON`, { cause: error });
+  }
+
+  if (validate && !validate(parsed)) {
+    throw new PackError("invalid", `${path} did not look like a catalog payload`);
+  }
+
+  return parsed as T;
+}
+
+async function readCachedCatalog<T>(
+  cache: Cache | null,
+  url: string,
+  path: string,
+  validate?: (value: unknown) => boolean
+): Promise<T | null> {
+  try {
+    const cached = await cache?.match(url);
+    if (!cached) return null;
+
+    const text = await cached.text();
+    return parseCatalogJson<T>(path, text, validate);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Fetch a JSON payload and mirror it into the catalog cache.
  *
- * If the network fails, a previously cached copy is used instead, so re-packing
- * an already-visited topic works even in airplane mode.
+ * Order matters: the body is parsed and validated *before* anything is written
+ * to Cache Storage, so an airport captive portal's HTML 200 can never poison the
+ * offline copy. If the network fails (or answers with garbage) a previously
+ * cached copy is used instead, so re-packing an already-visited topic works even
+ * in airplane mode.
  */
-async function readCatalogJson<T>(path: string): Promise<T> {
+async function readCatalogJson<T>(
+  path: string,
+  validate?: (value: unknown) => boolean
+): Promise<T> {
   const url = resolveUrl(path);
   const cache = await openCache(CATALOG_CACHE_NAME);
-  let text: string;
 
   try {
     const response = await fetch(url, { headers: { accept: "application/json" } });
     if (!response.ok) {
       throw new PackError("http", `${path} responded with ${response.status}`);
     }
-    text = await response.text();
+
+    const text = await response.text();
+    const parsed = parseCatalogJson<T>(path, text, validate);
+
+    if (cache) {
+      try {
+        await cache.put(
+          url,
+          new Response(text, { headers: { "content-type": "application/json" } })
+        );
+      } catch {
+        // A full cache must never fail the pack: the in-memory copy still works.
+      }
+    }
+
+    return parsed;
   } catch (error) {
+    // A definitive HTTP failure is not masked by stale cache data.
+    if (error instanceof PackError && error.code === "http") throw error;
+
+    const cached = await readCachedCatalog<T>(cache, url, path, validate);
+    if (cached !== null) return cached;
+
     if (error instanceof PackError) throw error;
-
-    const cached = await cache?.match(url);
-    if (cached) return (await cached.json()) as T;
-
     throw new PackError("network", `Could not load ${path}`, { cause: error });
   }
-
-  if (cache) {
-    try {
-      await cache.put(
-        url,
-        new Response(text, { headers: { "content-type": "application/json" } })
-      );
-    } catch {
-      // A full cache must never fail the pack: the in-memory copy still works.
-    }
-  }
-
-  return JSON.parse(text) as T;
 }
 
 /** Load the topic index. Small enough to always fetch before packing. */
 export async function fetchCatalogIndex(): Promise<CatalogIndex> {
-  return readCatalogJson<CatalogIndex>(INDEX_PATH);
+  return readCatalogJson<CatalogIndex>(INDEX_PATH, isCatalogIndexShape);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -281,9 +373,18 @@ interface ImageVerdict {
   bytes: number;
 }
 
+/** Only a real `image/*` body counts — an HTML 200 is a captive portal, not a photo. */
+function isImageContentType(value: string | null | undefined): boolean {
+  return typeof value === "string" && value.trim().toLowerCase().startsWith("image/");
+}
+
 /**
  * Cache one image. Never throws: a broken image is simply `{ ok: false }`.
- * `remainingBytes` enforces the 45 MB ceiling across the whole edition.
+ *
+ * `remainingBytes` enforces the 45 MB ceiling across the whole edition — on
+ * cache *hits* too, so a previously cached image can never push a new edition
+ * over budget. Anything that fails the content-type or size check is deleted
+ * from the cache instead of being counted as verified.
  */
 async function verifyImage(
   url: string,
@@ -296,21 +397,35 @@ async function verifyImage(
     const existing = await cache.match(absolute);
     if (existing) {
       const blob = await existing.clone().blob();
+      const type = existing.headers.get("content-type") ?? blob.type;
+
+      if (!isImageContentType(type) || blob.size === 0 || blob.size > remainingBytes) {
+        // Captive-portal HTML, an empty body, or an image that no longer fits
+        // the budget: never verify it, and reclaim the space.
+        await cache.delete(absolute).catch(() => false);
+        return { ok: false, bytes: 0 };
+      }
+
       return { ok: true, bytes: blob.size };
     }
 
     const response = await fetch(absolute);
     if (!response.ok) return { ok: false, bytes: 0 };
 
+    // A portal that answers with `200 text/html` must never be cached as an image.
+    const contentType = response.headers.get("content-type");
+    if (!isImageContentType(contentType)) return { ok: false, bytes: 0 };
+
     const blob = await response.blob();
     if (blob.size === 0) return { ok: false, bytes: 0 };
+    if (!isImageContentType(blob.type || contentType)) return { ok: false, bytes: 0 };
     if (blob.size > remainingBytes) return { ok: false, bytes: 0 };
 
     await cache.put(
       absolute,
       new Response(blob, {
         headers: {
-          "content-type": blob.type || "image/webp",
+          "content-type": contentType ?? blob.type ?? "image/webp",
           "content-length": String(blob.size),
         },
       })
@@ -320,6 +435,40 @@ async function verifyImage(
   } catch {
     return { ok: false, bytes: 0 };
   }
+}
+
+/**
+ * Delete every image in `preflight-images-v1` that the active edition does not
+ * own, and return how many entries were removed.
+ *
+ * Preflight keeps exactly one edition on the device, so the previous flight's
+ * images are dead weight. Pruning after the Dexie swap is what keeps repeated
+ * packs (and a switch to image-lite) safely under the 45 MB ceiling instead of
+ * letting Cache Storage creep upward flight after flight.
+ */
+export async function pruneImageCache(keepUrls: Iterable<string> = []): Promise<number> {
+  const cache = await openCache(IMAGE_CACHE_NAME);
+  if (!cache) return 0;
+
+  const keep = new Set<string>();
+  for (const url of keepUrls) keep.add(resolveUrl(url));
+
+  let removed = 0;
+
+  try {
+    for (const request of await cache.keys()) {
+      if (keep.has(request.url)) continue;
+      try {
+        if (await cache.delete(request)) removed += 1;
+      } catch {
+        // A single undeletable entry must never fail the pack.
+      }
+    }
+  } catch {
+    return removed;
+  }
+
+  return removed;
 }
 
 async function requestPersistence(): Promise<boolean> {
@@ -354,6 +503,8 @@ export interface PackResult {
   totalBytes: number;
   verifiedImageCount: number;
   totalImages: number;
+  /** Stale images removed from Cache Storage after the edition swap. */
+  prunedImages: number;
   topics: string[];
   persisted: boolean;
   durationMs: number;
@@ -402,19 +553,36 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
 
     const settled = await Promise.allSettled(
       chosen.map((topic) =>
-        readCatalogJson<TopicPayload>(topic.file || `./data/topics/${topic.id}.json`)
+        readCatalogJson<TopicPayload>(
+          topic.file || `./data/topics/${topic.id}.json`,
+          isTopicPayloadShape
+        )
       )
     );
 
     const payloads: TopicPayload[] = [];
+    let firstFailure: PackError | null = null;
+
     for (const outcome of settled) {
-      if (outcome.status === "fulfilled") payloads.push(outcome.value);
+      if (outcome.status === "fulfilled") {
+        payloads.push(outcome.value);
+      } else if (!firstFailure && outcome.reason instanceof PackError) {
+        firstFailure = outcome.reason;
+      }
+
       progress.topicsDone += 1;
       report({ ...progress });
     }
 
     if (payloads.length === 0) {
-      throw new PackError("empty", "No topic data could be loaded. Try again on Wi-Fi.");
+      // Keep the *real* reason (a captive-portal `invalid`, a dead `http`, a
+      // `network` drop) so `pack_failed` is diagnosable, but keep the wording
+      // human: the traveller only needs to know to try again on Wi-Fi.
+      throw new PackError(
+        firstFailure?.code ?? "empty",
+        "No topic data could be loaded. Try again on Wi-Fi.",
+        { cause: firstFailure ?? undefined }
+      );
     }
 
     const plan = planPack(payloads, flightMinutes, maxBytes);
@@ -494,6 +662,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       articleCount: articleRows.length,
       verifiedImageCount,
       status,
+      imageUrls,
     };
 
     await db.transaction("rw", db.editions, db.articles, async () => {
@@ -503,6 +672,10 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       await db.editions.put(edition);
       await db.articles.bulkPut(articleRows);
     });
+
+    // Only now that the swap committed may the old flight's images go: a failed
+    // pack must never leave the traveller with an edition whose bytes vanished.
+    const prunedImages = await pruneImageCache(imageUrls);
 
     await Promise.all([
       setPreference("selectedTopics", chosen.map((topic) => topic.id)).catch(() => {}),
@@ -522,6 +695,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       flightMinutes,
       imageMode,
       durationMs,
+      prunedImages,
     });
 
     progress.phase = "done";
@@ -535,6 +709,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       totalBytes: edition.totalBytes,
       verifiedImageCount,
       totalImages: imageUrls.length,
+      prunedImages,
       topics: chosen.map((topic) => topic.id),
       persisted,
       durationMs,
