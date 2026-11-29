@@ -1,0 +1,192 @@
+import { expect, test } from "@playwright/test";
+import { mockCatalog, packAndOpenMagazine, waitForBoardingCard } from "./support/catalogFixture";
+import {
+  expectNoErrors,
+  expectNoHorizontalOverflow,
+  gotoApp,
+  primaryNav,
+  waitForAnalyticsEvent,
+  watchForErrors,
+} from "./support/harness";
+
+/**
+ * T4 — Mode 2 magazine cover, chapters, read dimming and instant offline search.
+ *
+ * Every assertion here runs twice: on the `mobile` project (390x844) and on
+ * `desktop` (1280x800). The service worker is blocked so `page.route` can serve
+ * the catalog, while Cache Storage and IndexedDB still behave for real.
+ *
+ * The fixture always packs `tech story 1`, `science story 1`, `tech story 2`, so
+ * the cover is `tech story 1` and the story list starts with two cards.
+ */
+
+test.use({ serviceWorkers: "block" });
+
+async function openPackedEdition(page: import("@playwright/test").Page): Promise<void> {
+  await mockCatalog(page);
+  await gotoApp(page);
+  await waitForBoardingCard(page);
+  await packAndOpenMagazine(page);
+}
+
+test.describe("edition cover", () => {
+  test("renders the cover story, time left, chapters and story cards", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await openPackedEdition(page);
+
+    // Masthead: remaining reading time comes from the unread story minutes.
+    await expect(page.getByTestId("edition-time-left")).toContainText("42m");
+    await expect(page.getByTestId("edition-summary")).toContainText("3 stories");
+    await expect(page.getByTestId("edition-summary")).toContainText("2 topics");
+
+    // The newest story is the front page, with its source and reading time.
+    const cover = page.getByTestId("cover-story");
+    await expect(cover.getByTestId("cover-title")).toHaveText("tech story 1");
+    await expect(cover).toContainText("Ars Technica");
+    await expect(cover).toContainText("14 min read");
+    await expect(cover.getByTestId("cover-image")).toBeVisible();
+
+    // Chapters expose the whole edition, newest story included.
+    await expect(page.getByTestId("chapter-all")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("chapter-tech")).toContainText("2");
+    await expect(page.getByTestId("chapter-science")).toContainText("1");
+
+    // The cover story is not duplicated in the list.
+    const list = page.getByTestId("story-list").locator("li");
+    await expect(list).toHaveCount(2);
+    await expect(page.getByTestId("story-science-1")).toBeVisible();
+    await expect(page.getByTestId("story-tech-2")).toBeVisible();
+    await expect(page.getByTestId("story-tech-1")).toHaveCount(0);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("filters by chapter, dims finished stories and shrinks with Hide read", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await openPackedEdition(page);
+
+    // Chapter filtering narrows the list to one topic.
+    await page.getByTestId("chapter-science").click();
+    await expect(page.getByTestId("chapter-science")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("story-list").locator("li")).toHaveCount(1);
+    await expect(page.getByTestId("story-science-1")).toBeVisible();
+    await expect(page.getByTestId("story-tech-2")).toHaveCount(0);
+
+    const selected = await waitForAnalyticsEvent(page, "chapter_selected");
+    expect(selected.props).toMatchObject({ topicId: "science" });
+
+    await page.getByTestId("chapter-all").click();
+    await expect(page.getByTestId("story-list").locator("li")).toHaveCount(2);
+
+    // Finishing a story dims it and takes its minutes off the clock.
+    await page.getByTestId("mark-read-science-1").click();
+    await expect(page.getByTestId("story-science-1")).toHaveAttribute("data-read", "true");
+    await expect(page.getByTestId("mark-read-science-1")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("edition-time-left")).toContainText("28m");
+    await expect(page.getByTestId("edition-summary")).toContainText("1 read");
+
+    const marked = await waitForAnalyticsEvent(page, "story_marked_read");
+    expect(marked.props).toMatchObject({ read: true, topicId: "science" });
+
+    // Hide read actually removes it from the edition.
+    await page.getByTestId("hide-read").click();
+    await expect(page.getByTestId("hide-read")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("story-science-1")).toHaveCount(0);
+    await expect(page.getByTestId("story-list").locator("li")).toHaveCount(1);
+
+    const hidden = await waitForAnalyticsEvent(page, "hide_read_toggled");
+    expect(hidden.props).toMatchObject({ hidden: true });
+
+    // The choice is a preference, not ephemeral React state.
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await primaryNav(page).getByRole("button", { name: "Edition" }).click();
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+    await expect(page.getByTestId("hide-read")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("story-science-1")).toHaveCount(0);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("searches the packed edition instantly with the radios off", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    // Pack on Wi-Fi first: packing is deliberately blocked while offline.
+    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+      timeout: 20_000,
+    });
+
+    // Simulated airplane mode: no network is touched, but the app is offline.
+    await page.getByRole("switch", { name: "Simulate offline" }).click();
+    await expect(page.getByTestId("offline-banner")).toBeVisible();
+
+    await page.getByRole("button", { name: "Open Magazine" }).click();
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+    await expect(page.getByTestId("offline-banner")).toBeVisible();
+
+    await page.getByTestId("search-toggle").click();
+    await expect(page.getByTestId("search-input")).toBeFocused();
+
+    // A word that only appears in one packed excerpt.
+    await page.getByTestId("search-input").fill("ocean");
+    await expect(page.getByTestId("search-count")).toContainText("1 story found");
+    await expect(page.getByTestId("story-list").locator("li")).toHaveCount(1);
+    await expect(page.getByTestId("story-tech-2")).toBeVisible();
+    await expect(page.getByTestId("story-science-1")).toHaveCount(0);
+
+    const searched = await waitForAnalyticsEvent(page, "offline_search");
+    expect(searched.props).toEqual({ queryLength: 5, results: 1 });
+    expect(searched.isOffline).toBe(true);
+    // The query itself must never be reported.
+    expect(JSON.stringify(searched.props)).not.toContain("ocean");
+
+    // Sources are searchable too.
+    await page.getByTestId("search-input").fill("quanta");
+    await expect(page.getByTestId("search-count")).toContainText("1 story found");
+    await expect(page.getByTestId("story-science-1")).toBeVisible();
+
+    // A miss is honest rather than an empty list with no explanation.
+    await page.getByTestId("search-input").fill("zeppelin");
+    await expect(page.getByTestId("story-list-empty")).toContainText("zeppelin");
+
+    // Closing search restores the full edition.
+    await page.getByRole("button", { name: "Close search" }).click();
+    await expect(page.getByTestId("story-list").locator("li")).toHaveCount(2);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("keeps the edition scroll position across a tab switch", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await openPackedEdition(page);
+
+    const saved = await page.evaluate(() => {
+      window.scrollTo(0, document.body.scrollHeight);
+      return window.scrollY;
+    });
+    expect(saved).toBeGreaterThan(0);
+
+    await primaryNav(page).getByRole("button", { name: "Saved" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+
+    await primaryNav(page).getByRole("button", { name: "Edition" }).click();
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+
+    await expect
+      .poll(async () => page.evaluate(() => window.scrollY))
+      .toBeGreaterThanOrEqual(saved - 1);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+});

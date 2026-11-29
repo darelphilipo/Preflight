@@ -38,6 +38,8 @@ export interface Preferences {
   fontSize: number;
   imageMode: ImageMode;
   analyticsOptOut: boolean;
+  /** T4: "Hide read" keeps its position between visits. */
+  hideRead: boolean;
 }
 
 /** Defaults match the calm, text-first baseline the boarding card starts from. */
@@ -49,6 +51,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   fontSize: 18,
   imageMode: "full",
   analyticsOptOut: false,
+  hideRead: false,
 };
 
 export interface EditionRow {
@@ -77,6 +80,34 @@ export interface ArticleRow {
   verifiedOffline: boolean;
   verifiedImageCount: number;
   packedAt: number;
+}
+
+/**
+ * T4a — The readable body of one packed story.
+ *
+ * Kept apart from `articles` on purpose: `articles` holds the tiny, frequently
+ * rewritten *reading state* (scroll position, read/bookmark flags), while this
+ * table holds the large immutable payload (HTML, excerpt, hero image). A reader
+ * that debounce-saves `scrollProgress` must never rewrite a 40 KB article body.
+ */
+export interface ArticleContentRow {
+  id: string;
+  editionId: string;
+  topicId: string;
+  topicName: string;
+  title: string;
+  sourceName: string;
+  byline?: string;
+  publishedAt: string;
+  url: string;
+  excerpt?: string;
+  html: string;
+  heroImage?: string | null;
+  imageUrls?: string[];
+  wordCount: number;
+  readMinutes: number;
+  /** Lowercased haystack for instant on-device search (never indexed). */
+  searchText: string;
 }
 
 export interface HighlightRow {
@@ -112,6 +143,7 @@ export class PreflightDatabase extends Dexie {
   declare preferences: Table<PreferenceRow, string>;
   declare editions: Table<EditionRow, string>;
   declare articles: Table<ArticleRow, string>;
+  declare articleContent: Table<ArticleContentRow, string>;
   declare highlights: Table<HighlightRow, number>;
   declare queuedLinks: Table<QueuedLinkRow, number>;
   declare analyticsQueue: Table<AnalyticsEventRow, number>;
@@ -126,6 +158,13 @@ export class PreflightDatabase extends Dexie {
       highlights: "++id, articleId, createdAt",
       queuedLinks: "++id, fromArticleId, savedAt",
       analyticsQueue: "++id, name, viewport, createdAt, synced",
+    });
+
+    // T4a: story bodies for the magazine cover + instant offline search. Dexie
+    // merges this with the v1 stores, so an existing device upgrades in place
+    // (older editions simply have no content rows and are re-packed on demand).
+    this.version(2).stores({
+      articleContent: "id, editionId, topicId",
     });
   }
 }

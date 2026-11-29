@@ -9,14 +9,9 @@
 
 ## In Progress
 
-_(none — next up is T4)_
+_(none — next up is T5)_
 
 ## Queue
-
-- [ ] **T4 — Calm In-Flight Magazine Cover & Instant Offline Search (`src/components/EditionHome.tsx`)**
-  - **Goal:** Implement Mode 2 Cover (editorial magazine hierarchy, zero noisy chrome, fast offline search).
-  - **Scope:** Replace placeholder `EditionHome.tsx` with a minimal masthead showing remaining edition reading time (`2h 40m left`), one bold **Cover Story** hero (typographic fallback if no image), horizontal **Topic Chapter** pills, clean story cards with source + reading-time badge + subtle read dimming, and an expandable instant client-side offline search bar querying Dexie (`offline_search` analytics event). Add a 1-tap **Hide read** toggle so the edition visibly shrinks as stories are finished, preserve the Edition list scroll position when returning from an article or toggling a bookmark, and use open editorial whitespace/hairlines (no cramped nested boxes).
-  - **Acceptance:** Mobile & desktop Playwright tests verify cover story, chapter filtering, and offline search; `README.md` updated.
 
 - [ ] **T5 — Zero-Chrome Cabin Reader & Scroll Resume (`src/components/ArticleReader.tsx`)**
   - **Goal:** Solve dark-cabin eye strain, lost reading position, and broken external links offline.
@@ -49,6 +44,7 @@ _(none — next up is T4)_
   - **Acceptance:** Mobile & desktop Playwright tests verify puzzle rendering, input, reload persistence, and zero horizontal overflow; `README.md` updated.
 
 ## Done
+- [x] **T4 — Calm In-Flight Magazine Cover & Instant Offline Search:** Story bodies now live in Dexie (`articleContent`, schema v2) and are written in the same transaction as the edition swap; `src/lib/edition.ts` joins reading state + bodies into `getEditionView()` / `searchEdition()`; `EditionHome.tsx` is the real Mode 2 cover (time-left masthead, cover hero with typographic fallback, topic chapters, read dimming, persisted **Hide read**, instant offline search, scroll position kept across tab switches); emits `chapter_selected` / `hide_read_toggled` / `story_marked_read` / `offline_search` (length + hits only) and adds `e2e/edition-cover.spec.ts` — 58/58 green across both viewports.
 - [x] **T3c — Offline Packer Edge-Case Hardening (issue fix):** `resolveUrl()` now anchors on `import.meta.env.BASE_URL` (never `document.baseURI`), `readCatalogJson()` parses + validates JSON before caching (`PackError("invalid")`, no `SyntaxError` leaks), `verifyImage()` requires an `image/*` content-type and enforces the byte budget on cache hits, `pruneImageCache()` clears every image the active edition does not own after the Dexie swap, the boarding card tells the truth about failed packs, `flushAnalytics()` is single-flight and prunes 30-day-old synced rows, and preference helpers survive blocked IndexedDB — 50/50 green across both viewports.
 - [x] **T3b — Simulate Offline Toggle & Open Magazine Handoff:** Added the in-memory "simulate offline" store to `src/lib/useOnlineStatus.ts` (shared by the shell banner, the boarding card and analytics `isOffline`), a quiet switch that blocks packing with honest wording, and **Open Magazine →** on the Flight ready panel; emits `offline_simulated` / `magazine_opened` and adds `e2e/offline-simulation.spec.ts` — 32/32 green.
 - [x] **T3a — Boarding Card Selection UI & Live Pack Meter:** Replaced the placeholder card in `src/components/PreflightSetup.tsx` with the 3-tap Mode 1 surface (topic pills with live counts, `1h`/`3h`/`6h+` length, Image-lite switch, live progress bar, `used / 45 MB` storage meter, verified **Flight ready** panel), persisted every choice to Dexie, emitted `topics_selected` / `flight_length_changed` / `image_mode_changed`, and added `e2e/boarding-card.spec.ts` — 26/26 green.

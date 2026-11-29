@@ -2,6 +2,7 @@ import {
   db,
   getPreferences,
   setPreference,
+  type ArticleContentRow,
   type ArticleRow,
   type EditionRow,
   type EditionStatus,
@@ -290,6 +291,17 @@ export async function fetchCatalogIndex(): Promise<CatalogIndex> {
   return readCatalogJson<CatalogIndex>(INDEX_PATH, isCatalogIndexShape);
 }
 
+/**
+ * Absolute URL for a catalog-relative asset (`./data/images/…`).
+ *
+ * The cover renders these directly, so the same base resolution that cached the
+ * bytes is used to read them back — on GitHub Pages, on a nested route, and in
+ * airplane mode.
+ */
+export function resolveCatalogUrl(path: string): string {
+  return resolveUrl(path);
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Selection                                                                  */
 /* -------------------------------------------------------------------------- */
@@ -482,6 +494,60 @@ async function requestPersistence(): Promise<boolean> {
 }
 
 /* -------------------------------------------------------------------------- */
+/*  Article bodies (T4)                                                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Lowercased haystack for the edition's instant on-device search.
+ *
+ * Only words the traveller can already see (title, excerpt, source, topic,
+ * byline) are included — the article URL is deliberately left out so a search
+ * can never be used to fingerprint what someone read.
+ */
+function buildSearchText(article: CatalogArticle, topicName: string): string {
+  return [article.title, article.excerpt, article.sourceName, article.byline, topicName]
+    .filter((part): part is string => typeof part === "string" && part.trim().length > 0)
+    .join(" ")
+    .toLowerCase();
+}
+
+/**
+ * Turn one planned story into a readable row. `readMinutes` uses the packer's
+ * 220 wpm fallback when the catalog did not supply one, so the cover's
+ * "time left" is never blank.
+ *
+ * `heroImage` is only kept when that exact URL was verified into Cache Storage:
+ * an image-lite pack (or one whose hero download failed) must fall back to the
+ * typographic cover instead of a broken photo in airplane mode.
+ */
+function toContentRow(
+  article: CatalogArticle,
+  editionId: string,
+  topicName: string,
+  readMinutes: number,
+  heroImage: string | null
+): ArticleContentRow {
+  return {
+    id: article.id,
+    editionId,
+    topicId: article.topicId,
+    topicName,
+    title: article.title,
+    sourceName: article.sourceName ?? "",
+    byline: article.byline,
+    publishedAt: article.publishedAt,
+    url: article.url,
+    excerpt: article.excerpt,
+    html: article.html ?? "",
+    heroImage,
+    imageUrls: article.imageUrls ?? [],
+    wordCount: article.wordCount ?? 0,
+    readMinutes,
+    searchText: buildSearchText(article, topicName),
+  };
+}
+
+/* -------------------------------------------------------------------------- */
 /*  Packing                                                                    */
 /* -------------------------------------------------------------------------- */
 
@@ -639,20 +705,45 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
 
     const persisted = await requestPersistence();
 
-    const articleRows: ArticleRow[] = plan.articles.map((article) => ({
-      id: article.id,
-      editionId,
-      topicId: article.topicId,
-      readMinutes:
+    // T4a: the readable body lives in IndexedDB, so the cover and the offline
+    // search work with the radios off and never re-fetch a topic payload.
+    const topicNames = new Map(payloads.map((payload) => [payload.topic.id, payload.topic.name]));
+    const articleRows: ArticleRow[] = [];
+    const contentRows: ArticleContentRow[] = [];
+
+    for (const article of plan.articles) {
+      const readMinutes =
         article.readMinutes ??
-        Math.max(1, Math.round((article.wordCount ?? 0) / FALLBACK_WORDS_PER_MINUTE)),
-      isRead: false,
-      scrollProgress: 0,
-      isBookmarked: false,
-      verifiedOffline: true,
-      verifiedImageCount: (article.imageUrls ?? []).filter((url) => verified.get(url)).length,
-      packedAt,
-    }));
+        Math.max(1, Math.round((article.wordCount ?? 0) / FALLBACK_WORDS_PER_MINUTE));
+      const verifiedImages = (article.imageUrls ?? []).filter((url) => verified.get(url));
+      const heroImage =
+        article.heroImage && verified.get(article.heroImage)
+          ? article.heroImage
+          : (verifiedImages[0] ?? null);
+
+      articleRows.push({
+        id: article.id,
+        editionId,
+        topicId: article.topicId,
+        readMinutes,
+        isRead: false,
+        scrollProgress: 0,
+        isBookmarked: false,
+        verifiedOffline: true,
+        verifiedImageCount: (article.imageUrls ?? []).filter((url) => verified.get(url)).length,
+        packedAt,
+      });
+
+      contentRows.push(
+        toContentRow(
+          article,
+          editionId,
+          topicNames.get(article.topicId) ?? article.topicId,
+          readMinutes,
+          heroImage
+        )
+      );
+    }
 
     const edition: EditionRow = {
       id: editionId,
@@ -665,12 +756,14 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       imageUrls,
     };
 
-    await db.transaction("rw", db.editions, db.articles, async () => {
+    await db.transaction("rw", db.editions, db.articles, db.articleContent, async () => {
       // One active edition: repeated packs can never accumulate past 45 MB.
       await db.articles.clear();
+      await db.articleContent.clear();
       await db.editions.clear();
       await db.editions.put(edition);
       await db.articles.bulkPut(articleRows);
+      await db.articleContent.bulkPut(contentRows);
     });
 
     // Only now that the swap committed may the old flight's images go: a failed

@@ -79,6 +79,17 @@ export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
   ).toBeLessThanOrEqual(1);
 }
 
+/**
+ * The bottom tab bar.
+ *
+ * Always click tabs through this: view content can contain the same words
+ * (the Edition cover has a "Search this edition" control), so an unscoped
+ * `getByRole("button", { name: "Edition" })` is ambiguous.
+ */
+export function primaryNav(page: Page) {
+  return page.getByRole("navigation", { name: "Primary" });
+}
+
 /** The three primary tabs, keyed by the label rendered in the bottom bar. */
 export const TABS = [
   { label: "Pre-Flight", heading: "Pack a quiet corner of the internet." },
@@ -129,6 +140,7 @@ export const DB_TABLES = [
   "preferences",
   "editions",
   "articles",
+  "articleContent",
   "highlights",
   "queuedLinks",
   "analyticsQueue",

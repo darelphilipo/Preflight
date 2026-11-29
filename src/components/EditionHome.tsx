@@ -1,53 +1,633 @@
-const TOPIC_PREVIEW = ["Tech", "Science", "Design", "World", "Longreads"];
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { BookOpen, Check, Clock3, EyeOff, Search, X } from "lucide-react";
+import { getPreference, setPreference } from "../db/preflightDb";
+import { trackEvent } from "../lib/analytics";
+import {
+  formatReadingTime,
+  getEditionView,
+  searchEdition,
+  setArticleRead,
+  type EditionStory,
+  type EditionView,
+} from "../lib/edition";
+import { resolveCatalogUrl } from "../lib/flightPacker";
 
-export default function EditionHome() {
+/**
+ * T4 — Mode 2: the in-flight magazine cover.
+ *
+ * A packed edition is read like a print magazine: a masthead that says how much
+ * reading is left, one bold cover story, quiet topic chapters, then clean story
+ * cards on open whitespace (hairlines, never nested boxes). Everything on this
+ * screen comes from IndexedDB, so it renders identically in airplane mode.
+ *
+ * Search is deliberately instant and local: it filters the stories already on
+ * the device, and only its length and hit count are ever reported.
+ */
+
+const SEARCH_DEBOUNCE_MS = 140;
+
+/**
+ * Where the reader was in the edition before switching tabs.
+ *
+ * Kept at module scope (not in Dexie) because it is a scroll position, not a
+ * preference: a fresh launch may legitimately start at the cover. Restoring it
+ * only after the edition has loaded avoids clamping to a half-rendered page.
+ */
+let editionScrollY = 0;
+
+function topicIdOf(story: EditionStory): string {
+  return story.content?.topicId ?? story.article.topicId;
+}
+
+function plural(count: number, one: string, many: string): string {
+  return count === 1 ? one : many;
+}
+
+/** One story card: source, headline, standfirst, reading time, finished flag. */
+function StoryCard({
+  story,
+  onToggleRead,
+}: {
+  story: EditionStory;
+  onToggleRead: (story: EditionStory) => void;
+}) {
+  const content = story.content;
+  if (!content) return null;
+
+  const isRead = story.article.isRead;
+
   return (
-    <section aria-labelledby="edition-heading" className="space-y-6">
+    <article
+      data-testid={`story-${story.article.id}`}
+      data-read={isRead ? "true" : "false"}
+      className={`transition-opacity duration-200 ${isRead ? "opacity-55" : "opacity-100"}`}
+    >
+      <p className="flex flex-wrap items-center gap-x-2 text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-muted">
+        <span>{content.topicName}</span>
+        <span aria-hidden>·</span>
+        <span className="normal-case tracking-normal">{content.sourceName}</span>
+      </p>
+
+      <h3 className="mt-1.5 font-serif text-[1.15rem] leading-[1.2] font-semibold text-balance">
+        {content.title}
+      </h3>
+
+      {content.excerpt && (
+        <p className="mt-1.5 line-clamp-2 text-[0.85rem] leading-relaxed text-muted">
+          {content.excerpt}
+        </p>
+      )}
+
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <p className="flex items-center gap-1.5 text-[0.75rem] font-medium text-muted">
+          <Clock3 className="size-3.5" aria-hidden />
+          {content.readMinutes} min read
+        </p>
+        <button
+          type="button"
+          aria-pressed={isRead}
+          aria-label={isRead ? "Mark as unread" : "Mark as read"}
+          data-testid={`mark-read-${story.article.id}`}
+          onClick={() => onToggleRead(story)}
+          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.7rem] font-semibold transition-colors ${
+            isRead
+              ? "border-accent/50 bg-accent/10 text-accent"
+              : "border-line bg-surface text-muted hover:text-ink"
+          }`}
+        >
+          <Check className="size-3.5" aria-hidden />
+          {isRead ? "Read" : "Mark read"}
+        </button>
+      </div>
+    </article>
+  );
+}
+
+function CoverStory({
+  story,
+  onToggleRead,
+}: {
+  story: EditionStory;
+  onToggleRead: (story: EditionStory) => void;
+}) {
+  const content = story.content;
+  if (!content) return null;
+
+  const hero = content.heroImage ? resolveCatalogUrl(content.heroImage) : null;
+  const isRead = story.article.isRead;
+
+  return (
+    <article
+      data-testid="cover-story"
+      data-read={isRead ? "true" : "false"}
+      className={`relative overflow-hidden rounded-card border border-line ${
+        isRead ? "opacity-70" : ""
+      }`}
+    >
+      <div className="cover-skeleton relative flex min-h-[19rem] flex-col justify-end p-5 sm:min-h-[22rem]">
+        {hero && (
+          <img
+            src={hero}
+            alt=""
+            data-testid="cover-image"
+            decoding="async"
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+        )}
+
+        {/* A photo needs a scrim so the headline stays readable in every theme. */}
+        <div
+          aria-hidden
+          className={`absolute inset-0 ${
+            hero ? "bg-gradient-to-t from-black/85 via-black/45 to-black/10" : ""
+          }`}
+        />
+
+        <div className={`relative ${hero ? "text-white" : "text-ink"}`}>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.6rem] font-semibold uppercase tracking-[0.16em] ${
+              hero ? "border-white/35 bg-black/25 backdrop-blur" : "border-ink/15 bg-surface/70"
+            }`}
+          >
+            Cover story
+          </span>
+
+          <h2
+            data-testid="cover-title"
+            className="mt-3 max-w-[22ch] font-serif text-[1.75rem] leading-[1.05] font-semibold text-balance sm:text-[2rem]"
+          >
+            {content.title}
+          </h2>
+
+          {content.excerpt && (
+            <p
+              className={`mt-2 line-clamp-2 max-w-[46ch] text-[0.85rem] leading-relaxed ${
+                hero ? "text-white/85" : "text-muted"
+              }`}
+            >
+              {content.excerpt}
+            </p>
+          )}
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <p
+              className={`text-[0.7rem] font-semibold uppercase tracking-[0.14em] ${
+                hero ? "text-white/80" : "text-muted"
+              }`}
+            >
+              {content.sourceName} · {content.readMinutes} min read
+            </p>
+            <button
+              type="button"
+              aria-pressed={isRead}
+              aria-label={isRead ? "Mark cover story as unread" : "Mark cover story as read"}
+              data-testid={`mark-read-${story.article.id}`}
+              onClick={() => onToggleRead(story)}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.68rem] font-semibold backdrop-blur transition-colors ${
+                hero
+                  ? "border-white/35 bg-black/25 text-white"
+                  : "border-line bg-surface text-muted hover:text-ink"
+              }`}
+            >
+              <Check className="size-3.5" aria-hidden />
+              {isRead ? "Read" : "Mark read"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+/** Shown when a v1 database holds an edition packed before bodies were stored. */
+function RepackNotice() {
+  return (
+    <section aria-labelledby="edition-heading" className="space-y-4">
       <div>
         <p className="eyebrow">Step 02 · Edition</p>
         <h1
           id="edition-heading"
           className="mt-2 font-serif text-[2rem] leading-[1.08] font-semibold tracking-tight text-balance"
         >
-          Your magazine lands here.
+          One quick repack, then this edition opens.
         </h1>
-        <p className="mt-3 text-[0.95rem] leading-relaxed text-muted">
-          Once a flight pack is on the device, the newest cover story opens full-bleed with topic
-          chapters underneath.
-        </p>
       </div>
+      <p className="text-[0.95rem] leading-relaxed text-muted">
+        This edition was packed before the magazine cover existed, so its stories are stored without
+        their text. Pack it once more on Wi-Fi and the cover, chapters and offline search fill in.
+      </p>
+    </section>
+  );
+}
 
-      <div className="cover-skeleton relative aspect-4/5 max-h-[24rem] overflow-hidden rounded-card border border-line p-6 sm:aspect-3/2 sm:max-h-[26rem]">
-        <div className="flex h-full flex-col justify-end">
-          <span className="w-fit rounded-full border border-ink/15 bg-surface/70 px-2.5 py-1 text-[0.62rem] font-semibold uppercase tracking-[0.14em] backdrop-blur">
-            Cover story
-          </span>
-          <p className="mt-3 max-w-[15ch] font-serif text-3xl leading-[1.04] font-semibold text-balance">
-            No edition packed yet
-          </p>
-          <p className="mt-2 text-[0.82rem] leading-relaxed text-muted">
-            Pack from the Pre-Flight tab and this hero fills with the highest-value story in your
-            edition.
+export default function EditionHome() {
+  const [view, setView] = useState<EditionView | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [activeTopic, setActiveTopic] = useState<string | null>(null);
+  const [hideRead, setHideRead] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<EditionStory[]>([]);
+  const [searchSettled, setSearchSettled] = useState(false);
+  const searchInput = useRef<HTMLInputElement | null>(null);
+  const restoreScrollTo = useRef(editionScrollY);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void (async () => {
+      const [next, prefs] = await Promise.all([getEditionView(), getPreference("hideRead")]);
+      if (cancelled) return;
+      setView(next);
+      setHideRead(prefs);
+      setLoading(false);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Remember the list position while the traveller is in another tab…
+  //
+  // A *layout* effect cleanup runs during React's mutation phase, while the old
+  // edition is still in the DOM. A passive cleanup would run after the short
+  // Saved view had been laid out, and the browser would already have clamped
+  // `window.scrollY` to 0.
+  useLayoutEffect(() => {
+    return () => {
+      editionScrollY = window.scrollY;
+    };
+  }, []);
+
+  // …and put it back once this edition has actually rendered.
+  useLayoutEffect(() => {
+    if (loading) return;
+
+    const target = restoreScrollTo.current;
+    if (target <= 0) return;
+
+    restoreScrollTo.current = 0;
+    window.scrollTo(0, target);
+  }, [loading]);
+
+  // Instant offline search: debounce keystrokes, then filter the local edition.
+  useEffect(() => {
+    const trimmed = query.trim();
+
+    if (!trimmed) {
+      setResults([]);
+      setSearchSettled(false);
+      return;
+    }
+
+    let cancelled = false;
+    setSearchSettled(false);
+
+    const timer = window.setTimeout(() => {
+      void searchEdition(trimmed).then((hits) => {
+        if (cancelled) return;
+        setResults(hits);
+        setSearchSettled(true);
+        // The query text never leaves the device — only its shape does.
+        void trackEvent("offline_search", {
+          queryLength: trimmed.length,
+          results: hits.length,
+        });
+      });
+    }, SEARCH_DEBOUNCE_MS);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [query]);
+
+  useEffect(() => {
+    if (searchOpen) searchInput.current?.focus();
+  }, [searchOpen]);
+
+  const toggleRead = useCallback(
+    (story: EditionStory) => {
+      const nextRead = !story.article.isRead;
+
+      // Optimistic: the cover, the dimming and the time-left stamp react at once.
+      setView((current) =>
+        current
+          ? {
+              ...current,
+              stories: current.stories.map((entry) =>
+                entry.article.id === story.article.id
+                  ? { ...entry, article: { ...entry.article, isRead: nextRead } }
+                  : entry
+              ),
+              readCount: current.readCount + (nextRead ? 1 : -1),
+              remainingMinutes: Math.max(
+                0,
+                current.remainingMinutes +
+                  (nextRead ? -1 : 1) * (story.content?.readMinutes ?? story.article.readMinutes)
+              ),
+            }
+          : current
+      );
+
+      void setArticleRead(story.article.id, nextRead);
+      void trackEvent("story_marked_read", { read: nextRead, topicId: topicIdOf(story) });
+    },
+    []
+  );
+
+  const toggleHideRead = useCallback(() => {
+    setHideRead((current) => {
+      const next = !current;
+      void setPreference("hideRead", next);
+      void trackEvent("hide_read_toggled", { hidden: next });
+      return next;
+    });
+  }, []);
+
+  const selectChapter = useCallback((topicId: string | null) => {
+    setActiveTopic(topicId);
+    void trackEvent("chapter_selected", { topicId: topicId ?? "all" });
+  }, []);
+
+  const openSearch = useCallback(() => {
+    setSearchOpen(true);
+    setSearchSettled(false);
+  }, []);
+
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false);
+    setQuery("");
+    setResults([]);
+    setSearchSettled(false);
+  }, []);
+
+  const searching = searchOpen && query.trim().length > 0;
+
+  const unread = useMemo(() => (view ? view.stories.filter((s) => !s.article.isRead) : []), [view]);
+
+  // With Hide read on, the front page itself rolls forward to the next unread
+  // story, so a finished edition visibly shrinks instead of lying to you.
+  const cover = useMemo(() => {
+    if (!view) return null;
+    if (!hideRead) return view.cover;
+    return unread.find((story) => story.content) ?? null;
+  }, [view, hideRead, unread]);
+
+  const listStories = useMemo(() => {
+    if (!view) return [];
+    const pool = searching ? results : hideRead ? unread : view.stories;
+
+    if (searching) return pool;
+
+    return pool.filter(
+      (story) =>
+        story.article.id !== cover?.article.id &&
+        (activeTopic === null || topicIdOf(story) === activeTopic)
+    );
+  }, [view, searching, results, hideRead, unread, cover, activeTopic]);
+
+  if (loading) {
+    return (
+      <section aria-busy="true" aria-label="Loading your edition" className="space-y-4">
+        <div className="h-3 w-24 rounded-full bg-surface-2" />
+        <div className="h-9 w-3/4 rounded-xl bg-surface-2" />
+        <div className="h-64 rounded-card bg-surface-2" />
+      </section>
+    );
+  }
+
+  if (!view) {
+    return (
+      <section aria-labelledby="edition-heading" className="space-y-6">
+        <div>
+          <p className="eyebrow">Step 02 · Edition</p>
+          <h1
+            id="edition-heading"
+            className="mt-2 font-serif text-[2rem] leading-[1.08] font-semibold tracking-tight text-balance"
+          >
+            Your magazine lands here.
+          </h1>
+          <p className="mt-3 text-[0.95rem] leading-relaxed text-muted">
+            Once a flight pack is on the device, the newest cover story opens full-bleed with topic
+            chapters underneath.
           </p>
         </div>
-      </div>
 
-      <div>
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 className="font-serif text-lg font-semibold">Topic chapters</h2>
-          <span className="eyebrow">{TOPIC_PREVIEW.length} topics</span>
-        </div>
-        <div className="-mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {TOPIC_PREVIEW.map((topic) => (
-            <span
-              key={topic}
-              className="shrink-0 rounded-full border border-line bg-surface px-3.5 py-1.5 text-[0.78rem] font-medium text-muted"
-            >
-              {topic}
+        <div className="cover-skeleton relative aspect-4/5 max-h-[24rem] overflow-hidden rounded-card border border-line p-6 sm:aspect-3/2 sm:max-h-[26rem]">
+          <div className="flex h-full flex-col justify-end">
+            <span className="w-fit rounded-full border border-ink/15 bg-surface/70 px-2.5 py-1 text-[0.62rem] font-semibold uppercase tracking-[0.14em] backdrop-blur">
+              Cover story
             </span>
-          ))}
+            <p className="mt-3 max-w-[15ch] font-serif text-3xl leading-[1.04] font-semibold text-balance">
+              No edition packed yet
+            </p>
+            <p className="mt-2 text-[0.82rem] leading-relaxed text-muted">
+              Pack from the Pre-Flight tab and this hero fills with the highest-value story in your
+              edition.
+            </p>
+          </div>
         </div>
-      </div>
+
+        <div>
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="font-serif text-lg font-semibold">Topic chapters</h2>
+            <span className="eyebrow">0 topics</span>
+          </div>
+          <p className="mt-2 flex items-center gap-2 text-[0.85rem] text-muted">
+            <BookOpen className="size-4" aria-hidden />
+            Chapters appear after your first pack.
+          </p>
+        </div>
+      </section>
+    );
+  }
+
+  if (!view.hasContent) return <RepackNotice />;
+
+  const editionMinutes = view.totalReadMinutes;
+  const everythingRead = view.readCount === view.stories.length;
+
+  return (
+    <section aria-labelledby="edition-heading" className="space-y-7">
+      <header>
+        <p className="eyebrow">Step 02 · Edition</p>
+
+        <div className="mt-2 flex items-end justify-between gap-3">
+          <h1
+            id="edition-heading"
+            className="font-serif text-[1.9rem] leading-[1.08] font-semibold tracking-tight text-balance"
+          >
+            Your flight edition
+          </h1>
+          <p data-testid="edition-time-left" className="shrink-0 text-right">
+            <span className="block font-serif text-2xl leading-none font-semibold tabular-nums">
+              {formatReadingTime(view.remainingMinutes)}
+            </span>
+            <span className="eyebrow">left</span>
+          </p>
+        </div>
+
+        <p data-testid="edition-summary" className="mt-2 text-[0.82rem] leading-relaxed text-muted">
+          {view.stories.length} {plural(view.stories.length, "story", "stories")} ·{" "}
+          {view.chapters.length} {plural(view.chapters.length, "topic", "topics")} ·{" "}
+          {formatReadingTime(editionMinutes)} of reading
+          {view.readCount > 0 ? ` · ${view.readCount} read` : ""}
+        </p>
+      </header>
+
+      {hideRead && everythingRead ? (
+        <div
+          data-testid="edition-all-read"
+          className="rounded-card border border-dashed border-line bg-surface p-6 text-center"
+        >
+          <p className="font-serif text-xl font-semibold">You have read this whole edition.</p>
+          <p className="mt-2 text-[0.85rem] leading-relaxed text-muted">
+            Turn off Hide read to look back over it, or pack a fresh one before your next flight.
+          </p>
+        </div>
+      ) : (
+        <>
+          {cover && <CoverStory story={cover} onToggleRead={toggleRead} />}
+
+          <div>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-serif text-lg font-semibold">Chapters</h2>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={hideRead}
+                data-testid="hide-read"
+                onClick={toggleHideRead}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.7rem] font-semibold transition-colors ${
+                  hideRead
+                    ? "border-accent/50 bg-accent/10 text-accent"
+                    : "border-line bg-surface text-muted hover:text-ink"
+                }`}
+              >
+                <EyeOff className="size-3.5" aria-hidden />
+                Hide read
+              </button>
+            </div>
+
+            <div
+              role="group"
+              aria-label="Topic chapters"
+              data-testid="chapter-rail"
+              className="-mx-5 mt-2 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              <button
+                type="button"
+                aria-pressed={activeTopic === null}
+                data-testid="chapter-all"
+                onClick={() => selectChapter(null)}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[0.78rem] font-medium transition-colors ${
+                  activeTopic === null
+                    ? "border-ink bg-ink text-canvas"
+                    : "border-line bg-surface text-muted hover:text-ink"
+                }`}
+              >
+                All stories
+                <span className="text-[0.62rem] font-semibold tabular-nums opacity-70">
+                  {view.stories.length}
+                </span>
+              </button>
+
+              {view.chapters.map((chapter) => (
+                <button
+                  key={chapter.id}
+                  type="button"
+                  aria-pressed={activeTopic === chapter.id}
+                  data-testid={`chapter-${chapter.id}`}
+                  onClick={() => selectChapter(chapter.id)}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[0.78rem] font-medium transition-colors ${
+                    activeTopic === chapter.id
+                      ? "border-ink bg-ink text-canvas"
+                      : "border-line bg-surface text-muted hover:text-ink"
+                  }`}
+                >
+                  {chapter.name}
+                  <span className="text-[0.62rem] font-semibold tabular-nums opacity-70">
+                    {chapter.count}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div data-testid="edition-search">
+            {searchOpen ? (
+              <div className="flex items-center gap-2 border-b border-line pb-2">
+                <Search className="size-4 shrink-0 text-muted" aria-hidden />
+                <input
+                  ref={searchInput}
+                  type="search"
+                  value={query}
+                  data-testid="search-input"
+                  aria-label="Search this edition"
+                  placeholder="Title, source or topic"
+                  onChange={(event) => setQuery(event.target.value)}
+                  className="w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted/80"
+                />
+                <button
+                  type="button"
+                  aria-label="Close search"
+                  onClick={closeSearch}
+                  className="rounded-full p-1 text-muted hover:text-ink"
+                >
+                  <X className="size-4" aria-hidden />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                data-testid="search-toggle"
+                onClick={openSearch}
+                className="flex w-full items-center gap-2 border-b border-line pb-2 text-left text-sm text-muted transition-colors hover:text-ink"
+              >
+                <Search className="size-4 shrink-0" aria-hidden />
+                Search this edition — works offline
+              </button>
+            )}
+
+            {searchOpen && (
+              <p
+                aria-live="polite"
+                data-testid="search-count"
+                className="mt-2 text-[0.75rem] leading-relaxed text-muted"
+              >
+                {searching
+                  ? searchSettled
+                    ? `${results.length} ${plural(results.length, "story", "stories")} found`
+                    : "Searching this device…"
+                  : "Every story on this device is searchable, even in airplane mode."}
+              </p>
+            )}
+          </div>
+
+          {listStories.length > 0 ? (
+            <ol data-testid="story-list" className="divide-y divide-line">
+              {listStories.map((story) => (
+                <li key={story.article.id} className="py-5 first:pt-0 last:pb-0">
+                  <StoryCard story={story} onToggleRead={toggleRead} />
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p
+              data-testid="story-list-empty"
+              className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-[0.85rem] leading-relaxed text-muted"
+            >
+              {searching
+                ? `No story on this device mentions “${query.trim()}”.`
+                : hideRead
+                  ? "Every story here is read. Turn off Hide read to look back."
+                  : "This chapter is empty."}
+            </p>
+          )}
+        </>
+      )}
     </section>
   );
 }

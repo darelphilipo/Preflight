@@ -27,6 +27,7 @@ export type TestArticle = {
   title: string;
   publishedAt: string;
   url: string;
+  excerpt: string;
   html: string;
   imageUrls: string[];
   wordCount: number;
@@ -57,13 +58,25 @@ export type TestTopicPayload = {
 };
 
 export function makeArticle(index: number, topicId: string): TestArticle {
+  // A 30-minute offset per topic keeps every `publishedAt` unique, so the
+  // magazine's cover story is deterministic rather than tie-broken by id.
+  const topicOffsetMs = topicId === "tech" ? 0 : 30 * 60 * 1000;
+
   return {
     id: `${topicId}-${index}`,
     topicId,
     sourceName: topicId === "tech" ? "Ars Technica" : "Quanta",
     title: `${topicId} story ${index}`,
-    publishedAt: new Date(Date.parse(GENERATED_AT) - index * 3_600_000).toISOString(),
+    publishedAt: new Date(
+      Date.parse(GENERATED_AT) - index * 3_600_000 - topicOffsetMs
+    ).toISOString(),
     url: `https://example.com/${topicId}/${index}`,
+    // Distinct, searchable words: "battery" and "ocean" only ever appear in
+    // excerpts, so the offline-search spec can prove excerpt matching.
+    excerpt:
+      index === 1
+        ? `Field notes on battery chemistry from the ${topicId} desk.`
+        : `A long read about deep ocean mapping and the ${topicId} teams behind it.`,
     html: `<p>${"word ".repeat(120)}</p>`,
     imageUrls: [`./data/images/${topicId}-${index}.webp`],
     wordCount: 3000,
@@ -132,4 +145,20 @@ export async function mockCatalog(page: Page): Promise<{ imageRequests: () => nu
 export async function waitForBoardingCard(page: Page): Promise<void> {
   await expect(page.getByTestId("catalog-summary")).toContainText("4 stories");
   await expect(page.getByTestId("topic-pill-tech")).toHaveAttribute("aria-pressed", "true");
+}
+
+/**
+ * Pack the mocked 1-hour edition and step into Mode 2.
+ *
+ * The fixture packs three stories (tech-1, science-1, tech-2) in that order, so
+ * `tech story 1` is always the cover and the list always has two cards.
+ */
+export async function packAndOpenMagazine(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Pack for flight" }).click();
+  await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    timeout: 20_000,
+  });
+
+  await page.getByRole("button", { name: "Open Magazine" }).click();
+  await expect(page.getByTestId("cover-story")).toBeVisible();
 }

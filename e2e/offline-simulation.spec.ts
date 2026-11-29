@@ -4,6 +4,7 @@ import {
   expectNoErrors,
   expectNoHorizontalOverflow,
   gotoApp,
+  primaryNav,
   readTable,
   waitForAnalyticsEvent,
   watchForErrors,
@@ -120,11 +121,13 @@ test.describe("offline simulation", () => {
 
     await page.getByRole("button", { name: "Open Magazine" }).click();
 
-    await expect(page.getByRole("button", { name: "Edition" })).toHaveAttribute(
+    await expect(primaryNav(page).getByRole("button", { name: "Edition" })).toHaveAttribute(
       "aria-current",
       "page"
     );
-    await expect(page.getByRole("heading", { name: "Your magazine lands here." })).toBeVisible();
+    // T4: the handoff lands on the real magazine cover, not a placeholder.
+    await expect(page.getByTestId("cover-story")).toContainText("tech story 1");
+    await expect(page.getByTestId("edition-time-left")).toContainText("42m");
     // The simulation follows the shell, not just the boarding card.
     await expect(page.getByTestId("offline-banner")).toBeVisible();
 
