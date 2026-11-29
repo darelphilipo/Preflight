@@ -5,10 +5,9 @@
 - Add horizontal swipe gesture between articles within a Topic Chapter.
 
 ## In Progress
-_(none yet — pick T1 first)_
+_(none yet — pick T2 next)_
 
 ## Queue
-- [ ] **T1 — Scaffold Mobile-First Vite PWA Shell:** Create `index.html`, `vite.config.ts` (respecting `process.env.VITE_BASE || '/preflight/'` and `vite-plugin-pwa` Workbox Cache-First precaching + manifest + icons), `tsconfig.json`, `src/main.tsx`, `src/index.css` (Tailwind v4 + Light/Sepia/OLED CSS variables), and a responsive mobile app shell (`src/App.tsx`). Verify `npm run build` passes.
 - [ ] **T2 — Dexie.js Database & Offline Flight Packer Engine:** Implement `src/db/preflightDb.ts` (Dexie tables per `CONTEXT.md`) and `src/lib/flightPacker.ts`: fetches `./data/catalog.json`, filters by selected topics, caps articles to match flight duration (`1h ≈ 11,000 words`, `3h ≈ 33,000 words`, `6h+ ≈ 65,000 words`) and a hard **45 MB** storage ceiling, caches image URLs into `Cache Storage` (`preflight-images-v1`), calls `navigator.storage.persist()`, and emits live progress callbacks (`current / total`, MB used).
 - [ ] **T3 — Pre-Flight Setup & Packing Screen:** Build mobile-first Pre-Flight view (`src/components/PreflightSetup.tsx`): topic selection pills, flight duration selector (`1h`, `3h`, `6h+`), image-lite toggle for slow airport Wi-Fi, one-tap **Pack for Flight** CTA with live progress bar, live storage meter (MB used vs. 45 MB safe cap), **Clear Past Edition** button, and verified green **Flight Ready** timestamp banner.
 - [ ] **T4 — Magazine Edition Home View:** Build editorial home screen (`src/components/EditionHome.tsx`): full-width **Edition Cover Story** hero (auto-selected highest-value story with hero image), remaining edition reading time header, horizontal swipeable/scrollable **Topic Chapter** tabs, editorial story cards with source, reading-time badge, and subtle read/unread state dimming.
@@ -18,3 +17,4 @@ _(none yet — pick T1 first)_
 
 ## Done
 - [x] **T0 — Repository Bootstrap:** Created `feeds.json`, `scripts/build-feeds.mjs`, OpenCode v2 config (`opencode.json`, `AGENTS.md`, `CONTEXT.md`, `TASKS.md`), and GitHub Actions workflows (`sync-feeds.yml`, `deploy-pages.yml`, `opencode-autopilot.yml`, `opencode-bot.yml`).
+- [x] **T1 — Scaffold Mobile-First Vite PWA Shell:** Added `index.html`, base-aware `vite.config.ts` (VitePWA manifest + shell-only Workbox precache, `preflight-images-v1` / `preflight-catalog-v1` runtime caches), TS project refs, `src/index.css` Light/Sepia/OLED token themes, generated icon set (`npm run icons`), and a safe-area mobile shell with header, theme switcher, bottom tabs and offline strip. `npm run build` passes; verified precache + airplane-mode reload in headless Chromium.
