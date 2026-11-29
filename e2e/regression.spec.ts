@@ -74,6 +74,9 @@ test.describe("reading theme", () => {
 
     const html = page.locator("html");
     const themeColor = page.locator('meta[name="theme-color"]');
+    // Scoped to the switcher: the boarding card's topic pills are toggle
+    // buttons too, so a page-wide `pressed` count would be ambiguous.
+    const themeGroup = page.getByRole("group", { name: "Reading theme" });
 
     // Default.
     await expect(html).toHaveAttribute("data-theme", "light");
@@ -87,7 +90,7 @@ test.describe("reading theme", () => {
       await expect(button).toHaveAttribute("aria-pressed", "true");
 
       // Exactly one theme stays pressed at a time.
-      await expect(page.getByRole("button", { pressed: true })).toHaveCount(1);
+      await expect(themeGroup.getByRole("button", { pressed: true })).toHaveCount(1);
 
       // The browser chrome colour tracks the reading surface.
       await expect(themeColor).not.toHaveAttribute("content", "");

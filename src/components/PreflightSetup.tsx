@@ -2,19 +2,46 @@ import { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
   Clock3,
+  HardDrive,
   ImageOff,
   Loader2,
   PlaneTakeoff,
   ShieldCheck,
 } from "lucide-react";
-import { getPreferences, type FlightMinutes, type ImageMode } from "../db/preflightDb";
 import {
+  db,
+  getPreferences,
+  setPreference,
+  type FlightMinutes,
+  type ImageMode,
+} from "../db/preflightDb";
+import { trackEvent } from "../lib/analytics";
+import {
+  MAX_PACK_BYTES,
   fetchCatalogIndex,
   packEdition,
   type CatalogIndex,
   type PackProgress,
   type PackResult,
 } from "../lib/flightPacker";
+
+/**
+ * T3a — Mode 1: the calm boarding card.
+ *
+ * Three taps is the whole interaction: pick a topic pill, pick a flight length,
+ * press Pack for flight. Everything else (image-lite, the storage meter, the
+ * verified "Flight ready" panel) is feedback, not configuration.
+ *
+ * The card owns the *explicit* pack inputs so a tap is never lost to a stale
+ * preference read; each change is mirrored into Dexie so the next visit starts
+ * where this one ended.
+ */
+
+const FLIGHT_LENGTHS: { minutes: FlightMinutes; label: string; title: string }[] = [
+  { minutes: 60, label: "1h", title: "1 hour — a short hop" },
+  { minutes: 180, label: "3h", title: "3 hours — a cross-country flight" },
+  { minutes: 360, label: "6h+", title: "6+ hours — a long haul" },
+];
 
 const FEATURES = [
   {
@@ -52,6 +79,14 @@ function formatFlightLength(minutes: FlightMinutes): string {
   return "1 hour";
 }
 
+/** Human storage size — KB below a megabyte so tiny packs never read as "0 MB". */
+function formatBytes(bytes: number): string {
+  if (bytes <= 0) return "0 MB";
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  const megabytes = bytes / (1024 * 1024);
+  return `${megabytes < 10 ? megabytes.toFixed(1) : Math.round(megabytes)} MB`;
+}
+
 function progressMessage(progress: PackProgress): string {
   switch (progress.phase) {
     case "catalog":
@@ -71,34 +106,37 @@ function progressMessage(progress: PackProgress): string {
   }
 }
 
-function resultMessage(result: PackResult): string {
-  if (result.status === "ready") {
-    return `Flight ready · ${result.articleCount} ${plural(
-      result.articleCount,
-      "story",
-      "stories"
-    )} · ${result.verifiedImageCount} ${plural(
-      result.verifiedImageCount,
-      "image",
-      "images"
-    )} verified offline`;
+/** Coarse percentage for the progress bar; phases are weighted by real work. */
+function progressPercent(progress: PackProgress): number {
+  switch (progress.phase) {
+    case "catalog":
+      return 4;
+    case "topics":
+      return progress.topicsTotal > 0
+        ? 4 + Math.round((progress.topicsDone / progress.topicsTotal) * 46)
+        : 8;
+    case "images":
+      return progress.imagesTotal > 0
+        ? 50 + Math.round((progress.imagesDone / progress.imagesTotal) * 45)
+        : 70;
+    case "saving":
+      return 97;
+    case "done":
+      return 100;
   }
-
-  const missing = result.totalImages - result.verifiedImageCount;
-  return `Packed with ${missing} ${plural(
-    missing,
-    "image",
-    "images"
-  )} missing — every article still reads offline.`;
 }
 
 export default function PreflightSetup() {
   const [catalog, setCatalog] = useState<CatalogIndex | null>(null);
   const [catalogFailed, setCatalogFailed] = useState(false);
+  const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
   const [flightMinutes, setFlightMinutes] = useState<FlightMinutes>(60);
   const [imageMode, setImageMode] = useState<ImageMode>("full");
   const [state, setState] = useState<PackState>("idle");
   const [message, setMessage] = useState("Ready when you are.");
+  const [progress, setProgress] = useState<PackProgress | null>(null);
+  const [result, setResult] = useState<PackResult | null>(null);
+  const [storedBytes, setStoredBytes] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,7 +146,14 @@ export default function PreflightSetup() {
     Promise.all([fetchCatalogIndex(), getPreferences()])
       .then(([index, prefs]) => {
         if (cancelled) return;
+
+        const available = (index.topics ?? []).map((topic) => topic.id);
+        // An empty saved list means "everything" to the packer, so the card
+        // starts with every topic pill lit rather than nothing selected.
+        const saved = prefs.selectedTopics.filter((id) => available.includes(id));
+
         setCatalog(index);
+        setSelectedTopics(saved.length > 0 ? saved : available);
         setFlightMinutes(prefs.flightMinutes);
         setImageMode(prefs.imageMode);
       })
@@ -116,33 +161,88 @@ export default function PreflightSetup() {
         if (!cancelled) setCatalogFailed(true);
       });
 
+    // The meter must reflect the edition already on the device before any pack.
+    db.editions
+      .orderBy("packedAt")
+      .last()
+      .then((edition) => {
+        if (!cancelled) setStoredBytes(edition?.totalBytes ?? 0);
+      })
+      .catch(() => {
+        // A missing database just means the meter starts at zero.
+      });
+
     return () => {
       cancelled = true;
     };
   }, []);
 
+  const handleTopicToggle = useCallback(
+    (topicId: string) => {
+      const next = selectedTopics.includes(topicId)
+        ? selectedTopics.filter((id) => id !== topicId)
+        : [...selectedTopics, topicId];
+
+      setSelectedTopics(next);
+      void setPreference("selectedTopics", next).catch(() => {});
+      void trackEvent("topics_selected", {
+        count: next.length,
+        topicIds: next.join(","),
+      });
+    },
+    [selectedTopics]
+  );
+
+  const handleFlightLength = useCallback((minutes: FlightMinutes) => {
+    setFlightMinutes(minutes);
+    void setPreference("flightMinutes", minutes).catch(() => {});
+    void trackEvent("flight_length_changed", { minutes });
+  }, []);
+
+  const handleImageMode = useCallback(() => {
+    const next: ImageMode = imageMode === "lite" ? "full" : "lite";
+    setImageMode(next);
+    void setPreference("imageMode", next).catch(() => {});
+    void trackEvent("image_mode_changed", { imageMode: next });
+  }, [imageMode]);
+
   const handlePack = useCallback(async () => {
-    if (state === "packing") return;
+    if (state === "packing" || selectedTopics.length === 0) return;
 
     setState("packing");
+    setResult(null);
+    setProgress(null);
     setMessage("Preparing your edition…");
 
     try {
-      const prefs = await getPreferences();
-      const result = await packEdition({
-        topicIds: prefs.selectedTopics,
-        flightMinutes: prefs.flightMinutes,
-        imageMode: prefs.imageMode,
-        onProgress: (progress) => setMessage(progressMessage(progress)),
+      const packed = await packEdition({
+        // Explicit inputs: a tap is never lost to a stale preference read.
+        topicIds: selectedTopics,
+        flightMinutes,
+        imageMode,
+        onProgress: (update) => {
+          setProgress(update);
+          setMessage(progressMessage(update));
+        },
       });
 
-      setState(result.status === "failed" ? "error" : "done");
-      setMessage(resultMessage(result));
+      setResult(packed);
+      setStoredBytes(packed.totalBytes);
+      setState(packed.status === "failed" ? "error" : "done");
+      setMessage(
+        packed.status === "ready"
+          ? `Edition saved — ${packed.articleCount} ${plural(
+              packed.articleCount,
+              "story",
+              "stories"
+            )} on this device.`
+          : "Edition saved — every article still reads offline."
+      );
     } catch (error) {
       setState("error");
       setMessage(error instanceof Error ? error.message : "Could not pack this edition.");
     }
-  }, [state]);
+  }, [state, selectedTopics, flightMinutes, imageMode]);
 
   const catalogSummary = catalog
     ? `${catalog.topics.length} ${plural(
@@ -159,6 +259,9 @@ export default function PreflightSetup() {
       : "Reading the catalog…";
 
   const isPacking = state === "packing";
+  const usedBytes = progress?.totalBytes || result?.totalBytes || storedBytes;
+  const storagePercent = Math.min(100, Math.round((usedBytes / MAX_PACK_BYTES) * 100));
+  const missingImages = result ? result.totalImages - result.verifiedImageCount : 0;
 
   return (
     <section aria-labelledby="preflight-heading" className="space-y-6">
@@ -178,28 +281,127 @@ export default function PreflightSetup() {
 
       <div className="rounded-card border border-line bg-surface p-5">
         <div className="flex items-start justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <h2 className="font-serif text-lg font-semibold">Boarding card</h2>
             <p data-testid="catalog-summary" className="mt-1 text-sm leading-relaxed text-muted">
               {catalogSummary}
             </p>
           </div>
-          <span className="shrink-0 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-[0.62rem] font-semibold uppercase tracking-[0.14em] text-muted">
+          <span
+            data-testid="flight-length-badge"
+            className="shrink-0 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-[0.62rem] font-semibold uppercase tracking-[0.14em] text-muted"
+          >
             {formatFlightLength(flightMinutes)}
           </span>
         </div>
 
-        <p className="mt-3 text-[0.82rem] leading-relaxed text-muted">
-          {imageMode === "lite"
-            ? "Image-lite is on: this pack stays text-first."
-            : "Images are verified into offline storage before takeoff."}
-        </p>
+        <fieldset className="mt-5 min-w-0 border-0 p-0">
+          <legend className="eyebrow">Topics</legend>
+          <div className="mt-2 flex flex-wrap gap-2" data-testid="topic-pills">
+            {catalog?.topics.map((topic) => {
+              const active = selectedTopics.includes(topic.id);
+
+              return (
+                <button
+                  key={topic.id}
+                  type="button"
+                  aria-pressed={active}
+                  data-testid={`topic-pill-${topic.id}`}
+                  onClick={() => handleTopicToggle(topic.id)}
+                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-2 text-[0.8rem] font-medium transition-colors ${
+                    active
+                      ? "border-accent/50 bg-accent/10 text-ink"
+                      : "border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink"
+                  }`}
+                >
+                  <span>{topic.name}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[0.62rem] font-semibold tabular-nums ${
+                      active ? "bg-accent/15 text-accent" : "bg-surface-2 text-muted"
+                    }`}
+                  >
+                    {topic.articleCount}
+                  </span>
+                </button>
+              );
+            })}
+            {!catalog && (
+              <p className="text-[0.82rem] leading-relaxed text-muted">
+                {catalogFailed
+                  ? "Topics will appear once you are back online."
+                  : "Loading topics…"}
+              </p>
+            )}
+          </div>
+          <p className="mt-2 text-[0.75rem] leading-relaxed text-muted">
+            {selectedTopics.length === 0
+              ? "Pick at least one topic to pack."
+              : `${selectedTopics.length} of ${
+                  catalog?.topics.length ?? 0
+                } ${plural(catalog?.topics.length ?? 0, "topic", "topics")} selected`}
+          </p>
+        </fieldset>
+
+        <fieldset className="mt-5 min-w-0 border-0 p-0">
+          <legend className="eyebrow">Flight length</legend>
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            {FLIGHT_LENGTHS.map((option) => {
+              const active = flightMinutes === option.minutes;
+
+              return (
+                <button
+                  key={option.minutes}
+                  type="button"
+                  title={option.title}
+                  aria-pressed={active}
+                  data-testid={`flight-length-${option.minutes}`}
+                  onClick={() => handleFlightLength(option.minutes)}
+                  className={`rounded-xl border py-2.5 text-sm font-semibold transition-colors ${
+                    active
+                      ? "border-ink bg-ink text-canvas"
+                      : "border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        <div className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface-2/60 px-3 py-2.5">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold">Image-lite</p>
+            <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
+              Text-first packing for slow airport Wi-Fi.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={imageMode === "lite"}
+            aria-label="Image-lite"
+            onClick={handleImageMode}
+            className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${
+              imageMode === "lite"
+                ? "border-accent/60 bg-accent/80"
+                : "border-line bg-surface-2"
+            }`}
+          >
+            <span
+              className={`absolute top-0.5 size-4.5 rounded-full bg-canvas shadow-sm transition-[left] ${
+                imageMode === "lite" ? "left-[1.45rem]" : "left-0.5"
+              }`}
+              aria-hidden
+            />
+          </button>
+        </div>
 
         <button
           type="button"
           onClick={() => void handlePack()}
-          disabled={isPacking}
-          className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-ink px-5 py-3 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-progress disabled:opacity-70"
+          disabled={isPacking || selectedTopics.length === 0}
+          className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-ink px-5 py-3 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isPacking ? (
             <Loader2 className="size-4 animate-spin" aria-hidden />
@@ -209,18 +411,73 @@ export default function PreflightSetup() {
           {isPacking ? "Packing…" : "Pack for flight"}
         </button>
 
+        {isPacking && progress && (
+          <div
+            role="progressbar"
+            aria-label="Packing progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progressPercent(progress)}
+            data-testid="pack-progress"
+            className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-surface-2"
+          >
+            <div
+              className="h-full rounded-full bg-accent transition-[width] duration-300"
+              style={{ width: `${progressPercent(progress)}%` }}
+            />
+          </div>
+        )}
+
         <p
           aria-live="polite"
           data-testid="pack-status"
-          className={`mt-3 flex items-start gap-2 text-[0.82rem] leading-relaxed ${
-            state === "done" ? "text-accent" : "text-muted"
+          className={`mt-3 text-[0.82rem] leading-relaxed ${
+            state === "error" ? "text-accent" : "text-muted"
           }`}
         >
-          {state === "done" && (
-            <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />
-          )}
-          <span>{message}</span>
+          {message}
         </p>
+
+        <div className="mt-4 border-t border-line pt-4" data-testid="storage-meter">
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="flex items-center gap-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-muted">
+              <HardDrive className="size-3.5" aria-hidden />
+              Offline storage
+            </p>
+            <p className="text-[0.72rem] font-medium tabular-nums text-muted">
+              {formatBytes(usedBytes)} of {formatBytes(MAX_PACK_BYTES)}
+            </p>
+          </div>
+          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-2" aria-hidden>
+            <div
+              className="h-full rounded-full bg-ink/60 transition-[width] duration-300"
+              style={{ width: `${storagePercent}%` }}
+            />
+          </div>
+        </div>
+
+        {result && result.status !== "failed" && (
+          <div
+            data-testid="flight-ready"
+            className="mt-4 rounded-2xl border border-accent/40 bg-accent/5 p-4"
+          >
+            <p className="flex items-start gap-2 font-serif text-base font-semibold text-accent">
+              <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />
+              {result.status === "ready"
+                ? "Flight ready"
+                : `Packed with ${missingImages} ${plural(
+                    missingImages,
+                    "image",
+                    "images"
+                  )} missing`}
+            </p>
+            <p className="mt-1 text-[0.82rem] leading-relaxed text-muted">
+              {result.articleCount} {plural(result.articleCount, "story", "stories")} ·{" "}
+              {result.verifiedImageCount} {plural(result.verifiedImageCount, "image", "images")}{" "}
+              verified offline
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="rounded-card border border-line bg-surface p-5">

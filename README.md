@@ -8,10 +8,12 @@ Preflight is a free, zero-login, mobile-first browser app that packs curated new
 *(Automatically kept up to date by OpenCode as features ship)*
 - **Installable Mobile PWA Shell:** Runs directly in Chrome, Firefox, or Safari with Light, Paper Sepia, and Cabin-Dim OLED Dark themes plus offline status detection.
 - **Local-First Storage:** Your data lives in your own browser's IndexedDB — no account, no cloud copy. The app opens instantly and keeps working with the radios off.
+- **3-Tap Boarding Card:** Choose your interest pills (each showing how many stories are available), tap `1h`, `3h` or `6h+`, then **Pack for flight**. Every choice is remembered for next time, and an **Image-lite** switch packs text-only when the airport Wi-Fi is crawling.
+- **Honest Pack Feedback:** A live progress bar tracks the download, a plain storage meter shows exactly how much of the 45 MB ceiling your edition uses, and a green **Flight ready** panel confirms how many stories and images were verified on the device before you leave the ground.
 - **Real Offline Packing:** Tap **Pack for flight** and Preflight downloads only the topics you chose, picks the newest stories to fit your flight length (about 11,000 words per hour), and verifies every image into offline storage before you leave. It stays under a 45 MB ceiling, and if one image fails you still get every article, marked clearly as a partial pack.
 - **Private by Design:** Usage tracking is anonymous and stays on your device: a handful of zero-personal-data events (like "app opened", "theme changed" or "pack completed") queue locally, and nothing is ever sent unless the app is configured with a collector. No article URLs, emails, or personal identifiers are ever recorded.
 - **Automated Static RSS Catalog:** Refreshes curated Tech, Science, Design, World, and Longreads feeds every 6 hours with full-article extraction and compressed WebP images (no CORS issues, no backend servers).
-- **Coming Next:** The full 3-tap boarding card (topic pills, duration presets, live storage meter), magazine cover & chapter view, distraction-free reader with scroll resume, and zero-lock-in Markdown highlight export.
+- **Coming Next:** Magazine cover & chapter view, distraction-free reader with scroll resume, and zero-lock-in Markdown highlight export.
 
 ---
 

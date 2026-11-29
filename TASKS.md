@@ -9,14 +9,14 @@
 
 ## In Progress
 
-_(none — next up is T3)_
+_(none — next up is T3b)_
 
 ## Queue
 
-- [ ] **T3 — Distraction-Free Boarding Card Setup (`src/components/PreflightSetup.tsx`)**
-  - **Goal:** Implement Mode 1 (3-tap pre-flight setup with zero settings clutter).
-  - **Scope:** Replace placeholder `PreflightSetup.tsx` with a single calm Boarding Card: pre-curated interest pills (with live article counts from `./data/index.json`), flight length selector (`1h`, `3h`, `6h+`), subtle **Image-Lite** toggle for slow airport Wi-Fi, one primary **Pack for Flight** button with live progress bar, transparent storage meter (`MB / 45 MB`), verified green **Flight Ready** summary (`X stories · Y images verified offline`) with **Open Magazine →**, and a quiet **"Simulate Offline"** toggle wired into `src/lib/useOnlineStatus.ts`.
-  - **Acceptance:** Mobile & desktop Playwright tests verify 3-tap packing flow, storage meter, and simulated offline toggle; `README.md` updated.
+- [ ] **T3b — Simulate Offline Toggle & Open Magazine Handoff (`src/lib/useOnlineStatus.ts`, `src/components/PreflightSetup.tsx`)**
+  - **Goal:** Second half of T3: let travellers prove the edition works with the radios off, then step into it.
+  - **Scope:** Add a shared "simulate offline" override to `src/lib/useOnlineStatus.ts` (subscribed by `App.tsx`'s airplane-mode banner and analytics `isOffline`), expose a quiet toggle on the boarding card, and add the **Open Magazine →** action on the Flight ready panel that switches the shell to the Edition tab. Emit `offline_simulated`.
+  - **Acceptance:** Mobile & desktop Playwright tests verify the banner appears without real network loss, packing is blocked/worded correctly, and Open Magazine lands on the Edition view; `README.md` updated.
 
 - [ ] **T4 — Calm In-Flight Magazine Cover & Instant Offline Search (`src/components/EditionHome.tsx`)**
   - **Goal:** Implement Mode 2 Cover (editorial magazine hierarchy, zero noisy chrome, fast offline search).
@@ -54,6 +54,7 @@ _(none — next up is T3)_
   - **Acceptance:** Mobile & desktop Playwright tests verify puzzle rendering, input, reload persistence, and zero horizontal overflow; `README.md` updated.
 
 ## Done
+- [x] **T3a — Boarding Card Selection UI & Live Pack Meter:** Replaced the placeholder card in `src/components/PreflightSetup.tsx` with the 3-tap Mode 1 surface (topic pills with live counts, `1h`/`3h`/`6h+` length, Image-lite switch, live progress bar, `used / 45 MB` storage meter, verified **Flight ready** panel), persisted every choice to Dexie, emitted `topics_selected` / `flight_length_changed` / `image_mode_changed`, and added `e2e/boarding-card.spec.ts` — 26/26 green.
 - [x] **T2c — Per-Topic Flight Packer & Offline Verifier:** Added `src/lib/flightPacker.ts` (index + selected-topic fetch, word-budgeted round-robin selection, 45 MB ceiling, per-image Cache Storage verification with fault isolation, Dexie edition/article rows, `navigator.storage.persist()`, `pack_started`/`pack_completed`/`pack_failed` analytics) with a minimal pack trigger in `PreflightSetup.tsx` and dual-viewport E2E — 18/18 green.
 - [x] **T2b — Dexie.js Database & Anonymous Offline-Safe Analytics:** Added `src/db/preflightDb.ts` (`preflight-db` v1 with all 6 typed tables + preference helpers), `src/lib/analytics.ts` (`trackEvent`, `flushAnalytics`, `getLocalStats`, `setAnalyticsOptOut`; offline-safe, zero-PII, no-op without `VITE_ANALYTICS_URL`), wired `app_opened` + `theme_changed`, and added dual-viewport E2E for schema, offline queueing and reload durability — 14/14 green.
 - [x] **T2a — Dual-Viewport Playwright Regression Harness:** Added `playwright.config.ts` (`mobile` 390x844 + `desktop` 1280x800 against the production `vite preview` build), `e2e/regression.spec.ts` (shell, zero console/page errors, 3 themes + persistence, tab navigation, no horizontal overflow), and `e2e/support/harness.ts`; `npm run test:e2e` now typechecks specs via `tsconfig.e2e.json` first — 10/10 green.

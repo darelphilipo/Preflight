@@ -218,7 +218,7 @@ test.describe("flight packer", () => {
     await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
 
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("pack-status")).toContainText("Flight ready", {
+    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
       timeout: 20_000,
     });
 
@@ -292,7 +292,7 @@ test.describe("flight packer", () => {
 
     await gotoApp(page);
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("pack-status")).toContainText("1 image missing", {
+    await expect(page.getByTestId("flight-ready")).toContainText("1 image missing", {
       timeout: 20_000,
     });
 
