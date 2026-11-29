@@ -131,12 +131,8 @@ jobs:
             const prUrl = "${{ steps.pr.outputs.pr_url }}";
             const summary = `Duration: \`${{ steps.opencode.outputs.duration }}\` | Timed out: \`${{ steps.opencode.outputs.timed_out }}\` | Tokens: \`${{ steps.opencode.outputs.tokens }}\` | Build: \`${{ steps.pr.outputs.build }}\` | E2E: \`${{ steps.pr.outputs.e2e }}\``;
             const body = prUrl
-              ? `OpenCode finished and opened a PR: ${prUrl}
-
-${summary}`
-              : `OpenCode ran on this request, but no file changes were needed.
-
-${summary}`;
+              ? `OpenCode finished and opened a PR: ${prUrl}\n\n${summary}`
+              : `OpenCode ran on this request, but no file changes were needed.\n\n${summary}`;
             await github.rest.issues.createComment({
               owner: context.repo.owner,
               repo: context.repo.repo,
