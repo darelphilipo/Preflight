@@ -1,6 +1,7 @@
 import { Coffee, MoonStar, Sun, type LucideIcon } from "lucide-react";
 import type { Theme } from "../lib/theme";
 import { useTheme } from "../lib/useTheme";
+import { trackEvent } from "../lib/analytics";
 
 const OPTIONS: { id: Theme; label: string; icon: LucideIcon }[] = [
   { id: "light", label: "Light", icon: Sun },
@@ -23,7 +24,11 @@ export function ThemeSwitcher() {
           <button
             key={id}
             type="button"
-            onClick={() => setTheme(id)}
+            onClick={() => {
+              if (id === theme) return;
+              setTheme(id);
+              void trackEvent("theme_changed", { theme: id, previousTheme: theme });
+            }}
             aria-pressed={isActive}
             aria-label={`${label} theme`}
             title={`${label} theme`}

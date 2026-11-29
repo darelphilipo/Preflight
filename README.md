@@ -7,6 +7,8 @@ Preflight is a free, zero-login, mobile-first browser app that packs curated new
 ## What Preflight Does
 *(Automatically kept up to date by OpenCode as features ship)*
 - **Installable Mobile PWA Shell:** Runs directly in Chrome, Firefox, or Safari with Light, Paper Sepia, and Cabin-Dim OLED Dark themes plus offline status detection.
+- **Local-First Storage:** Your data lives in your own browser's IndexedDB — no account, no cloud copy. The app opens instantly and keeps working with the radios off.
+- **Private by Design:** Usage tracking is anonymous and stays on your device: a handful of zero-personal-data events (like "app opened" or "theme changed") queue locally, and nothing is ever sent unless the app is configured with a collector. No article URLs, emails, or personal identifiers are ever recorded.
 - **Automated Static RSS Catalog:** Refreshes curated Tech, Science, Design, World, and Longreads feeds every 6 hours with full-article extraction and compressed WebP images (no CORS issues, no backend servers).
 - **Coming Next:** One-tap flight-duration packing (`1h / 3h / 6h+`), verified offline image caching, magazine cover & chapter view, distraction-free reader with scroll resume, and zero-lock-in Markdown highlight export.
 

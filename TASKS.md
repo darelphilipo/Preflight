@@ -8,14 +8,9 @@
 - Add OPML export of enabled topics.
 
 ## In Progress
-_(none — next up is T2b)_
+_(none — next up is T2c)_
 
 ## Queue
-
-- [ ] **T2b — Dexie.js Database & Anonymous Offline-Safe Analytics (`src/db/preflightDb.ts`, `src/lib/analytics.ts`)**
-  - **Goal:** Bake in local persistence and zero-PII anonymous usage analytics from the start.
-  - **Scope:** Implement `preflight-db` in `src/db/preflightDb.ts` (all 6 tables from `CONTEXT.md`). Implement `src/lib/analytics.ts` with `trackEvent(name, props)` (records viewport class + online/offline state to `analyticsQueue`, respects `analyticsOptOut`, flushes anonymously only when online and `VITE_ANALYTICS_URL` is set) and `getLocalStats()`. Add E2E verification in `e2e/regression.spec.ts`.
-  - **Acceptance:** `app_opened` and `theme_changed` events persist in IndexedDB offline; `npm run build` and `npm run test:e2e` pass.
 
 - [ ] **T2c — Per-Topic Flight Packer & Offline Verifier (`src/lib/flightPacker.ts`)**
   - **Goal:** Fetch only selected topics (`./data/index.json` + `./data/topics/<id>.json`) and verify every cached image before takeoff.
@@ -63,6 +58,7 @@ _(none — next up is T2b)_
   - **Acceptance:** Mobile & desktop Playwright tests verify puzzle rendering, input, reload persistence, and zero horizontal overflow; `README.md` updated.
 
 ## Done
+- [x] **T2b — Dexie.js Database & Anonymous Offline-Safe Analytics:** Added `src/db/preflightDb.ts` (`preflight-db` v1 with all 6 typed tables + preference helpers), `src/lib/analytics.ts` (`trackEvent`, `flushAnalytics`, `getLocalStats`, `setAnalyticsOptOut`; offline-safe, zero-PII, no-op without `VITE_ANALYTICS_URL`), wired `app_opened` + `theme_changed`, and added dual-viewport E2E for schema, offline queueing and reload durability — 14/14 green.
 - [x] **T2a — Dual-Viewport Playwright Regression Harness:** Added `playwright.config.ts` (`mobile` 390x844 + `desktop` 1280x800 against the production `vite preview` build), `e2e/regression.spec.ts` (shell, zero console/page errors, 3 themes + persistence, tab navigation, no horizontal overflow), and `e2e/support/harness.ts`; `npm run test:e2e` now typechecks specs via `tsconfig.e2e.json` first — 10/10 green.
 - [x] **T0 — Repository Bootstrap:** Created `feeds.json`, `scripts/build-feeds.mjs`, OpenCode v2 config, and GitHub Actions workflows.
 - [x] **T1 — Scaffold Mobile-First Vite PWA Shell (`c9ca2f5`):** Created `index.html`, base-aware `vite.config.ts`, `src/index.css` Light/Sepia/OLED themes, icon set, `src/lib/useOnlineStatus.ts`, and mobile/desktop shell views.

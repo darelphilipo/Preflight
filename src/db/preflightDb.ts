@@ -1,0 +1,165 @@
+import Dexie, { type Table } from "dexie";
+import type { Theme } from "../lib/theme";
+
+/**
+ * T2b — Local-first persistence.
+ *
+ * Everything Preflight knows about a traveller lives in ONE IndexedDB database
+ * (`preflight-db`), on their own device. There is no account, no server copy and
+ * no sync: the database is the product.
+ *
+ * Indexing rules worth remembering (IndexedDB only accepts number / string /
+ * Date / ArrayBuffer / array keys):
+ *  - booleans (`isOffline`, `isRead`, `isBookmarked`, `verifiedOffline`) are
+ *    stored but never indexed,
+ *  - `props` is an object and is never indexed,
+ *  - `synced` is therefore stored as `0 | 1` so it *can* be indexed cheaply.
+ */
+
+export const DB_NAME = "preflight-db";
+
+export type FlightMinutes = 60 | 180 | 360;
+export type EditionStatus = "packing" | "ready" | "partial" | "failed";
+export type FontFamily = "serif" | "sans";
+export type ImageMode = "full" | "lite";
+
+/** A single `preferences` row. Values are typed through the `Preferences` map. */
+export interface PreferenceRow {
+  key: string;
+  value: unknown;
+  updatedAt: number;
+}
+
+export interface Preferences {
+  selectedTopics: string[];
+  flightMinutes: FlightMinutes;
+  theme: Theme;
+  fontFamily: FontFamily;
+  fontSize: number;
+  imageMode: ImageMode;
+  analyticsOptOut: boolean;
+}
+
+/** Defaults match the calm, text-first baseline the boarding card starts from. */
+export const DEFAULT_PREFERENCES: Preferences = {
+  selectedTopics: [],
+  flightMinutes: 60,
+  theme: "light",
+  fontFamily: "serif",
+  fontSize: 18,
+  imageMode: "full",
+  analyticsOptOut: false,
+};
+
+export interface EditionRow {
+  id: string;
+  packedAt: number;
+  flightMinutes: FlightMinutes;
+  totalBytes: number;
+  articleCount: number;
+  verifiedImageCount: number;
+  status: EditionStatus;
+}
+
+export interface ArticleRow {
+  id: string;
+  editionId: string;
+  topicId: string;
+  readMinutes: number;
+  isRead: boolean;
+  scrollProgress: number;
+  isBookmarked: boolean;
+  verifiedOffline: boolean;
+  verifiedImageCount: number;
+  packedAt: number;
+}
+
+export interface HighlightRow {
+  id?: number;
+  articleId: string;
+  text: string;
+  note?: string;
+  createdAt: number;
+}
+
+export interface QueuedLinkRow {
+  id?: number;
+  url: string;
+  title: string;
+  fromArticleId?: string;
+  savedAt: number;
+}
+
+/** Zero-PII value types only — see `sanitizeAnalyticsProps` in `lib/analytics.ts`. */
+export type AnalyticsPropValue = string | number | boolean | null;
+
+export interface AnalyticsEventRow {
+  id?: number;
+  name: string;
+  viewport: string;
+  isOffline: boolean;
+  props: Record<string, AnalyticsPropValue>;
+  createdAt: number;
+  synced: 0 | 1;
+}
+
+export class PreflightDatabase extends Dexie {
+  declare preferences: Table<PreferenceRow, string>;
+  declare editions: Table<EditionRow, string>;
+  declare articles: Table<ArticleRow, string>;
+  declare highlights: Table<HighlightRow, number>;
+  declare queuedLinks: Table<QueuedLinkRow, number>;
+  declare analyticsQueue: Table<AnalyticsEventRow, number>;
+
+  constructor() {
+    super(DB_NAME);
+
+    this.version(1).stores({
+      preferences: "key",
+      editions: "id, packedAt, flightMinutes, status",
+      articles: "id, editionId, topicId, packedAt",
+      highlights: "++id, articleId, createdAt",
+      queuedLinks: "++id, fromArticleId, savedAt",
+      analyticsQueue: "++id, name, viewport, createdAt, synced",
+    });
+  }
+}
+
+export const db = new PreflightDatabase();
+
+function cloneDefault<T>(value: T): T {
+  return typeof structuredClone === "function" ? structuredClone(value) : value;
+}
+
+/** Read one preference, falling back to its documented default. */
+export async function getPreference<K extends keyof Preferences>(
+  key: K
+): Promise<Preferences[K]> {
+  const row = await db.preferences.get(key);
+  if (!row) return cloneDefault(DEFAULT_PREFERENCES[key]);
+  return row.value as Preferences[K];
+}
+
+/** Persist one preference. Never throws into the caller's render path. */
+export async function setPreference<K extends keyof Preferences>(
+  key: K,
+  value: Preferences[K]
+): Promise<void> {
+  await db.preferences.put({ key, value, updatedAt: Date.now() });
+}
+
+/** Read every preference at once, merged over the defaults. */
+export async function getPreferences(): Promise<Preferences> {
+  const rows = await db.preferences.toArray();
+  const merged = cloneDefault(DEFAULT_PREFERENCES);
+
+  for (const { key, value } of rows) {
+    if (Object.hasOwn(merged, key)) {
+      (merged as unknown as Record<string, unknown>)[key] = value;
+    }
+  }
+
+  return merged;
+}
+
+export default db;

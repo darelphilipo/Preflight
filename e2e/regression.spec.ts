@@ -1,11 +1,16 @@
 import { expect, test } from "@playwright/test";
 import {
+  DB_TABLES,
   THEMES,
   TABS,
   expectNoErrors,
   expectNoHorizontalOverflow,
   gotoApp,
+  readStoreNames,
+  readTable,
+  waitForAnalyticsEvent,
   watchForErrors,
+  type AnalyticsEventRow,
 } from "./support/harness";
 
 /**
@@ -151,6 +156,75 @@ test.describe("layout", () => {
     // introduce overflow that the top of the page hides.
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await expectNoHorizontalOverflow(page);
+
+    expectNoErrors(errors);
+  });
+});
+
+/**
+ * T2b — Local persistence + anonymous analytics.
+ *
+ * Proves the durable contract the rest of the app builds on: the Dexie schema
+ * exists, events queue on-device, they keep queueing with the radios off, and
+ * they survive a reload (i.e. they are really in IndexedDB, not React state).
+ */
+test.describe("offline persistence", () => {
+  test("creates the full Dexie schema and queues app_opened on first launch", async ({
+    page,
+  }, testInfo) => {
+    const errors = watchForErrors(page);
+    await gotoApp(page);
+
+    const opened = await waitForAnalyticsEvent(page, "app_opened");
+
+    // The event is anonymous, tagged with a coarse viewport bucket, and waiting
+    // to be flushed rather than already sent.
+    expect(opened.synced).toBe(0);
+    expect(opened.isOffline).toBe(false);
+    expect(opened.viewport).toBe(testInfo.project.name);
+    expect(opened.props).toEqual({ theme: "light", standalone: false });
+    expect(opened.createdAt).toBeGreaterThan(0);
+
+    const stores = await readStoreNames(page);
+    expect(stores?.sort()).toEqual([...DB_TABLES].sort());
+
+    expectNoErrors(errors);
+  });
+
+  test("keeps queueing events with the radios off and keeps them across a reload", async ({
+    page,
+    context,
+  }, testInfo) => {
+    const errors = watchForErrors(page);
+    await gotoApp(page);
+    await waitForAnalyticsEvent(page, "app_opened");
+
+    await context.setOffline(true);
+    await expect(page.getByRole("status")).toContainText("Airplane mode");
+
+    await page.getByRole("button", { name: "Sepia theme" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "sepia");
+
+    const changed = await waitForAnalyticsEvent(page, "theme_changed");
+    expect(changed.isOffline).toBe(true);
+    expect(changed.viewport).toBe(testInfo.project.name);
+    expect(changed.props).toEqual({ theme: "sepia", previousTheme: "light" });
+    expect(changed.synced).toBe(0);
+
+    // No collector is configured in this build, so nothing may be marked as sent.
+    const queued = (await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? [];
+    expect(queued.length).toBeGreaterThanOrEqual(2);
+    expect(queued.every((row) => row.synced === 0)).toBe(true);
+
+    // Persistence, not memory: the rows are still there after a fresh load.
+    await context.setOffline(false);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
+
+    const persisted = (await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? [];
+    expect(persisted.map((row) => row.name)).toEqual(
+      expect.arrayContaining(["app_opened", "theme_changed"])
+    );
 
     expectNoErrors(errors);
   });

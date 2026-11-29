@@ -1,10 +1,12 @@
-import { useState, type ComponentType } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import { Bookmark, BookOpen, PlaneTakeoff, WifiOff, type LucideIcon } from "lucide-react";
 import { ThemeSwitcher } from "./components/ThemeSwitcher";
 import PreflightSetup from "./components/PreflightSetup";
 import EditionHome from "./components/EditionHome";
 import SavedLibrary from "./components/SavedLibrary";
 import { useOnlineStatus } from "./lib/useOnlineStatus";
+import { flushAnalytics, isStandalone, trackEvent } from "./lib/analytics";
+import { readStoredTheme } from "./lib/theme";
 
 type TabId = "preflight" | "edition" | "saved";
 
@@ -24,6 +26,30 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>("preflight");
   const isOnline = useOnlineStatus();
   const ActiveView = VIEWS[activeTab];
+  const bootTracked = useRef(false);
+
+  // T2b: one anonymous `app_opened` per launch, queued locally first. A ref guard
+  // keeps React StrictMode's double-mount from double-counting in dev.
+  useEffect(() => {
+    if (!bootTracked.current) {
+      bootTracked.current = true;
+      void trackEvent("app_opened", {
+        theme: readStoredTheme(),
+        standalone: isStandalone(),
+      });
+    }
+
+    // Flushing is a no-op unless a collector URL is configured, and never runs
+    // with the radios off.
+    void flushAnalytics();
+
+    const flushWhenOnline = () => {
+      void flushAnalytics();
+    };
+
+    window.addEventListener("online", flushWhenOnline);
+    return () => window.removeEventListener("online", flushWhenOnline);
+  }, []);
 
   return (
     <div className="flex min-h-dvh flex-col bg-canvas text-ink">

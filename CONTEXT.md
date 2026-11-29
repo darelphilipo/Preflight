@@ -2,25 +2,27 @@
 
 > **Self-Improving Memory:** Every OpenCode run must read this file at start and update it before finishing. Keep entries concise, factual, and pruned of obsolete details.
 
-## 1. Current App State (Updated: 2026-11-29)
+## 1. Current App State (Updated: 2026-11-29, after T2b)
 - **Live URL:** `https://darelphilipo.github.io/Preflight/`
-- **Completed Milestones:** `T0` (Repo Bootstrap & CI), `T1` (Mobile-First Vite PWA Shell, commit `c9ca2f5`), `T2a` (Dual-Viewport Playwright Regression Harness).
+- **Completed Milestones:** `T0` (Repo Bootstrap & CI), `T1` (Mobile-First Vite PWA Shell, commit `c9ca2f5`), `T2a` (Dual-Viewport Playwright Regression Harness), `T2b` (Dexie DB + Anonymous Offline Analytics).
 - **Feed Pipeline Status (v2 Ephemeral Pages-Only):** `deploy-pages.yml` runs `npm run sync:feeds` every 6 hours and on every push to `main`, generating `public/data/index.json`, `public/data/topics/<id>.json`, and `public/data/images/*.webp` directly into the GitHub Pages build (`dist/data/`) without committing images into `.git` history (`public/data/` is gitignored).
 - **Existing Source Files (`src/`):**
-  - `src/App.tsx`, `src/main.tsx`, `src/index.css` (Light / Sepia / OLED CSS theme tokens), `src/vite-env.d.ts`
+  - `src/App.tsx`, `src/main.tsx`, `src/index.css` (Light / Sepia / OLED CSS theme tokens), `src/vite-env.d.ts` (types `VITE_ANALYTICS_URL`)
   - `src/components/PreflightSetup.tsx` (T1 placeholder)
   - `src/components/EditionHome.tsx` (T1 placeholder)
   - `src/components/SavedLibrary.tsx` (T1 placeholder — reuse this name for T6)
-  - `src/components/ThemeSwitcher.tsx`
+  - `src/components/ThemeSwitcher.tsx` (emits `theme_changed`)
+  - `src/db/preflightDb.ts` — Dexie `preflight-db`: 6 tables, typed rows, `getPreference` / `setPreference` / `getPreferences` + `DEFAULT_PREFERENCES`
+  - `src/lib/analytics.ts` — `trackEvent`, `flushAnalytics`, `getLocalStats`, `setAnalyticsOptOut`, `viewportClass`, `sanitizeAnalyticsProps`
   - `src/lib/theme.ts`, `src/lib/useTheme.ts`
   - `src/lib/useOnlineStatus.ts` (extend this for T3's "Simulate Offline" toggle)
 - **Test Harness (T2a):**
   - `playwright.config.ts` — projects `mobile` (390x844, Pixel 7 UA, touch) + `desktop` (1280x800); `webServer` runs `npm run build && vite preview --host 127.0.0.1 --port 4173`.
-  - `e2e/support/harness.ts` — `watchForErrors`, `gotoApp`, `expectNoErrors`, `expectNoHorizontalOverflow`, `TABS`, `THEMES`. **Reuse these in every new spec.**
-  - `e2e/regression.spec.ts` — 5 tests × 2 projects = 10 assertions-of-record.
+  - `e2e/support/harness.ts` — `watchForErrors`, `gotoApp`, `expectNoErrors`, `expectNoHorizontalOverflow`, `TABS`, `THEMES`, plus the IndexedDB readers `readTable`, `readStoreNames`, `waitForAnalyticsEvent`, `DB_NAME`, `DB_TABLES`. **Reuse these in every new spec.**
+  - `e2e/regression.spec.ts` — 7 tests × 2 projects = 14 assertions-of-record.
   - `tsconfig.e2e.json` — typechecks `e2e/**` + `playwright.config.ts` (kept OUT of `tsc -b` so `npm run build` stays app-only).
   - Scripts: `test:e2e` (= typecheck + run all), `test:e2e:mobile`, `test:e2e:desktop`, `typecheck:e2e`.
-- **Not Yet Created:** `src/db/preflightDb.ts`, `src/lib/analytics.ts`, `src/lib/flightPacker.ts`, `src/components/ArticleReader.tsx`.
+- **Not Yet Created:** `src/lib/flightPacker.ts`, `src/components/ArticleReader.tsx`.
 
 ## 2. Architecture & Key Decisions Log (ADRs)
 - **ADR-001 (Ephemeral Zero-Bloat Static RSS):** Build `public/data/` on the fly inside `deploy-pages.yml` (every 6h + on push) so images never bloat `.git` history while still serving same-origin from GitHub Pages with zero CORS issues.
@@ -38,15 +40,20 @@
 ### `public/data/topics/<id>.json`
 `{ generatedAt, topic: { id, name }, articles: [{ id, topicId, sourceId, sourceName, title, byline, publishedAt, url, excerpt, html, heroImage, imageUrls, wordCount, readMinutes, estimatedBytes }] }`
 
-### Dexie.js Schema (`src/db/preflightDb.ts` — `preflight-db`)
-- `preferences`: `key` (selectedTopics, flightMinutes `60|180|360`, theme `light|sepia|oled`, fontFamily `serif|sans`, fontSize `16..22`, imageMode `full|lite`, analyticsOptOut `boolean`)
-- `editions`: `id, packedAt, flightMinutes, totalBytes, articleCount, verifiedImageCount, status`
-- `articles`: `id, editionId, topicId, readMinutes, isRead, scrollProgress, isBookmarked, verifiedOffline, verifiedImageCount, packedAt`
-- `highlights`: `++id, articleId, text, note, createdAt`
-- `queuedLinks`: `++id, url, title, fromArticleId, savedAt`
-- `analyticsQueue`: `++id, name, viewport, isOffline, props, createdAt, synced`
+### Dexie.js Schema (`src/db/preflightDb.ts` — `preflight-db`, version 1)
+IndexedDB keys may only be number / string / Date / ArrayBuffer / array, so booleans and objects are **stored but never indexed** (`synced` is `0 | 1` so it *can* be indexed).
+- `preferences` → `key`; rows are `{ key, value, updatedAt }`; typed via `Preferences` (selectedTopics, flightMinutes `60|180|360`, theme `light|sepia|oled`, fontFamily `serif|sans`, fontSize `16..22`, imageMode `full|lite`, analyticsOptOut `boolean`) with `DEFAULT_PREFERENCES` + `getPreference` / `setPreference` / `getPreferences`.
+- `editions` → `id, packedAt, flightMinutes, status` (+ `totalBytes, articleCount, verifiedImageCount`)
+- `articles` → `id, editionId, topicId, packedAt` (+ `readMinutes, isRead, scrollProgress, isBookmarked, verifiedOffline, verifiedImageCount`)
+- `highlights` → `++id, articleId, createdAt` (+ `text, note`)
+- `queuedLinks` → `++id, fromArticleId, savedAt` (+ `url, title`)
+- `analyticsQueue` → `++id, name, viewport, createdAt, synced` (+ `isOffline`, `props`)
+
+### `src/lib/analytics.ts` contract
+`trackEvent(name, props?) → Promise<boolean>` queues `{ name, viewport: mobile|tablet|desktop, isOffline, props, createdAt, synced: 0 }` in `analyticsQueue`; returns `false` when opted out or on any failure (never throws). `flushAnalytics()` POSTs one batch of ≤50 unsent rows to `VITE_ANALYTICS_URL` only when online + configured + not opted out (local row ids are stripped from the payload); it is a no-op in the default build, which has no collector URL. `getLocalStats()` derives on-device stats (totals, active days, offline count, per-event counts). `setAnalyticsOptOut(boolean)` writes the `analyticsOptOut` preference and is honoured by both queueing and flushing. Props are sanitised to primitives ≤120 chars. Events shipped so far: `app_opened` (`{ theme, standalone }`), `theme_changed` (`{ theme, previousTheme }`).
 
 ## 4. Incremental Feature Builds
+- **T2b:** `src/db/preflightDb.ts` (Dexie `preflight-db` v1, 6 tables, typed rows, preference helpers) + `src/lib/analytics.ts` (`trackEvent`, `flushAnalytics`, `getLocalStats`, `setAnalyticsOptOut`). `App.tsx` emits one `app_opened` per launch (ref-guarded against StrictMode's dev double-mount) and flushes on mount + on the `online` event; `ThemeSwitcher` emits `theme_changed` only on a real change. E2E proves the schema, on-device queueing, offline queueing, and reload durability on both viewports.
 - **T1 (`c9ca2f5`):** Vite + React 19 + Tailwind v4 + `vite-plugin-pwa` shell, Light/Sepia/OLED themes, icon generator (`npm run icons`), and mobile shell views.
 
 ## 5. Known Roadblocks, Gotchas & Fixes
@@ -56,3 +63,6 @@
 - **Playwright `baseURL` + sub-path:** `baseURL` ends in `/preflight/`, so `page.goto("/")` resolves to the *origin root* and 404s. Use the relative `page.goto("./")` — wrapped in `gotoApp()` from `e2e/support/harness.ts`, so specs never get this wrong.
 - **Horizontal-overflow checks need non-zero-height offenders:** Chromium excludes a zero-height, over-wide element from the scrollable overflow area, so `documentElement.scrollWidth` stays at the viewport width. When validating the overflow gate, inject `{ width: 2400, height: 40 }` — a bare `{ width: 2400 }` silently passes and makes the gate look broken.
 - **CI installs Chromium only:** both Playwright projects are Chromium-based (`Pixel 7` + `Desktop Chrome`). Adding a WebKit/Firefox project would require updating the `npx playwright install` step, which lives in `.github/workflows/` and must NOT be edited by the agent.
+- **Never raw-open a missing IndexedDB from a spec:** `indexedDB.open("preflight-db")` on a fresh browser *creates* an empty v1 database, which then makes Dexie's version-1 upgrade fail with a missing-store error. `readTable` / `readStoreNames` in `e2e/support/harness.ts` first check `indexedDB.databases()` and return `null` when the DB is absent; poll with `waitForAnalyticsEvent` instead of asserting immediately after load.
+- **IndexedDB cannot index booleans or objects:** an index on `isOffline` / `isRead` / `props` silently drops the record from that index. Store them, don't index them; use `0 | 1` when a flag must be queryable (`synced`).
+- **React StrictMode double-mounts effects in dev:** analytics boot uses a `useRef` guard so a launch is counted once. Production builds (`vite preview`, GitHub Pages) do not double-invoke, but specs should still assert on the newest matching event, not on an exact row count.
