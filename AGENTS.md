@@ -56,3 +56,5 @@ You are building **Preflight**, a mobile-first, 100% browser-only offline magazi
 - If `npm run build` and `npm run test:e2e` pass and all acceptance criteria are met, move the task from `In Progress` to `Done` in `TASKS.md` with a 1-line summary.
 
 6. **Never edit `.github/workflows/`:** GitHub Actions' `GITHUB_TOKEN` cannot push workflow files—never create or modify files under `.github/workflows/`.
+
+7. **Do not edit `RUN_LOG.md` manually:** CI appends exact duration, timeout, and token telemetry automatically after every run.

@@ -47,6 +47,21 @@ _(none — next up is T2b)_
   - **Scope:** Add `e2e/airplane-mode.spec.ts` that packs mocked `index.json` + topic JSONs + test WebP image, verifies Dexie + Cache Storage, switches `context.setOffline(true)`, reloads the page, searches offline, opens the Cover Story, verifies rendered image and scroll resume, taps an external link to confirm toast queuing, and asserts zero console/page errors on both `mobile` (`390x844`) and `desktop` (`1280x800`).
   - **Acceptance:** Full `npm run test:e2e` suite passes green on both viewports.
 
+- [ ] **T8 — Flight-Vibe Presets on Boarding Card (`src/components/PreflightSetup.tsx`)**
+  - **Goal:** Let travelers pack in 2 taps using curated mood presets instead of picking topics one by one.
+  - **Scope:** Add three 1-tap mood pills above the topic list (**Deep Focus**: Longreads + Science; **Light & Visual**: Light Breaks + Design + Photo Gallery; **World Briefing**: World News + Tech) that toggle the matching topics while still allowing manual tweaks. Track `vibe_selected` via `src/lib/analytics.ts`.
+  - **Acceptance:** Mobile (`390x844`) & desktop (`1280x800`) Playwright tests verify preset selection updates topics and packs cleanly; `npm run build` and `npm run test:e2e` pass.
+
+- [ ] **T9 — Wikipedia Rabbit Hole & Visual Photo Gallery (`scripts/build-feeds.mjs`, `src/components/PhotoGallery.tsx`)**
+  - **Goal:** Add evergreen curiosity reads and a calm visual break without hitting Reddit 403 blocks.
+  - **Scope:** Extend `scripts/build-feeds.mjs` to fetch Wikipedia's free daily Featured Article + "On This Day" (`curiosity.json`) and Wikimedia Commons Picture of the Day (`gallery.json`) via the public Wikimedia REST API (WebP compressed <= 800px). Render a distraction-free swipeable/tappable Photo Gallery spread inside the Edition view that works 100% offline from Cache Storage.
+  - **Acceptance:** Mocked gallery + curiosity fixtures pass mobile & desktop Playwright tests (including offline reload); `README.md` updated.
+
+- [ ] **T10 — Back-of-Magazine Offline Puzzles (`src/components/PuzzleSection.tsx`)**
+  - **Goal:** Give flyers calm 5-minute mental breaks between articles, just like a print in-flight magazine.
+  - **Scope:** Add a zero-sound, zero-timer, Light/Sepia/OLED-compatible **Puzzles** section at the end of the edition featuring two deterministic, date-seeded client-side games (< 50 KB total): **Mini Sudoku (6x6 / 9x9)** and a **5-Letter Daily Word Puzzle**, with in-progress board state saved in Dexie so switching back to articles never loses progress. Track `puzzle_started` / `puzzle_completed`.
+  - **Acceptance:** Mobile & desktop Playwright tests verify puzzle rendering, input, reload persistence, and zero horizontal overflow; `README.md` updated.
+
 ## Done
 - [x] **T2a — Dual-Viewport Playwright Regression Harness:** Added `playwright.config.ts` (`mobile` 390x844 + `desktop` 1280x800 against the production `vite preview` build), `e2e/regression.spec.ts` (shell, zero console/page errors, 3 themes + persistence, tab navigation, no horizontal overflow), and `e2e/support/harness.ts`; `npm run test:e2e` now typechecks specs via `tsconfig.e2e.json` first — 10/10 green.
 - [x] **T0 — Repository Bootstrap:** Created `feeds.json`, `scripts/build-feeds.mjs`, OpenCode v2 config, and GitHub Actions workflows.
