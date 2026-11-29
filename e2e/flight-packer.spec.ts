@@ -4,6 +4,7 @@ import {
   expectNoErrors,
   expectNoHorizontalOverflow,
   gotoApp,
+  readCachePaths,
   readTable,
   waitForAnalyticsEvent,
   watchForErrors,
@@ -169,18 +170,6 @@ async function seedSelectedTopics(page: Page, topicIds: string[]): Promise<void>
 }
 
 /** Read the paths of every entry in the two packer caches. */
-async function readCachePaths(page: Page) {
-  return page.evaluate(async () => {
-    const toPath = (request: Request) => new URL(request.url).pathname;
-    const images = await caches.open("preflight-images-v1");
-    const catalog = await caches.open("preflight-catalog-v1");
-
-    return {
-      images: (await images.keys()).map(toPath),
-      catalog: (await catalog.keys()).map(toPath),
-    };
-  });
-}
 
 test.describe("flight packer", () => {
   test("packs only the selected topic and verifies every image offline", async ({ page }) => {

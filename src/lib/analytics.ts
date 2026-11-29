@@ -22,9 +22,16 @@ export type AnalyticsProps = Record<string, AnalyticsPropValue>;
 const OPT_OUT_KEY = "analyticsOptOut";
 const FLUSH_BATCH_SIZE = 50;
 const MAX_PROP_STRING_LENGTH = 120;
+/**
+ * How long an already-flushed row is kept as local reading history before it is
+ * pruned. Without this the queue grows forever on a device that never syncs.
+ */
+const SYNCED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const VIEWPORT_BREAKPOINTS = { mobile: 640, tablet: 1024 } as const;
 
 let optOutCache: boolean | null = null;
+/** The flush currently in flight, so concurrent triggers share one batch. */
+let flushInFlight: Promise<number> | null = null;
 
 /** Coarse viewport bucket — never a raw pixel size, which is closer to a fingerprint. */
 export function viewportClass(
@@ -114,21 +121,68 @@ export async function trackEvent(
   }
 }
 
+/**
+ * Where to send the optional anonymous batch.
+ *
+ * `VITE_ANALYTICS_URL` is baked in at build time; the public GitHub Pages build
+ * leaves it unset, so flushing is a no-op there. A runtime override is also
+ * honoured (`window.__PREFLIGHT_ANALYTICS_URL__`) so a self-hosted collector can
+ * be pointed at without a rebuild — and so the E2E suite can prove the flush
+ * lock and synced-row pruning against a mocked endpoint.
+ */
 function analyticsEndpoint(): string | undefined {
+  const runtime = (globalThis as Record<string, unknown>).__PREFLIGHT_ANALYTICS_URL__;
+  if (typeof runtime === "string" && runtime.trim()) return runtime.trim();
+
   const url = import.meta.env.VITE_ANALYTICS_URL;
   return typeof url === "string" && url.trim() ? url.trim() : undefined;
 }
 
 /**
+ * Drop already-flushed rows older than the retention window.
+ *
+ * Only `synced: 1` rows are pruned: unsent events are never lost, and recent
+ * synced rows stay available to `getLocalStats()` (on-device reading stats).
+ */
+async function pruneSyncedEvents(): Promise<number> {
+  try {
+    const cutoff = Date.now() - SYNCED_RETENTION_MS;
+    return await db.analyticsQueue
+      .where("synced")
+      .equals(1)
+      .filter((event) => event.createdAt < cutoff)
+      .delete();
+  } catch {
+    return 0;
+  }
+}
+
+/**
  * Send at most one batch of queued events to the optional collector.
  * A no-op (returns `0`) when offline, opted out, unconfigured, or on any error.
+ *
+ * Concurrent callers (boot + the `online` event, or two tabs' worth of
+ * listeners) share the single in-flight flush, so the same batch can never be
+ * POSTed twice and local row ids can never be double-marked.
  */
-export async function flushAnalytics(): Promise<number> {
+export function flushAnalytics(): Promise<number> {
+  if (flushInFlight) return flushInFlight;
+
+  flushInFlight = runFlush().finally(() => {
+    flushInFlight = null;
+  });
+
+  return flushInFlight;
+}
+
+async function runFlush(): Promise<number> {
   const endpoint = analyticsEndpoint();
   if (!endpoint || !isOnline()) return 0;
 
   try {
     if (await isAnalyticsOptOut()) return 0;
+
+    await pruneSyncedEvents();
 
     const pending = await db.analyticsQueue
       .where("synced")

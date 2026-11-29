@@ -59,6 +59,11 @@ export interface EditionRow {
   articleCount: number;
   verifiedImageCount: number;
   status: EditionStatus;
+  /**
+   * Catalog-relative image paths this edition owns (not indexed — only the
+   * packer's Cache Storage pruning reads it).
+   */
+  imageUrls?: string[];
 }
 
 export interface ArticleRow {
@@ -131,32 +136,55 @@ function cloneDefault<T>(value: T): T {
   return typeof structuredClone === "function" ? structuredClone(value) : value;
 }
 
-/** Read one preference, falling back to its documented default. */
+/**
+ * Read one preference, falling back to its documented default.
+ *
+ * IndexedDB can be *blocked* rather than merely empty (Safari private mode, a
+ * third-party-cookie-style storage lockdown, an evicted database mid-session).
+ * These helpers are called from render paths, so a storage failure must degrade
+ * to the documented default instead of throwing an unhandled rejection.
+ */
 export async function getPreference<K extends keyof Preferences>(
   key: K
 ): Promise<Preferences[K]> {
-  const row = await db.preferences.get(key);
-  if (!row) return cloneDefault(DEFAULT_PREFERENCES[key]);
-  return row.value as Preferences[K];
+  try {
+    const row = await db.preferences.get(key);
+    if (!row) return cloneDefault(DEFAULT_PREFERENCES[key]);
+    return row.value as Preferences[K];
+  } catch {
+    return cloneDefault(DEFAULT_PREFERENCES[key]);
+  }
 }
 
-/** Persist one preference. Never throws into the caller's render path. */
+/**
+ * Persist one preference. Never throws into the caller's render path: a blocked
+ * database simply means the choice applies to this session only.
+ */
 export async function setPreference<K extends keyof Preferences>(
   key: K,
   value: Preferences[K]
 ): Promise<void> {
-  await db.preferences.put({ key, value, updatedAt: Date.now() });
+  try {
+    await db.preferences.put({ key, value, updatedAt: Date.now() });
+  } catch {
+    // Blocked / read-only storage: keep the in-memory choice, drop the write.
+  }
 }
 
 /** Read every preference at once, merged over the defaults. */
 export async function getPreferences(): Promise<Preferences> {
-  const rows = await db.preferences.toArray();
   const merged = cloneDefault(DEFAULT_PREFERENCES);
 
-  for (const { key, value } of rows) {
-    if (Object.hasOwn(merged, key)) {
-      (merged as unknown as Record<string, unknown>)[key] = value;
+  try {
+    const rows = await db.preferences.toArray();
+
+    for (const { key, value } of rows) {
+      if (Object.hasOwn(merged, key)) {
+        (merged as unknown as Record<string, unknown>)[key] = value;
+      }
     }
+  } catch {
+    return merged;
   }
 
   return merged;
