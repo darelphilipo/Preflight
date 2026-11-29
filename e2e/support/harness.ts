@@ -40,10 +40,24 @@ export async function gotoApp(page: Page): Promise<void> {
   await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
 }
 
-/** Assert the page did not throw: no uncaught exceptions and no console errors. */
-export function expectNoErrors(errors: ShellErrors): void {
+/**
+ * Assert the page did not throw: no uncaught exceptions and no console errors.
+ *
+ * `allowConsole` exists only for specs that inject a failure on purpose (for
+ * example a 500 image response proving per-image fault isolation). Never use it
+ * to paper over an error the app itself produced.
+ */
+export function expectNoErrors(
+  errors: ShellErrors,
+  options: { allowConsole?: RegExp[] } = {}
+): void {
+  const allowed = options.allowConsole ?? [];
+  const unexpected = errors.consoleErrors.filter(
+    (message) => !allowed.some((pattern) => pattern.test(message))
+  );
+
   expect(errors.pageErrors, "uncaught page errors").toEqual([]);
-  expect(errors.consoleErrors, "console errors").toEqual([]);
+  expect(unexpected, "console errors").toEqual([]);
 }
 
 /**
@@ -78,3 +92,107 @@ export const THEMES = [
   { label: "Sepia", id: "sepia" },
   { label: "Cabin dim", id: "oled" },
 ] as const;
+
+/* -------------------------------------------------------------------------- */
+/*  IndexedDB helpers (T2b)                                                    */
+/* -------------------------------------------------------------------------- */
+
+/** Must match `DB_NAME` in `src/db/preflightDb.ts`. */
+export const DB_NAME = "preflight-db";
+
+/** Every table the Dexie schema must create on first open. */
+export const DB_TABLES = [
+  "preferences",
+  "editions",
+  "articles",
+  "highlights",
+  "queuedLinks",
+  "analyticsQueue",
+] as const;
+
+export type AnalyticsEventRow = {
+  id?: number;
+  name: string;
+  viewport: string;
+  isOffline: boolean;
+  props: Record<string, string | number | boolean | null>;
+  createdAt: number;
+  synced: 0 | 1;
+};
+
+/**
+ * Read every row of one Dexie table straight from IndexedDB.
+ *
+ * Returns `null` when the database has not been created yet — deliberately NOT
+ * opening it, because a raw `indexedDB.open(name)` on a missing database would
+ * create an empty v1 database and poison Dexie's later upgrade.
+ */
+export async function readTable<T>(page: Page, store: string): Promise<T[] | null> {
+  return page.evaluate(
+    async ({ dbName, storeName }) => {
+      const existing = await indexedDB.databases?.();
+      if (!existing?.some((entry) => entry.name === dbName)) return null;
+
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(dbName);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+
+      try {
+        if (!db.objectStoreNames.contains(storeName)) return [];
+        return await new Promise<unknown[]>((resolve, reject) => {
+          const request = db.transaction(storeName, "readonly").objectStore(storeName).getAll();
+          request.onsuccess = () => resolve(request.result as unknown[]);
+          request.onerror = () => reject(request.error);
+        });
+      } finally {
+        db.close();
+      }
+    },
+    { dbName: DB_NAME, storeName: store }
+  ) as Promise<T[] | null>;
+}
+
+/** List the object stores of the Preflight database, or `null` if it is missing. */
+export async function readStoreNames(page: Page): Promise<string[] | null> {
+  return page.evaluate(async (dbName) => {
+    const existing = await indexedDB.databases?.();
+    if (!existing?.some((entry) => entry.name === dbName)) return null;
+
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open(dbName);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+
+    try {
+      return [...db.objectStoreNames];
+    } finally {
+      db.close();
+    }
+  }, DB_NAME);
+}
+
+/** Poll until an event with `name` is queued, then return the newest one. */
+export async function waitForAnalyticsEvent(
+  page: Page,
+  name: string
+): Promise<AnalyticsEventRow> {
+  let match: AnalyticsEventRow | undefined;
+
+  await expect
+    .poll(
+      async () => {
+        const rows = (await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? [];
+        match = rows.filter((row) => row.name === name).at(-1);
+        return Boolean(match);
+      },
+      { message: `the "${name}" analytics event should be queued in IndexedDB` }
+    )
+    .toBe(true);
+
+  if (!match) throw new Error(`analytics event "${name}" never reached IndexedDB`);
+  return match;
+}
+

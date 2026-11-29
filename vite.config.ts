@@ -70,7 +70,10 @@ export default defineConfig({
             },
           },
           {
-            urlPattern: /\/data\/catalog\.json$/i,
+            // Catalog payloads are split per topic (ADR-002), so both the index
+            // and every `topics/<id>.json` share the same offline cache the
+            // flight packer writes to (`CATALOG_CACHE_NAME`).
+            urlPattern: /\/data\/(?:index\.json|topics\/[^/]+\.json)$/i,
             handler: "NetworkFirst",
             options: {
               cacheName: CATALOG_CACHE,

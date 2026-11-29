@@ -64,7 +64,9 @@ export default defineConfig({
     // Rebuild so the gate always tests the current source tree, then serve it.
     // `--host 127.0.0.1` is required: Vite's default `localhost` can bind IPv6
     // only, while Playwright health-checks the IPv4 loopback address.
-    command: `npm run build && npm run preview -- --host 127.0.0.1 --port ${PORT} --strictPort`,
+    // `seed-e2e-catalog` guarantees `data/index.json` exists in `dist/` so the
+    // boarding card never 404s in CI, where `public/data/` was never generated.
+    command: `node scripts/seed-e2e-catalog.mjs && npm run build && npm run preview -- --host 127.0.0.1 --port ${PORT} --strictPort`,
     url: baseURL,
     timeout: 180_000,
     reuseExistingServer: !process.env.CI,
