@@ -16,7 +16,7 @@ _(none — next up is T5)_
 - [ ] **T5 — Zero-Chrome Cabin Reader & Scroll Resume (`src/components/ArticleReader.tsx`)**
   - **Goal:** Solve dark-cabin eye strain, lost reading position, and broken external links offline.
   - **Scope:** Build `ArticleReader.tsx` with edge-to-edge typography, top 2px sticky reading-progress hairline, auto-hiding bottom bar on scroll with only 4 controls (Back, Light/Sepia/OLED Theme, Font `A-/A+`, Bookmark), debounced `scrollProgress` save/resume in Dexie, and offline external `<a>` click interception saving to `queuedLinks` with a calm toast ("Saved to Read After Landing"). Track `article_opened` / `article_completed`. Stick to smooth single-column vertical scroll (no page-curl gimmicks) with a quiet **Next story →** link at the bottom of each article.
-have a successful live fetchCatalogIndex() (non-cached network 200) mark connectivity as online when simulatedOffline is false, so real online users behind VPNs/proxies are never locked out of packing an edition.
+- have a successful live fetchCatalogIndex() (non-cached network 200) mark connectivity as online when simulatedOffline is false, so real online users behind VPNs/proxies are never locked out of packing an edition.
   - **Acceptance:** Mobile & desktop Playwright tests verify reader open, scroll resume across reload, and offline external-link interception; `README.md` updated.
 
 - [ ] **T6 — Saved Library, Highlights, Markdown Export & iOS Guardrail (`src/components/SavedLibrary.tsx`)**
