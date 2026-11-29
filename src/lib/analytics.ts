@@ -1,4 +1,5 @@
 import { db, getPreference, setPreference, type AnalyticsPropValue } from "../db/preflightDb";
+import { isConnected } from "./useOnlineStatus";
 
 /**
  * T2b — Anonymous, offline-safe product analytics.
@@ -41,7 +42,9 @@ export function isStandalone(): boolean {
 }
 
 function isOnline(): boolean {
-  return typeof navigator === "undefined" ? true : navigator.onLine;
+  // Honours the boarding card's "simulate offline" override (T3b), so events
+  // queued during a simulation are marked `isOffline` exactly like real ones.
+  return isConnected();
 }
 
 /**

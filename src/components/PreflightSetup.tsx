@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  ArrowRight,
   CheckCircle2,
   Clock3,
   HardDrive,
@@ -7,6 +8,7 @@ import {
   Loader2,
   PlaneTakeoff,
   ShieldCheck,
+  WifiOff,
 } from "lucide-react";
 import {
   db,
@@ -24,6 +26,11 @@ import {
   type PackProgress,
   type PackResult,
 } from "../lib/flightPacker";
+import {
+  setSimulatedOffline,
+  useOnlineStatus,
+  useSimulatedOffline,
+} from "../lib/useOnlineStatus";
 
 /**
  * T3a — Mode 1: the calm boarding card.
@@ -68,6 +75,45 @@ const STATS = [
 ];
 
 type PackState = "idle" | "packing" | "done" | "error";
+
+type PreflightSetupProps = {
+  /** T3b: hand the packed edition to Mode 2 (the Edition tab). */
+  onOpenMagazine?: () => void;
+};
+
+/** Shared switch chrome for the two quiet toggles on the boarding card. */
+function ToggleSwitch({
+  checked,
+  label,
+  testId,
+  onChange,
+}: {
+  checked: boolean;
+  label: string;
+  testId?: string;
+  onChange: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      data-testid={testId}
+      onClick={onChange}
+      className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${
+        checked ? "border-accent/60 bg-accent/80" : "border-line bg-surface-2"
+      }`}
+    >
+      <span
+        className={`absolute top-0.5 size-4.5 rounded-full bg-canvas shadow-sm transition-[left] ${
+          checked ? "left-[1.45rem]" : "left-0.5"
+        }`}
+        aria-hidden
+      />
+    </button>
+  );
+}
 
 function plural(count: number, one: string, many: string): string {
   return count === 1 ? one : many;
@@ -126,7 +172,9 @@ function progressPercent(progress: PackProgress): number {
   }
 }
 
-export default function PreflightSetup() {
+export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) {
+  const isOnline = useOnlineStatus();
+  const simulatedOffline = useSimulatedOffline();
   const [catalog, setCatalog] = useState<CatalogIndex | null>(null);
   const [catalogFailed, setCatalogFailed] = useState(false);
   const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
@@ -206,8 +254,29 @@ export default function PreflightSetup() {
     void trackEvent("image_mode_changed", { imageMode: next });
   }, [imageMode]);
 
+  const handleSimulateOffline = useCallback(() => {
+    const next = !simulatedOffline;
+    setSimulatedOffline(next);
+    // Queued after the switch flips, so the event itself is marked offline —
+    // exactly how the app records real airplane-mode usage.
+    void trackEvent("offline_simulated", { enabled: next });
+  }, [simulatedOffline]);
+
+  const handleOpenMagazine = useCallback(() => {
+    if (!result) return;
+    void trackEvent("magazine_opened", {
+      articleCount: result.articleCount,
+      flightMinutes,
+    });
+    onOpenMagazine?.();
+  }, [result, flightMinutes, onOpenMagazine]);
+
   const handlePack = useCallback(async () => {
     if (state === "packing" || selectedTopics.length === 0) return;
+    if (!isOnline) {
+      setMessage("Reconnect to pack a new edition.");
+      return;
+    }
 
     setState("packing");
     setResult(null);
@@ -242,7 +311,7 @@ export default function PreflightSetup() {
       setState("error");
       setMessage(error instanceof Error ? error.message : "Could not pack this edition.");
     }
-  }, [state, selectedTopics, flightMinutes, imageMode]);
+  }, [state, selectedTopics, flightMinutes, imageMode, isOnline]);
 
   const catalogSummary = catalog
     ? `${catalog.topics.length} ${plural(
@@ -376,31 +445,17 @@ export default function PreflightSetup() {
               Text-first packing for slow airport Wi-Fi.
             </p>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={imageMode === "lite"}
-            aria-label="Image-lite"
-            onClick={handleImageMode}
-            className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${
-              imageMode === "lite"
-                ? "border-accent/60 bg-accent/80"
-                : "border-line bg-surface-2"
-            }`}
-          >
-            <span
-              className={`absolute top-0.5 size-4.5 rounded-full bg-canvas shadow-sm transition-[left] ${
-                imageMode === "lite" ? "left-[1.45rem]" : "left-0.5"
-              }`}
-              aria-hidden
-            />
-          </button>
+          <ToggleSwitch
+            checked={imageMode === "lite"}
+            label="Image-lite"
+            onChange={handleImageMode}
+          />
         </div>
 
         <button
           type="button"
           onClick={() => void handlePack()}
-          disabled={isPacking || selectedTopics.length === 0}
+          disabled={isPacking || selectedTopics.length === 0 || !isOnline}
           className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-ink px-5 py-3 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isPacking ? (
@@ -410,6 +465,18 @@ export default function PreflightSetup() {
           )}
           {isPacking ? "Packing…" : "Pack for flight"}
         </button>
+
+        {!isOnline && (
+          <p
+            data-testid="offline-pack-hint"
+            className="mt-2 flex items-start gap-1.5 text-[0.78rem] leading-relaxed text-muted"
+          >
+            <WifiOff className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden />
+            {simulatedOffline
+              ? "Simulated airplane mode is on — turn it off to pack a new edition."
+              : "You are offline — reconnect to pack a new edition."}
+          </p>
+        )}
 
         {isPacking && progress && (
           <div
@@ -476,8 +543,32 @@ export default function PreflightSetup() {
               {result.verifiedImageCount} {plural(result.verifiedImageCount, "image", "images")}{" "}
               verified offline
             </p>
+            <button
+              type="button"
+              data-testid="open-magazine"
+              onClick={handleOpenMagazine}
+              className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink transition-opacity hover:opacity-90"
+            >
+              Open Magazine
+              <ArrowRight className="size-4" aria-hidden />
+            </button>
           </div>
         )}
+
+        <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-dashed border-line px-3 py-2.5">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold">Simulate offline</p>
+            <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
+              Prove this edition works with the radios off — before you fly.
+            </p>
+          </div>
+          <ToggleSwitch
+            checked={simulatedOffline}
+            label="Simulate offline"
+            testId="simulate-offline"
+            onChange={handleSimulateOffline}
+          />
+        </div>
       </div>
 
       <div className="rounded-card border border-line bg-surface p-5">

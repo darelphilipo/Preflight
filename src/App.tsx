@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import { Bookmark, BookOpen, PlaneTakeoff, WifiOff, type LucideIcon } from "lucide-react";
 import { ThemeSwitcher } from "./components/ThemeSwitcher";
 import PreflightSetup from "./components/PreflightSetup";
@@ -27,6 +27,9 @@ export default function App() {
   const isOnline = useOnlineStatus();
   const ActiveView = VIEWS[activeTab];
   const bootTracked = useRef(false);
+
+  // T3b: the boarding card hands a packed edition straight to Mode 2.
+  const openMagazine = useCallback(() => setActiveTab("edition"), []);
 
   // T2b: one anonymous `app_opened` per launch, queued locally first. A ref guard
   // keeps React StrictMode's double-mount from double-counting in dev.
@@ -83,6 +86,7 @@ export default function App() {
         {!isOnline && (
           <div
             role="status"
+            data-testid="offline-banner"
             className="border-t border-line bg-surface-2/70 px-5 py-1.5 text-[0.72rem] font-medium text-muted"
           >
             <span className="mx-auto flex w-full max-w-2xl items-center gap-2">
@@ -94,7 +98,11 @@ export default function App() {
       </header>
 
       <main id="main" className="mx-auto w-full max-w-2xl flex-1 px-5 pt-6 pb-32">
-        <ActiveView />
+        {activeTab === "preflight" ? (
+          <PreflightSetup onOpenMagazine={openMagazine} />
+        ) : (
+          <ActiveView />
+        )}
       </main>
 
       <nav

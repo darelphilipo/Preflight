@@ -11,9 +11,10 @@ Preflight is a free, zero-login, mobile-first browser app that packs curated new
 - **3-Tap Boarding Card:** Choose your interest pills (each showing how many stories are available), tap `1h`, `3h` or `6h+`, then **Pack for flight**. Every choice is remembered for next time, and an **Image-lite** switch packs text-only when the airport Wi-Fi is crawling.
 - **Honest Pack Feedback:** A live progress bar tracks the download, a plain storage meter shows exactly how much of the 45 MB ceiling your edition uses, and a green **Flight ready** panel confirms how many stories and images were verified on the device before you leave the ground.
 - **Real Offline Packing:** Tap **Pack for flight** and Preflight downloads only the topics you chose, picks the newest stories to fit your flight length (about 11,000 words per hour), and verifies every image into offline storage before you leave. It stays under a 45 MB ceiling, and if one image fails you still get every article, marked clearly as a partial pack.
+- **Pre-Flight Check & One-Tap Handoff:** A quiet **Simulate offline** switch makes the whole app behave as if the radios were off — the airplane-mode banner appears, packing is paused with plain wording, and new activity is recorded as offline — without touching your real connection. It resets on reload, so you can never get stuck in it. Once a pack is verified, **Open Magazine →** takes you straight to the Edition tab, even while the simulation is still on.
 - **Private by Design:** Usage tracking is anonymous and stays on your device: a handful of zero-personal-data events (like "app opened", "theme changed" or "pack completed") queue locally, and nothing is ever sent unless the app is configured with a collector. No article URLs, emails, or personal identifiers are ever recorded.
 - **Automated Static RSS Catalog:** Refreshes curated Tech, Science, Design, World, and Longreads feeds every 6 hours with full-article extraction and compressed WebP images (no CORS issues, no backend servers).
-- **Coming Next:** Magazine cover & chapter view, distraction-free reader with scroll resume, and zero-lock-in Markdown highlight export.
+- **Coming Next:** The full magazine cover and chapter view (the Edition tab is still a placeholder), a distraction-free reader with scroll resume, and zero-lock-in Markdown highlight export.
 
 ---
 

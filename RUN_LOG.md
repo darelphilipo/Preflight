@@ -10,3 +10,4 @@ Tracks wall-clock duration, timeouts, token usage, build/E2E health, and outcome
 | 2026-11-29 18:30 | #5 | autopilot | 298s | no | 7m tokens | pass | pass | main | exit=0 |
 | 2026-11-29 18:45 | #6 | autopilot | 364s | no | 2.4m tokens | pass | pass | main | exit=0 |
 | 2026-11-29 18:54 | #7 | autopilot | 213s | no | 1.7m tokens | pass | pass | main | exit=0 |
+| 2026-11-29 19:01 | #8 | autopilot | 251s | no | 3m tokens | pass | pass | main | exit=0 |
