@@ -58,3 +58,5 @@ You are building **Preflight**, a mobile-first, 100% browser-only offline magazi
 6. **Never edit `.github/workflows/`:** GitHub Actions' `GITHUB_TOKEN` cannot push workflow files—never create or modify files under `.github/workflows/`.
 
 7. **Do not edit `RUN_LOG.md` manually:** CI appends exact duration, timeout, and token telemetry automatically after every run.
+
+8. **Log GitHub Issue fixes in `TASKS.md`:** Whenever fixing a GitHub Issue via `/opencode`, append a concise 1-line `- [x] **Issue #<N>** ...` entry under `## Done` in `TASKS.md` so future Autopilot runs have full visibility.
