@@ -14,6 +14,13 @@ import {
   stripTags,
 } from "./feed-cleanup.mjs";
 import { describeImagePipeline, IMAGE_MAX_WIDTH_PX } from "./image-budget.mjs";
+import {
+  GALLERY_MAX_ENTRIES,
+  GALLERY_SOURCE_NAME,
+  galleryDayKeys,
+  galleryRequestUrl,
+  normalizeGalleryEntries,
+} from "./gallery.mjs";
 
 const ROOT = process.cwd();
 const FEEDS_FILE = path.join(ROOT, "feeds.json");
@@ -21,6 +28,7 @@ const DATA_DIR = path.join(ROOT, "public", "data");
 const TOPICS_DIR = path.join(DATA_DIR, "topics");
 const IMG_DIR = path.join(DATA_DIR, "images");
 const INDEX_FILE = path.join(DATA_DIR, "index.json");
+const GALLERY_FILE = path.join(DATA_DIR, "gallery.json");
 
 const USER_AGENT = "PreflightRSSBot/2.0 (+https://github.com/darelphilipo/Preflight)";
 const FETCH_TIMEOUT_MS = 12000;
@@ -228,6 +236,74 @@ async function localizeImages(cleanHtml, articleUrl, maxWidthPx, budgetState) {
   };
 }
 
+/**
+ * T9a — build the back-of-the-magazine photo gallery.
+ *
+ * Wikimedia's featured-content feed is free, keyless and archives every day, so
+ * six small requests give the flight a week of photographs. Each one is
+ * re-encoded through the same 640px WebP pipeline the stories use before it is
+ * written to `public/data/gallery.json`.
+ *
+ * Deliberately best-effort: a Commons outage (or one unreadable photo) must
+ * never fail a deploy that still has stories to publish.
+ */
+async function buildGallery({ generatedAt, maxWidthPx, budgetState }) {
+  const payloads = [];
+
+  for (const day of galleryDayKeys(generatedAt, GALLERY_MAX_ENTRIES)) {
+    try {
+      console.log(`Fetching [gallery] Wikimedia Commons ${day}...`);
+      const res = await fetchWithTimeout(galleryRequestUrl(day));
+      const payload = await res.json();
+      payloads.push({ ...payload, date: day });
+    } catch (err) {
+      console.warn(`  [gallery-skipped] ${day}: ${err.message}`);
+    }
+  }
+
+  const entries = [];
+  for (const entry of normalizeGalleryEntries(payloads)) {
+    const saved = await downloadAndCompressImage(entry.src, maxWidthPx, budgetState);
+    if (!saved) {
+      console.warn(`  [gallery-image-skipped] ${entry.title}`);
+      continue;
+    }
+
+    const width = entry.width > 0 ? Math.min(entry.width, maxWidthPx) : maxWidthPx;
+    const height =
+      entry.width > 0 && entry.height > 0
+        ? Math.round(entry.height * (width / entry.width))
+        : 0;
+
+    entries.push({
+      id: entry.id,
+      date: entry.date,
+      title: entry.title,
+      caption: entry.caption,
+      artist: entry.artist,
+      credit: entry.credit,
+      filePage: entry.filePage,
+      src: saved.publicPath,
+      width,
+      height,
+      bytes: saved.bytes,
+    });
+  }
+
+  await fs.writeFile(
+    GALLERY_FILE,
+    JSON.stringify(
+      { version: 1, generatedAt, source: GALLERY_SOURCE_NAME, entries },
+      null,
+      2
+    ),
+    "utf-8"
+  );
+
+  console.log(`Gallery: ${entries.length} photo(s), ${(budgetState.usedBytes / (1024 * 1024)).toFixed(2)} MB images total.`);
+  return entries;
+}
+
 async function main() {
   const config = JSON.parse(await fs.readFile(FEEDS_FILE, "utf-8"));
   await fs.rm(DATA_DIR, { recursive: true, force: true });
@@ -243,7 +319,6 @@ async function main() {
   const generatedAt = new Date().toISOString();
   const topicIndex = [];
   let totalArticles = 0;
-
   for (const topic of config.topics) {
     const topicArticles = [];
     const minWords = topic.minWords ?? 120;
@@ -368,11 +443,20 @@ async function main() {
     totalArticles += topicArticles.length;
   }
 
+  const galleryEntries = await buildGallery({
+    generatedAt,
+    maxWidthPx: config.maxImageWidthPx || IMAGE_MAX_WIDTH_PX,
+    budgetState,
+  });
+
   const indexPayload = {
     version: 2,
     generatedAt,
     totalArticles,
     totalImagesBytes: budgetState.usedBytes,
+    // T9a: advertised so the packer only asks for the gallery when a build
+    // actually shipped one — an absent file must never 404 inside a pack.
+    gallery: { file: "./data/gallery.json", count: galleryEntries.length },
     topics: topicIndex,
   };
 

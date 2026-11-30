@@ -1,4 +1,5 @@
 import Dexie, { type Table } from "dexie";
+import type { GalleryEntry } from "../lib/gallery";
 import type { Theme } from "../lib/theme";
 
 /**
@@ -70,6 +71,12 @@ export interface EditionRow {
    * packer's Cache Storage pruning reads it).
    */
   imageUrls?: string[];
+  /**
+   * T9a: the verified photo-gallery entries for this flight (not indexed).
+   * Only photos whose WebP really reached Cache Storage are recorded, so the
+   * spread can never render a broken frame offline.
+   */
+  gallery?: GalleryEntry[];
 }
 
 export interface ArticleRow {

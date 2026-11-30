@@ -1,0 +1,286 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { expect, test } from "@playwright/test";
+import {
+  GALLERY_MAX_ENTRIES,
+  galleryDayKeys,
+  galleryRequestUrl,
+  normalizeGalleryEntries,
+  parseGalleryEntry,
+} from "../scripts/gallery.mjs";
+import {
+  MAX_GALLERY_ENTRIES,
+  formatGalleryDate,
+  galleryCaption,
+  galleryCredit,
+  galleryEntriesFrom,
+} from "../src/lib/gallery";
+import {
+  GALLERY_ENTRIES,
+  mockGalleryCatalog,
+  packAndOpenMagazine,
+  remockGallery,
+  waitForBoardingCard,
+} from "./support/catalogFixture";
+import {
+  expectNoErrors,
+  gotoApp,
+  primaryNav,
+  readCachePaths,
+  readTable,
+  waitForAnalyticsEvent,
+  watchForErrors,
+} from "./support/harness";
+
+/**
+ * T9a — Wikimedia Commons photo-of-the-day gallery pipeline.
+ *
+ * Two things are proven here without a deploy and without any real network:
+ *
+ *  1. the pure normaliser (`scripts/gallery.mjs`) and the client contract
+ *     (`src/lib/gallery.ts`) agree on titles, credits, caps and which source
+ *     photo to download;
+ *  2. a packed flight really carries the gallery offline — `gallery.json` in
+ *     the catalog cache, every photo in the image cache, the entries on the
+ *     edition row — and a later flight prunes photos it no longer owns.
+ */
+
+// `page.route` cannot intercept service-worker requests, so packing specs run
+// with the worker blocked; Cache Storage still works from the page context.
+test.use({ serviceWorkers: "block" });
+
+type TestEdition = {
+  id: string;
+  imageUrls?: string[];
+  gallery?: { id: string; src: string; title: string }[];
+};
+
+/** Cached gallery photo filenames, independent of the deploy base path. */
+async function cachedGalleryPhotos(page: Parameters<typeof readCachePaths>[0]) {
+  const { images } = await readCachePaths(page);
+  return images
+    .map((entry) => entry.split("/data/images/")[1] ?? "")
+    .filter((entry) => entry.startsWith("gallery-"))
+    .sort();
+}
+
+const UPLOAD = "https://upload.wikimedia.org/wikipedia/commons";
+
+/** One day of the Commons featured feed, shaped exactly like the real API. */
+function featuredPayload(overrides: Record<string, unknown> = {}) {
+  return {
+    date: "2026-11-30",
+    image: {
+      title: "File:Sunset_over_the_Baltic_Sea.jpg",
+      thumbnail: {
+        source: `${UPLOAD}/thumb/a/ab/baltic.jpg/320px-baltic.jpg`,
+        width: 320,
+        height: 213,
+      },
+      image: { source: `${UPLOAD}/a/ab/baltic.jpg`, width: 2400, height: 1600 },
+      file_page: "https://commons.wikimedia.org/wiki/File:Sunset_over_the_Baltic_Sea.jpg",
+      artist: {
+        text: '<a href="//commons.wikimedia.org/wiki/User:Jane">Jane <b>Doe</b></a>',
+        html: "<p>unused</p>",
+      },
+      credit: { text: "CC BY-SA 4.0" },
+      description: {
+        text: "The <i>Baltic</i> at dusk &amp;amp; a lone boat on the horizon.",
+        lang: "en",
+      },
+    },
+    ...overrides,
+  };
+}
+
+test("normalises a Wikimedia featured day into a calm photo card", async () => {
+  // The raw Commons title becomes a readable one, and wiki markup never leaks
+  // into the caption or the credit line.
+  const entry = parseGalleryEntry(featuredPayload());
+
+  expect(entry).not.toBeNull();
+  expect(entry?.id).toBe("commons-sunset-over-the-baltic-sea");
+  expect(entry?.title).toBe("Sunset over the Baltic Sea");
+  expect(entry?.date).toBe("2026-11-30");
+  expect(entry?.caption).toBe("The Baltic at dusk & a lone boat on the horizon.");
+  expect(entry?.artist).toBe("Jane Doe");
+  expect(entry?.credit).toBe("CC BY-SA 4.0");
+  expect(entry?.filePage).toContain("commons.wikimedia.org/wiki/File:");
+
+  // A 320px thumbnail is too soft, so the builder downloads the original
+  // instead of upscaling a thumbnail into a 640px spread.
+  expect(entry?.src).toBe(`${UPLOAD}/a/ab/baltic.jpg`);
+  expect(entry?.width).toBe(2400);
+
+  // A usable thumbnail wins over a multi-megabyte original: the builder
+  // re-encodes to 640px either way.
+  const withUsableThumb = parseGalleryEntry(
+    featuredPayload({
+      date: "2026-11-29",
+      image: {
+        ...featuredPayload().image,
+        thumbnail: {
+          source: `${UPLOAD}/thumb/a/ab/baltic.jpg/640px-baltic.jpg`,
+          width: 640,
+          height: 427,
+        },
+      },
+    })
+  );
+  expect(withUsableThumb?.src).toBe(`${UPLOAD}/thumb/a/ab/baltic.jpg/640px-baltic.jpg`);
+
+  // Anything that cannot become an honest photo card is skipped, never shipped
+  // as a broken frame into airplane mode.
+  expect(parseGalleryEntry(null)).toBeNull();
+  expect(parseGalleryEntry({ date: "2026-11-30" })).toBeNull();
+  expect(
+    parseGalleryEntry({
+      date: "2026-11-30",
+      image: { title: "File:Broken.jpg", image: { source: "javascript:alert(1)" } },
+    })
+  ).toBeNull();
+
+  // Newest first, de-duplicated, capped — and the archive days descend from the
+  // build date so a six-photo gallery spans the last six days.
+  const gallery = normalizeGalleryEntries([
+    featuredPayload({
+      date: "2026-11-28",
+      image: { ...featuredPayload().image, title: "File:Aurora_over_Tromso.jpg" },
+    }),
+    featuredPayload({ date: "2026-11-30" }),
+    featuredPayload({
+      date: "2026-11-29",
+      image: { ...featuredPayload().image, title: "File:Desert_road_at_dawn.jpg" },
+    }),
+  ]);
+  expect(gallery.map((item) => item.date)).toEqual([
+    "2026-11-30",
+    "2026-11-29",
+    "2026-11-28",
+  ]);
+
+  // The same picture featured on two days is listed once (newest wins).
+  expect(
+    normalizeGalleryEntries([featuredPayload({ date: "2026-11-30" }), featuredPayload({ date: "2026-11-29" })])
+  ).toHaveLength(1);
+
+  expect(galleryDayKeys("2026-11-30", 3)).toEqual([
+    "2026-11-30",
+    "2026-11-29",
+    "2026-11-28",
+  ]);
+  expect(galleryDayKeys("not-a-date")).toEqual([]);
+  expect(galleryRequestUrl("2026-11-30")).toContain("?date=2026-11-30");
+
+  // The browser contract must never drift from what the builder writes.
+  expect(MAX_GALLERY_ENTRIES).toBe(GALLERY_MAX_ENTRIES);
+  expect(galleryEntriesFrom({ entries: [...GALLERY_ENTRIES, ...GALLERY_ENTRIES] })).toHaveLength(2);
+  expect(
+    galleryEntriesFrom({
+      entries: Array.from({ length: 9 }, (_, index) => ({
+        ...GALLERY_ENTRIES[0],
+        id: `photo-${index}`,
+      })),
+    })
+  ).toHaveLength(MAX_GALLERY_ENTRIES);
+  expect(galleryEntriesFrom({ entries: [{ id: "no-src", title: "Nope" }] })).toEqual([]);
+  expect(galleryEntriesFrom("not a gallery")).toEqual([]);
+
+  expect(formatGalleryDate("2026-11-30")).toBe("30 Nov 2026");
+  expect(formatGalleryDate("")).toBe("");
+  expect(galleryCaption({ ...GALLERY_ENTRIES[0], caption: "" })).toContain(
+    "Wikimedia Commons"
+  );
+  expect(galleryCredit(GALLERY_ENTRIES[0])).toBe(
+    "Jane Doe · CC BY-SA 4.0 · Wikimedia Commons"
+  );
+  expect(galleryCredit({ ...GALLERY_ENTRIES[0], artist: "", credit: "" })).toBe(
+    "Wikimedia Commons"
+  );
+});
+
+test("the feed builder fetches, re-encodes and writes the gallery payload", async () => {
+  const builder = await fs.readFile(path.join(process.cwd(), "scripts", "build-feeds.mjs"), "utf-8");
+
+  expect(builder).toContain('from "./gallery.mjs"');
+  expect(builder).toContain("await buildGallery(");
+  expect(builder).toContain('"./data/gallery.json"');
+  // Every photo goes through the same tightened WebP pipeline as story images.
+  expect(builder).toContain("downloadAndCompressImage(entry.src");
+  // The index only advertises a gallery the build actually wrote.
+  expect(builder).toContain("count: galleryEntries.length");
+});
+
+test("a packed flight carries the gallery offline and prunes photos it drops", async ({
+  page,
+}) => {
+  const errors = watchForErrors(page);
+
+  await mockGalleryCatalog(page);
+  await gotoApp(page);
+  await waitForBoardingCard(page);
+  await packAndOpenMagazine(page);
+
+  // Flight 1: both photos belong to the edition and are real cached bytes.
+  const editions = (await readTable<TestEdition>(page, "editions")) ?? [];
+  expect(editions).toHaveLength(1);
+  expect(editions[0].gallery?.map((entry) => entry.id)).toEqual(
+    GALLERY_ENTRIES.map((entry) => entry.id)
+  );
+  expect(editions[0].imageUrls).toEqual(
+    expect.arrayContaining(GALLERY_ENTRIES.map((entry) => entry.src))
+  );
+
+  await expect
+    .poll(() => cachedGalleryPhotos(page))
+    .toEqual(["gallery-alps.webp", "gallery-baltic.webp"]);
+
+  const cached = await readCachePaths(page);
+  expect(cached.catalog.some((entry) => entry.endsWith("/data/gallery.json"))).toBe(true);
+
+  const packed = await waitForAnalyticsEvent(page, "pack_completed");
+  expect(packed.props?.galleryPhotos).toBe(2);
+
+  // Flight 2 ships one photo. The Alps photo is no longer owned, so Cache
+  // Storage must drop it — otherwise galleries would creep toward the ceiling.
+  await remockGallery(page, [GALLERY_ENTRIES[0]]);
+  await primaryNav(page).getByRole("button", { name: "Pre-Flight" }).click();
+  await page.getByTestId("repack").click();
+  await page.getByRole("button", { name: "Pack for flight" }).click();
+  await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    timeout: 20_000,
+  });
+
+  await expect.poll(() => cachedGalleryPhotos(page)).toEqual(["gallery-baltic.webp"]);
+
+  const repacked = (await readTable<TestEdition>(page, "editions")) ?? [];
+  expect(repacked).toHaveLength(1);
+  expect(repacked[0].gallery?.map((entry) => entry.id)).toEqual([GALLERY_ENTRIES[0].id]);
+
+  expectNoErrors(errors);
+});
+
+test("Image-lite flights carry no gallery at all", async ({ page }) => {
+  const errors = watchForErrors(page);
+
+  await mockGalleryCatalog(page);
+  await gotoApp(page);
+  await waitForBoardingCard(page);
+
+  await page.getByRole("switch", { name: "Image-lite" }).click();
+  await page.getByRole("button", { name: "Pack for flight" }).click();
+  await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    timeout: 20_000,
+  });
+
+  const editions = (await readTable<TestEdition>(page, "editions")) ?? [];
+  expect(editions).toHaveLength(1);
+  expect(editions[0].gallery ?? []).toEqual([]);
+  expect(editions[0].imageUrls ?? []).toEqual([]);
+  expect(await cachedGalleryPhotos(page)).toEqual([]);
+
+  const packed = await waitForAnalyticsEvent(page, "pack_completed");
+  expect(packed.props?.galleryPhotos).toBe(0);
+
+  expectNoErrors(errors);
+});

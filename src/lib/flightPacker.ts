@@ -11,6 +11,7 @@ import {
 } from "../db/preflightDb";
 import { trackEvent } from "./analytics";
 import { textByteLength } from "./format";
+import { galleryEntriesFrom, isGalleryPayload, type GalleryEntry } from "./gallery";
 import { noteNetworkReachable, noteNetworkUnreachable } from "./useOnlineStatus";
 
 /**
@@ -43,6 +44,8 @@ export const MAX_PACK_BYTES = 45 * 1024 * 1024;
 export const WORDS_PER_FLIGHT_HOUR = 11_000;
 const FALLBACK_WORDS_PER_MINUTE = 220;
 const INDEX_PATH = "./data/index.json";
+/** T9a: the optional back-of-the-magazine photo gallery. */
+const GALLERY_PATH = "./data/gallery.json";
 
 /* -------------------------------------------------------------------------- */
 /*  Catalog contracts (mirrors `scripts/build-feeds.mjs`)                      */
@@ -62,6 +65,8 @@ export interface CatalogIndex {
   generatedAt: string;
   totalArticles: number;
   totalImagesBytes?: number;
+  /** T9a: present only when the build shipped a photo gallery. */
+  gallery?: { file?: string; count?: number };
   topics: CatalogTopic[];
 }
 
@@ -301,6 +306,30 @@ async function readCatalogJson<T>(
 /** Load the topic index. Small enough to always fetch before packing. */
 export async function fetchCatalogIndex(): Promise<CatalogIndex> {
   return readCatalogJson<CatalogIndex>(INDEX_PATH, isCatalogIndexShape);
+}
+
+/**
+ * T9a — load the photo gallery, best-effort.
+ *
+ * The gallery is a bonus, never the point of a flight, so *every* failure mode
+ * (no gallery in this build, a 404, a captive portal's HTML 200, a dropped
+ * connection) resolves to "no photos" instead of failing the pack. The index
+ * advertises the entry count so a build without a gallery never even makes the
+ * request — that keeps a missing `gallery.json` out of the console.
+ */
+async function readGallery(index: CatalogIndex | null): Promise<GalleryEntry[]> {
+  const advertised = Number(index?.gallery?.count ?? 0);
+  if (!Number.isFinite(advertised) || advertised <= 0) return [];
+
+  try {
+    const payload = await readCatalogJson<unknown>(
+      index?.gallery?.file || GALLERY_PATH,
+      isGalleryPayload
+    );
+    return galleryEntriesFrom(payload);
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -581,6 +610,8 @@ export interface PackResult {
   totalBytes: number;
   verifiedImageCount: number;
   totalImages: number;
+  /** T9a: verified gallery photos carried by this flight (0 for Image-lite). */
+  galleryPhotos: number;
   /** Stale images removed from Cache Storage after the edition swap. */
   prunedImages: number;
   topics: string[];
@@ -679,22 +710,33 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       0
     );
 
-    const imageUrls =
+    // T9a: the photo gallery is provisioned with the edition, but it is a
+    // bonus. Only photos that really reached Cache Storage are recorded, and a
+    // missing gallery photo never downgrades a full article pack to `partial`
+    // (the boarding card's "images missing" warning is about stories).
+    const galleryEntries = imageMode === "lite" ? [] : await readGallery(index);
+    const galleryUrls = galleryEntries.map((entry) => entry.src).filter(Boolean);
+
+    const articleImageUrls =
       imageMode === "lite"
         ? []
-        : [
-            ...new Set(plan.articles.flatMap((article) => article.imageUrls ?? [])),
-          ];
+        : [...new Set(plan.articles.flatMap((article) => article.imageUrls ?? []))];
 
     progress.phase = "images";
-    progress.imagesTotal = imageUrls.length;
+    // Article photos first: they are what the traveller came for, so the byte
+    // budget can never be spent on gallery pictures ahead of a story's hero.
+    progress.imagesTotal = articleImageUrls.length + galleryUrls.length;
     report({ ...progress });
 
-    const imageCache = imageUrls.length > 0 ? await openCache(IMAGE_CACHE_NAME) : null;
+    const imageCache =
+      articleImageUrls.length + galleryUrls.length > 0
+        ? await openCache(IMAGE_CACHE_NAME)
+        : null;
     const verified = new Map<string, boolean>();
     let imageBytes = 0;
+    let missingArticleImages = 0;
 
-    for (const url of imageUrls) {
+    for (const url of articleImageUrls) {
       const verdict = imageCache
         ? await verifyImage(url, imageCache, maxBytes - jsonBytes - imageBytes)
         : { ok: false, bytes: 0 };
@@ -703,6 +745,8 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       if (verdict.ok) {
         imageBytes += verdict.bytes;
         progress.verifiedImageCount += 1;
+      } else {
+        missingArticleImages += 1;
       }
 
       progress.imagesDone += 1;
@@ -710,15 +754,35 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       report({ ...progress });
     }
 
-    const verifiedImageCount = [...verified.values()].filter(Boolean).length;
+    for (const url of galleryUrls) {
+      const verdict = imageCache
+        ? await verifyImage(url, imageCache, maxBytes - jsonBytes - imageBytes)
+        : { ok: false, bytes: 0 };
+
+      verified.set(url, verdict.ok);
+      if (verdict.ok) imageBytes += verdict.bytes;
+
+      progress.imagesDone += 1;
+      progress.totalBytes = contentBytes + imageBytes;
+      report({ ...progress });
+    }
+
+    const verifiedGallery = galleryEntries.filter((entry) => verified.get(entry.src));
+    const verifiedImageCount = articleImageUrls.filter((url) => verified.get(url)).length;
+
+    // Exactly what the edition owns in Cache Storage: verified story photos
+    // plus verified gallery photos. `pruneImageCache()` keeps this set only.
+    const imageUrls = [
+      ...new Set([
+        ...articleImageUrls.filter((url) => verified.get(url)),
+        ...verifiedGallery.map((entry) => entry.src),
+      ]),
+    ];
+
     const packedAt = Date.now();
     const editionId = `flight-${packedAt}`;
     const status: EditionStatus =
-      plan.articles.length === 0
-        ? "failed"
-        : verifiedImageCount < imageUrls.length
-          ? "partial"
-          : "ready";
+      plan.articles.length === 0 ? "failed" : missingArticleImages > 0 ? "partial" : "ready";
 
     progress.phase = "saving";
     progress.totalBytes = contentBytes + imageBytes;
@@ -777,6 +841,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       verifiedImageCount,
       status,
       imageUrls,
+      gallery: verifiedGallery,
     };
 
     await db.transaction("rw", db.editions, db.articles, db.articleContent, async () => {
@@ -805,7 +870,8 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       status,
       articleCount: articleRows.length,
       verifiedImageCount,
-      totalImages: imageUrls.length,
+      totalImages: articleImageUrls.length,
+      galleryPhotos: verifiedGallery.length,
       totalBytes: edition.totalBytes,
       wordCount: plan.wordCount,
       flightMinutes,
@@ -824,7 +890,8 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       wordCount: plan.wordCount,
       totalBytes: edition.totalBytes,
       verifiedImageCount,
-      totalImages: imageUrls.length,
+      totalImages: articleImageUrls.length,
+      galleryPhotos: verifiedGallery.length,
       prunedImages,
       topics: chosen.map((topic) => topic.id),
       persisted,

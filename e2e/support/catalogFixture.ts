@@ -356,3 +356,109 @@ export async function waitForLengthBoardingCard(page: Page): Promise<void> {
   await expect(page.getByTestId("catalog-summary")).toContainText("6 stories");
   await expect(page.getByTestId("topic-pill-tech")).toHaveAttribute("aria-pressed", "true");
 }
+
+/* -------------------------------------------------------------------------- */
+/*  T9a — a mocked Wikimedia Commons gallery, so offline provisioning is      */
+/*  provable without ever touching the network in CI.                          */
+/* -------------------------------------------------------------------------- */
+
+export type TestGalleryEntry = {
+  id: string;
+  date: string;
+  title: string;
+  caption: string;
+  artist: string;
+  credit: string;
+  filePage: string;
+  src: string;
+  width: number;
+  height: number;
+  bytes: number;
+};
+
+/** Two photos, deliberately different aspect ratios (layout + prune cases). */
+export const GALLERY_ENTRIES: TestGalleryEntry[] = [
+  {
+    id: "commons-sunset-over-the-baltic-sea",
+    date: "2026-11-30",
+    title: "Sunset over the Baltic Sea",
+    caption: "The Baltic at dusk, with a lone boat on the horizon.",
+    artist: "Jane Doe",
+    credit: "CC BY-SA 4.0",
+    filePage: "https://commons.wikimedia.org/wiki/File:Sunset_over_the_Baltic_Sea.jpg",
+    src: "./data/images/gallery-baltic.webp",
+    width: 640,
+    height: 427,
+    bytes: IMAGE_BYTES.byteLength,
+  },
+  {
+    id: "commons-night-train-through-the-alps",
+    date: "2026-11-29",
+    title: "Night train through the Alps",
+    caption: "A sleeper crossing the Alps under a clear sky.",
+    artist: "Sam Rivera",
+    credit: "Public domain",
+    filePage: "https://commons.wikimedia.org/wiki/File:Night_train_Alps.jpg",
+    src: "./data/images/gallery-alps.webp",
+    width: 640,
+    height: 480,
+    bytes: IMAGE_BYTES.byteLength,
+  },
+];
+
+export type TestGalleryPayload = {
+  version: number;
+  generatedAt: string;
+  source: string;
+  entries: TestGalleryEntry[];
+};
+
+export function galleryPayload(entries: TestGalleryEntry[] = GALLERY_ENTRIES): TestGalleryPayload {
+  return {
+    version: 1,
+    generatedAt: GENERATED_AT,
+    source: "Wikimedia Commons",
+    entries,
+  };
+}
+
+/** The catalog index advertises the gallery so the packer will fetch it. */
+export function catalogIndexWithGallery(
+  entries: TestGalleryEntry[] = GALLERY_ENTRIES
+): TestIndex & { gallery: { file: string; count: number } } {
+  return {
+    ...CATALOG_INDEX,
+    gallery: { file: "./data/gallery.json", count: entries.length },
+  };
+}
+
+/**
+ * Serve the shared four-story catalog **and** a gallery payload.
+ *
+ * The index route is registered after `mockCatalog()` on purpose: Playwright
+ * checks the most recently added handler first, so this index (the one that
+ * advertises a gallery) is the one the app reads.
+ */
+export async function mockGalleryCatalog(
+  page: Page,
+  entries: TestGalleryEntry[] = GALLERY_ENTRIES
+): Promise<void> {
+  await mockCatalog(page);
+  await page.route("**/data/index.json", (route) =>
+    route.fulfill({ json: catalogIndexWithGallery(entries) })
+  );
+  await page.route("**/data/gallery.json", (route) => route.fulfill({ json: galleryPayload(entries) }));
+}
+
+/** Replace the mocked gallery mid-flight (used to prove Cache Storage pruning). */
+export async function remockGallery(
+  page: Page,
+  entries: TestGalleryEntry[]
+): Promise<void> {
+  await page.unroute("**/data/gallery.json");
+  await page.unroute("**/data/index.json");
+  await page.route("**/data/index.json", (route) =>
+    route.fulfill({ json: catalogIndexWithGallery(entries) })
+  );
+  await page.route("**/data/gallery.json", (route) => route.fulfill({ json: galleryPayload(entries) }));
+}
