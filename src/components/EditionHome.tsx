@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Check, Clock3, EyeOff, Search, X } from "lucide-react";
+import { BookOpen, Check, Clock3, EyeOff, MinusCircle, Search, Undo2, X } from "lucide-react";
 import ArticleReader, { type StoryPatch } from "./ArticleReader";
 import { getPreference, setPreference } from "../db/preflightDb";
 import { trackEvent } from "../lib/analytics";
@@ -8,6 +8,7 @@ import {
   getEditionView,
   patchEditionStory,
   searchEdition,
+  setArticleDismissed,
   setArticleRead,
   type EditionStory,
   type EditionView,
@@ -103,6 +104,41 @@ function HideReadSwitch({ hidden, onToggle }: { hidden: boolean; onToggle: () =>
 }
 
 /**
+ * T8b-b — the way back from a skim.
+ *
+ * Dismissing hides, never deletes, so this quiet toggle restores the whole set
+ * in one tap. It only appears once something has actually been dismissed and it
+ * is deliberately session-only: a fresh launch shows the edition as packed,
+ * exactly like the length filter.
+ */
+function DismissedSwitch({
+  count,
+  shown,
+  onToggle,
+}: {
+  count: number;
+  shown: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={shown}
+      data-testid="show-dismissed"
+      onClick={onToggle}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.7rem] font-semibold transition-colors ${
+        shown
+          ? "border-accent/50 bg-accent/10 text-accent"
+          : "border-line bg-surface text-muted hover:text-ink"
+      }`}
+    >
+      <Undo2 className="size-3.5" aria-hidden />
+      {shown ? "Hide dismissed" : `Dismissed ${count}`}
+    </button>
+  );
+}
+
+/**
  * One story card: source, headline, standfirst, reading time, finished flag.
  *
  * T5b-c — the whole card is the tap target. A transparent button stretches over
@@ -119,24 +155,28 @@ function HideReadSwitch({ hidden, onToggle }: { hidden: boolean; onToggle: () =>
 function StoryCard({
   story,
   onToggleRead,
+  onToggleDismiss,
   onOpen,
 }: {
   story: EditionStory;
   onToggleRead: (story: EditionStory) => void;
+  onToggleDismiss: (story: EditionStory) => void;
   onOpen: (story: EditionStory) => void;
 }) {
   const content = story.content;
   if (!content) return null;
 
   const isRead = story.article.isRead;
+  const isDismissed = story.article.isDismissed;
   const thumbnail = content.heroImage ? resolveCatalogUrl(content.heroImage) : null;
 
   return (
     <article
       data-testid={`story-${story.article.id}`}
       data-read={isRead ? "true" : "false"}
+      data-dismissed={isDismissed ? "true" : "false"}
       className={`group relative rounded-xl transition-opacity duration-200 ${
-        isRead ? "opacity-55" : "opacity-100"
+        isDismissed ? "opacity-60" : isRead ? "opacity-55" : "opacity-100"
       }`}
     >
       <button
@@ -153,6 +193,11 @@ function StoryCard({
             <span>{content.topicName}</span>
             <span aria-hidden>·</span>
             <span className="normal-case tracking-normal">{content.sourceName}</span>
+            {isDismissed && (
+              <span className="rounded-full border border-line px-1.5 py-0.5 text-[0.58rem] tracking-[0.12em]">
+                Dismissed
+              </span>
+            )}
           </p>
 
           <h3 className="mt-1.5 font-serif text-[1.15rem] leading-[1.2] font-semibold text-balance underline-offset-4 group-hover:underline">
@@ -170,25 +215,56 @@ function StoryCard({
               <Clock3 className="size-3.5" aria-hidden />
               {content.readMinutes} min read
             </p>
-            <button
-              type="button"
-              aria-pressed={isRead}
-              aria-label={isRead ? "Mark as unread" : "Mark as read"}
-              data-testid={`mark-read-${story.article.id}`}
-              // Above the stretched overlay, so this control keeps its own tap.
-              onClick={(event) => {
-                event.stopPropagation();
-                onToggleRead(story);
-              }}
-              className={`relative z-20 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.7rem] font-semibold transition-colors ${
-                isRead
-                  ? "border-accent/50 bg-accent/10 text-accent"
-                  : "border-line bg-surface text-muted hover:text-ink"
-              }`}
-            >
-              <Check className="size-3.5" aria-hidden />
-              {isRead ? "Read" : "Mark read"}
-            </button>
+            <div className="relative z-20 flex items-center gap-1.5">
+              {/* T8b-b — a dismissed story shows Restore instead, so it can never
+                  be dismissed twice and the way back is always on screen. */}
+              {isDismissed ? (
+                <button
+                  type="button"
+                  aria-label={`Restore ${content.title}`}
+                  data-testid={`restore-${story.article.id}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onToggleDismiss(story);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-full border border-accent/50 bg-accent/10 px-2.5 py-1 text-[0.7rem] font-semibold text-accent transition-colors"
+                >
+                  <Undo2 className="size-3.5" aria-hidden />
+                  Restore
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  aria-label={`Dismiss ${content.title}`}
+                  data-testid={`dismiss-${story.article.id}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onToggleDismiss(story);
+                  }}
+                  className="inline-flex size-9 items-center justify-center rounded-full border border-line bg-surface text-muted transition-colors hover:text-ink"
+                >
+                  <MinusCircle className="size-4" aria-hidden />
+                </button>
+              )}
+              <button
+                type="button"
+                aria-pressed={isRead}
+                aria-label={isRead ? "Mark as unread" : "Mark as read"}
+                data-testid={`mark-read-${story.article.id}`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onToggleRead(story);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.7rem] font-semibold transition-colors ${
+                  isRead
+                    ? "border-accent/50 bg-accent/10 text-accent"
+                    : "border-line bg-surface text-muted hover:text-ink"
+                }`}
+              >
+                <Check className="size-3.5" aria-hidden />
+                {isRead ? "Read" : "Mark read"}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -210,10 +286,12 @@ function StoryCard({
 function CoverStory({
   story,
   onToggleRead,
+  onToggleDismiss,
   onOpen,
 }: {
   story: EditionStory;
   onToggleRead: (story: EditionStory) => void;
+  onToggleDismiss: (story: EditionStory) => void;
   onOpen: (story: EditionStory) => void;
 }) {
   const content = story.content;
@@ -221,13 +299,15 @@ function CoverStory({
 
   const hero = content.heroImage ? resolveCatalogUrl(content.heroImage) : null;
   const isRead = story.article.isRead;
+  const isDismissed = story.article.isDismissed;
 
   return (
     <article
       data-testid="cover-story"
       data-read={isRead ? "true" : "false"}
+      data-dismissed={isDismissed ? "true" : "false"}
       className={`relative overflow-hidden rounded-card border border-line ${
-        isRead ? "opacity-70" : ""
+        isDismissed ? "opacity-60" : isRead ? "opacity-70" : ""
       }`}
     >
       <div className="cover-skeleton relative flex min-h-[19rem] flex-col justify-end p-5 sm:min-h-[22rem]">
@@ -283,21 +363,49 @@ function CoverStory({
             >
               {content.sourceName} · {content.readMinutes} min read
             </p>
-            <button
-              type="button"
-              aria-pressed={isRead}
-              aria-label={isRead ? "Mark cover story as unread" : "Mark cover story as read"}
-              data-testid={`mark-read-${story.article.id}`}
-              onClick={() => onToggleRead(story)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.68rem] font-semibold backdrop-blur transition-colors ${
-                hero
-                  ? "border-white/35 bg-black/25 text-white"
-                  : "border-line bg-surface text-muted hover:text-ink"
-              }`}
-            >
-              <Check className="size-3.5" aria-hidden />
-              {isRead ? "Read" : "Mark read"}
-            </button>
+            <div className="flex items-center gap-1.5">
+              {isDismissed ? (
+                <button
+                  type="button"
+                  aria-label={`Restore ${content.title}`}
+                  data-testid={`restore-${story.article.id}`}
+                  onClick={() => onToggleDismiss(story)}
+                  className="inline-flex items-center gap-1 rounded-full border border-white/35 bg-black/25 px-2.5 py-1 text-[0.68rem] font-semibold text-white backdrop-blur transition-colors"
+                >
+                  <Undo2 className="size-3.5" aria-hidden />
+                  Restore
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  aria-label={`Dismiss ${content.title}`}
+                  data-testid={`dismiss-${story.article.id}`}
+                  onClick={() => onToggleDismiss(story)}
+                  className={`inline-flex size-8 items-center justify-center rounded-full border backdrop-blur transition-colors ${
+                    hero
+                      ? "border-white/35 bg-black/25 text-white hover:bg-black/40"
+                      : "border-line bg-surface text-muted hover:text-ink"
+                  }`}
+                >
+                  <MinusCircle className="size-4" aria-hidden />
+                </button>
+              )}
+              <button
+                type="button"
+                aria-pressed={isRead}
+                aria-label={isRead ? "Mark cover story as unread" : "Mark cover story as read"}
+                data-testid={`mark-read-${story.article.id}`}
+                onClick={() => onToggleRead(story)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.68rem] font-semibold backdrop-blur transition-colors ${
+                  hero
+                    ? "border-white/35 bg-black/25 text-white"
+                    : "border-line bg-surface text-muted hover:text-ink"
+                }`}
+              >
+                <Check className="size-3.5" aria-hidden />
+                {isRead ? "Read" : "Mark read"}
+              </button>
+            </div>
           </div>
 
           <button
@@ -348,6 +456,9 @@ export default function EditionHome() {
   const [hideRead, setHideRead] = useState(false);
   // T8b-a: session-only, like the chapter filter — a fresh launch starts at "All".
   const [lengthFilter, setLengthFilter] = useState<LengthFilter>("all");
+  // T8b-b: also session-only — dismissed stories stay dismissed, but a fresh
+  // launch shows the edition as it was packed instead of a "show dismissed" lens.
+  const [showDismissed, setShowDismissed] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<EditionStory[]>([]);
@@ -487,6 +598,34 @@ export default function EditionHome() {
   }, []);
 
   /**
+   * T8b-b — skim one story off the cover.
+   *
+   * Optimistic like Mark read: the card, the chapter counts and the masthead all
+   * react in the same commit, while the Dexie row catches up. Dismissing is not
+   * reading, so `readCount` and `remainingMinutes` are deliberately untouched.
+   */
+  const toggleDismiss = useCallback((story: EditionStory) => {
+    const nextDismissed = !story.article.isDismissed;
+
+    // `patchEditionStory` recomputes the precomputed cover too, so showing
+    // dismissed stories again reflects the flag on the front page as well.
+    setView((current) =>
+      current ? patchEditionStory(current, story.article.id, { isDismissed: nextDismissed }) : current
+    );
+
+    void setArticleDismissed(story.article.id, nextDismissed);
+    // The story's topic is a catalog slug, never a headline or a URL.
+    void trackEvent("story_dismissed", {
+      dismissed: nextDismissed,
+      topicId: topicIdOf(story),
+    });
+  }, []);
+
+  const toggleShowDismissed = useCallback(() => {
+    setShowDismissed((current) => !current);
+  }, []);
+
+  /**
    * The reader owns its own reading state while open; this mirrors every change
    * back into the cover so the time-left stamp and read dimming are already
    * correct when the traveller closes it.
@@ -568,17 +707,32 @@ export default function EditionHome() {
   const unread = useMemo(() => (view ? view.stories.filter((s) => !s.article.isRead) : []), [view]);
 
   /**
+   * T8b-b — how many stories the traveller has skimmed away, and whether that
+   * is currently narrowing the edition. Read-only count: `remainingMinutes`
+   * must never subtract a story that was not actually read.
+   */
+  const dismissedCount = useMemo(
+    () => (view ? view.stories.filter((story) => story.article.isDismissed).length : 0),
+    [view]
+  );
+  const dismissedFilterActive = dismissedCount > 0 && !showDismissed;
+
+  /**
    * T8b-a — the one visible pool.
    *
-   * Length and Hide read narrow the same set, so the cover, the chapter pill
-   * counts, the "All stories" count and the list can never disagree about what
-   * this filter combination actually contains. Search deliberately ignores both
-   * (it searches the whole edition), exactly as it already ignored chapters.
+   * Length, Hide read and dismissed stories narrow the same set, so the cover,
+   * the chapter pill counts, the "All stories" count and the list can never
+   * disagree about what this filter combination actually contains. Search
+   * deliberately ignores all three (it searches the whole edition), exactly as
+   * it already ignored chapters.
    */
   const filteredPool = useMemo(() => {
     const base = hideRead ? unread : (view?.stories ?? []);
-    return base.filter((story) => matchesLength(story, lengthFilter));
-  }, [view, hideRead, unread, lengthFilter]);
+    return base.filter(
+      (story) =>
+        matchesLength(story, lengthFilter) && (showDismissed || !story.article.isDismissed)
+    );
+  }, [view, hideRead, unread, lengthFilter, showDismissed]);
 
   /**
    * P0 — chapter pills must tell the truth while any filter is on.
@@ -599,7 +753,7 @@ export default function EditionHome() {
   }, [filteredPool]);
 
   const visibleStoryCount = filteredPool.length;
-  const filtersActive = hideRead || lengthFilter !== "all";
+  const filtersActive = hideRead || lengthFilter !== "all" || dismissedFilterActive;
 
   // With a filter on, the front page itself rolls forward to the newest story
   // that survives it, so a cover never advertises a story the list just hid.
@@ -745,6 +899,7 @@ export default function EditionHome() {
           {view.chapters.length} {plural(view.chapters.length, "topic", "topics")} ·{" "}
           {formatReadingTime(editionMinutes)} of reading
           {view.readCount > 0 ? ` · ${view.readCount} read` : ""}
+          {dismissedCount > 0 ? ` · ${dismissedCount} dismissed` : ""}
         </p>
       </header>
 
@@ -772,12 +927,28 @@ export default function EditionHome() {
         </div>
       ) : (
         <>
-          {cover && <CoverStory story={cover} onToggleRead={toggleRead} onOpen={openStory} />}
+          {cover && (
+            <CoverStory
+              story={cover}
+              onToggleRead={toggleRead}
+              onToggleDismiss={toggleDismiss}
+              onOpen={openStory}
+            />
+          )}
 
           <div>
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-serif text-lg font-semibold">Chapters</h2>
-              <HideReadSwitch hidden={hideRead} onToggle={toggleHideRead} />
+              <div className="flex flex-wrap items-center gap-1.5">
+                {dismissedCount > 0 && (
+                  <DismissedSwitch
+                    count={dismissedCount}
+                    shown={showDismissed}
+                    onToggle={toggleShowDismissed}
+                  />
+                )}
+                <HideReadSwitch hidden={hideRead} onToggle={toggleHideRead} />
+              </div>
             </div>
 
             <div
@@ -909,7 +1080,12 @@ export default function EditionHome() {
             <ol data-testid="story-list" className="divide-y divide-line">
               {listStories.map((story) => (
                 <li key={story.article.id} className="py-5 first:pt-0 last:pb-0">
-                  <StoryCard story={story} onToggleRead={toggleRead} onOpen={openStory} />
+                  <StoryCard
+                    story={story}
+                    onToggleRead={toggleRead}
+                    onToggleDismiss={toggleDismiss}
+                    onOpen={openStory}
+                  />
                 </li>
               ))}
             </ol>
@@ -922,9 +1098,11 @@ export default function EditionHome() {
                 ? `No story on this device mentions “${query.trim()}”.`
                 : lengthFilter !== "all"
                   ? "No story of that length in this chapter. Try All."
-                  : hideRead
-                    ? "Every story here is read. Turn off Hide read to look back."
-                    : "This chapter is empty."}
+                  : dismissedFilterActive
+                    ? "Every story here is dismissed. Show dismissed stories to bring them back."
+                    : hideRead
+                      ? "Every story here is read. Turn off Hide read to look back."
+                      : "This chapter is empty."}
             </p>
           )}
         </>

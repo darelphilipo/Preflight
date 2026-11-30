@@ -10,8 +10,8 @@ import type { Theme } from "../lib/theme";
  *
  * Indexing rules worth remembering (IndexedDB only accepts number / string /
  * Date / ArrayBuffer / array keys):
- *  - booleans (`isOffline`, `isRead`, `isBookmarked`, `verifiedOffline`) are
- *    stored but never indexed,
+ *  - booleans (`isOffline`, `isRead`, `isBookmarked`, `isDismissed`,
+ *    `verifiedOffline`) are stored but never indexed,
  *  - `props` is an object and is never indexed,
  *  - `synced` is therefore stored as `0 | 1` so it *can* be indexed cheaply.
  */
@@ -80,6 +80,12 @@ export interface ArticleRow {
   isRead: boolean;
   scrollProgress: number;
   isBookmarked: boolean;
+  /**
+   * T8b-b — skimmed away on the story card. Reading state like `isRead`, so it
+   * lives here rather than in `preferences`: it is one flag per story, and a
+   * fresh pack resets it with the rest of the edition.
+   */
+  isDismissed: boolean;
   verifiedOffline: boolean;
   verifiedImageCount: number;
   packedAt: number;
@@ -169,6 +175,22 @@ export class PreflightDatabase extends Dexie {
     this.version(2).stores({
       articleContent: "id, editionId, topicId",
     });
+
+    // T8b-b: dismissed stories are one more boolean on the existing `articles`
+    // reading-state row, so no index changes — this version exists to backfill
+    // the flag on a device that upgraded with an edition already on it. A
+    // missing field would read as `undefined` and be filtered as "not
+    // dismissed", but writing it explicitly keeps the row contract honest.
+    this.version(3)
+      .stores({})
+      .upgrade((transaction) =>
+        transaction
+          .table("articles")
+          .toCollection()
+          .modify((row: { isDismissed?: boolean }) => {
+            if (typeof row.isDismissed !== "boolean") row.isDismissed = false;
+          })
+      );
   }
 }
 

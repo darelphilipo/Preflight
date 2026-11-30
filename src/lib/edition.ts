@@ -179,7 +179,7 @@ export async function setArticleRead(articleId: string, isRead: boolean): Promis
 export function patchEditionStory(
   view: EditionView,
   articleId: string,
-  patch: Partial<Pick<ArticleRow, "isRead" | "isBookmarked" | "scrollProgress">>
+  patch: Partial<Pick<ArticleRow, "isRead" | "isBookmarked" | "scrollProgress" | "isDismissed">>
 ): EditionView {
   const stories = view.stories.map((story) =>
     story.article.id === articleId
@@ -226,6 +226,25 @@ export async function setArticleBookmarked(
     await db.articles.update(articleId, { isBookmarked });
   } catch {
     // Blocked storage: the button still reflects the tap for this render.
+  }
+}
+
+/**
+ * T8b-b — Skim a story away from the edition (or bring it back).
+ *
+ * A dismissed story is not read and not deleted: it is the traveller
+ * intentionally passing on it right now. It stays in `articles` (and in the
+ * Saved library if it was bookmarked), so Show dismissed can always restore it
+ * and the masthead never subtracts minutes that were never spent.
+ */
+export async function setArticleDismissed(
+  articleId: string,
+  isDismissed: boolean
+): Promise<void> {
+  try {
+    await db.articles.update(articleId, { isDismissed });
+  } catch {
+    // Blocked storage: the card still reacts for this session.
   }
 }
 

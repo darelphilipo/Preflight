@@ -740,6 +740,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
         isRead: false,
         scrollProgress: 0,
         isBookmarked: false,
+        isDismissed: false,
         verifiedOffline: true,
         verifiedImageCount: (article.imageUrls ?? []).filter((url) => verified.get(url)).length,
         packedAt,

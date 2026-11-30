@@ -9,14 +9,9 @@
 
 ## In Progress
 
-_(none — next up is T8b-b)_
+_(none — next up is T8b-c)_
 
 ## Queue
-
-- [ ] **T8b-b — Quick-Dismiss Skimming on Story Cards (`src/components/EditionHome.tsx`, `src/db/preflightDb.ts`)**
-  - **Goal:** Let a traveller trim the edition down to their top picks right after takeoff.
-  - **Scope:** A subtle 1-tap dismiss/skip action on story cards, persisted locally in Dexie (schema bump + preference/row), hidden while a dismissed story is being shown again, `story_dismissed` analytics. Must combine with T8b-a's length filter and **Hide read**.
-  - **Acceptance:** Mobile & desktop Playwright tests verify dismissing, the Dexie row and the restore action; `npm run build` and `npm run test:e2e` pass; `CONTEXT.md` + `README.md` updated.
 
 - [ ] **T8b-c — "End of Edition" Colophon Card (`src/components/EditionHome.tsx`)**
   - **Goal:** Give a finished flight a calm, finite ending instead of a generic empty state.
@@ -63,6 +58,7 @@ _(none — next up is T8b-b)_
   - **Acceptance:** Mobile (`390x844`) & desktop (`1280x800`) Playwright tests verify opening Wind Down, switching soundscapes, setting timer, dimming screen, closing cleanly with zero console errors or overflow; `npm run build` and `npm run test:e2e` pass; `CONTEXT.md` + `README.md` updated.
 
 ## Done
+- [x] **T8b-b — Quick-Dismiss Skimming on Story Cards:** Every story card (and the cover story) now carries a subtle one-tap dismiss control that skims it out of the edition without marking it read (`articles.isDismissed`, Dexie v3 backfill), the cover rolls forward and chapter counts follow the same pool as **Hide read** + the T8b-a **Length** filter, a quiet **Dismissed N** pill restores them all (each dismissed card shows **Restore** instead of Dismiss), the masthead still promises the minutes that were never read, and `story_dismissed` (`{ dismissed, topicId }`) records the skim; adds `e2e/dismiss-stories.spec.ts` (3 tests × 2 viewports) — 166/166 green.
 - [x] **T8b-a — Reading-Time Filter Pill Strip:** A quiet **Length** strip under the chapter rail (`All` / `Quick ≤ 5m` / `Deep 10m+`) narrows the same visible pool as Topic Chapters and **Hide read**, the cover rolls forward to the newest story that survives the filter, chapter pills and **All stories** recount the filtered set, and a length-aware empty line explains a genuinely empty result; emits `length_filter_changed` (`{ filter }`) and adds `e2e/reading-length-filter.spec.ts` (3 tests × 2 viewports, mixed-length 6-story fixture) — 160/160 green.
 - [x] **T8 — Flight-Vibe Presets on the Boarding Card:** Three one-tap mood pills — **Deep Focus** (longreads + science), **Light & Visual** (breaks + culture) and **World Briefing** (world + tech) — now sit above the topic list and set the whole selection in a single tap, so a traveller can pack in two taps. Manual topic taps still work and quietly clear the preset, the choice persists across reload, presets resolve only against topics that exist in this build (fewer than two available → the preset is hidden rather than half-applied), and `vibe_selected` (`{ vibe, count, topicIds }`) reports the preset name plus catalog slugs only; adds `e2e/vibe-presets.spec.ts` (3 tests × 2 viewports) — 154/154 green.
 - [x] **T7 — Full Airplane-Mode End-to-End Regression Pack:** `e2e/airplane-mode.spec.ts` (1 test × 2 viewports) packs the mocked catalog with the real service worker held back, verifies Dexie + Cache Storage, starts the production worker, then flips `context.setOffline(true)` and reloads twice — proving the precached shell boots, the cover photo decodes, offline search answers, scroll resume survives a second reload, and an external link queues "Saved to Read After Landing" with `link_queued` marked offline. Also fixed three real gaps it exposed: `workbox.navigateFallback` so a directory-URL reload is served offline, an expiring cold-start connectivity probe (2.5 s grace) so a genuine airplane-mode launch is honest about being offline, and stale `preflightReader` history state after a reload-with-reader-open (which used to reopen the story on close) — 148/148 green.
