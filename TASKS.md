@@ -9,14 +9,9 @@
 
 ## In Progress
 
-_(none — next up is T5b-c)_
+_(none — next up is T5b-d)_
 
 ## Queue
-
-- [ ] **T5b-c — Full-Card Tap Targets & Story Thumbnails (`EditionHome.tsx`)**
-  - **Goal:** Make every story card a single obvious tap, with a real photo to scan by.
-  - **Scope:** Make the whole card open the reader (keyboard accessible, `stopPropagation` on **Mark read**), and render a right-aligned `76x76` rounded `object-cover` thumbnail from the verified `heroImage`, omitted cleanly when the pack has no image.
-  - **Acceptance:** Mobile (`390x844`) & desktop (`1280x800`) Playwright tests verify tapping the card body opens the reader, Enter/Space works from the keyboard, the thumbnail renders for an image pack and disappears for an image-lite one; zero horizontal overflow; `npm run build` and `npm run test:e2e` pass; `CONTEXT.md` + `README.md` updated.
 
 - [ ] **T5b-d — Tighter Offline Image Budget (`scripts/build-feeds.mjs`)**
   - **Goal:** Fit more verified stories into the same 45 MB ceiling.
@@ -83,6 +78,7 @@ _(none — next up is T5b-c)_
   - **Acceptance:** Mobile (`390x844`) & desktop (`1280x800`) Playwright tests verify opening Wind Down, switching soundscapes, setting timer, dimming screen, closing cleanly with zero console errors or overflow; `npm run build` and `npm run test:e2e` pass; `CONTEXT.md` + `README.md` updated.
 
 ## Done
+- [x] **T5b-c — Full-Card Tap Targets & Story Thumbnails:** Every story card in `EditionHome.tsx` is now one tap target — a transparent stretched `<button>` (`open-<id>`, `aria-label="Read <title>"`) sits above the text and below a raised `z-20` **Mark read** control (which `stopPropagation`s), so tapping anywhere on the card opens the reader while Mark read still toggles in place, and Enter/Space work natively. Cards render a right-aligned `76x76` rounded `object-cover` thumbnail from the packer-verified `heroImage` (`thumb-<id>`), omitted entirely for image-lite packs. `e2e/story-cards.spec.ts` adds 4 tests × 2 viewports (tap + Enter/Space open, Mark read isolation, square verified thumbnail, image-lite text fallback) — 110/110 green.
 - [x] **T5b-b — One-Tap Cache Clearing (Boarding Card + Saved Library):** `src/lib/localData.ts` adds `clearCachedEdition()` (drops the edition row, every non-bookmarked article/body, and both `preflight-images-v1` + `preflight-catalog-v1` buckets while keeping bookmarked stories, highlights and `queuedLinks`) and `resetAllLocalData()` (wipes all content tables + caches, keeps preferences); both measure real freed bytes. `PreflightSetup.tsx` gains a **Clear cached edition** button with an honest "Freed X — N bookmarks kept" status, and `SavedLibrary.tsx` gains a two-tap **Reset all local data** control; emits `cache_cleared` (`{ scope, freedBytes, keptBookmarks }`). `e2e/cache-clearing.spec.ts` adds 2 tests × 2 viewports — 102/102 green.
 - [x] **T5b-a — Browser/Android Back Closes the Cabin Reader:** `src/lib/useReaderHistory.ts` gives the full-screen reader one history entry (with a shareable `#article/<id>` hash) so Back dismisses the story instead of leaving the site; **Next story →** replaces that entry (Back always returns to the cover), in-app close consumes it (no double-Back), and a real Back press is detected by the entry state so it never pops twice. Wired into `EditionHome.tsx` and `SavedLibrary.tsx`; emits `reader_closed` (`{ via: control | history }`). `e2e/reader-history.spec.ts` adds 3 tests × 2 viewports — 98/98 green.
 - [x] **Issue #5 — Live UI bug sweep:** Fixed the false airplane-mode flash on cold load (optimistic connectivity probe in `src/lib/useOnlineStatus.ts`, settled by the first catalog response or a real network failure), the double page scrollbar behind the reader (`document.body` scroll lock + scrollbar-width compensation in `ArticleReader.tsx`), the "No story…" flash while a search is in flight (`EditionHome.tsx`), scraper boilerplate/duplicate-lead/dead-widget cleanup (`scripts/feed-cleanup.mjs` wired into `scripts/build-feeds.mjs`), and dynamic chapter counts under Hide read plus `1 STORY` pluralization in `SavedLibrary.tsx`; added `e2e/live-bugs.spec.ts` (5 tests × 2 viewports) — 92/92 green.

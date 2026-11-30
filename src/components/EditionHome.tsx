@@ -72,7 +72,20 @@ function HideReadSwitch({ hidden, onToggle }: { hidden: boolean; onToggle: () =>
   );
 }
 
-/** One story card: source, headline, standfirst, reading time, finished flag. */
+/**
+ * One story card: source, headline, standfirst, reading time, finished flag.
+ *
+ * T5b-c — the whole card is the tap target. A transparent button stretches over
+ * the card (an overlay, not a wrapper) because nesting the **Mark read** control
+ * inside a card-sized `<button>` would be invalid HTML and would swallow its own
+ * clicks. The overlay sits above the text and below the raised Mark-read button,
+ * so a thumb anywhere on the card opens the story while Mark read still toggles
+ * in place. It is a real button, so Enter/Space work without extra key handling.
+ *
+ * The thumbnail is only rendered from `content.heroImage`, which the packer sets
+ * exclusively for URLs it verified into Cache Storage — an image-lite pack
+ * simply has no hero, so the card collapses to text with no broken frame.
+ */
 function StoryCard({
   story,
   onToggleRead,
@@ -86,59 +99,79 @@ function StoryCard({
   if (!content) return null;
 
   const isRead = story.article.isRead;
+  const thumbnail = content.heroImage ? resolveCatalogUrl(content.heroImage) : null;
 
   return (
     <article
       data-testid={`story-${story.article.id}`}
       data-read={isRead ? "true" : "false"}
-      className={`transition-opacity duration-200 ${isRead ? "opacity-55" : "opacity-100"}`}
+      className={`group relative rounded-xl transition-opacity duration-200 ${
+        isRead ? "opacity-55" : "opacity-100"
+      }`}
     >
-      <p className="flex flex-wrap items-center gap-x-2 text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-muted">
-        <span>{content.topicName}</span>
-        <span aria-hidden>·</span>
-        <span className="normal-case tracking-normal">{content.sourceName}</span>
-      </p>
+      <button
+        type="button"
+        data-testid={`open-${story.article.id}`}
+        aria-label={`Read ${content.title}`}
+        onClick={() => onOpen(story)}
+        className="absolute inset-0 z-10 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+      />
 
-      <h3 className="mt-1.5 font-serif text-[1.15rem] leading-[1.2] font-semibold text-balance">
-        {content.title}
-      </h3>
+      <div className="flex items-start gap-4">
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-x-2 text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-muted">
+            <span>{content.topicName}</span>
+            <span aria-hidden>·</span>
+            <span className="normal-case tracking-normal">{content.sourceName}</span>
+          </p>
 
-      {content.excerpt && (
-        <p className="mt-1.5 line-clamp-2 text-[0.85rem] leading-relaxed text-muted">
-          {content.excerpt}
-        </p>
-      )}
+          <h3 className="mt-1.5 font-serif text-[1.15rem] leading-[1.2] font-semibold text-balance underline-offset-4 group-hover:underline">
+            {content.title}
+          </h3>
 
-      <div className="mt-2 flex items-center justify-between gap-3">
-        <p className="flex items-center gap-1.5 text-[0.75rem] font-medium text-muted">
-          <Clock3 className="size-3.5" aria-hidden />
-          {content.readMinutes} min read
-        </p>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            data-testid={`open-${story.article.id}`}
-            onClick={() => onOpen(story)}
-            className="inline-flex items-center gap-1 rounded-full border border-ink bg-ink px-3 py-1 text-[0.7rem] font-semibold text-canvas transition-opacity hover:opacity-85"
-          >
-            Read story
-          </button>
-          <button
-            type="button"
-            aria-pressed={isRead}
-            aria-label={isRead ? "Mark as unread" : "Mark as read"}
-            data-testid={`mark-read-${story.article.id}`}
-            onClick={() => onToggleRead(story)}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.7rem] font-semibold transition-colors ${
-              isRead
-                ? "border-accent/50 bg-accent/10 text-accent"
-                : "border-line bg-surface text-muted hover:text-ink"
-            }`}
-          >
-            <Check className="size-3.5" aria-hidden />
-            {isRead ? "Read" : "Mark read"}
-          </button>
+          {content.excerpt && (
+            <p className="mt-1.5 line-clamp-2 text-[0.85rem] leading-relaxed text-muted">
+              {content.excerpt}
+            </p>
+          )}
+
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <p className="flex items-center gap-1.5 text-[0.75rem] font-medium text-muted">
+              <Clock3 className="size-3.5" aria-hidden />
+              {content.readMinutes} min read
+            </p>
+            <button
+              type="button"
+              aria-pressed={isRead}
+              aria-label={isRead ? "Mark as unread" : "Mark as read"}
+              data-testid={`mark-read-${story.article.id}`}
+              // Above the stretched overlay, so this control keeps its own tap.
+              onClick={(event) => {
+                event.stopPropagation();
+                onToggleRead(story);
+              }}
+              className={`relative z-20 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.7rem] font-semibold transition-colors ${
+                isRead
+                  ? "border-accent/50 bg-accent/10 text-accent"
+                  : "border-line bg-surface text-muted hover:text-ink"
+              }`}
+            >
+              <Check className="size-3.5" aria-hidden />
+              {isRead ? "Read" : "Mark read"}
+            </button>
+          </div>
         </div>
+
+        {thumbnail && (
+          <img
+            src={thumbnail}
+            alt=""
+            data-testid={`thumb-${story.article.id}`}
+            decoding="async"
+            loading="lazy"
+            className="size-[76px] shrink-0 rounded-lg object-cover"
+          />
+        )}
       </div>
     </article>
   );
