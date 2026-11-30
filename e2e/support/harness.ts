@@ -144,6 +144,7 @@ export const DB_TABLES = [
   "highlights",
   "queuedLinks",
   "analyticsQueue",
+  "puzzles",
 ] as const;
 
 export type AnalyticsEventRow = {

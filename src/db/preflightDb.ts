@@ -146,6 +146,23 @@ export interface QueuedLinkRow {
 /** Zero-PII value types only — see `sanitizeAnalyticsProps` in `lib/analytics.ts`. */
 export type AnalyticsPropValue = string | number | boolean | null;
 
+/**
+ * T10a — one back-of-the-magazine puzzle board.
+ *
+ * `board` is a compact string (`.` empty, `s` sun, `m` moon) so a tap writes a
+ * few bytes instead of an object graph. `seed` identifies the generated board,
+ * which is what makes "New board" a different puzzle and a reload the same one.
+ */
+export interface PuzzleStateRow {
+  /** Puzzle type, e.g. `tango`. One row per puzzle. */
+  id: string;
+  seed: string;
+  board: string;
+  solved: boolean;
+  startedAt: number;
+  updatedAt: number;
+}
+
 export interface AnalyticsEventRow {
   id?: number;
   name: string;
@@ -164,6 +181,7 @@ export class PreflightDatabase extends Dexie {
   declare highlights: Table<HighlightRow, number>;
   declare queuedLinks: Table<QueuedLinkRow, number>;
   declare analyticsQueue: Table<AnalyticsEventRow, number>;
+  declare puzzles: Table<PuzzleStateRow, string>;
 
   constructor() {
     super(DB_NAME);
@@ -198,6 +216,13 @@ export class PreflightDatabase extends Dexie {
             if (typeof row.isDismissed !== "boolean") row.isDismissed = false;
           })
       );
+
+    // T10a: one row per back-of-the-magazine puzzle. A brand-new table, so the
+    // upgrade is purely additive — an existing edition, its bookmarks and the
+    // analytics queue are untouched.
+    this.version(4).stores({
+      puzzles: "id, updatedAt",
+    });
   }
 }
 

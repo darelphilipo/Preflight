@@ -170,9 +170,9 @@ export async function clearCachedEdition(): Promise<ClearResult> {
 }
 
 /**
- * Erase every story, bookmark, highlight, saved link, reading moment and saved
- * preference on this device — plus the app's `localStorage` keys — so "Reset all
- * local data" really is the empty device it claims to be.
+ * Erase every story, bookmark, highlight, saved link, reading moment, puzzle
+ * board and saved preference on this device — plus the app's `localStorage`
+ * keys — so "Reset all local data" really is the empty device it claims to be.
  *
  * The traveller's anonymous-analytics choice is the one exception: re-enabling
  * tracking as a side effect of a reset would be a privacy regression, so it is
@@ -202,6 +202,7 @@ export async function resetAllLocalData(): Promise<ResetResult> {
         db.queuedLinks,
         db.analyticsQueue,
         db.preferences,
+        db.puzzles,
       ],
       async () => {
         await db.editions.clear();
@@ -211,6 +212,7 @@ export async function resetAllLocalData(): Promise<ResetResult> {
         await db.queuedLinks.clear();
         await db.analyticsQueue.clear();
         await db.preferences.clear();
+        await db.puzzles.clear();
       }
     );
   } catch {
