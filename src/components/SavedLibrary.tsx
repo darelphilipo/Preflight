@@ -61,6 +61,8 @@ export default function SavedLibrary() {
   const openedTracked = useRef(false);
   const confirmTimer = useRef<number | null>(null);
   const resetTimer = useRef<number | null>(null);
+  // A transient "Copied…" receipt should not sit there for the rest of the visit.
+  const exportTimer = useRef<number | null>(null);
   // The button that opened the reader, so focus can come home on close.
   const readingTrigger = useRef<HTMLElement | null>(null);
 
@@ -101,7 +103,15 @@ export default function SavedLibrary() {
     return () => {
       if (confirmTimer.current) window.clearTimeout(confirmTimer.current);
       if (resetTimer.current) window.clearTimeout(resetTimer.current);
+      if (exportTimer.current) window.clearTimeout(exportTimer.current);
     };
+  }, []);
+
+  /** Show a short-lived export receipt, replacing any older one. */
+  const showExportNotice = useCallback((text: string) => {
+    setExportMessage(text);
+    if (exportTimer.current) window.clearTimeout(exportTimer.current);
+    exportTimer.current = window.setTimeout(() => setExportMessage(null), 4_000);
   }, []);
 
   const retryLoad = useCallback(() => {
@@ -269,6 +279,11 @@ export default function SavedLibrary() {
     async (format: "download" | "clipboard") => {
       if (!view) return;
 
+      // Retire the previous receipt before the new one is ready, so "Copied…"
+      // can never describe the export that came before it.
+      setExportMessage(null);
+      if (exportTimer.current) window.clearTimeout(exportTimer.current);
+
       const markdown = buildSavedMarkdown(view);
 
       if (format === "download") {
@@ -282,13 +297,13 @@ export default function SavedLibrary() {
         anchor.remove();
         // Revoke once the browser has started the download.
         window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-        setExportMessage("Markdown file saved to your downloads.");
+        showExportNotice("Markdown file saved to your downloads.");
       } else {
         try {
           await navigator.clipboard.writeText(markdown);
-          setExportMessage("Copied to the clipboard.");
+          showExportNotice("Copied to the clipboard.");
         } catch {
-          setExportMessage("This browser blocked the clipboard — use Export file instead.");
+          showExportNotice("This browser blocked the clipboard — use Export file instead.");
         }
       }
 
@@ -299,7 +314,7 @@ export default function SavedLibrary() {
         format,
       });
     },
-    [view]
+    [view, showExportNotice]
   );
 
   /**
@@ -345,7 +360,7 @@ export default function SavedLibrary() {
     view.bookmarks.length + view.highlights.length + view.links.length > 0;
 
   return (
-    <section aria-labelledby="saved-heading" className="space-y-6">
+    <section aria-labelledby="saved-heading" className="space-y-6 pb-10">
       <div>
         <p className="eyebrow">Step 03 · Saved</p>
         <h1

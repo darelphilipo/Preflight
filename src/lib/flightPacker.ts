@@ -10,6 +10,7 @@ import {
   type ImageMode,
 } from "../db/preflightDb";
 import { trackEvent } from "./analytics";
+import { textByteLength } from "./format";
 import { noteNetworkReachable, noteNetworkUnreachable } from "./useOnlineStatus";
 
 /**
@@ -668,6 +669,15 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       (sum, article) => sum + encoder.encode(JSON.stringify(article)).byteLength,
       0
     );
+    // The meter, the "Flight ready" summary and the "Freed …" receipt must all
+    // count the same two things: the story bodies written to IndexedDB plus the
+    // images verified into Cache Storage. `jsonBytes` above stays the packing
+    // budget (it includes metadata and is slightly larger); this is the figure
+    // the traveller sees and later reclaims.
+    const contentBytes = plan.articles.reduce(
+      (sum, article) => sum + textByteLength(article.html),
+      0
+    );
 
     const imageUrls =
       imageMode === "lite"
@@ -696,7 +706,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       }
 
       progress.imagesDone += 1;
-      progress.totalBytes = jsonBytes + imageBytes;
+      progress.totalBytes = contentBytes + imageBytes;
       report({ ...progress });
     }
 
@@ -711,7 +721,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
           : "ready";
 
     progress.phase = "saving";
-    progress.totalBytes = jsonBytes + imageBytes;
+    progress.totalBytes = contentBytes + imageBytes;
     report({ ...progress });
 
     const persisted = await requestPersistence();
@@ -762,7 +772,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       id: editionId,
       packedAt,
       flightMinutes,
-      totalBytes: jsonBytes + imageBytes,
+      totalBytes: contentBytes + imageBytes,
       articleCount: articleRows.length,
       verifiedImageCount,
       status,
