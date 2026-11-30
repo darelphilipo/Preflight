@@ -8,6 +8,7 @@ import {
   Loader2,
   PlaneTakeoff,
   ShieldCheck,
+  Trash2,
   WifiOff,
 } from "lucide-react";
 import {
@@ -18,6 +19,8 @@ import {
   type ImageMode,
 } from "../db/preflightDb";
 import { trackEvent } from "../lib/analytics";
+import { formatBytes } from "../lib/format";
+import { clearCachedEdition } from "../lib/localData";
 import {
   MAX_PACK_BYTES,
   fetchCatalogIndex,
@@ -125,14 +128,7 @@ function formatFlightLength(minutes: FlightMinutes): string {
   return "1 hour";
 }
 
-/** Human storage size — KB below a megabyte so tiny packs never read as "0 MB". */
-function formatBytes(bytes: number): string {
-  if (bytes <= 0) return "0 MB";
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  const megabytes = bytes / (1024 * 1024);
-  return `${megabytes < 10 ? megabytes.toFixed(1) : Math.round(megabytes)} MB`;
-}
-
+/** A short human sentence for the live pack status region. */
 function progressMessage(progress: PackProgress): string {
   switch (progress.phase) {
     case "catalog":
@@ -185,6 +181,8 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   const [progress, setProgress] = useState<PackProgress | null>(null);
   const [result, setResult] = useState<PackResult | null>(null);
   const [storedBytes, setStoredBytes] = useState(0);
+  const [clearing, setClearing] = useState(false);
+  const [clearMessage, setClearMessage] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -270,6 +268,40 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     });
     onOpenMagazine?.();
   }, [result, flightMinutes, onOpenMagazine]);
+
+  const handleClearEdition = useCallback(async () => {
+    if (clearing) return;
+    setClearing(true);
+
+    try {
+      const { freedBytes, keptBookmarks } = await clearCachedEdition();
+
+      setStoredBytes(0);
+      setResult(null);
+      setProgress(null);
+      setState("idle");
+      setMessage("Ready when you are.");
+      setClearMessage(
+        freedBytes > 0
+          ? `Freed ${formatBytes(freedBytes)} — ${
+              keptBookmarks > 0
+                ? `${keptBookmarks} ${plural(keptBookmarks, "bookmark", "bookmarks")} and your saved links kept.`
+                : "your saved links are untouched."
+            }`
+          : "Nothing cached to clear."
+      );
+
+      void trackEvent("cache_cleared", {
+        scope: "edition",
+        freedBytes,
+        keptBookmarks,
+      });
+    } catch {
+      setClearMessage("Could not clear the cached edition on this device.");
+    } finally {
+      setClearing(false);
+    }
+  }, [clearing]);
 
   const handlePack = useCallback(async () => {
     if (state === "packing" || selectedTopics.length === 0) return;
@@ -523,6 +555,37 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
               style={{ width: `${storagePercent}%` }}
             />
           </div>
+
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <p className="text-[0.72rem] leading-relaxed text-muted">
+              Bookmarked stories stay on the device when you clear the edition.
+            </p>
+            <button
+              type="button"
+              data-testid="clear-edition"
+              onClick={() => void handleClearEdition()}
+              disabled={clearing}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-2 text-[0.72rem] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {clearing ? (
+                <Loader2 className="size-3.5 animate-spin" aria-hidden />
+              ) : (
+                <Trash2 className="size-3.5" aria-hidden />
+              )}
+              {clearing ? "Clearing…" : "Clear cached edition"}
+            </button>
+          </div>
+
+          {clearMessage && (
+            <p
+              role="status"
+              aria-live="polite"
+              data-testid="clear-edition-status"
+              className="mt-2 text-[0.78rem] leading-relaxed text-accent"
+            >
+              {clearMessage}
+            </p>
+          )}
         </div>
 
         {result && result.status !== "failed" && (

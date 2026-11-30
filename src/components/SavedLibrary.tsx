@@ -3,6 +3,8 @@ import { Bookmark, Link2, ShieldCheck, Trash2 } from "lucide-react";
 import ArticleReader, { type StoryPatch } from "./ArticleReader";
 import type { EditionStory } from "../lib/edition";
 import { isAnalyticsOptOut, setAnalyticsOptOut, trackEvent } from "../lib/analytics";
+import { formatBytes } from "../lib/format";
+import { resetAllLocalData } from "../lib/localData";
 import { useReaderHistory } from "../lib/useReaderHistory";
 import {
   clearQueuedLinks,
@@ -48,8 +50,11 @@ export default function SavedLibrary() {
   const [reloadKey, setReloadKey] = useState(0);
   // "Clear all" is destructive and un-undoable, so it takes a second tap.
   const [confirmingClear, setConfirmingClear] = useState(false);
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const [resetMessage, setResetMessage] = useState<string | null>(null);
   const openedTracked = useRef(false);
   const confirmTimer = useRef<number | null>(null);
+  const resetTimer = useRef<number | null>(null);
   // The button that opened the reader, so focus can come home on close.
   const readingTrigger = useRef<HTMLElement | null>(null);
 
@@ -89,6 +94,7 @@ export default function SavedLibrary() {
   useEffect(() => {
     return () => {
       if (confirmTimer.current) window.clearTimeout(confirmTimer.current);
+      if (resetTimer.current) window.clearTimeout(resetTimer.current);
     };
   }, []);
 
@@ -109,6 +115,39 @@ export default function SavedLibrary() {
     // A confirm prompt that waits forever is its own hazard: disarm after 5s.
     confirmTimer.current = window.setTimeout(() => setConfirmingClear(false), 5_000);
   }, []);
+
+  const disarmReset = useCallback(() => {
+    if (resetTimer.current) window.clearTimeout(resetTimer.current);
+    resetTimer.current = null;
+    setConfirmingReset(false);
+  }, []);
+
+  const armReset = useCallback(() => {
+    setConfirmingReset(true);
+    if (resetTimer.current) window.clearTimeout(resetTimer.current);
+    resetTimer.current = window.setTimeout(() => setConfirmingReset(false), 5_000);
+  }, []);
+
+  /**
+   * Erase the device. Two taps, because it is the one action that also removes
+   * bookmarks, highlights and the Read After Landing queue.
+   */
+  const resetAll = useCallback(async () => {
+    disarmReset();
+    setReading(null);
+
+    const { freedBytes } = await resetAllLocalData();
+
+    await refresh();
+    setResetMessage(
+      freedBytes > 0
+        ? `Erased ${formatBytes(freedBytes)} from this device. Your theme and settings stayed.`
+        : "Nothing was stored on this device to erase."
+    );
+
+    // Emitted after the wipe so the event itself is not deleted with the queue.
+    void trackEvent("cache_cleared", { scope: "all", freedBytes, keptBookmarks: 0 });
+  }, [disarmReset, refresh]);
 
   const openSavedStory = useCallback((story: EditionStory) => {
     const active = document.activeElement;
@@ -499,6 +538,65 @@ export default function SavedLibrary() {
                   }`}
                 />
               </button>
+            </div>
+          </section>
+
+          {/* Device storage ------------------------------------------------ */}
+          <section aria-labelledby="device-heading" className="space-y-2">
+            <h2
+              id="device-heading"
+              className="text-[0.72rem] font-semibold uppercase tracking-[0.16em] text-muted"
+            >
+              Device storage
+            </h2>
+            <div className="rounded-card border border-line bg-surface p-4">
+              <p className="text-sm font-semibold">Reset all local data</p>
+              <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
+                Erase the packed edition, bookmarks, highlights, saved links and reading moments
+                from this device. Your theme and settings stay as they are.
+              </p>
+
+              {confirmingReset ? (
+                <div className="mt-3 flex items-center gap-3">
+                  <button
+                    type="button"
+                    data-testid="reset-all"
+                    onClick={() => void resetAll()}
+                    className="rounded-full border border-accent bg-accent px-4 py-2 text-[0.78rem] font-semibold text-accent-ink transition-opacity hover:opacity-90"
+                  >
+                    Confirm reset?
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="reset-all-cancel"
+                    onClick={disarmReset}
+                    className="text-[0.78rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="reset-all"
+                  onClick={armReset}
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-4 py-2 text-[0.78rem] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                >
+                  <Trash2 className="size-3.5" aria-hidden />
+                  Reset all local data
+                </button>
+              )}
+
+              {resetMessage && (
+                <p
+                  role="status"
+                  aria-live="polite"
+                  data-testid="reset-all-status"
+                  className="mt-2 text-[0.78rem] leading-relaxed text-accent"
+                >
+                  {resetMessage}
+                </p>
+              )}
             </div>
           </section>
         </>
