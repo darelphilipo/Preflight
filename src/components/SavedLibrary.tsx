@@ -1,19 +1,145 @@
-import { Bookmark, Download, Highlighter } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Bookmark, Link2, ShieldCheck, Trash2 } from "lucide-react";
+import ArticleReader, { type StoryPatch } from "./ArticleReader";
+import type { EditionStory } from "../lib/edition";
+import { isAnalyticsOptOut, setAnalyticsOptOut, trackEvent } from "../lib/analytics";
+import {
+  clearQueuedLinks,
+  getSavedLibrary,
+  hostOf,
+  removeBookmark,
+  removeQueuedLink,
+  type SavedLibraryView,
+} from "../lib/saved";
 
-const SAVED_TOOLS = [
-  {
-    icon: Highlighter,
-    title: "Highlights & notes",
-    copy: "Select any passage to keep it, with an optional note attached.",
-  },
-  {
-    icon: Download,
-    title: "Markdown export",
-    copy: "After landing, export every saved passage as a single Markdown file.",
-  },
-];
+/**
+ * T6a — The Saved library.
+ *
+ * The traveller's own record of what they kept: bookmarked stories they can
+ * reopen in the cabin reader, the "Read After Landing" link queue, and an
+ * on-device reading-moments card. Nothing here touches the network, and the
+ * analytics switch is the one place a traveller can turn tracking off for good.
+ */
+
+function formatMinutes(minutes: number): string {
+  return minutes > 0 ? `${minutes} min read` : "Quick read";
+}
+
+function StatTile({ label, value, testId }: { label: string; value: string; testId: string }) {
+  return (
+    <div className="rounded-2xl border border-line bg-surface px-3 py-3">
+      <p data-testid={testId} className="font-serif text-xl leading-none font-semibold">
+        {value}
+      </p>
+      <p className="mt-1.5 text-[0.66rem] font-semibold uppercase tracking-[0.12em] text-muted">
+        {label}
+      </p>
+    </div>
+  );
+}
 
 export default function SavedLibrary() {
+  const [view, setView] = useState<SavedLibraryView | null>(null);
+  const [optedOut, setOptedOut] = useState(false);
+  const [reading, setReading] = useState<EditionStory | null>(null);
+  const openedTracked = useRef(false);
+
+  const refresh = useCallback(async () => {
+    setView(await getSavedLibrary());
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void (async () => {
+      const [library, optOut] = await Promise.all([getSavedLibrary(), isAnalyticsOptOut()]);
+      if (cancelled) return;
+      setView(library);
+      setOptedOut(optOut);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // One anonymous event per visit: how much is actually being kept. Counts only.
+  useEffect(() => {
+    if (!view || openedTracked.current) return;
+    openedTracked.current = true;
+    void trackEvent("saved_opened", {
+      bookmarks: view.bookmarks.length,
+      links: view.links.length,
+      highlights: view.highlightCount,
+    });
+  }, [view]);
+
+  const unbookmark = useCallback(
+    async (story: EditionStory) => {
+      await removeBookmark(story.article.id);
+      void trackEvent("saved_bookmark_removed", {
+        topicId: story.content?.topicId ?? story.article.topicId,
+      });
+      await refresh();
+    },
+    [refresh]
+  );
+
+  const dropLink = useCallback(
+    async (id: number | undefined, url: string) => {
+      if (id == null) return;
+      await removeQueuedLink(id);
+      void trackEvent("queued_link_removed", { host: hostOf(url) });
+      await refresh();
+    },
+    [refresh]
+  );
+
+  const dropAllLinks = useCallback(async () => {
+    const removed = await clearQueuedLinks();
+    void trackEvent("queued_links_cleared", { count: removed });
+    await refresh();
+  }, [refresh]);
+
+  /**
+   * Opting out is absolute, so the event is queued *before* the switch flips
+   * (turning tracking on again is queued after, or it would be dropped).
+   */
+  const toggleOptOut = useCallback(async () => {
+    const next = !optedOut;
+
+    if (next) await trackEvent("analytics_optout_changed", { optedOut: true });
+    await setAnalyticsOptOut(next);
+    if (!next) void trackEvent("analytics_optout_changed", { optedOut: false });
+
+    setOptedOut(next);
+  }, [optedOut]);
+
+  const patchStory = useCallback((articleId: string, patch: StoryPatch) => {
+    setReading((current) =>
+      current && current.article.id === articleId
+        ? { ...current, article: { ...current.article, ...patch } }
+        : current
+    );
+
+    setView((current) => {
+      if (!current) return current;
+      return {
+        ...current,
+        bookmarks: current.bookmarks
+          .filter((story) => !(story.article.id === articleId && patch.isBookmarked === false))
+          .map((story) =>
+            story.article.id === articleId
+              ? { ...story, article: { ...story.article, ...patch } }
+              : story
+          ),
+      };
+    });
+  }, []);
+
+  const storiesOpened =
+    view?.stats.eventCounts.find((entry) => entry.name === "article_opened")?.count ?? 0;
+
   return (
     <section aria-labelledby="saved-heading" className="space-y-6">
       <div>
@@ -25,33 +151,241 @@ export default function SavedLibrary() {
           Keep what stays with you.
         </h1>
         <p className="mt-3 text-[0.95rem] leading-relaxed text-muted">
-          Bookmarks and highlights live on this device only — no account, no sync, no signal
-          required.
+          Bookmarks, saved links and reading moments live on this device only — no account, no
+          sync, no signal required.
         </p>
       </div>
 
-      <div className="rounded-card border border-dashed border-line bg-surface/60 px-6 py-10 text-center">
-        <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-surface-2 text-muted">
-          <Bookmark className="size-5" aria-hidden />
-        </span>
-        <p className="mt-4 font-serif text-lg font-semibold">Nothing saved yet</p>
-        <p className="mx-auto mt-1 max-w-[34ch] text-[0.85rem] leading-relaxed text-muted">
-          While reading, tap the bookmark to pin a story here, or highlight a passage to keep the
-          line that mattered.
-        </p>
-      </div>
+      {view === null ? (
+        <p className="text-sm text-muted">Reading your library…</p>
+      ) : (
+        <>
+          {/* Bookmarks ------------------------------------------------------ */}
+          <section aria-labelledby="bookmarks-heading" className="space-y-2">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2
+                id="bookmarks-heading"
+                className="text-[0.72rem] font-semibold uppercase tracking-[0.16em] text-muted"
+              >
+                Bookmarked stories
+              </h2>
+              <span className="text-[0.72rem] text-muted">{view.bookmarks.length}</span>
+            </div>
 
-      <div className="grid gap-2 sm:grid-cols-2">
-        {SAVED_TOOLS.map(({ icon: Icon, title, copy }) => (
-          <div key={title} className="rounded-2xl border border-line bg-surface p-4">
-            <span className="grid size-8 place-items-center rounded-xl bg-surface-2 text-accent">
-              <Icon className="size-4" aria-hidden />
-            </span>
-            <p className="mt-3 text-sm font-semibold">{title}</p>
-            <p className="mt-0.5 text-[0.8rem] leading-relaxed text-muted">{copy}</p>
-          </div>
-        ))}
-      </div>
+            {view.bookmarks.length === 0 ? (
+              <div
+                data-testid="saved-bookmarks-empty"
+                className="rounded-card border border-dashed border-line bg-surface/60 px-6 py-8 text-center"
+              >
+                <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-surface-2 text-muted">
+                  <Bookmark className="size-5" aria-hidden />
+                </span>
+                <p className="mt-4 font-serif text-lg font-semibold">Nothing saved yet</p>
+                <p className="mx-auto mt-1 max-w-[34ch] text-[0.85rem] leading-relaxed text-muted">
+                  While reading, tap <span className="font-semibold text-ink">Save</span> in the
+                  reader bar to pin a story here.
+                </p>
+              </div>
+            ) : (
+              <ul data-testid="saved-bookmarks" className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
+                {view.bookmarks.map((story) => {
+                  const title = story.content?.title ?? "Untitled story";
+                  const source = story.content?.sourceName ?? story.article.topicId;
+                  const minutes = story.content?.readMinutes ?? story.article.readMinutes;
+
+                  return (
+                    <li
+                      key={story.article.id}
+                      data-testid={`saved-story-${story.article.id}`}
+                      className="flex items-start gap-3 px-4 py-3.5"
+                    >
+                      <button
+                        type="button"
+                        data-testid={`open-saved-${story.article.id}`}
+                        onClick={() =>
+                          setReading({ article: story.article, content: story.content })
+                        }
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <p className="font-serif text-[1.02rem] leading-snug font-semibold text-balance">
+                          {title}
+                        </p>
+                        <p className="mt-1 text-[0.74rem] text-muted">
+                          {source} · {formatMinutes(minutes)}
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`unbookmark-${story.article.id}`}
+                        aria-label={`Remove ${title} from saved`}
+                        onClick={() => void unbookmark(story)}
+                        className="grid size-9 shrink-0 place-items-center rounded-xl text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                      >
+                        <Trash2 className="size-4" aria-hidden />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
+          {/* Read after landing -------------------------------------------- */}
+          <section aria-labelledby="links-heading" className="space-y-2">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2
+                id="links-heading"
+                className="text-[0.72rem] font-semibold uppercase tracking-[0.16em] text-muted"
+              >
+                Read after landing
+              </h2>
+              {view.links.length > 0 && (
+                <button
+                  type="button"
+                  data-testid="clear-links"
+                  onClick={() => void dropAllLinks()}
+                  className="text-[0.72rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink"
+                >
+                  Clear all
+                </button>
+              )}
+            </div>
+
+            {view.links.length === 0 ? (
+              <div
+                data-testid="queued-links-empty"
+                className="rounded-card border border-dashed border-line bg-surface/60 px-6 py-6 text-center"
+              >
+                <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-surface-2 text-muted">
+                  <Link2 className="size-5" aria-hidden />
+                </span>
+                <p className="mt-3 text-[0.85rem] leading-relaxed text-muted">
+                  Nothing waiting for landing. Links you tap with the radios off land here.
+                </p>
+              </div>
+            ) : (
+              <ul
+                data-testid="queued-links"
+                className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface"
+              >
+                {view.links.map((link) => (
+                  <li
+                    key={link.id}
+                    data-testid={`queued-link-${link.id}`}
+                    className="flex items-start gap-3 px-4 py-3.5"
+                  >
+                    <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl bg-surface-2 text-accent">
+                      <Link2 className="size-4" aria-hidden />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[0.92rem] leading-snug font-semibold">
+                        {link.title || "Saved link"}
+                      </p>
+                      <p className="mt-0.5 truncate text-[0.74rem] text-muted">
+                        {hostOf(link.url)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid={`remove-link-${link.id}`}
+                      aria-label={`Remove ${link.title || "saved link"}`}
+                      onClick={() => void dropLink(link.id, link.url)}
+                      className="grid size-9 shrink-0 place-items-center rounded-xl text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                    >
+                      <Trash2 className="size-4" aria-hidden />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {/* Reading moments ----------------------------------------------- */}
+          <section aria-labelledby="stats-heading" className="space-y-2">
+            <h2
+              id="stats-heading"
+              className="text-[0.72rem] font-semibold uppercase tracking-[0.16em] text-muted"
+            >
+              Reading moments
+            </h2>
+            <div
+              data-testid="reading-stats"
+              className="rounded-card border border-line bg-surface p-4"
+            >
+              <div className="grid grid-cols-3 gap-2">
+                <StatTile label="Stories" value={String(storiesOpened)} testId="stats-stories" />
+                <StatTile
+                  label="Days active"
+                  value={String(view.stats.daysActive)}
+                  testId="stats-days"
+                />
+                <StatTile
+                  label="Offline"
+                  value={String(view.stats.offlineEvents)}
+                  testId="stats-offline"
+                />
+              </div>
+              <p className="mt-3 text-[0.74rem] leading-relaxed text-muted">
+                Counted on this device from anonymous events. Nothing is uploaded unless a
+                collector is configured.
+              </p>
+            </div>
+          </section>
+
+          {/* Privacy ------------------------------------------------------- */}
+          <section aria-labelledby="privacy-heading" className="space-y-2">
+            <h2
+              id="privacy-heading"
+              className="text-[0.72rem] font-semibold uppercase tracking-[0.16em] text-muted"
+            >
+              Privacy
+            </h2>
+            <div className="flex items-start gap-3 rounded-card border border-line bg-surface p-4">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-2 text-accent">
+                <ShieldCheck className="size-4" aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold">Anonymous analytics</p>
+                <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
+                  A handful of zero-personal-data events (stories opened, themes changed) stay on
+                  this device. Turn this off and nothing new is recorded at all.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={!optedOut}
+                aria-label="Anonymous analytics"
+                data-testid="analytics-optout"
+                onClick={() => void toggleOptOut()}
+                className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors ${
+                  optedOut ? "bg-line" : "bg-accent"
+                }`}
+              >
+                <span
+                  className={`absolute top-0.5 size-5 rounded-full bg-canvas transition-transform ${
+                    optedOut ? "left-0.5" : "left-[1.375rem]"
+                  }`}
+                />
+              </button>
+            </div>
+          </section>
+        </>
+      )}
+
+      {reading && (
+        <ArticleReader
+          key={reading.article.id}
+          story={reading}
+          stories={view?.bookmarks ?? []}
+          onClose={() => {
+            setReading(null);
+            void refresh();
+          }}
+          onNavigate={setReading}
+          onStoryPatch={patchStory}
+        />
+      )}
     </section>
   );
 }

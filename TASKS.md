@@ -9,14 +9,14 @@
 
 ## In Progress
 
-_(none — next up is T6)_
+_(none — next up is T6b)_
 
 ## Queue
 
-- [ ] **T6 — Saved Library, Highlights, Markdown Export & iOS Guardrail (`src/components/SavedLibrary.tsx`)**
-  - **Goal:** Solve post-Pocket lock-in anxiety and iOS Safari 7-day storage eviction.
-  - **Scope:** Upgrade `SavedLibrary.tsx` with Bookmarks, Highlights + notes, **Read After Landing** queued links, on-device anonymous **Reading Stats** card (from `analytics.ts`), an **Analytics Opt-Out** toggle, one-tap **Export to Markdown / Copy**, and a dismissible iOS Safari **Share → Add to Home Screen** persistence tip.
-  - **Acceptance:** Mobile & desktop Playwright tests verify bookmarks, queued links, Markdown export, and privacy toggle; `README.md` updated.
+- [ ] **T6b — Highlights & Notes, Markdown Export & iOS Guardrail**
+  - **Goal:** Finish T6: keep the passage that mattered, get it off the device, and stop iOS evicting the edition.
+  - **Scope:** Passage-selection highlight capture (with optional note) in `ArticleReader.tsx` → `highlights` table; render highlights in `SavedLibrary.tsx` with delete; one-tap **Export to Markdown** / **Copy** of every bookmark + highlight + queued link; dismissible iOS Safari **Share → Add to Home Screen** persistence tip (persisted dismissal preference).
+  - **Acceptance:** Mobile & desktop Playwright tests verify highlight creation, Markdown export content and the iOS tip dismissal; `README.md` updated.
 
 - [ ] **T7 — Full Airplane-Mode End-to-End Regression Pack (`e2e/airplane-mode.spec.ts`)**
   - **Goal:** Guarantee real browser airplane-mode survival across both viewports.
@@ -39,6 +39,7 @@ _(none — next up is T6)_
   - **Acceptance:** Mobile & desktop Playwright tests verify puzzle rendering, input, reload persistence, and zero horizontal overflow; `README.md` updated.
 
 ## Done
+- [x] **T6a — Saved Library: Bookmarks, Read-After-Landing Links, Reading Stats & Privacy Toggle:** `src/lib/saved.ts` (`getSavedLibrary` joining `articles.isBookmarked` + `articleContent`, the `queuedLinks` queue, the `highlights` count and `getLocalStats`, all degrading to an empty library on blocked storage) backs a real `SavedLibrary.tsx`: bookmarked stories that reopen in the cabin reader and can be unbookmarked, the **Read After Landing** queue (host only, one-tap remove / clear all), an on-device **Reading moments** card, and an **Anonymous analytics** opt-out switch that survives reload and stops queueing immediately. Emits `saved_opened` / `saved_bookmark_removed` / `queued_link_removed` / `queued_links_cleared` / `analytics_optout_changed`; `e2e/saved-library.spec.ts` adds 3 tests × 2 viewports — 72/72 green.
 - [x] **T5 — Zero-Chrome Cabin Reader & Scroll Resume:** `src/components/ArticleReader.tsx` opens a packed story as a full-screen column of type (2px progress hairline, auto-hiding 4-control bar, A-/A+ text sizing, in-reader theme cycle, bookmark, quiet **Next story →**), saves `scrollProgress` to Dexie on a 400 ms debounce and resumes it on the next open, marks a story read at 90% and emits `article_opened` / `article_completed` / `article_bookmarked`; an offline external link is queued to `queuedLinks` with a "Saved to Read After Landing" toast (`link_queued`, host only). A validated live catalog 200 now calls `noteNetworkReachable()` so a stuck `navigator.onLine` (VPN/proxy) can never block packing, and `useTheme` became a shared store so the header and reader controls agree. `e2e/reader.spec.ts` adds 4 tests × 2 viewports — 66/66 green.
 - [x] **T4 — Calm In-Flight Magazine Cover & Instant Offline Search:** Story bodies now live in Dexie (`articleContent`, schema v2) and are written in the same transaction as the edition swap; `src/lib/edition.ts` joins reading state + bodies into `getEditionView()` / `searchEdition()`; `EditionHome.tsx` is the real Mode 2 cover (time-left masthead, cover hero with typographic fallback, topic chapters, read dimming, persisted **Hide read**, instant offline search, scroll position kept across tab switches); emits `chapter_selected` / `hide_read_toggled` / `story_marked_read` / `offline_search` (length + hits only) and adds `e2e/edition-cover.spec.ts` — 58/58 green across both viewports.
 - [x] **T3c — Offline Packer Edge-Case Hardening (issue fix):** `resolveUrl()` now anchors on `import.meta.env.BASE_URL` (never `document.baseURI`), `readCatalogJson()` parses + validates JSON before caching (`PackError("invalid")`, no `SyntaxError` leaks), `verifyImage()` requires an `image/*` content-type and enforces the byte budget on cache hits, `pruneImageCache()` clears every image the active edition does not own after the Dexie swap, the boarding card tells the truth about failed packs, `flushAnalytics()` is single-flight and prunes 30-day-old synced rows, and preference helpers survive blocked IndexedDB — 50/50 green across both viewports.
