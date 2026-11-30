@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Bookmark, BookOpen, PlaneTakeoff, WifiOff, type LucideIcon } from "lucide-react";
 import { ThemeSwitcher } from "./components/ThemeSwitcher";
 import PreflightSetup from "./components/PreflightSetup";
@@ -20,18 +20,11 @@ const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: "saved", label: "Saved", icon: Bookmark },
 ];
 
-const VIEWS: Record<TabId, ComponentType> = {
-  preflight: PreflightSetup,
-  edition: EditionHome,
-  saved: SavedLibrary,
-};
-
 export default function App() {
   // Issue fix: the tab lives in the URL (`#preflight` / `#edition` / `#saved`),
   // so browser/Android Back moves between tabs instead of leaving the site.
   const [activeTab, setActiveTab] = useState<TabId>(() => resolveTab());
   const isOnline = useOnlineStatus();
-  const ActiveView = VIEWS[activeTab];
   const bootTracked = useRef(false);
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
@@ -68,6 +61,9 @@ export default function App() {
 
   // T3b: the boarding card hands a packed edition straight to Mode 2.
   const openMagazine = useCallback(() => selectTab("edition"), [selectTab]);
+
+  // T8b-c: the End of Edition colophon hands a finished flight to its passages.
+  const openSaved = useCallback(() => selectTab("saved"), [selectTab]);
 
   // T2b: one anonymous `app_opened` per launch, queued locally first. A ref guard
   // keeps React StrictMode's double-mount from double-counting in dev.
@@ -147,8 +143,10 @@ export default function App() {
       <main id="main" tabIndex={-1} className="mx-auto w-full max-w-2xl flex-1 px-5 pt-6 pb-32">
         {activeTab === "preflight" ? (
           <PreflightSetup onOpenMagazine={openMagazine} />
+        ) : activeTab === "edition" ? (
+          <EditionHome onOpenSaved={openSaved} />
         ) : (
-          <ActiveView />
+          <SavedLibrary />
         )}
       </main>
 

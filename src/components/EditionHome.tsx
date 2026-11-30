@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Check, Clock3, EyeOff, MinusCircle, Search, Undo2, X } from "lucide-react";
+import {
+  BookOpen,
+  Check,
+  Clock3,
+  EyeOff,
+  Highlighter,
+  MinusCircle,
+  Search,
+  Undo2,
+  X,
+} from "lucide-react";
 import ArticleReader, { type StoryPatch } from "./ArticleReader";
 import { getPreference, setPreference } from "../db/preflightDb";
 import { trackEvent } from "../lib/analytics";
@@ -14,6 +24,8 @@ import {
   type EditionView,
 } from "../lib/edition";
 import { resolveCatalogUrl } from "../lib/flightPacker";
+import { countHighlights } from "../lib/saved";
+import { requestSavedHighlights } from "../lib/savedNavigation";
 import { useReaderHistory } from "../lib/useReaderHistory";
 import { useSearchHistory } from "../lib/useSearchHistory";
 
@@ -135,6 +147,119 @@ function DismissedSwitch({
       <Undo2 className="size-3.5" aria-hidden />
       {shown ? "Hide dismissed" : `Dismissed ${count}`}
     </button>
+  );
+}
+
+/**
+ * One `edition_completed` per edition, even across tab switches.
+ *
+ * The Edition view unmounts whenever the traveller visits Saved, and a plain
+ * `useRef` would reset with it — re-sending the receipt every time they came
+ * back to a finished flight. A module-level set survives the remount, so the
+ * event marks the moment the last story was finished, not how often the tab was
+ * reopened. (A full reload starts a new session and reports once more.)
+ */
+const completedEditionIds = new Set<string>();
+
+/**
+ * T8b-c — End of Edition.
+ *
+ * A finished flight should end like a magazine: a colophon that says what was
+ * read and what was kept, never a grey "nothing here" box. Every number is
+ * derived from the same `EditionView` the masthead uses, so the receipt cannot
+ * disagree with the time-left stamp, and the passages count is the real row
+ * count from IndexedDB.
+ */
+function EndOfEdition({
+  stories,
+  minutes,
+  highlights,
+  dismissed,
+  hideRead,
+  onToggleHideRead,
+  onShowStories,
+  onOpenHighlights,
+}: {
+  stories: number;
+  minutes: number;
+  highlights: number;
+  dismissed: number;
+  hideRead: boolean;
+  onToggleHideRead: () => void;
+  onShowStories: () => void;
+  onOpenHighlights: () => void;
+}) {
+  return (
+    <div
+      data-testid="edition-all-read"
+      className="rounded-card border border-line bg-surface p-6"
+    >
+      <p className="eyebrow">End of Edition</p>
+      <h2 className="mt-2 font-serif text-[1.55rem] leading-[1.1] font-semibold tracking-tight text-balance">
+        You have read this whole edition.
+      </h2>
+      <p className="mt-2 text-[0.85rem] leading-relaxed text-muted">
+        That is this flight finished. Show the stories again, or keep what you marked on the way.
+      </p>
+
+      <dl data-testid="edition-colophon" className="mt-5 grid grid-cols-3 gap-2">
+        <div className="rounded-2xl border border-line bg-canvas px-3 py-3">
+          <dd
+            data-testid="colophon-stories"
+            className="font-serif text-2xl leading-none font-semibold tabular-nums"
+          >
+            {stories}
+          </dd>
+          <dt className="mt-1.5 text-[0.62rem] font-semibold uppercase tracking-[0.12em] text-muted">
+            {plural(stories, "Story", "Stories")} read
+          </dt>
+        </div>
+        <div className="rounded-2xl border border-line bg-canvas px-3 py-3">
+          <dd
+            data-testid="colophon-minutes"
+            className="font-serif text-2xl leading-none font-semibold tabular-nums"
+          >
+            {formatReadingTime(minutes)}
+          </dd>
+          <dt className="mt-1.5 text-[0.62rem] font-semibold uppercase tracking-[0.12em] text-muted">
+            Read
+          </dt>
+        </div>
+        <div className="rounded-2xl border border-line bg-canvas px-3 py-3">
+          <dd
+            data-testid="colophon-highlights"
+            className="font-serif text-2xl leading-none font-semibold tabular-nums"
+          >
+            {highlights}
+          </dd>
+          <dt className="mt-1.5 text-[0.62rem] font-semibold uppercase tracking-[0.12em] text-muted">
+            {plural(highlights, "Passage", "Passages")} kept
+          </dt>
+        </div>
+      </dl>
+
+      {/* Never trap the traveller here: the switch and direct actions both stay on screen. */}
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          data-testid="show-read-stories"
+          onClick={onShowStories}
+          className="rounded-full border border-ink bg-ink px-3.5 py-1.5 text-[0.75rem] font-semibold text-canvas transition-opacity hover:opacity-85"
+        >
+          {dismissed > 0 ? "Show read & dismissed" : "Show read stories"}
+        </button>
+        <button
+          type="button"
+          data-testid="open-saved-highlights"
+          onClick={onOpenHighlights}
+          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1.5 text-[0.75rem] font-semibold text-ink transition-colors hover:bg-surface-2"
+        >
+          <Highlighter className="size-3.5 text-accent" aria-hidden />
+          Saved highlights
+        </button>
+        <HideReadSwitch hidden={hideRead} onToggle={onToggleHideRead} />
+      </div>
+    </div>
   );
 }
 
@@ -446,7 +571,7 @@ function RepackNotice() {
   );
 }
 
-export default function EditionHome() {
+export default function EditionHome({ onOpenSaved }: { onOpenSaved?: () => void }) {
   const [view, setView] = useState<EditionView | null>(null);
   const [loading, setLoading] = useState(true);
   // A storage rejection must never leave the traveller on a skeleton forever.
@@ -469,6 +594,8 @@ export default function EditionHome() {
   // The element that opened the reader, so closing it returns focus there.
   const readerTrigger = useRef<HTMLElement | null>(null);
   const restoreScrollTo = useRef(editionScrollY);
+  // T8b-c: the colophon's kept-passage count (null until the device answers).
+  const [highlightCount, setHighlightCount] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -557,6 +684,26 @@ export default function EditionHome() {
   useEffect(() => {
     if (searchOpen) searchInput.current?.focus();
   }, [searchOpen]);
+
+  /**
+   * T8b-c — the colophon's real receipt.
+   *
+   * Highlights can only be created inside the reader, so the count is refreshed
+   * when the edition changes and whenever a story closes. It is one tiny
+   * `highlights` count, never the joined Saved library.
+   */
+  useEffect(() => {
+    if (!view || readingId !== null) return;
+
+    let cancelled = false;
+    void countHighlights().then((count) => {
+      if (!cancelled) setHighlightCount(count);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [view?.edition.id, readingId]);
 
   const toggleRead = useCallback(
     (story: EditionStory) => {
@@ -707,6 +854,29 @@ export default function EditionHome() {
   const unread = useMemo(() => (view ? view.stories.filter((s) => !s.article.isRead) : []), [view]);
 
   /**
+   * T8b-c — the finished-flight receipt is derived from the same view the
+   * masthead renders: an edition is complete only when every packed story is
+   * read, and "minutes read" is the time actually spent (total minus remaining),
+   * never a story that was merely dismissed.
+   */
+  const everythingRead =
+    view !== null && view.stories.length > 0 && view.readCount === view.stories.length;
+  const minutesRead = view ? Math.max(0, view.totalReadMinutes - view.remainingMinutes) : 0;
+
+  useEffect(() => {
+    if (!view || !everythingRead || highlightCount === null) return;
+    if (completedEditionIds.has(view.edition.id)) return;
+
+    completedEditionIds.add(view.edition.id);
+    // Counts only — no story title, topic or URL leaves the device.
+    void trackEvent("edition_completed", {
+      stories: view.readCount,
+      minutes: minutesRead,
+      highlights: highlightCount,
+    });
+  }, [view, everythingRead, minutesRead, highlightCount]);
+
+  /**
    * T8b-b — how many stories the traveller has skimmed away, and whether that
    * is currently narrowing the edition. Read-only count: `remainingMinutes`
    * must never subtract a story that was not actually read.
@@ -716,6 +886,29 @@ export default function EditionHome() {
     [view]
   );
   const dismissedFilterActive = dismissedCount > 0 && !showDismissed;
+
+  /**
+   * T8b-c — the colophon's way back into the edition.
+   *
+   * One tap must show *everything* the traveller finished: clearing Hide read
+   * alone would still hide a skimmed story, so any dismissed stories are
+   * revealed in the same action. The preference is persisted exactly like the
+   * switch, and the event stays the existing `hide_read_toggled`.
+   */
+  const revealStories = useCallback(() => {
+    if (hideRead) {
+      setHideRead(false);
+      void setPreference("hideRead", false);
+      void trackEvent("hide_read_toggled", { hidden: false });
+    }
+    if (dismissedCount > 0) setShowDismissed(true);
+  }, [hideRead, dismissedCount]);
+
+  /** Straight to the kept passages: switch tab, then land on that section. */
+  const openSavedHighlights = useCallback(() => {
+    requestSavedHighlights();
+    onOpenSaved?.();
+  }, [onOpenSaved]);
 
   /**
    * T8b-a — the one visible pool.
@@ -867,7 +1060,6 @@ export default function EditionHome() {
   if (!view.hasContent) return <RepackNotice />;
 
   const editionMinutes = view.totalReadMinutes;
-  const everythingRead = view.readCount === view.stories.length;
   // The reader overlays the cover instead of replacing it, so the edition's own
   // scroll position survives a story being opened and closed.
   const readingStory = readingId
@@ -904,27 +1096,16 @@ export default function EditionHome() {
       </header>
 
       {hideRead && everythingRead ? (
-        <div
-          data-testid="edition-all-read"
-          className="rounded-card border border-dashed border-line bg-surface p-6 text-center"
-        >
-          <p className="font-serif text-xl font-semibold">You have read this whole edition.</p>
-          <p className="mt-2 text-[0.85rem] leading-relaxed text-muted">
-            Show the finished stories again, or pack a fresh edition before your next flight.
-          </p>
-          {/* Never trap the traveller here: the switch and a direct action both stay on screen. */}
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-            <button
-              type="button"
-              data-testid="show-read-stories"
-              onClick={toggleHideRead}
-              className="rounded-full border border-ink bg-ink px-3.5 py-1.5 text-[0.75rem] font-semibold text-canvas transition-opacity hover:opacity-85"
-            >
-              Show read stories
-            </button>
-            <HideReadSwitch hidden={hideRead} onToggle={toggleHideRead} />
-          </div>
-        </div>
+        <EndOfEdition
+          stories={view.readCount}
+          minutes={minutesRead}
+          highlights={highlightCount ?? 0}
+          dismissed={dismissedCount}
+          hideRead={hideRead}
+          onToggleHideRead={toggleHideRead}
+          onShowStories={revealStories}
+          onOpenHighlights={openSavedHighlights}
+        />
       ) : (
         <>
           {cover && (

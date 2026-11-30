@@ -9,14 +9,9 @@
 
 ## In Progress
 
-_(none — next up is T8b-c)_
+_(none — next up is T9)_
 
 ## Queue
-
-- [ ] **T8b-c — "End of Edition" Colophon Card (`src/components/EditionHome.tsx`)**
-  - **Goal:** Give a finished flight a calm, finite ending instead of a generic empty state.
-  - **Scope:** Replace the generic all-read empty state with a magazine-style **End of Edition** colophon: stories read, minutes read, highlights saved, a button straight to Saved highlights, and a button to show read/dismissed stories again. Emits `edition_completed` (`{ stories, minutes, highlights }`) once per edition.
-  - **Acceptance:** Mobile & desktop Playwright tests verify the colophon contents and both actions; `npm run build` and `npm run test:e2e` pass; `CONTEXT.md` + `README.md` updated.
 
 - [ ] **T9 — Wikipedia Rabbit Hole & Visual Photo Gallery (`scripts/build-feeds.mjs`, `src/components/PhotoGallery.tsx`)**
   - **Goal:** Add evergreen curiosity reads and a calm visual break without hitting Reddit 403 blocks.
@@ -58,6 +53,7 @@ _(none — next up is T8b-c)_
   - **Acceptance:** Mobile (`390x844`) & desktop (`1280x800`) Playwright tests verify opening Wind Down, switching soundscapes, setting timer, dimming screen, closing cleanly with zero console errors or overflow; `npm run build` and `npm run test:e2e` pass; `CONTEXT.md` + `README.md` updated.
 
 ## Done
+- [x] **T8b-c — "End of Edition" Colophon Card:** Finishing every story with **Hide read** on now closes the edition like a magazine: an `edition-colophon` receipt shows stories read, minutes read and kept passages, with `show-read-stories` (which also reveals dismissed stories) and `open-saved-highlights` (switches to the Saved tab and scrolls the **Kept passages** section into view, via the one-shot `src/lib/savedNavigation.ts`); emits `edition_completed` (`{ stories, minutes, highlights }`) once per edition even across tab switches; adds `e2e/edition-colophon.spec.ts` (2 tests × 2 viewports) — 170/170 green.
 - [x] **T8b-b — Quick-Dismiss Skimming on Story Cards:** Every story card (and the cover story) now carries a subtle one-tap dismiss control that skims it out of the edition without marking it read (`articles.isDismissed`, Dexie v3 backfill), the cover rolls forward and chapter counts follow the same pool as **Hide read** + the T8b-a **Length** filter, a quiet **Dismissed N** pill restores them all (each dismissed card shows **Restore** instead of Dismiss), the masthead still promises the minutes that were never read, and `story_dismissed` (`{ dismissed, topicId }`) records the skim; adds `e2e/dismiss-stories.spec.ts` (3 tests × 2 viewports) — 166/166 green.
 - [x] **T8b-a — Reading-Time Filter Pill Strip:** A quiet **Length** strip under the chapter rail (`All` / `Quick ≤ 5m` / `Deep 10m+`) narrows the same visible pool as Topic Chapters and **Hide read**, the cover rolls forward to the newest story that survives the filter, chapter pills and **All stories** recount the filtered set, and a length-aware empty line explains a genuinely empty result; emits `length_filter_changed` (`{ filter }`) and adds `e2e/reading-length-filter.spec.ts` (3 tests × 2 viewports, mixed-length 6-story fixture) — 160/160 green.
 - [x] **T8 — Flight-Vibe Presets on the Boarding Card:** Three one-tap mood pills — **Deep Focus** (longreads + science), **Light & Visual** (breaks + culture) and **World Briefing** (world + tech) — now sit above the topic list and set the whole selection in a single tap, so a traveller can pack in two taps. Manual topic taps still work and quietly clear the preset, the choice persists across reload, presets resolve only against topics that exist in this build (fewer than two available → the preset is hidden rather than half-applied), and `vibe_selected` (`{ vibe, count, topicIds }`) reports the preset name plus catalog slugs only; adds `e2e/vibe-presets.spec.ts` (3 tests × 2 viewports) — 154/154 green.

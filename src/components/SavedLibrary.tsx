@@ -6,6 +6,7 @@ import type { EditionStory } from "../lib/edition";
 import { isAnalyticsOptOut, setAnalyticsOptOut, trackEvent } from "../lib/analytics";
 import { formatBytes } from "../lib/format";
 import { resetAllLocalData } from "../lib/localData";
+import { consumeSavedHighlightsRequest } from "../lib/savedNavigation";
 import { useReaderHistory } from "../lib/useReaderHistory";
 import {
   buildSavedMarkdown,
@@ -196,6 +197,21 @@ export default function SavedLibrary() {
       links: view.links.length,
       highlights: view.highlights.length,
     });
+  }, [view]);
+
+  /**
+   * T8b-c — the End of Edition colophon asks for the kept passages directly.
+   *
+   * The request is consumed only once the library has rendered, so the heading
+   * really exists; a plain visit to Saved never scrolls anywhere.
+   */
+  useEffect(() => {
+    if (!view) return;
+    if (!consumeSavedHighlightsRequest()) return;
+
+    document
+      .getElementById("highlights-heading")
+      ?.scrollIntoView({ block: "start", behavior: "auto" });
   }, [view]);
 
   const unbookmark = useCallback(
@@ -448,7 +464,10 @@ export default function SavedLibrary() {
           </section>
 
           {/* Kept passages ------------------------------------------------- */}
-          <section aria-labelledby="highlights-heading" className="space-y-2">
+          <section
+            aria-labelledby="highlights-heading"
+            className="scroll-mt-24 space-y-2"
+          >
             <div className="flex items-baseline justify-between gap-3">
               <h2
                 id="highlights-heading"

@@ -116,6 +116,21 @@ export async function getSavedLibrary(): Promise<SavedLibraryView> {
   return { bookmarks, highlights, links, stats };
 }
 
+/**
+ * T8b-c — how many passages this device is keeping.
+ *
+ * The End of Edition colophon is a receipt for a finished flight, so it needs
+ * the count without paying for the joined library. Blocked storage degrades to
+ * zero rather than turning the colophon into an error state.
+ */
+export async function countHighlights(): Promise<number> {
+  try {
+    return await db.highlights.count();
+  } catch {
+    return 0;
+  }
+}
+
 /** Unpin a story. Reading state only — the body is left alone. */
 export async function removeBookmark(articleId: string): Promise<void> {
   try {
