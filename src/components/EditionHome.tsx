@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { BookOpen, Check, Clock3, EyeOff, Highlighter, Search, X } from "lucide-react";
 import ArticleReader, { type StoryPatch } from "./ArticleReader";
 import PhotoGallery from "./PhotoGallery";
+import PuzzleSection from "./PuzzleSection";
 import { getPreference, setPreference } from "../db/preflightDb";
 import { trackEvent } from "../lib/analytics";
 import {
@@ -1113,6 +1114,13 @@ export default function EditionHome({ onOpenSaved }: { onOpenSaved?: () => void 
           <PhotoGallery photos={galleryPhotos} />
         </div>
       )}
+
+      {/* T10a-b — the Puzzles spread closes the edition. A sibling of the
+          cover/list branch (and of the colophon) so a finished flight keeps its
+          puzzle, exactly like the photo spread above it. */}
+      <div className="border-t border-line pt-6">
+        <PuzzleSection />
+      </div>
 
       {readingStory && (
         <ArticleReader
