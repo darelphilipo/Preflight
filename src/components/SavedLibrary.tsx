@@ -42,26 +42,88 @@ export default function SavedLibrary() {
   const [view, setView] = useState<SavedLibraryView | null>(null);
   const [optedOut, setOptedOut] = useState(false);
   const [reading, setReading] = useState<EditionStory | null>(null);
+  // A storage rejection must never leave the traveller on a loading line forever.
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  // "Clear all" is destructive and un-undoable, so it takes a second tap.
+  const [confirmingClear, setConfirmingClear] = useState(false);
   const openedTracked = useRef(false);
+  const confirmTimer = useRef<number | null>(null);
+  // The button that opened the reader, so focus can come home on close.
+  const readingTrigger = useRef<HTMLElement | null>(null);
 
   const refresh = useCallback(async () => {
-    setView(await getSavedLibrary());
+    const next = await getSavedLibrary();
+    setView(next);
+    // An emptied queue must also disarm the confirm prompt.
+    if (next.links.length === 0) setConfirmingClear(false);
   }, []);
 
   useEffect(() => {
     let cancelled = false;
+    setLoadError(false);
 
     void (async () => {
-      const [library, optOut] = await Promise.all([getSavedLibrary(), isAnalyticsOptOut()]);
-      if (cancelled) return;
-      setView(library);
-      setOptedOut(optOut);
+      try {
+        // E2E seam: `e2e/a11y-resilience.spec.ts` forces this rejection to prove
+        // the retryable error state. A real traveller never sets this global.
+        if (window.__PREFLIGHT_FORCE_STORAGE_ERROR__) {
+          throw new Error("storage unavailable");
+        }
+
+        const [library, optOut] = await Promise.all([getSavedLibrary(), isAnalyticsOptOut()]);
+        if (cancelled) return;
+        setView(library);
+        setOptedOut(optOut);
+      } catch {
+        if (!cancelled) setLoadError(true);
+      }
     })();
 
     return () => {
       cancelled = true;
     };
+  }, [reloadKey]);
+
+  useEffect(() => {
+    return () => {
+      if (confirmTimer.current) window.clearTimeout(confirmTimer.current);
+    };
   }, []);
+
+  const retryLoad = useCallback(() => {
+    void trackEvent("load_retried", { surface: "saved" });
+    setReloadKey((current) => current + 1);
+  }, []);
+
+  const disarmClear = useCallback(() => {
+    if (confirmTimer.current) window.clearTimeout(confirmTimer.current);
+    confirmTimer.current = null;
+    setConfirmingClear(false);
+  }, []);
+
+  const armClear = useCallback(() => {
+    setConfirmingClear(true);
+    if (confirmTimer.current) window.clearTimeout(confirmTimer.current);
+    // A confirm prompt that waits forever is its own hazard: disarm after 5s.
+    confirmTimer.current = window.setTimeout(() => setConfirmingClear(false), 5_000);
+  }, []);
+
+  const openSavedStory = useCallback((story: EditionStory) => {
+    const active = document.activeElement;
+    readingTrigger.current = active instanceof HTMLElement ? active : null;
+    setReading(story);
+  }, []);
+
+  const closeReader = useCallback(() => {
+    setReading(null);
+
+    const trigger = readingTrigger.current;
+    readingTrigger.current = null;
+    if (trigger) requestAnimationFrame(() => trigger.focus());
+
+    void refresh();
+  }, [refresh]);
 
   // One anonymous event per visit: how much is actually being kept. Counts only.
   useEffect(() => {
@@ -96,10 +158,11 @@ export default function SavedLibrary() {
   );
 
   const dropAllLinks = useCallback(async () => {
+    disarmClear();
     const removed = await clearQueuedLinks();
     void trackEvent("queued_links_cleared", { count: removed });
     await refresh();
-  }, [refresh]);
+  }, [refresh, disarmClear]);
 
   /**
    * Opting out is absolute, so the event is queued *before* the switch flips
@@ -157,7 +220,35 @@ export default function SavedLibrary() {
       </div>
 
       {view === null ? (
-        <p className="text-sm text-muted">Reading your library…</p>
+        loadError ? (
+          <div className="space-y-3">
+            <p
+              role="status"
+              data-testid="saved-load-error"
+              className="text-[0.9rem] leading-relaxed text-muted"
+            >
+              This device refused to read its local storage, so your library cannot be shown right
+              now. Nothing was deleted — try again.
+            </p>
+            <button
+              type="button"
+              data-testid="saved-retry"
+              onClick={retryLoad}
+              className="rounded-full border border-ink bg-ink px-4 py-2 text-sm font-semibold text-canvas transition-opacity hover:opacity-85"
+            >
+              Try again
+            </button>
+          </div>
+        ) : (
+          <p
+            role="status"
+            aria-live="polite"
+            data-testid="saved-loading"
+            className="text-sm text-muted"
+          >
+            Reading your library…
+          </p>
+        )
       ) : (
         <>
           {/* Bookmarks ------------------------------------------------------ */}
@@ -202,9 +293,7 @@ export default function SavedLibrary() {
                       <button
                         type="button"
                         data-testid={`open-saved-${story.article.id}`}
-                        onClick={() =>
-                          setReading({ article: story.article, content: story.content })
-                        }
+                        onClick={() => openSavedStory(story)}
                         className="min-w-0 flex-1 text-left"
                       >
                         <p className="font-serif text-[1.02rem] leading-snug font-semibold text-balance">
@@ -239,16 +328,36 @@ export default function SavedLibrary() {
               >
                 Read after landing
               </h2>
-              {view.links.length > 0 && (
-                <button
-                  type="button"
-                  data-testid="clear-links"
-                  onClick={() => void dropAllLinks()}
-                  className="text-[0.72rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink"
-                >
-                  Clear all
-                </button>
-              )}
+              {view.links.length > 0 &&
+                (confirmingClear ? (
+                  <span className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      data-testid="clear-links"
+                      onClick={() => void dropAllLinks()}
+                      className="text-[0.72rem] font-semibold text-accent underline decoration-accent/40 underline-offset-4"
+                    >
+                      Confirm clear?
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="clear-links-cancel"
+                      onClick={disarmClear}
+                      className="text-[0.72rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink"
+                    >
+                      Cancel
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="clear-links"
+                    onClick={armClear}
+                    className="text-[0.72rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink"
+                  >
+                    Clear all
+                  </button>
+                ))}
             </div>
 
             {view.links.length === 0 ? (
@@ -378,10 +487,7 @@ export default function SavedLibrary() {
           key={reading.article.id}
           story={reading}
           stories={view?.bookmarks ?? []}
-          onClose={() => {
-            setReading(null);
-            void refresh();
-          }}
+          onClose={closeReader}
           onNavigate={setReading}
           onStoryPatch={patchStory}
         />
