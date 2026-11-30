@@ -39,6 +39,7 @@ jobs:
       - name: Build static PWA
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
+          VITE_ANALYTICS_URL: ${{ vars.VITE_ANALYTICS_URL }}
         run: npm run build
 
       - name: Setup Pages
