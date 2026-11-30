@@ -20,8 +20,7 @@ import {
 } from "../db/preflightDb";
 import { trackEvent } from "../lib/analytics";
 import { formatBytes } from "../lib/format";
-import { clearCachedEdition } from "../lib/localData";
-import {
+import { clearCachedEdition } from "../lib/localData";import {
   MAX_PACK_BYTES,
   fetchCatalogIndex,
   packEdition,
@@ -34,6 +33,7 @@ import {
   useOnlineStatus,
   useSimulatedOffline,
 } from "../lib/useOnlineStatus";
+import IosInstallTip from "./IosInstallTip";
 
 /**
  * T3a — Mode 1: the calm boarding card.
@@ -433,6 +433,9 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           into this device, then keeps working with the radios off.
         </p>
       </div>
+
+      {/* T6b-c — only renders on iOS Safari outside standalone mode. */}
+      <IosInstallTip surface="preflight" />
 
       <div className="rounded-card border border-line bg-surface p-5">
         <div className="flex items-start justify-between gap-3">

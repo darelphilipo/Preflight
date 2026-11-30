@@ -9,14 +9,9 @@
 
 ## In Progress
 
-_(none — next up is T6b-c)_
+_(none — next up is T7)_
 
 ## Queue
-
-- [ ] **T6b-c — iOS Add-to-Home-Screen Persistence Tip (`src/components/SavedLibrary.tsx`, `src/components/PreflightSetup.tsx`)**
-  - **Goal:** Stop iOS Safari quietly evicting the edition after seven days of non-use.
-  - **Scope:** A dismissible **Share → Add to Home Screen** tip shown only on iOS Safari outside standalone mode, with a persisted `iosTipDismissed` preference, emitting `ios_tip_dismissed`.
-  - **Acceptance:** Mobile & desktop Playwright tests verify the tip's dismissal persists across reload (and that the tip is absent on a non-iOS user agent).
 
 - [ ] **T7 — Full Airplane-Mode End-to-End Regression Pack (`e2e/airplane-mode.spec.ts`)**
   - **Goal:** Guarantee real browser airplane-mode survival across both viewports.
@@ -73,6 +68,7 @@ _(none — next up is T6b-c)_
   - **Acceptance:** Mobile (`390x844`) & desktop (`1280x800`) Playwright tests verify opening Wind Down, switching soundscapes, setting timer, dimming screen, closing cleanly with zero console errors or overflow; `npm run build` and `npm run test:e2e` pass; `CONTEXT.md` + `README.md` updated.
 
 ## Done
+- [x] **T6b-c — iOS Add-to-Home-Screen Persistence Tip:** `src/lib/platform.ts` decides purely (iOS Safari user agent, not installed, not dismissed) and `src/components/IosInstallTip.tsx` renders one calm **Share → Add to Home Screen** card in both the boarding card and the Saved tab, backed by a single persisted `iosTipDismissed` preference; **Got it** hides it everywhere for good and emits `ios_tip_dismissed` (`{ surface }`, never a UA); adds `e2e/ios-install-tip.spec.ts` (4 tests × 2 viewports) covering dismissal across reload plus the Android / iOS-Chrome / installed cases — 146/146 green.
 - [x] **T6b-b — Saved Highlights List, Delete & Markdown Export:** The Saved tab now lists every kept passage with its optional note and source story (`saved-highlight-<id>`) and one-tap delete (`highlight_removed`, `{ topicId }`); a **Take it with you** card assembles bookmarks, passages and landing links into one pure-Markdown document (`buildSavedMarkdown()` in `src/lib/saved.ts`) delivered as a real file download or the clipboard, emitting `highlights_exported` (`{ bookmarks, highlights, links, format }`) — the quoted words and note body never reach analytics; adds `e2e/saved-highlights.spec.ts` (2 tests × 2 viewports) — 138/138 green.
 - [x] **T5e — In-Place "Open Edition →" Primary CTA After Packing:** The boarding card's primary button now flips in place once a pack verifies — **Open Edition →** with a compact `Flight ready · N stories · X MB offline` summary above it and a quiet **Repack** link below — and opening reuses `magazine_opened`; a packed edition already on the device shows the handoff on load, while any topic/flight-length/image-lite change or **Repack** reverts it to **Pack for flight**. The below-the-fold duplicate **Open Magazine** button was removed; adds `e2e/open-edition-cta.spec.ts` (3 tests × 2 viewports) — 134/134 green.
 - [x] **T6b-a — Passage Highlight Capture in the Cabin Reader:** `src/lib/highlights.ts` (`normalizeHighlightText` / `normalizeHighlightNote` / `addHighlight`, 500 / 400 char clamps, blocked storage returns `null`) writes the `highlights` table; `ArticleReader.tsx` captures a selection that is fully inside `reader-body` (pointerup + debounced `selectionchange`), shows a floating `highlight-pill`, and opens `highlight-composer` with an optional note whose Escape closes only the composer; emits `highlight_created` (`{ topicId, textLength, hasNote }`, never the quoted text) and adds `e2e/highlights.spec.ts` (2 tests × 2 viewports) — 128/128 green.

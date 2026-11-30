@@ -40,6 +40,8 @@ export interface Preferences {
   analyticsOptOut: boolean;
   /** T4: "Hide read" keeps its position between visits. */
   hideRead: boolean;
+  /** T6b-c: the iOS "Add to Home Screen" tip was dismissed for good. */
+  iosTipDismissed: boolean;
 }
 
 /** Defaults match the calm, text-first baseline the boarding card starts from. */
@@ -52,6 +54,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   imageMode: "full",
   analyticsOptOut: false,
   hideRead: false,
+  iosTipDismissed: false,
 };
 
 export interface EditionRow {

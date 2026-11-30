@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Bookmark, Copy, Download, Highlighter, Link2, ShieldCheck, Trash2 } from "lucide-react";
 import ArticleReader, { type StoryPatch } from "./ArticleReader";
+import IosInstallTip from "./IosInstallTip";
 import type { EditionStory } from "../lib/edition";
 import { isAnalyticsOptOut, setAnalyticsOptOut, trackEvent } from "../lib/analytics";
 import { formatBytes } from "../lib/format";
@@ -342,6 +343,9 @@ export default function SavedLibrary() {
           sync, no signal required.
         </p>
       </div>
+
+      {/* T6b-c — only renders on iOS Safari outside standalone mode. */}
+      <IosInstallTip surface="saved" />
 
       {view === null ? (
         loadError ? (
