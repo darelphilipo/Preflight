@@ -25,6 +25,19 @@ let simulatedOffline = false;
  * online until the browser reports an `offline` event.
  */
 let liveNetworkConfirmed = false;
+/**
+ * P0 — the first connectivity probe may still be in flight.
+ *
+ * `navigator.onLine === false` on a cold load is not proof of a dead network:
+ * VPNs, corporate proxies and some mobile WebViews report `false` until the
+ * first request completes. Believing the flag immediately made the app flash
+ * "Airplane mode", disable **Pack for flight** (a layout jump) and stamp the
+ * launch's analytics rows as offline — which falsely bumped the Saved tab's
+ * OFFLINE counter. While the probe is pending we stay optimistic; a live
+ * catalog response, a definitive failure, or the browser's own
+ * `online`/`offline` event settles it.
+ */
+let networkProbePending = typeof navigator !== "undefined" && !navigator.onLine;
 
 function notify(): void {
   for (const listener of listeners) listener();
@@ -35,6 +48,8 @@ function subscribe(listener: Listener): () => void {
 
   // A real network change must re-render every subscriber too.
   const handleRadioChange = () => {
+    // The browser has spoken definitively: no need to stay optimistic.
+    networkProbePending = false;
     // A reported loss of connectivity always wins over an older successful
     // fetch, so the app can go offline again without a reload.
     if (typeof navigator !== "undefined" && !navigator.onLine) liveNetworkConfirmed = false;
@@ -58,15 +73,29 @@ function subscribe(listener: Listener): () => void {
  * and only the browser's own `offline` event clears it.
  */
 export function noteNetworkReachable(): void {
+  networkProbePending = false;
   if (liveNetworkConfirmed) return;
   liveNetworkConfirmed = true;
+  notify();
+}
+
+/**
+ * Record that a real network round-trip failed (P0).
+ *
+ * Only the optimistic probe window is settled — a single failed request on
+ * flaky airport Wi-Fi must not overrule a confirmed live network. The browser's
+ * own `offline` event remains the authority for a real loss of connectivity.
+ */
+export function noteNetworkUnreachable(): void {
+  if (!networkProbePending) return;
+  networkProbePending = false;
   notify();
 }
 
 /** The browser's real connectivity, ignoring the simulation override. */
 export function isBrowserOnline(): boolean {
   if (typeof navigator === "undefined") return true;
-  return navigator.onLine || liveNetworkConfirmed;
+  return navigator.onLine || liveNetworkConfirmed || networkProbePending;
 }
 
 /** True while the traveller has flipped the "Simulate offline" switch on. */

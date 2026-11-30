@@ -10,7 +10,7 @@ import {
   type ImageMode,
 } from "../db/preflightDb";
 import { trackEvent } from "./analytics";
-import { noteNetworkReachable } from "./useOnlineStatus";
+import { noteNetworkReachable, noteNetworkUnreachable } from "./useOnlineStatus";
 
 /**
  * T2c — Per-topic flight packer & offline verifier.
@@ -256,17 +256,18 @@ async function readCatalogJson<T>(
 
   try {
     const response = await fetch(url, { headers: { accept: "application/json" } });
+
+    // P0 + T5a: any HTTP response is proof the radios really work. `navigator.onLine`
+    // can be stuck at `false` behind a VPN/proxy, which would otherwise flash the
+    // airplane banner and block packing for a demonstrably online traveller.
+    noteNetworkReachable();
+
     if (!response.ok) {
       throw new PackError("http", `${path} responded with ${response.status}`);
     }
 
     const text = await response.text();
     const parsed = parseCatalogJson<T>(path, text, validate);
-
-    // T5a: a validated live 200 is proof the radios really work. `navigator.onLine`
-    // can be stuck at `false` behind a VPN/proxy, which would otherwise block
-    // packing for a traveller who is demonstrably online.
-    noteNetworkReachable();
 
     if (cache) {
       try {
@@ -283,6 +284,10 @@ async function readCatalogJson<T>(
   } catch (error) {
     // A definitive HTTP failure is not masked by stale cache data.
     if (error instanceof PackError && error.code === "http") throw error;
+
+    // The request itself failed: settle the optimistic probe so a genuinely
+    // offline launch can tell the truth instead of pretending it is online.
+    noteNetworkUnreachable();
 
     const cached = await readCachedCatalog<T>(cache, url, path, validate);
     if (cached !== null) return cached;
