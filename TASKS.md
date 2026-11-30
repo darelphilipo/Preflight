@@ -13,6 +13,11 @@ _(none — next up is T10a)_
 
 ## Queue
 
+- [ ] **T9d — Feed Memes & Comics into PhotoGallery and Hide When Empty (`src/components/PhotoGallery.tsx`, `src/components/EditionHome.tsx`)**
+  - **Goal:** Make the existing swipeable PhotoGallery genuinely useful by including packed Memes & Visuals and comic strips, and eliminate the dead empty-gallery placeholder.
+  - **Scope:** (1) In `EditionHome.tsx` / `PhotoGallery.tsx`, merge packed 1-image items from `visuals` (Lemmy Memes & Photography) and comic sources (`xkcd`, `smbc`, `existential-comics`) alongside `edition.gallery` (Wikimedia POTD) into the existing swipeable `PhotoGallery` spread, preserving captions and source attribution. (2) When the combined gallery has 0 photos (e.g., Image-lite flights or no visual topics packed), hide the Photo Gallery section completely instead of rendering an empty `"No photos on this flight"` box.
+  - **Acceptance:** Mobile (`390x844`) & desktop (`1280x800`) Playwright tests verify gallery shows merged Wikimedia + `visuals`/comic items and hides cleanly when empty; `npm run build` and `npm run test:e2e` pass; `CONTEXT.md` updated.
+
 - [ ] **T10a — Back-of-Magazine Puzzles Shell & Tango (6x6 Sun/Moon Binairo)**
   - **Goal:** Launch the calm, zero-sound, zero-timer Back-of-Magazine Puzzles section with a 2-minute one-thumb logic puzzle.
   - **Scope:** Add a **Puzzles** spread accessible from the Edition view (`src/components/PuzzleSection.tsx`) and implement **Tango** (`src/components/puzzles/TangoPuzzle.tsx`): a 6x6 grid with equal Sun/Moon tokens per row and column, no 3 adjacent identical symbols, `=` / `x` neighbor constraints, procedurally generated date-seeded + "New board" unlimited puzzles with unique-solution validation, clear rule-violation highlights, 44px+ tap cells, full Light/Sepia/OLED styling, and Dexie board-state persistence. Track `puzzle_started` / `puzzle_completed` via `src/lib/analytics.ts`.
