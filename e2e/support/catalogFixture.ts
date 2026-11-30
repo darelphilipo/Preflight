@@ -167,3 +167,73 @@ export async function packAndOpenMagazine(page: Page): Promise<void> {
   await page.getByTestId("open-edition").click();
   await expect(page.getByTestId("cover-story")).toBeVisible();
 }
+
+/* -------------------------------------------------------------------------- */
+/*  T8 — a six-topic catalog, so every flight-vibe preset can be exercised.    */
+/* -------------------------------------------------------------------------- */
+
+/** The catalog slugs the three boarding-card presets draw from. */
+export const VIBE_TOPICS = [
+  { id: "longreads", name: "Deep Longreads" },
+  { id: "science", name: "Science & Planet" },
+  { id: "breaks", name: "Travel & Light Breaks" },
+  { id: "culture", name: "Culture, Art & History" },
+  { id: "world", name: "World News" },
+  { id: "tech", name: "Tech & AI" },
+] as const;
+
+export const VIBE_CATALOG_INDEX: TestIndex = {
+  version: 2,
+  generatedAt: GENERATED_AT,
+  totalArticles: VIBE_TOPICS.length * 2,
+  totalImagesBytes: VIBE_TOPICS.length * 2 * IMAGE_BYTES.byteLength,
+  topics: VIBE_TOPICS.map((topic) => ({
+    id: topic.id,
+    name: topic.name,
+    articleCount: 2,
+    estimatedBytes: 24_000,
+    file: `./data/topics/${topic.id}.json`,
+  })),
+};
+
+export const VIBE_CATALOG_TOPICS: Record<string, TestTopicPayload> = Object.fromEntries(
+  VIBE_TOPICS.map((topic) => [
+    topic.id,
+    {
+      generatedAt: GENERATED_AT,
+      topic: { id: topic.id, name: topic.name },
+      articles: [makeArticle(1, topic.id), makeArticle(2, topic.id)],
+    },
+  ])
+);
+
+/** Serve the six-topic catalog (index + every topic payload + tiny images). */
+export async function mockVibeCatalog(page: Page): Promise<{ imageRequests: () => number }> {
+  let imageRequests = 0;
+
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.includes("/data/images/")) imageRequests += 1;
+  });
+
+  await page.route("**/data/index.json", (route) =>
+    route.fulfill({ json: VIBE_CATALOG_INDEX })
+  );
+  await page.route("**/data/topics/*.json", (route) => {
+    const file = new URL(route.request().url()).pathname.split("/").pop() ?? "";
+    const id = file.replace(/\.json$/, "");
+    return route.fulfill({ json: VIBE_CATALOG_TOPICS[id] ?? VIBE_CATALOG_TOPICS.tech });
+  });
+  await page.route("**/data/images/**", (route) =>
+    route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES })
+  );
+
+  return { imageRequests: () => imageRequests };
+}
+
+/** Wait for the six-topic boarding card and all three mood presets. */
+export async function waitForVibeBoardingCard(page: Page): Promise<void> {
+  await expect(page.getByTestId("catalog-summary")).toContainText("12 stories");
+  await expect(page.getByTestId("vibe-deep-focus")).toBeVisible();
+  await expect(page.getByTestId("vibe-light-visual")).toBeVisible();
+  await expect(page.getByTestId("vibe-world-briefing")).toBeVisible();
+}

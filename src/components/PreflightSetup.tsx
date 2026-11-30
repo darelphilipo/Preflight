@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   CheckCircle2,
@@ -51,6 +51,39 @@ const FLIGHT_LENGTHS: { minutes: FlightMinutes; label: string; title: string }[]
   { minutes: 60, label: "1h", title: "1 hour — a short hop" },
   { minutes: 180, label: "3h", title: "3 hours — a cross-country flight" },
   { minutes: 360, label: "6h+", title: "6+ hours — a long haul" },
+];
+
+/**
+ * T8 — flight-vibe presets.
+ *
+ * One tap sets a whole mood instead of tapping four topic pills. The topic ids
+ * are the catalog's own slugs, so a preset can never invent a chapter that does
+ * not exist: a topic missing from this build is simply skipped, and a preset
+ * with nothing available is hidden. Manual topic taps still work afterwards and
+ * quietly clear the preset's pressed state.
+ */
+type Vibe = {
+  id: string;
+  label: string;
+  topicIds: string[];
+};
+
+const VIBES: Vibe[] = [
+  {
+    id: "deep-focus",
+    label: "Deep Focus",
+    topicIds: ["longreads", "science"],
+  },
+  {
+    id: "light-visual",
+    label: "Light & Visual",
+    topicIds: ["breaks", "culture"],
+  },
+  {
+    id: "world-briefing",
+    label: "World Briefing",
+    topicIds: ["world", "tech"],
+  },
 ];
 
 const FEATURES = [
@@ -263,6 +296,51 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     [selectedTopics]
   );
 
+  // T8: resolve each preset against this build's catalog once, so the UI only
+  // ever offers moods that can actually be packed. A preset needs at least two
+  // of its topics on this build — otherwise it would promise a mix the catalog
+  // cannot deliver, so it is hidden rather than half-applied.
+  const vibes = useMemo(() => {
+    const byId = new Map((catalog?.topics ?? []).map((topic) => [topic.id, topic]));
+
+    return VIBES.map((vibe) => ({
+      ...vibe,
+      topics: vibe.topicIds.flatMap((id) => {
+        const topic = byId.get(id);
+        return topic ? [topic] : [];
+      }),
+    })).filter((vibe) => vibe.topics.length >= 2);
+  }, [catalog]);
+
+  // A preset is "on" only while the selection is exactly its topics — the moment
+  // the traveller adds or drops one by hand, the preset steps aside.
+  const activeVibeId =
+    vibes.find(
+      (vibe) =>
+        selectedTopics.length === vibe.topics.length &&
+        vibe.topics.every((topic) => selectedTopics.includes(topic.id))
+    )?.id ?? null;
+
+  const handleVibe = useCallback(
+    (vibe: { id: string; topics: { id: string }[] }, active: boolean) => {
+      const ids = vibe.topics.map((topic) => topic.id);
+      const next = active
+        ? selectedTopics.filter((id) => !ids.includes(id))
+        : ids;
+
+      setSelectedTopics(next);
+      setDirty(true);
+      void setPreference("selectedTopics", next).catch(() => {});
+      // Anonymous: the preset name, a count and catalog slugs — never a title.
+      void trackEvent("vibe_selected", {
+        vibe: vibe.id,
+        count: next.length,
+        topicIds: next.join(","),
+      });
+    },
+    [selectedTopics]
+  );
+
   const handleFlightLength = useCallback((minutes: FlightMinutes) => {
     setFlightMinutes(minutes);
     setDirty(true);
@@ -452,6 +530,48 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
             {formatFlightLength(flightMinutes)}
           </span>
         </div>
+
+        {vibes.length > 0 && (
+          <fieldset className="mt-5 min-w-0 border-0 p-0">
+            <legend className="eyebrow">Flight mood</legend>
+            <div className="mt-2 flex flex-wrap gap-2" data-testid="vibe-pills">
+              {vibes.map((vibe) => {
+                const active = activeVibeId === vibe.id;
+                const hint = vibe.topics.map((topic) => topic.name).join(", ");
+
+                return (
+                  <button
+                    key={vibe.id}
+                    type="button"
+                    aria-pressed={active}
+                    aria-label={`${vibe.label} — ${hint}`}
+                    title={hint}
+                    data-testid={`vibe-${vibe.id}`}
+                    onClick={() => handleVibe(vibe, active)}
+                    className={`inline-flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 text-left text-[0.8rem] font-semibold transition-colors ${
+                      active
+                        ? "border-accent/60 bg-accent/10 text-ink"
+                        : "border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink"
+                    }`}
+                  >
+                    <span>{vibe.label}</span>
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[0.62rem] font-semibold tabular-nums ${
+                        active ? "bg-accent/15 text-accent" : "bg-surface-2 text-muted"
+                      }`}
+                      aria-hidden
+                    >
+                      {vibe.topics.length}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-[0.75rem] leading-relaxed text-muted">
+              One tap sets the mood — tweak any topic below.
+            </p>
+          </fieldset>
+        )}
 
         <fieldset className="mt-5 min-w-0 border-0 p-0">
           <legend className="eyebrow">Topics</legend>

@@ -9,14 +9,9 @@
 
 ## In Progress
 
-_(none — next up is T8)_
+_(none — next up is T8b)_
 
 ## Queue
-
-- [ ] **T8 — Flight-Vibe Presets on Boarding Card (`src/components/PreflightSetup.tsx`)**
-  - **Goal:** Let travelers pack in 2 taps using curated mood presets instead of picking topics one by one.
-  - **Scope:** Add three 1-tap mood pills above the topic list (**Deep Focus**: Longreads + Science; **Light & Visual**: Light Breaks + Design + Photo Gallery; **World Briefing**: World News + Tech) that toggle the matching topics while still allowing manual tweaks. Track `vibe_selected` via `src/lib/analytics.ts`.
-  - **Acceptance:** Mobile (`390x844`) & desktop (`1280x800`) Playwright tests verify preset selection updates topics and packs cleanly; `npm run build` and `npm run test:e2e` pass.
 
 - [ ] **T8b — Reading-Time Filter, Quick-Dismiss Skimming & "End of Edition" Colophon (`src/components/EditionHome.tsx`)**
   - **Goal:** Support natural flight reading habits—quick skimming, matching a story to remaining flight time, and guilt-free finite completion.
@@ -63,6 +58,7 @@ _(none — next up is T8)_
   - **Acceptance:** Mobile (`390x844`) & desktop (`1280x800`) Playwright tests verify opening Wind Down, switching soundscapes, setting timer, dimming screen, closing cleanly with zero console errors or overflow; `npm run build` and `npm run test:e2e` pass; `CONTEXT.md` + `README.md` updated.
 
 ## Done
+- [x] **T8 — Flight-Vibe Presets on the Boarding Card:** Three one-tap mood pills — **Deep Focus** (longreads + science), **Light & Visual** (breaks + culture) and **World Briefing** (world + tech) — now sit above the topic list and set the whole selection in a single tap, so a traveller can pack in two taps. Manual topic taps still work and quietly clear the preset, the choice persists across reload, presets resolve only against topics that exist in this build (fewer than two available → the preset is hidden rather than half-applied), and `vibe_selected` (`{ vibe, count, topicIds }`) reports the preset name plus catalog slugs only; adds `e2e/vibe-presets.spec.ts` (3 tests × 2 viewports) — 154/154 green.
 - [x] **T7 — Full Airplane-Mode End-to-End Regression Pack:** `e2e/airplane-mode.spec.ts` (1 test × 2 viewports) packs the mocked catalog with the real service worker held back, verifies Dexie + Cache Storage, starts the production worker, then flips `context.setOffline(true)` and reloads twice — proving the precached shell boots, the cover photo decodes, offline search answers, scroll resume survives a second reload, and an external link queues "Saved to Read After Landing" with `link_queued` marked offline. Also fixed three real gaps it exposed: `workbox.navigateFallback` so a directory-URL reload is served offline, an expiring cold-start connectivity probe (2.5 s grace) so a genuine airplane-mode launch is honest about being offline, and stale `preflightReader` history state after a reload-with-reader-open (which used to reopen the story on close) — 148/148 green.
 - [x] **T6b-c — iOS Add-to-Home-Screen Persistence Tip:** `src/lib/platform.ts` decides purely (iOS Safari user agent, not installed, not dismissed) and `src/components/IosInstallTip.tsx` renders one calm **Share → Add to Home Screen** card in both the boarding card and the Saved tab, backed by a single persisted `iosTipDismissed` preference; **Got it** hides it everywhere for good and emits `ios_tip_dismissed` (`{ surface }`, never a UA); adds `e2e/ios-install-tip.spec.ts` (4 tests × 2 viewports) covering dismissal across reload plus the Android / iOS-Chrome / installed cases — 146/146 green.
 - [x] **T6b-b — Saved Highlights List, Delete & Markdown Export:** The Saved tab now lists every kept passage with its optional note and source story (`saved-highlight-<id>`) and one-tap delete (`highlight_removed`, `{ topicId }`); a **Take it with you** card assembles bookmarks, passages and landing links into one pure-Markdown document (`buildSavedMarkdown()` in `src/lib/saved.ts`) delivered as a real file download or the clipboard, emitting `highlights_exported` (`{ bookmarks, highlights, links, format }`) — the quoted words and note body never reach analytics; adds `e2e/saved-highlights.spec.ts` (2 tests × 2 viewports) — 138/138 green.
