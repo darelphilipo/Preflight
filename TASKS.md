@@ -13,6 +13,11 @@ _(none — next up is T6b-b)_
 
 ## Queue
 
+- [ ] **T5e — In-Place "Open Edition →" Primary CTA After Packing (`src/components/PreflightSetup.tsx`)**
+  - **Goal:** Eliminate post-pack confusion where the "Open Magazine" CTA sits below the fold out of sight.
+  - **Scope:** When `packEdition` completes (`state === "ready"` or a packed edition is already loaded and unchanged), flip the primary above-the-fold action button in-place to **Open Edition →** (calling `onOpenMagazine`, matching the `Edition` tab name) with a compact verified summary (`✓ Flight ready · X stories · Y MB offline`) right beside/above it, and demote **Repack** to a quiet secondary action. Clicking **Repack** (or changing topics/duration/image-lite) switches the primary button back to **Pack for flight**. Do not auto-scroll the page.
+  - **Acceptance:** Mobile (`390x844`) & desktop (`1280x800`) Playwright tests verify the primary CTA flips to **Open Edition →** in-place after packing, opens the Edition view on tap, and reverts to **Pack for flight** when topics/duration change; `npm run build` and `npm run test:e2e` pass; `CONTEXT.md` + `README.md` updated.
+
 - [ ] **T6b-b — Saved Highlights List, Delete & Markdown Export (`src/components/SavedLibrary.tsx`, `src/lib/saved.ts`)**
   - **Goal:** Get the kept passages and everything else off the device in a portable Markdown file.
   - **Scope:** Render highlights (with their note and source story) in the Saved tab with one-tap delete; a **Export to Markdown** / **Copy** action that assembles every bookmark + highlight + queued link into one Markdown document (download + clipboard), emitting `highlights_exported` (`{ bookmarks, highlights, links, format }`).
