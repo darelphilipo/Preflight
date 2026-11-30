@@ -237,3 +237,85 @@ export async function waitForVibeBoardingCard(page: Page): Promise<void> {
   await expect(page.getByTestId("vibe-light-visual")).toBeVisible();
   await expect(page.getByTestId("vibe-world-briefing")).toBeVisible();
 }
+
+/* -------------------------------------------------------------------------- */
+/*  T8b-a — a mixed-length catalog, so the story-length filter is provable.   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Two topics × three stories where only the word budget stays identical, so a
+ * 1-hour pack still takes **all six** stories (6 × 1,800 = 10,800 words < the
+ * 11,000-word flight budget). Reading minutes deliberately straddle both
+ * buckets: tech is all Deep (12 / 14 / 11) and science is all Quick (4 / 3 / 5).
+ */
+function lengthArticle(index: number, topicId: string, readMinutes: number): TestArticle {
+  return {
+    ...makeArticle(index, topicId),
+    readMinutes,
+    wordCount: 1_800,
+    estimatedBytes: 8_000,
+  };
+}
+
+export const LENGTH_CATALOG_INDEX: TestIndex = {
+  version: 2,
+  generatedAt: GENERATED_AT,
+  totalArticles: 6,
+  totalImagesBytes: 6 * IMAGE_BYTES.byteLength,
+  topics: [
+    {
+      id: "tech",
+      name: "Tech & Engineering",
+      articleCount: 3,
+      estimatedBytes: 24_000,
+      file: "./data/topics/tech.json",
+    },
+    {
+      id: "science",
+      name: "Science & Space",
+      articleCount: 3,
+      estimatedBytes: 24_000,
+      file: "./data/topics/science.json",
+    },
+  ],
+};
+
+export const LENGTH_CATALOG_TOPICS: Record<string, TestTopicPayload> = {
+  tech: {
+    generatedAt: GENERATED_AT,
+    topic: { id: "tech", name: "Tech & Engineering" },
+    articles: [
+      lengthArticle(1, "tech", 12),
+      lengthArticle(2, "tech", 14),
+      lengthArticle(3, "tech", 11),
+    ],
+  },
+  science: {
+    generatedAt: GENERATED_AT,
+    topic: { id: "science", name: "Science & Space" },
+    articles: [
+      lengthArticle(1, "science", 4),
+      lengthArticle(2, "science", 3),
+      lengthArticle(3, "science", 5),
+    ],
+  },
+};
+
+/** Serve the mixed-length catalog (six stories, three Quick + three Deep). */
+export async function mockLengthCatalog(page: Page): Promise<void> {
+  await page.route("**/data/index.json", (route) =>
+    route.fulfill({ json: LENGTH_CATALOG_INDEX })
+  );
+  await page.route("**/data/topics/*.json", (route) => {
+    const id = route.request().url().endsWith("/science.json") ? "science" : "tech";
+    return route.fulfill({ json: LENGTH_CATALOG_TOPICS[id] });
+  });
+  await page.route("**/data/images/**", (route) =>
+    route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES })
+  );
+}
+
+export async function waitForLengthBoardingCard(page: Page): Promise<void> {
+  await expect(page.getByTestId("catalog-summary")).toContainText("6 stories");
+  await expect(page.getByTestId("topic-pill-tech")).toHaveAttribute("aria-pressed", "true");
+}

@@ -31,6 +31,35 @@ import { useSearchHistory } from "../lib/useSearchHistory";
 const SEARCH_DEBOUNCE_MS = 140;
 
 /**
+ * T8b-a — Story length filter.
+ *
+ * `quick` and `deep` mirror how travellers actually budget a flight ("I have ten
+ * minutes" / "I can sink into this"), so the thresholds are inclusive and a 6–9
+ * minute story is honestly reachable through **All** rather than silently
+ * belonging to neither bucket.
+ */
+type LengthFilter = "all" | "quick" | "deep";
+
+const LENGTH_FILTERS: { id: LengthFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "quick", label: "Quick ≤ 5m" },
+  { id: "deep", label: "Deep 10m+" },
+];
+
+const QUICK_MAX_MINUTES = 5;
+const DEEP_MIN_MINUTES = 10;
+
+function minutesOf(story: EditionStory): number {
+  return story.content?.readMinutes ?? story.article.readMinutes ?? 0;
+}
+
+function matchesLength(story: EditionStory, filter: LengthFilter): boolean {
+  if (filter === "quick") return minutesOf(story) <= QUICK_MAX_MINUTES;
+  if (filter === "deep") return minutesOf(story) >= DEEP_MIN_MINUTES;
+  return true;
+}
+
+/**
  * Where the reader was in the edition before switching tabs.
  *
  * Kept at module scope (not in Dexie) because it is a scroll position, not a
@@ -317,6 +346,8 @@ export default function EditionHome() {
   const [reloadKey, setReloadKey] = useState(0);
   const [activeTopic, setActiveTopic] = useState<string | null>(null);
   const [hideRead, setHideRead] = useState(false);
+  // T8b-a: session-only, like the chapter filter — a fresh launch starts at "All".
+  const [lengthFilter, setLengthFilter] = useState<LengthFilter>("all");
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<EditionStory[]>([]);
@@ -507,6 +538,12 @@ export default function EditionHome() {
     void trackEvent("chapter_selected", { topicId: topicId ?? "all" });
   }, []);
 
+  /** T8b-a — the chosen bucket only, never the reading minutes of any story. */
+  const selectLength = useCallback((filter: LengthFilter) => {
+    setLengthFilter(filter);
+    void trackEvent("length_filter_changed", { filter });
+  }, []);
+
   const openSearch = useCallback(() => {
     setSearchOpen(true);
     setSearchSettled(false);
@@ -531,36 +568,50 @@ export default function EditionHome() {
   const unread = useMemo(() => (view ? view.stories.filter((s) => !s.article.isRead) : []), [view]);
 
   /**
-   * P0 — chapter pills must tell the truth while **Hide read** is on.
+   * T8b-a — the one visible pool.
+   *
+   * Length and Hide read narrow the same set, so the cover, the chapter pill
+   * counts, the "All stories" count and the list can never disagree about what
+   * this filter combination actually contains. Search deliberately ignores both
+   * (it searches the whole edition), exactly as it already ignored chapters.
+   */
+  const filteredPool = useMemo(() => {
+    const base = hideRead ? unread : (view?.stories ?? []);
+    return base.filter((story) => matchesLength(story, lengthFilter));
+  }, [view, hideRead, unread, lengthFilter]);
+
+  /**
+   * P0 — chapter pills must tell the truth while any filter is on.
    *
    * `view.chapters[].count` describes the whole edition, so it kept saying 5
    * after four stories were hidden. The pills now count the stories actually
-   * visible in each chapter for the current filter.
+   * visible in each chapter for the current filter combination.
    */
   const visibleChapterCounts = useMemo(() => {
     const counts = new Map<string, number>();
 
-    for (const story of unread) {
+    for (const story of filteredPool) {
       const id = topicIdOf(story);
       counts.set(id, (counts.get(id) ?? 0) + 1);
     }
 
     return counts;
-  }, [unread]);
+  }, [filteredPool]);
 
-  const visibleStoryCount = hideRead ? unread.length : (view?.stories.length ?? 0);
+  const visibleStoryCount = filteredPool.length;
+  const filtersActive = hideRead || lengthFilter !== "all";
 
-  // With Hide read on, the front page itself rolls forward to the next unread
-  // story, so a finished edition visibly shrinks instead of lying to you.
+  // With a filter on, the front page itself rolls forward to the newest story
+  // that survives it, so a cover never advertises a story the list just hid.
   const cover = useMemo(() => {
     if (!view) return null;
-    if (!hideRead) return view.cover;
-    return unread.find((story) => story.content) ?? null;
-  }, [view, hideRead, unread]);
+    if (!filtersActive) return view.cover;
+    return filteredPool.find((story) => story.content) ?? null;
+  }, [view, filtersActive, filteredPool]);
 
   const listStories = useMemo(() => {
     if (!view) return [];
-    const pool = searching ? results : hideRead ? unread : view.stories;
+    const pool = searching ? results : filteredPool;
 
     if (searching) return pool;
 
@@ -569,7 +620,7 @@ export default function EditionHome() {
         story.article.id !== cover?.article.id &&
         (activeTopic === null || topicIdOf(story) === activeTopic)
     );
-  }, [view, searching, results, hideRead, unread, cover, activeTopic]);
+  }, [view, searching, results, filteredPool, cover, activeTopic]);
 
   if (loadError) {
     return (
@@ -767,8 +818,36 @@ export default function EditionHome() {
                 >
                   {chapter.name}
                   <span className="text-[0.62rem] font-semibold tabular-nums opacity-70">
-                    {hideRead ? (visibleChapterCounts.get(chapter.id) ?? 0) : chapter.count}
+                    {filtersActive ? (visibleChapterCounts.get(chapter.id) ?? 0) : chapter.count}
                   </span>
+                </button>
+              ))}
+            </div>
+
+            {/* T8b-a — story length: the same pool as chapters + Hide read. */}
+            <div
+              role="group"
+              aria-label="Story length"
+              data-testid="length-filter"
+              className="-mx-5 mt-2 flex items-center gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              <span className="shrink-0 text-[0.62rem] font-semibold uppercase tracking-[0.14em] text-muted">
+                Length
+              </span>
+              {LENGTH_FILTERS.map((filter) => (
+                <button
+                  key={filter.id}
+                  type="button"
+                  aria-pressed={lengthFilter === filter.id}
+                  data-testid={`length-${filter.id}`}
+                  onClick={() => selectLength(filter.id)}
+                  className={`inline-flex shrink-0 items-center rounded-full border px-3 py-1 text-[0.72rem] font-medium transition-colors ${
+                    lengthFilter === filter.id
+                      ? "border-accent/50 bg-accent/10 text-accent"
+                      : "border-line bg-surface text-muted hover:text-ink"
+                  }`}
+                >
+                  {filter.label}
                 </button>
               ))}
             </div>
@@ -841,9 +920,11 @@ export default function EditionHome() {
             >
               {searching
                 ? `No story on this device mentions “${query.trim()}”.`
-                : hideRead
-                  ? "Every story here is read. Turn off Hide read to look back."
-                  : "This chapter is empty."}
+                : lengthFilter !== "all"
+                  ? "No story of that length in this chapter. Try All."
+                  : hideRead
+                    ? "Every story here is read. Turn off Hide read to look back."
+                    : "This chapter is empty."}
             </p>
           )}
         </>
