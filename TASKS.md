@@ -9,14 +9,9 @@
 
 ## In Progress
 
-_(none — next up is T7)_
+_(none — next up is T8)_
 
 ## Queue
-
-- [ ] **T7 — Full Airplane-Mode End-to-End Regression Pack (`e2e/airplane-mode.spec.ts`)**
-  - **Goal:** Guarantee real browser airplane-mode survival across both viewports.
-  - **Scope:** Add `e2e/airplane-mode.spec.ts` that packs mocked `index.json` + topic JSONs + test WebP image, verifies Dexie + Cache Storage, switches `context.setOffline(true)`, reloads the page, searches offline, opens the Cover Story, verifies rendered image and scroll resume, taps an external link to confirm toast queuing, and asserts zero console/page errors on both `mobile` (`390x844`) and `desktop` (`1280x800`).
-  - **Acceptance:** Full `npm run test:e2e` suite passes green on both viewports.
 
 - [ ] **T8 — Flight-Vibe Presets on Boarding Card (`src/components/PreflightSetup.tsx`)**
   - **Goal:** Let travelers pack in 2 taps using curated mood presets instead of picking topics one by one.
@@ -68,6 +63,7 @@ _(none — next up is T7)_
   - **Acceptance:** Mobile (`390x844`) & desktop (`1280x800`) Playwright tests verify opening Wind Down, switching soundscapes, setting timer, dimming screen, closing cleanly with zero console errors or overflow; `npm run build` and `npm run test:e2e` pass; `CONTEXT.md` + `README.md` updated.
 
 ## Done
+- [x] **T7 — Full Airplane-Mode End-to-End Regression Pack:** `e2e/airplane-mode.spec.ts` (1 test × 2 viewports) packs the mocked catalog with the real service worker held back, verifies Dexie + Cache Storage, starts the production worker, then flips `context.setOffline(true)` and reloads twice — proving the precached shell boots, the cover photo decodes, offline search answers, scroll resume survives a second reload, and an external link queues "Saved to Read After Landing" with `link_queued` marked offline. Also fixed three real gaps it exposed: `workbox.navigateFallback` so a directory-URL reload is served offline, an expiring cold-start connectivity probe (2.5 s grace) so a genuine airplane-mode launch is honest about being offline, and stale `preflightReader` history state after a reload-with-reader-open (which used to reopen the story on close) — 148/148 green.
 - [x] **T6b-c — iOS Add-to-Home-Screen Persistence Tip:** `src/lib/platform.ts` decides purely (iOS Safari user agent, not installed, not dismissed) and `src/components/IosInstallTip.tsx` renders one calm **Share → Add to Home Screen** card in both the boarding card and the Saved tab, backed by a single persisted `iosTipDismissed` preference; **Got it** hides it everywhere for good and emits `ios_tip_dismissed` (`{ surface }`, never a UA); adds `e2e/ios-install-tip.spec.ts` (4 tests × 2 viewports) covering dismissal across reload plus the Android / iOS-Chrome / installed cases — 146/146 green.
 - [x] **T6b-b — Saved Highlights List, Delete & Markdown Export:** The Saved tab now lists every kept passage with its optional note and source story (`saved-highlight-<id>`) and one-tap delete (`highlight_removed`, `{ topicId }`); a **Take it with you** card assembles bookmarks, passages and landing links into one pure-Markdown document (`buildSavedMarkdown()` in `src/lib/saved.ts`) delivered as a real file download or the clipboard, emitting `highlights_exported` (`{ bookmarks, highlights, links, format }`) — the quoted words and note body never reach analytics; adds `e2e/saved-highlights.spec.ts` (2 tests × 2 viewports) — 138/138 green.
 - [x] **T5e — In-Place "Open Edition →" Primary CTA After Packing:** The boarding card's primary button now flips in place once a pack verifies — **Open Edition →** with a compact `Flight ready · N stories · X MB offline` summary above it and a quiet **Repack** link below — and opening reuses `magazine_opened`; a packed edition already on the device shows the handoff on load, while any topic/flight-length/image-lite change or **Repack** reverts it to **Pack for flight**. The below-the-fold duplicate **Open Magazine** button was removed; adds `e2e/open-edition-cta.spec.ts` (3 tests × 2 viewports) — 134/134 green.

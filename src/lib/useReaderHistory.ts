@@ -101,14 +101,29 @@ export function useReaderHistory(
 
   /**
    * A reload keeps the URL hash but not the open overlay. Strip the stale hash
-   * so the address bar never claims a story is open when it is not.
+   * — and the stale `preflightReader` key that survives in `history.state` — so
+   * the boot entry never claims a story is open. Without removing the state key,
+   * closing a story opened after the reload would call `history.back()` onto the
+   * reloaded entry, which still looks like a reader entry, and reopen it.
    */
   useEffect(() => {
     if (entryId.current !== null) return;
-    if (!window.location.hash.startsWith(HASH_PREFIX)) return;
+
+    const current = window.history.state;
+    const staleState = readerIdFromState(current) !== null;
+    const staleHash = window.location.hash.startsWith(HASH_PREFIX);
+
+    if (!staleState && !staleHash) return;
+
+    let state = current;
+    if (staleState && current && typeof current === "object") {
+      const cleaned = { ...(current as Record<string, unknown>) };
+      delete cleaned[HISTORY_KEY];
+      state = cleaned;
+    }
 
     window.history.replaceState(
-      window.history.state,
+      state,
       "",
       `${window.location.pathname}${window.location.search}`
     );

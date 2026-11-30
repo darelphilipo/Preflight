@@ -56,6 +56,13 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,
+        // T7: a reload while offline must still boot the precached shell. Without
+        // this, `/Preflight/` (a directory URL) does not match the precached
+        // `index.html` entry and Chromium shows its own offline error page even
+        // though every asset is already on the device. Catalog/image URLs are
+        // excluded so they keep flowing to their own runtime caches.
+        navigateFallback: "index.html",
+        navigateFallbackDenylist: [/\/data\//],
         runtimeCaching: [
           {
             urlPattern: /\/data\/images\/[^/]+\.(?:webp|png|jpe?g|avif)$/i,

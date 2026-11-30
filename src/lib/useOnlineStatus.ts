@@ -37,7 +37,27 @@ let liveNetworkConfirmed = false;
  * catalog response, a definitive failure, or the browser's own
  * `online`/`offline` event settles it.
  */
+const PROBE_GRACE_MS = 2_500;
 let networkProbePending = typeof navigator !== "undefined" && !navigator.onLine;
+
+/**
+ * T7 — the optimistic probe needs an expiry.
+ *
+ * A cold load with no network does not fire an `offline` event, and the Edition
+ * tab touches no network at all, so `networkProbePending` used to stay `true`
+ * forever: a genuine airplane-mode launch never showed the banner and stamped
+ * every later event (`offline_search`, `link_queued`) as online. Staying
+ * optimistic for a short grace period still avoids the false flash on VPNs —
+ * where the first catalog response usually lands in a few hundred milliseconds —
+ * but the flag gets the final word once that window closes.
+ */
+if (networkProbePending && typeof window !== "undefined") {
+  window.setTimeout(() => {
+    if (!networkProbePending) return;
+    networkProbePending = false;
+    notify();
+  }, PROBE_GRACE_MS);
+}
 
 function notify(): void {
   for (const listener of listeners) listener();
