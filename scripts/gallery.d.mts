@@ -28,6 +28,7 @@ export declare interface RawGalleryEntry {
 export declare function galleryDayKey(value: string | Date): string;
 export declare function galleryDayKeys(endDate: string | Date, count?: number): string[];
 export declare function galleryRequestUrl(day: string | Date): string;
+export declare function tagGalleryPayload(payload: unknown, day: string | Date): unknown;
 export declare function galleryEntryTitle(value: string): string;
 export declare function galleryEntryId(title: string): string;
 export declare function pickGalleryImageSource(

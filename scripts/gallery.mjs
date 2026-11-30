@@ -5,8 +5,13 @@ import { decodeEntities, stripTags } from "./feed-cleanup.mjs";
  *
  * The magazine needs one calm visual break per flight. Reddit and most photo
  * hosts answer 403 to a plain bot, so the gallery is built from Wikimedia's
- * free daily featured-image feed instead: one freely licensed photograph per
- * day with a credit line and a source page.
+ * free daily featured-content feed instead: one freely licensed Commons
+ * Picture of the Day per day with a credit line and a source page.
+ *
+ * The endpoint is the **English Wikipedia** featured feed
+ * (`/wikipedia/en/featured/YYYY/MM/DD`), whose `payload.image` is the Commons
+ * Picture of the Day. The retired `/wikipedia/commons/featured` path answers
+ * 404, which silently produced an empty `gallery.json`.
  *
  * Everything here is pure and side-effect free so `e2e/gallery.spec.ts` can
  * prove the normaliser against a Wikimedia-shaped fixture without a deploy or
@@ -14,8 +19,12 @@ import { decodeEntities, stripTags } from "./feed-cleanup.mjs";
  * re-encode and calls these helpers.
  */
 
-/** Wikimedia REST featured-content endpoint (free, no key, daily archive). */
-export const GALLERY_API_URL = "https://api.wikimedia.org/feed/v1/wikipedia/commons/featured";
+/**
+ * Wikimedia REST featured-content endpoint (free, no key, daily archive).
+ *
+ * The date is a path, not a query string: `/feed/v1/wikipedia/en/featured/2026/11/30`.
+ */
+export const GALLERY_API_URL = "https://api.wikimedia.org/feed/v1/wikipedia/en/featured";
 /** Attribution shown under every photo (no publisher branding in the way). */
 export const GALLERY_SOURCE_NAME = "Wikimedia Commons";
 /** How many pictures one flight's gallery can carry. */
@@ -76,10 +85,26 @@ export function galleryDayKeys(endDate, count = GALLERY_MAX_ENTRIES) {
   );
 }
 
-/** The exact REST URL for one archive day (invalid days fall back to today). */
+/** The exact REST URL for one archive day (invalid days fall back to the feed root). */
 export function galleryRequestUrl(day) {
   const key = galleryDayKey(day || new Date());
-  return key ? `${GALLERY_API_URL}?date=${key}` : GALLERY_API_URL;
+  if (!key) return GALLERY_API_URL;
+  const [year, month, date] = key.split("-");
+  return `${GALLERY_API_URL}/${year}/${month}/${date}`;
+}
+
+/**
+ * Tag one day's featured payload with the day it was requested for.
+ *
+ * The featured feed answers `tfa` / `mostread` / `image` / `onthisday` and
+ * carries **no** `date` field, so the caller's day is the only source of truth
+ * for the photo's date. Without this tag `parseGalleryEntry()` (correctly)
+ * refuses the payload and the gallery ships empty.
+ */
+export function tagGalleryPayload(payload, day) {
+  const key = galleryDayKey(day);
+  if (!key || !payload || typeof payload !== "object") return payload;
+  return { ...payload, date: key };
 }
 
 /**
