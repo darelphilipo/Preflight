@@ -13,6 +13,11 @@ _(none — next up is T6b)_
 
 ## Queue
 
+- [ ] **T5b — Mobile Reading UX Polish & Tighter Image Compression**
+  - **Goal:** Fix Android back-button exits, make article cards full-tap with visual thumbnails, add manual cache clearing, and shrink offline image payload.
+  - **Scope:** (1) Push `#article/<id>` via `history.pushState` when opening `ArticleReader` and handle `popstate` so browser/Android Back returns to `EditionHome` at the preserved scroll position instead of exiting the site. (2) Add a **Clear Cached Edition** button in `PreflightSetup` (wipes cached articles/editions + `preflight-images-v1`/`preflight-catalog-v1` while keeping Bookmarks & Highlights, showing freed MB) and a secondary **Reset All Local Data** option in `SavedLibrary`. (3) Make entire article cards clickable in `EditionHome` (keyboard accessible, `stopPropagation` on Bookmark buttons) and render a clean right-aligned `76x76` rounded `object-cover` thumbnail from `heroImage` (omit cleanly if no image). (4) Tighten `scripts/build-feeds.mjs` to `maxWidthPx: 640` and `webp({ quality: 62, effort: 6, smartSubsample: true })`.
+  - **Acceptance:** Mobile (`390x844`) & desktop (`1280x800`) Playwright tests verify browser Back navigation, full-card tap, thumbnail rendering, and cache clearing; `npm run build` and `npm run test:e2e` pass; `CONTEXT.md` + `README.md` updated.
+
 - [ ] **T6b — Highlights & Notes, Markdown Export & iOS Guardrail**
   - **Goal:** Finish T6: keep the passage that mattered, get it off the device, and stop iOS evicting the edition.
   - **Scope:** Passage-selection highlight capture (with optional note) in `ArticleReader.tsx` → `highlights` table; render highlights in `SavedLibrary.tsx` with delete; one-tap **Export to Markdown** / **Copy** of every bookmark + highlight + queued link; dismissible iOS Safari **Share → Add to Home Screen** persistence tip (persisted dismissal preference).
