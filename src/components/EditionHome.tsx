@@ -228,6 +228,12 @@ function EndOfEdition({
  * The thumbnail is only rendered from `content.heroImage`, which the packer sets
  * exclusively for URLs it verified into Cache Storage — an image-lite pack
  * simply has no hero, so the card collapses to text with no broken frame.
+ *
+ * Layout: the thumbnail shares a top row with the headline and standfirst, while
+ * the footer (reading time / Mark read) spans the full card width underneath
+ * both. Keeping the footer out of the thumbnail-flexed column is what makes
+ * "Read" / "Mark read" hug the same right edge on every card, with or without a
+ * photo beside it.
  */
 function StoryCard({
   story,
@@ -277,34 +283,6 @@ function StoryCard({
               {content.excerpt}
             </p>
           )}
-
-          <div className="mt-2 flex items-center justify-between gap-3">
-            <p className="flex items-center gap-1.5 text-[0.75rem] font-medium text-muted">
-              <Clock3 className="size-3.5" aria-hidden />
-              {content.readMinutes} min read
-            </p>
-            <div className="relative z-20 flex items-center gap-1.5">
-              {/* One way to clear a story: Mark read + Hide read. */}
-              <button
-                type="button"
-                aria-pressed={isRead}
-                aria-label={isRead ? "Mark as unread" : "Mark as read"}
-                data-testid={`mark-read-${story.article.id}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onToggleRead(story);
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.7rem] font-semibold transition-colors ${
-                  isRead
-                    ? "border-accent/50 bg-accent/10 text-accent"
-                    : "border-line bg-surface text-muted hover:text-ink"
-                }`}
-              >
-                <Check className="size-3.5" aria-hidden />
-                {isRead ? "Read" : "Mark read"}
-              </button>
-            </div>
-          </div>
         </div>
 
         {thumbnail && (
@@ -317,6 +295,36 @@ function StoryCard({
             className="size-[76px] shrink-0 rounded-lg object-cover"
           />
         )}
+      </div>
+
+      {/* Full-width footer: reading time on the left, Mark read on the card's
+          exact right edge — the thumbnail above must never shift this row. */}
+      <div className="mt-2 flex w-full items-center justify-between gap-3">
+        <p className="flex items-center gap-1.5 text-[0.75rem] font-medium text-muted">
+          <Clock3 className="size-3.5" aria-hidden />
+          {content.readMinutes} min read
+        </p>
+        <div className="relative z-20 flex shrink-0 items-center gap-1.5">
+          {/* One way to clear a story: Mark read + Hide read. */}
+          <button
+            type="button"
+            aria-pressed={isRead}
+            aria-label={isRead ? "Mark as unread" : "Mark as read"}
+            data-testid={`mark-read-${story.article.id}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggleRead(story);
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.7rem] font-semibold transition-colors ${
+              isRead
+                ? "border-accent/50 bg-accent/10 text-accent"
+                : "border-line bg-surface text-muted hover:text-ink"
+            }`}
+          >
+            <Check className="size-3.5" aria-hidden />
+            {isRead ? "Read" : "Mark read"}
+          </button>
+        </div>
       </div>
     </article>
   );

@@ -1,5 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mockCatalog, packAndOpenMagazine, waitForBoardingCard } from "./support/catalogFixture";
+import {
+  mockCatalog,
+  mockMixedThumbnailCatalog,
+  packAndOpenMagazine,
+  waitForBoardingCard,
+} from "./support/catalogFixture";
 import {
   expectNoErrors,
   expectNoHorizontalOverflow,
@@ -104,6 +109,45 @@ test.describe("story cards", () => {
     await expect
       .poll(() => thumb.evaluate((element) => (element as HTMLImageElement).naturalWidth))
       .toBeGreaterThan(0);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("Mark read hugs the same right card edge with or without a thumbnail", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    // One edition, both card shapes: tech-2 verified its photo, science-1 has none.
+    await mockMixedThumbnailCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+    await packAndOpenMagazine(page);
+
+    await expect(page.getByTestId("thumb-tech-2")).toBeVisible();
+    await expect(page.getByTestId("thumb-science-1")).toHaveCount(0);
+
+    const withThumb = await page.getByTestId("mark-read-tech-2").boundingBox();
+    const withoutThumb = await page.getByTestId("mark-read-science-1").boundingBox();
+    expect(withThumb).not.toBeNull();
+    expect(withoutThumb).not.toBeNull();
+
+    const rightEdge = (box: { x: number; width: number } | null): number =>
+      (box?.x ?? 0) + (box?.width ?? 0);
+
+    // The regression: the footer used to live inside the thumbnail-flexed text
+    // column, so a photo shifted the pill left by ~92px. Both must now agree.
+    expect(Math.abs(rightEdge(withThumb) - rightEdge(withoutThumb))).toBeLessThanOrEqual(1);
+
+    // …and that shared edge is the card's own right edge, not the column's.
+    const cardBox = await page.getByTestId("story-tech-2").boundingBox();
+    expect(Math.abs(rightEdge(withThumb) - rightEdge(cardBox))).toBeLessThanOrEqual(1);
+
+    // Marking the thumbnail-less card read relabels it without moving the edge.
+    await page.getByTestId("mark-read-science-1").click();
+    await expect(page.getByTestId("mark-read-science-1")).toHaveText("Read");
+
+    const readBox = await page.getByTestId("mark-read-science-1").boundingBox();
+    expect(Math.abs(rightEdge(readBox) - rightEdge(withThumb))).toBeLessThanOrEqual(1);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
