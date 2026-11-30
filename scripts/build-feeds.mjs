@@ -39,9 +39,22 @@ function decodeEntities(str) {
 }
 
 function looksPromotional(title, url, text) {
-  if (/\/videos?\//i.test(url || "")) return true;
+  if (/\/(videos?|tv-shows?|programmes?|live)\//i.test(url || "")) return true;
   const hay = `${title || ""} ${(text || "").slice(0, 1200)}`;
   return PROMO_PATTERNS.some((re) => re.test(hay));
+}
+
+function looksLikeNavDump(html, plainText) {
+  const dom = new JSDOM(`<!doctype html><body>${html || ""}</body>`);
+  const linkWords = Array.from(dom.window.document.querySelectorAll("a"))
+    .map((a) => (a.textContent || "").trim())
+    .join(" ")
+    .split(/\s+/)
+    .filter(Boolean).length;
+  const totalWords = (plainText || "").split(/\s+/).filter(Boolean).length || 1;
+  if (linkWords / totalWords > 0.45) return true;
+  if (/^(1\.\s*)?home\b/i.test((plainText || "").trim())) return true;
+  return false;
 }
 
 function cleanBoilerplate(text) {
@@ -297,7 +310,7 @@ async function main() {
               localized.html += `<p class="xkcd-caption"><em>${cap}</em></p>`;
             }
           }
-          if (looksPromotional(title, link, plainText)) continue;
+          if (looksPromotional(title, link, plainText) || looksLikeNavDump(localized.html, plainText)) continue;
           if (!hasComicImage && (wordCount < minWords || looksPaywalled(plainText))) continue;
 
           // A short feed subtitle makes a better card preview than the first 220
