@@ -81,9 +81,10 @@ export interface ArticleRow {
   scrollProgress: number;
   isBookmarked: boolean;
   /**
-   * T8b-b — skimmed away on the story card. Reading state like `isRead`, so it
-   * lives here rather than in `preferences`: it is one flag per story, and a
-   * fresh pack resets it with the rest of the edition.
+   * Legacy T8b-b field. The dismiss control was removed in favour of
+   * **Mark read** + **Hide read**, but existing rows keep the column so an
+   * upgrade can never leave a story stranded behind a flag with no way back;
+   * the Edition view no longer reads it.
    */
   isDismissed: boolean;
   verifiedOffline: boolean;
@@ -176,11 +177,10 @@ export class PreflightDatabase extends Dexie {
       articleContent: "id, editionId, topicId",
     });
 
-    // T8b-b: dismissed stories are one more boolean on the existing `articles`
-    // reading-state row, so no index changes — this version exists to backfill
-    // the flag on a device that upgraded with an edition already on it. A
-    // missing field would read as `undefined` and be filtered as "not
-    // dismissed", but writing it explicitly keeps the row contract honest.
+    // T8b-b: dismissed stories were one more boolean on the existing `articles`
+    // row, so no index changes. The dismiss UI is gone but the column is kept
+    // for existing rows, so this version stays as a harmless backfill on a
+    // device that upgraded with an edition already on it.
     this.version(3)
       .stores({})
       .upgrade((transaction) =>
