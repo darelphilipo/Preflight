@@ -462,3 +462,74 @@ export async function remockGallery(
   );
   await page.route("**/data/gallery.json", (route) => route.fulfill({ json: galleryPayload(entries) }));
 }
+
+/* -------------------------------------------------------------------------- */
+/*  T9c — a curiosity-only catalog, so the Wikipedia chapter is provable.      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * One topic, three stories — the same payload shape the feed builder writes for
+ * `public/data/topics/curiosity.json`, so packing it exercises the real code
+ * path (boarding card → packer → cover → reader) with no special casing.
+ */
+export const CURIOSITY_TOPIC = { id: "curiosity", name: "Curiosity Reads" } as const;
+
+function curiosityArticle(index: number): TestArticle {
+  const base = makeArticle(index, CURIOSITY_TOPIC.id);
+  return {
+    ...base,
+    sourceName: "Wikipedia",
+    title: `curiosity read ${index}`,
+    url: `https://en.wikipedia.org/wiki/Curiosity_read_${index}`,
+    excerpt:
+      index === 1
+        ? "An evergreen Wikipedia rabbit hole about lighthouse keepers and their storms."
+        : base.excerpt,
+  };
+}
+
+export const CURIOSITY_CATALOG_INDEX: TestIndex = {
+  version: 2,
+  generatedAt: GENERATED_AT,
+  totalArticles: 3,
+  totalImagesBytes: 3 * IMAGE_BYTES.byteLength,
+  topics: [
+    {
+      id: CURIOSITY_TOPIC.id,
+      name: CURIOSITY_TOPIC.name,
+      articleCount: 3,
+      estimatedBytes: 36_000,
+      file: "./data/topics/curiosity.json",
+    },
+  ],
+};
+
+export const CURIOSITY_CATALOG_TOPICS: Record<string, TestTopicPayload> = {
+  [CURIOSITY_TOPIC.id]: {
+    generatedAt: GENERATED_AT,
+    topic: { id: CURIOSITY_TOPIC.id, name: CURIOSITY_TOPIC.name },
+    articles: [curiosityArticle(1), curiosityArticle(2), curiosityArticle(3)],
+  },
+};
+
+/** Serve the curiosity-only catalog (index + payload + tiny images). */
+export async function mockCuriosityCatalog(page: Page): Promise<void> {
+  await page.route("**/data/index.json", (route) =>
+    route.fulfill({ json: CURIOSITY_CATALOG_INDEX })
+  );
+  await page.route("**/data/topics/*.json", (route) =>
+    route.fulfill({ json: CURIOSITY_CATALOG_TOPICS[CURIOSITY_TOPIC.id] })
+  );
+  await page.route("**/data/images/**", (route) =>
+    route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES })
+  );
+}
+
+/** Wait for the single-topic boarding card with the Wikipedia chapter lit. */
+export async function waitForCuriosityBoardingCard(page: Page): Promise<void> {
+  await expect(page.getByTestId("catalog-summary")).toContainText("3 stories");
+  await expect(page.getByTestId("topic-pill-curiosity")).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+}

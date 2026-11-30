@@ -2,6 +2,11 @@
   "version": 4,
   "maxTotalImageMB": 38,
   "maxImageWidthPx": 640,
+  "curiosity": {
+    "enabled": true,
+    "days": 2,
+    "maxArticles": 5
+  },
   "topics": [
     {
       "id": "longreads",

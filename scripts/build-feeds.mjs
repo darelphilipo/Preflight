@@ -15,6 +15,21 @@ import {
 } from "./feed-cleanup.mjs";
 import { describeImagePipeline, IMAGE_MAX_WIDTH_PX } from "./image-budget.mjs";
 import {
+  CURIOSITY_MAX_ARTICLES,
+  CURIOSITY_MIN_WORDS,
+  CURIOSITY_SOURCE_NAME,
+  CURIOSITY_TOPIC_ID,
+  curiosityArticleHtmlUrl,
+  curiosityDayKeys,
+  curiosityExcerpt,
+  curiosityFeedUrl,
+  curiosityIndexEntry,
+  curiosityTitle,
+  curiosityTopicPayload,
+  isFeaturedPayload,
+  pickCuriosityItems,
+} from "./curiosity.mjs";
+import {
   GALLERY_MAX_ENTRIES,
   GALLERY_SOURCE_NAME,
   galleryDayKeys,
@@ -304,6 +319,112 @@ async function buildGallery({ generatedAt, maxWidthPx, budgetState }) {
   return entries;
 }
 
+/**
+ * T9c — build the evergreen Wikipedia "curiosity reads" chapter.
+ *
+ * Wikimedia's featured-content feed archives a Featured Article and the day's
+ * On This Day entries, so a flight never runs dry when news is thin. Each item
+ * is fetched as REST HTML, run through Readability + the same sanitize and
+ * 640px WebP pipeline as every other story, and written to
+ * `public/data/topics/curiosity.json` — which makes it an ordinary Topic
+ * Chapter for the boarding card, packer, cover, reader and offline search.
+ *
+ * Deliberately best-effort: a Wikipedia outage must never fail a deploy that
+ * still has news to publish, and an empty chapter is simply not advertised.
+ */
+async function buildCuriosity({ generatedAt, settings, maxWidthPx, budgetState }) {
+  if (settings?.enabled === false) return null;
+
+  const items = [];
+  const seen = new Set();
+  for (const day of curiosityDayKeys(generatedAt, settings?.days)) {
+    try {
+      console.log(`Fetching [curiosity] Wikipedia ${day}...`);
+      const res = await fetchWithTimeout(curiosityFeedUrl(day), {
+        headers: { Accept: "application/json" },
+      });
+      const payload = await res.json();
+      if (!isFeaturedPayload(payload)) throw new Error("unexpected featured payload");
+
+      for (const item of pickCuriosityItems(payload, {
+        day,
+        maxItems: settings?.maxItems || CURIOSITY_MAX_ARTICLES,
+      })) {
+        const key = item.url.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        items.push(item);
+      }
+    } catch (err) {
+      console.warn(`  [curiosity-skipped] ${day}: ${err.message}`);
+    }
+  }
+
+  const articles = [];
+  for (const item of items.slice(0, settings?.maxItems || CURIOSITY_MAX_ARTICLES)) {
+    try {
+      const res = await fetchWithTimeout(curiosityArticleHtmlUrl(item.title), {
+        headers: { Accept: "text/html" },
+      });
+      const pageHtml = (await res.text()).replace(/<style[\s\S]*?<\/style>/gi, "");
+      const dom = new JSDOM(pageHtml, { url: item.url });
+      const parsed = new Readability(dom.window.document).parse();
+      if (!parsed?.content) continue;
+
+      const cleanHtml = sanitizeHtml(
+        cleanArticleHtml(parsed.content, item.url, item.summary),
+        item.url
+      );
+      const localized = await localizeImages(cleanHtml, item.url, maxWidthPx, budgetState);
+      const plainText = stripExcerptChrome(
+        stripBoilerplateText(decodeEntities(stripTags(localized.html)))
+      );
+      const wordCount = plainText.split(/\s+/).filter(Boolean).length;
+      // A Wikipedia stub is not worth a chapter slot; a dead page is not a story.
+      if (wordCount < CURIOSITY_MIN_WORDS) continue;
+
+      const excerptSource = item.summary || plainText;
+      articles.push({
+        id: shortHash(item.url),
+        topicId: CURIOSITY_TOPIC_ID,
+        sourceId: "wikipedia",
+        sourceName: CURIOSITY_SOURCE_NAME,
+        title: item.title || curiosityTitle(parsed.title || ""),
+        byline: "",
+        publishedAt: item.publishedAt,
+        url: item.url,
+        excerpt: curiosityExcerpt(excerptSource),
+        html: localized.html,
+        heroImage: localized.heroImage,
+        imageUrls: localized.imageUrls,
+        wordCount,
+        readMinutes: Math.max(1, Math.round(wordCount / WORDS_PER_MINUTE)),
+        estimatedBytes: Buffer.byteLength(localized.html, "utf-8") + localized.imageBytes,
+      });
+    } catch (err) {
+      console.warn(`  [curiosity-article-skipped] ${item.title}: ${err.message}`);
+    }
+  }
+
+  if (articles.length === 0) {
+    console.warn("Curiosity: no usable Wikipedia reads this build.");
+    return null;
+  }
+
+  // Stable sort keeps the Featured Article ahead of On This Day entries that
+  // share the same day timestamp.
+  articles.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+
+  await fs.writeFile(
+    path.join(TOPICS_DIR, `${CURIOSITY_TOPIC_ID}.json`),
+    JSON.stringify(curiosityTopicPayload(articles, generatedAt), "utf-8"),
+    "utf-8"
+  );
+
+  console.log(`Curiosity: ${articles.length} Wikipedia read(s).`);
+  return curiosityIndexEntry(articles);
+}
+
 async function main() {
   const config = JSON.parse(await fs.readFile(FEEDS_FILE, "utf-8"));
   await fs.rm(DATA_DIR, { recursive: true, force: true });
@@ -441,6 +562,19 @@ async function main() {
       file: topicFileRel,
     });
     totalArticles += topicArticles.length;
+  }
+
+  // T9c: the evergreen Wikipedia chapter. Built before the gallery so story
+  // images (including curiosity heroes) are paid for ahead of the bonus photos.
+  const curiosityEntry = await buildCuriosity({
+    generatedAt,
+    settings: config.curiosity,
+    maxWidthPx: config.maxImageWidthPx || IMAGE_MAX_WIDTH_PX,
+    budgetState,
+  });
+  if (curiosityEntry) {
+    topicIndex.push(curiosityEntry);
+    totalArticles += curiosityEntry.articleCount;
   }
 
   const galleryEntries = await buildGallery({
