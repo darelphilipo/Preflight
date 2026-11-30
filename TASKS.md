@@ -9,14 +9,9 @@
 
 ## In Progress
 
-_(none — next up is T5b-d)_
+_(none — next up is T6b)_
 
 ## Queue
-
-- [ ] **T5b-d — Tighter Offline Image Budget (`scripts/build-feeds.mjs`)**
-  - **Goal:** Fit more verified stories into the same 45 MB ceiling.
-  - **Scope:** Tighten `downloadAndCompressImage()` to `maxWidthPx: 640` and `webp({ quality: 62, effort: 6, smartSubsample: true })`, and prove the payload shrink in a pure helper test rather than by eyeballing the deploy.
-  - **Acceptance:** A spec asserts the compression options are applied (exported constants / pure helper) and the existing packer specs stay green on both viewports; `npm run build` and `npm run test:e2e` pass; `CONTEXT.md` updated.
 
 - [ ] **T6b — Highlights & Notes, Markdown Export & iOS Guardrail**
   - **Goal:** Finish T6: keep the passage that mattered, get it off the device, and stop iOS evicting the edition.
@@ -78,6 +73,7 @@ _(none — next up is T5b-d)_
   - **Acceptance:** Mobile (`390x844`) & desktop (`1280x800`) Playwright tests verify opening Wind Down, switching soundscapes, setting timer, dimming screen, closing cleanly with zero console errors or overflow; `npm run build` and `npm run test:e2e` pass; `CONTEXT.md` + `README.md` updated.
 
 ## Done
+- [x] **T5b-d — Tighter Offline Image Budget:** Catalog photos are now encoded at 640px / `webp({ quality: 62, effort: 6, smartSubsample: true })` through a shared, side-effect-free `scripts/image-budget.mjs` helper (feed config can ask for smaller images but never wider than 640), so more verified stories fit inside the same 45 MB flight download. `e2e/image-budget.spec.ts` adds 2 tests × 2 viewports that assert the builder uses the tightened options and that a deterministic synthetic photo really encodes smaller than the old 800px/quality-75 pipeline — 114/114 green.
 - [x] **T5b-c — Full-Card Tap Targets & Story Thumbnails:** Every story card in `EditionHome.tsx` is now one tap target — a transparent stretched `<button>` (`open-<id>`, `aria-label="Read <title>"`) sits above the text and below a raised `z-20` **Mark read** control (which `stopPropagation`s), so tapping anywhere on the card opens the reader while Mark read still toggles in place, and Enter/Space work natively. Cards render a right-aligned `76x76` rounded `object-cover` thumbnail from the packer-verified `heroImage` (`thumb-<id>`), omitted entirely for image-lite packs. `e2e/story-cards.spec.ts` adds 4 tests × 2 viewports (tap + Enter/Space open, Mark read isolation, square verified thumbnail, image-lite text fallback) — 110/110 green.
 - [x] **T5b-b — One-Tap Cache Clearing (Boarding Card + Saved Library):** `src/lib/localData.ts` adds `clearCachedEdition()` (drops the edition row, every non-bookmarked article/body, and both `preflight-images-v1` + `preflight-catalog-v1` buckets while keeping bookmarked stories, highlights and `queuedLinks`) and `resetAllLocalData()` (wipes all content tables + caches, keeps preferences); both measure real freed bytes. `PreflightSetup.tsx` gains a **Clear cached edition** button with an honest "Freed X — N bookmarks kept" status, and `SavedLibrary.tsx` gains a two-tap **Reset all local data** control; emits `cache_cleared` (`{ scope, freedBytes, keptBookmarks }`). `e2e/cache-clearing.spec.ts` adds 2 tests × 2 viewports — 102/102 green.
 - [x] **T5b-a — Browser/Android Back Closes the Cabin Reader:** `src/lib/useReaderHistory.ts` gives the full-screen reader one history entry (with a shareable `#article/<id>` hash) so Back dismisses the story instead of leaving the site; **Next story →** replaces that entry (Back always returns to the cover), in-app close consumes it (no double-Back), and a real Back press is detected by the entry state so it never pops twice. Wired into `EditionHome.tsx` and `SavedLibrary.tsx`; emits `reader_closed` (`{ via: control | history }`). `e2e/reader-history.spec.ts` adds 3 tests × 2 viewports — 98/98 green.

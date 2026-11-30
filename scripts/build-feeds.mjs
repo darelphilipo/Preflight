@@ -7,6 +7,7 @@ import { Readability } from "@mozilla/readability";
 import createDOMPurify from "dompurify";
 import sharp from "sharp";
 import { cleanArticleHtml, stripBoilerplateText, stripTags } from "./feed-cleanup.mjs";
+import { describeImagePipeline, IMAGE_MAX_WIDTH_PX } from "./image-budget.mjs";
 
 const ROOT = process.cwd();
 const FEEDS_FILE = path.join(ROOT, "feeds.json");
@@ -160,10 +161,13 @@ async function downloadAndCompressImage(imgUrl, maxWidthPx, budgetState) {
     const rawBuf = Buffer.from(await res.arrayBuffer());
     if (rawBuf.byteLength < 1024) return null;
 
+    // T5b-d: one shared, tightened pipeline (640px / quality 62) so the
+    // builder and `e2e/image-budget.spec.ts` can never disagree.
+    const pipeline = describeImagePipeline(maxWidthPx);
     const outBuf = await sharp(rawBuf)
       .rotate()
-      .resize({ width: maxWidthPx, withoutEnlargement: true })
-      .webp({ quality: 75 })
+      .resize(pipeline.resize)
+      .webp(pipeline.webp)
       .toBuffer();
 
     if (budgetState.usedBytes + outBuf.byteLength > budgetState.maxBytes) return null;
@@ -279,7 +283,7 @@ async function main() {
           const localized = await localizeImages(
             cleanHtml,
             link,
-            config.maxImageWidthPx || 800,
+            config.maxImageWidthPx || IMAGE_MAX_WIDTH_PX,
             budgetState
           );
 
