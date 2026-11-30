@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   CheckCircle2,
@@ -20,7 +20,8 @@ import {
 } from "../db/preflightDb";
 import { trackEvent } from "../lib/analytics";
 import { formatBytes } from "../lib/format";
-import { clearCachedEdition } from "../lib/localData";import {
+import { clearCachedEdition } from "../lib/localData";
+import {
   MAX_PACK_BYTES,
   fetchCatalogIndex,
   packEdition,
@@ -228,6 +229,10 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   const [storedBytes, setStoredBytes] = useState(0);
   const [clearing, setClearing] = useState(false);
   const [clearMessage, setClearMessage] = useState<string | null>(null);
+  // Clearing a packed edition is destructive, so it takes a second tap. The
+  // timer disarms the confirm if the traveller walks away mid-thought.
+  const [confirmingClear, setConfirmingClear] = useState(false);
+  const clearConfirmTimer = useRef<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -381,8 +386,29 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     setDirty(true);
   }, []);
 
+  // A confirm prompt must never outlive the card; cleanup also keeps a
+  // navigation from firing a setState on an unmounted component.
+  useEffect(() => {
+    return () => {
+      if (clearConfirmTimer.current) window.clearTimeout(clearConfirmTimer.current);
+    };
+  }, []);
+
+  const disarmClearEdition = useCallback(() => {
+    if (clearConfirmTimer.current) window.clearTimeout(clearConfirmTimer.current);
+    clearConfirmTimer.current = null;
+    setConfirmingClear(false);
+  }, []);
+
+  const armClearEdition = useCallback(() => {
+    setConfirmingClear(true);
+    if (clearConfirmTimer.current) window.clearTimeout(clearConfirmTimer.current);
+    clearConfirmTimer.current = window.setTimeout(() => setConfirmingClear(false), 5_000);
+  }, []);
+
   const handleClearEdition = useCallback(async () => {
     if (clearing) return;
+    disarmClearEdition();
     setClearing(true);
 
     try {
@@ -415,7 +441,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     } finally {
       setClearing(false);
     }
-  }, [clearing]);
+  }, [clearing, disarmClearEdition]);
 
   const handlePack = useCallback(async () => {
     if (state === "packing" || selectedTopics.length === 0) return;
@@ -427,6 +453,10 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     setState("packing");
     setResult(null);
     setProgress(null);
+    // Any "Freed …" receipt belongs to the last clear, not this pack. Remove it
+    // the moment a new download starts so two status lines never compete.
+    setClearMessage(null);
+    disarmClearEdition();
     setMessage("Preparing your edition…");
 
     try {
@@ -473,7 +503,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       setState("error");
       setMessage(error instanceof Error ? error.message : "Could not pack this edition.");
     }
-  }, [state, selectedTopics, flightMinutes, imageMode, isOnline]);
+  }, [state, selectedTopics, flightMinutes, imageMode, isOnline, disarmClearEdition]);
 
   const catalogSummary = catalog
     ? `${catalog.topics.length} ${plural(
@@ -494,7 +524,11 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   const storagePercent = Math.min(100, Math.round((usedBytes / MAX_PACK_BYTES) * 100));
   const missingImages = result ? result.totalImages - result.verifiedImageCount : 0;
   // A choice change (or Repack) retires the CTA until the next verified pack.
-  const showPacked = !isPacking && !dirty && packed !== null;
+  // Wait until the catalog read has settled too: otherwise a returning traveller
+  // sees "Flight ready …" beside "Reading the catalog…" for a frame, which reads
+  // like two contradictory states.
+  const catalogSettled = catalog !== null || catalogFailed;
+  const showPacked = !isPacking && !dirty && packed !== null && catalogSettled;
 
   return (
     <section aria-labelledby="preflight-heading" className="space-y-6">
@@ -772,20 +806,47 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
             <p className="text-[0.72rem] leading-relaxed text-muted">
               Bookmarked stories stay on the device when you clear the edition.
             </p>
-            <button
-              type="button"
-              data-testid="clear-edition"
-              onClick={() => void handleClearEdition()}
-              disabled={clearing}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-2 text-[0.72rem] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {clearing ? (
-                <Loader2 className="size-3.5 animate-spin" aria-hidden />
-              ) : (
-                <Trash2 className="size-3.5" aria-hidden />
-              )}
-              {clearing ? "Clearing…" : "Clear cached edition"}
-            </button>
+            {confirmingClear ? (
+              <span className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  data-testid="clear-edition"
+                  onClick={() => void handleClearEdition()}
+                  disabled={clearing}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-accent bg-accent px-3 py-2 text-[0.72rem] font-semibold text-accent-ink transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {clearing ? (
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                  ) : (
+                    <Trash2 className="size-3.5" aria-hidden />
+                  )}
+                  {clearing ? "Clearing…" : "Confirm clear?"}
+                </button>
+                <button
+                  type="button"
+                  data-testid="clear-edition-cancel"
+                  onClick={disarmClearEdition}
+                  className="rounded-full px-2 py-2 text-[0.72rem] font-semibold text-muted underline decoration-line underline-offset-4 transition-colors hover:text-ink"
+                >
+                  Cancel
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                data-testid="clear-edition"
+                onClick={armClearEdition}
+                disabled={clearing}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-2 text-[0.72rem] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {clearing ? (
+                  <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                ) : (
+                  <Trash2 className="size-3.5" aria-hidden />
+                )}
+                {clearing ? "Clearing…" : "Clear cached edition"}
+              </button>
+            )}
           </div>
 
           {clearMessage && (

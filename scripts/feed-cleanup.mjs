@@ -58,6 +58,44 @@ export function stripTags(html) {
 }
 
 /**
+ * Decode HTML entities, including the double-encoded ones some publishers emit.
+ *
+ * A feed can hand us `Alaska&amp;#039;s`, which one pass turns into
+ * `Alaska&#039;s` — still visibly broken in a title or card. Two passes are
+ * enough for real-world double encoding and stop as soon as the text settles,
+ * so an ordinary `Tom &amp; Jerry` is decoded exactly once.
+ */
+export function decodeEntities(value) {
+  if (!value) return "";
+  let out = String(value);
+
+  for (let pass = 0; pass < 2; pass += 1) {
+    const decoded =
+      new JSDOM(`<!doctype html><body>${out}</body>`).window.document.body.textContent || "";
+    if (decoded === out) break;
+    out = decoded;
+  }
+
+  return out;
+}
+
+/* Aeon closes every excerpt with "- by <Author> Read on Aeon". It is publisher
+ * chrome, not the story's own words, so it must never reach a card preview. */
+const AEON_BYLINE_SUFFIX = /\s*(?:[-–—|·]\s*)?by\s+.+?\s+read\s+on\s+aeon\s*$/i;
+const AEON_SOURCE_SUFFIX = /\s*(?:[-–—|·]\s*)?read\s+on\s+aeon\s*$/i;
+
+/** Remove trailing publisher/attribution chrome from an excerpt or preview. */
+export function stripExcerptChrome(value) {
+  return String(value ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(AEON_BYLINE_SUFFIX, "")
+    .replace(AEON_SOURCE_SUFFIX, "")
+    .replace(/\s*[-–—|·:,;]\s*$/, "")
+    .trim();
+}
+
+/**
  * Remove publisher chrome that leads a text run.
  *
  * Applied repeatedly so "Skip to main content Skip to main content…" (which

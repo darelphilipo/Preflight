@@ -6,7 +6,13 @@ import { JSDOM } from "jsdom";
 import { Readability } from "@mozilla/readability";
 import createDOMPurify from "dompurify";
 import sharp from "sharp";
-import { cleanArticleHtml, stripBoilerplateText, stripTags } from "./feed-cleanup.mjs";
+import {
+  cleanArticleHtml,
+  decodeEntities,
+  stripBoilerplateText,
+  stripExcerptChrome,
+  stripTags,
+} from "./feed-cleanup.mjs";
 import { describeImagePipeline, IMAGE_MAX_WIDTH_PX } from "./image-budget.mjs";
 
 const ROOT = process.cwd();
@@ -33,11 +39,6 @@ const PROMO_PATTERNS = [
   /\b(may earn a commission|affiliate links?)\b/i,
 ];
 
-function decodeEntities(str) {
-  if (!str) return "";
-  return new JSDOM(`<!doctype html><body>${str}</body>`).window.document.body.textContent || "";
-}
-
 function looksPromotional(title, url, text) {
   if (/\/(videos?|tv-shows?|programmes?|live)\//i.test(url || "")) return true;
   const hay = `${title || ""} ${(text || "").slice(0, 1200)}`;
@@ -55,17 +56,6 @@ function looksLikeNavDump(html, plainText) {
   if (linkWords / totalWords > 0.45) return true;
   if (/^(1\.\s*)?home\b/i.test((plainText || "").trim())) return true;
   return false;
-}
-
-function cleanBoilerplate(text) {
-  return decodeEntities(text)
-    .replace(/^skip to (main )?content\s*/i, "")
-    .replace(/the post .*? first appeared on .*?\.$/i, "")
-    .replace(/\s*-\s*by\s+.+?\s+read on aeon\s*$/i, "")
-    .replace(/\bhide caption\b/gi, "")
-    .replace(/recommended stories\s*list of \d+ items[\s\S]*?end of list/gi, "")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 const xmlParser = new XMLParser({
@@ -279,9 +269,13 @@ async function main() {
             extractText(item.summary);
 
           // The feed's own subtitle. Kept only for de-duplication and the card
-          // excerpt — a full-article description is not a subtitle.
-          const dekText = stripBoilerplateText(
-            stripTags(extractText(item.description) || extractText(item.summary) || "")
+          // excerpt — a full-article description is not a subtitle. Entities are
+          // decoded (twice when needed) and Aeon's "Read on Aeon" footer is
+          // removed before it can become the preview a traveller sees.
+          const dekText = stripExcerptChrome(
+            stripBoilerplateText(
+              decodeEntities(stripTags(extractText(item.description) || extractText(item.summary) || ""))
+            )
           );
 
           const skipFullFetch = feed.id === "xkcd";
@@ -300,7 +294,9 @@ async function main() {
             budgetState
           );
 
-          const plainText = stripBoilerplateText(stripTags(localized.html));
+          const plainText = stripExcerptChrome(
+            stripBoilerplateText(decodeEntities(stripTags(localized.html)))
+          );
           const wordCount = plainText.split(/\s+/).filter(Boolean).length;
           const hasComicImage = feed.id === "xkcd" && localized.imageUrls.length > 0;
           if (hasComicImage) {

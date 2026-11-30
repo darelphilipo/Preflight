@@ -10,3 +10,18 @@ export function formatBytes(bytes: number): string {
   const megabytes = bytes / (1024 * 1024);
   return `${megabytes < 10 ? megabytes.toFixed(1) : Math.round(megabytes)} MB`;
 }
+
+const utf8 = new TextEncoder();
+
+/**
+ * UTF-8 size of a stored string.
+ *
+ * The packer writes a story body to IndexedDB and the cache clearer reads the
+ * same body back, so both must measure it with this one helper. Otherwise the
+ * "MB offline" figure and the "Freed …" receipt could disagree by a rounding
+ * quirk and make the app look like it lost (or invented) storage.
+ */
+export function textByteLength(value: string | null | undefined): number {
+  if (!value) return 0;
+  return utf8.encode(value).byteLength;
+}

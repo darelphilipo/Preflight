@@ -39,6 +39,9 @@ async function openPackedEdition(page: Page): Promise<void> {
 async function clearEdition(page: Page): Promise<void> {
   await primaryNav(page).getByRole("button", { name: "Pre-Flight" }).click();
   await expect(page.getByTestId("storage-meter")).toBeVisible();
+  // Clearing is destructive: the first tap only arms the confirm.
+  await page.getByTestId("clear-edition").click();
+  await expect(page.getByTestId("clear-edition")).toHaveText("Confirm clear?");
   await page.getByTestId("clear-edition").click();
   await expect(page.getByTestId("clear-edition-status")).toContainText("Freed");
 }

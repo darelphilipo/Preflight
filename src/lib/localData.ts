@@ -1,5 +1,6 @@
 import { db } from "../db/preflightDb";
 import { CATALOG_CACHE_NAME, IMAGE_CACHE_NAME } from "./flightPacker";
+import { textByteLength } from "./format";
 
 /**
  * T5b-b — Reclaiming the device's storage.
@@ -16,9 +17,11 @@ import { CATALOG_CACHE_NAME, IMAGE_CACHE_NAME } from "./flightPacker";
  *    the traveller's accessibility choices.
  *
  * Both are pure device operations: no network, and every failure degrades to a
- * no-op instead of throwing into a render path. `freedBytes` is measured from
- * the bytes actually about to leave the device (Cache Storage blobs + stored
- * HTML), not from the packer's estimate, so the copy can be honest.
+ * no-op instead of throwing into a render path. `freedBytes` measures exactly
+ * the two things the boarding card's "MB offline" figure counts — the stored
+ * story bodies in IndexedDB plus the verified images in Cache Storage — so the
+ * "Freed …" receipt and the meter can never disagree. The catalog JSON cache is
+ * a rebuild cache, not part of the edition, so it is cleared but not reported.
  */
 
 export interface ClearResult {
@@ -52,10 +55,9 @@ async function cacheBytes(name: string): Promise<number> {
   }
 }
 
-async function measureCaches(): Promise<number> {
-  let total = 0;
-  for (const name of CACHE_NAMES) total += await cacheBytes(name);
-  return total;
+/** Only the edition's images count toward the figure the meter shows. */
+async function imageCacheBytes(): Promise<number> {
+  return cacheBytes(IMAGE_CACHE_NAME);
 }
 
 async function deleteCaches(): Promise<void> {
@@ -71,8 +73,7 @@ async function deleteCaches(): Promise<void> {
 }
 
 function htmlBytes(html: string | undefined): number {
-  if (!html) return 0;
-  return new TextEncoder().encode(html).byteLength;
+  return textByteLength(html);
 }
 
 /**
@@ -84,7 +85,7 @@ function htmlBytes(html: string | undefined): number {
  * shows "Your magazine lands here.") and both Cache Storage buckets are wiped.
  */
 export async function clearCachedEdition(): Promise<ClearResult> {
-  let freedBytes = await measureCaches();
+  let freedBytes = await imageCacheBytes();
   let keptBookmarks = 0;
 
   try {
@@ -136,7 +137,7 @@ export async function clearCachedEdition(): Promise<ClearResult> {
  * flip a traveller back to Light theme or re-enable analytics they turned off.
  */
 export async function resetAllLocalData(): Promise<ClearResult> {
-  let freedBytes = await measureCaches();
+  let freedBytes = await imageCacheBytes();
 
   try {
     const contents = await db.articleContent.toArray();
