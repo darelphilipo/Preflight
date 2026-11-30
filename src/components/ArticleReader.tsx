@@ -9,6 +9,7 @@ import {
   ArrowRight,
   Bookmark,
   Coffee,
+  Highlighter,
   Minus,
   MoonStar,
   Plus,
@@ -17,6 +18,11 @@ import {
 } from "lucide-react";
 import { getPreference, setPreference, type FontFamily } from "../db/preflightDb";
 import { trackEvent } from "../lib/analytics";
+import {
+  MAX_HIGHLIGHT_NOTE_CHARS,
+  addHighlight,
+  normalizeHighlightText,
+} from "../lib/highlights";
 import {
   queueLink,
   saveScrollProgress,
@@ -50,6 +56,8 @@ const COMPLETE_AT = 0.9;
 const MIN_FONT_SIZE = 16;
 const MAX_FONT_SIZE = 22;
 const TOAST_MS = 4_000;
+/** Mobile selection handles settle a beat after the finger lifts. */
+const SELECTION_SETTLE_MS = 120;
 
 const THEME_CYCLE: { id: Theme; label: string; icon: LucideIcon }[] = [
   { id: "light", label: "Light", icon: Sun },
@@ -141,6 +149,8 @@ export default function ArticleReader({
   const restored = useRef(false);
   const completed = useRef(false);
   const opened = useRef<string | null>(null);
+  const selectionTimer = useRef<number | null>(null);
+  const noteRef = useRef<HTMLTextAreaElement | null>(null);
 
   const [fontSize, setFontSize] = useState(18);
   const [fontFamily, setFontFamily] = useState<FontFamily>("serif");
@@ -148,6 +158,11 @@ export default function ArticleReader({
   const [barHidden, setBarHidden] = useState(false);
   const [bookmarked, setBookmarked] = useState(story.article.isBookmarked);
   const [toast, setToast] = useState<string | null>(null);
+  // T6b: the passage currently selected inside the story body, if any.
+  const [pendingHighlight, setPendingHighlight] = useState<string | null>(null);
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const [savingHighlight, setSavingHighlight] = useState(false);
 
   const articleId = story.article.id;
   const topicId = content?.topicId ?? story.article.topicId;
@@ -203,6 +218,93 @@ export default function ArticleReader({
       if (toastTimer.current) window.clearTimeout(toastTimer.current);
     };
   }, []);
+
+  /**
+   * T6b — capture the passage under the traveller's selection.
+   *
+   * Only a selection fully inside the sanitized story body counts: dragging the
+   * finger across the toolbar or the headline must never offer to "highlight"
+   * chrome. Whitespace normalisation lives in `src/lib/highlights.ts`, so the
+   * pill preview and the stored row always agree.
+   */
+  const readSelection = useCallback((): string | null => {
+    const root = bodyRef.current;
+    const selection = window.getSelection();
+    if (!root || !selection || selection.isCollapsed) return null;
+
+    const { anchorNode, focusNode } = selection;
+    if (
+      !anchorNode ||
+      !focusNode ||
+      !root.contains(anchorNode) ||
+      !root.contains(focusNode)
+    ) {
+      return null;
+    }
+
+    return normalizeHighlightText(selection.toString()) || null;
+  }, []);
+
+  const captureSelection = useCallback(() => {
+    const text = readSelection();
+    if (!text) return;
+    setPendingHighlight((current) => (current === text ? current : text));
+  }, [readSelection]);
+
+  // `selectionchange` covers long-press handles on touch and Shift+arrows on a
+  // keyboard. It fires many times while a selection settles, so it is debounced
+  // — and it only ever *adds* a pending highlight, because tapping the pill
+  // collapses the selection but must not remove the passage that was captured.
+  useEffect(() => {
+    const onSelectionChange = () => {
+      if (selectionTimer.current) window.clearTimeout(selectionTimer.current);
+      selectionTimer.current = window.setTimeout(captureSelection, SELECTION_SETTLE_MS);
+    };
+
+    document.addEventListener("selectionchange", onSelectionChange);
+    return () => {
+      document.removeEventListener("selectionchange", onSelectionChange);
+      if (selectionTimer.current) window.clearTimeout(selectionTimer.current);
+    };
+  }, [captureSelection]);
+
+  useEffect(() => {
+    if (composerOpen) noteRef.current?.focus();
+  }, [composerOpen]);
+
+  const closeComposer = useCallback(() => {
+    setComposerOpen(false);
+    setNote("");
+  }, []);
+
+  const saveHighlight = useCallback(async () => {
+    if (!pendingHighlight || savingHighlight) return;
+
+    setSavingHighlight(true);
+    const saved = await addHighlight({
+      articleId,
+      text: pendingHighlight,
+      note,
+    });
+    setSavingHighlight(false);
+
+    if (!saved) {
+      showToast("This device could not save that highlight.");
+      return;
+    }
+
+    setComposerOpen(false);
+    setNote("");
+    setPendingHighlight(null);
+    window.getSelection()?.removeAllRanges();
+    showToast("Highlight saved");
+    // Length and presence of a note only — the quoted text never leaves the device.
+    void trackEvent("highlight_created", {
+      topicId,
+      textLength: saved.text.length,
+      hasNote: Boolean(saved.note),
+    });
+  }, [pendingHighlight, savingHighlight, articleId, note, showToast, topicId]);
 
   /**
    * P0 — lock the page behind the overlay.
@@ -522,6 +624,7 @@ export default function ArticleReader({
             ref={bodyRef}
             data-testid="reader-body"
             onClick={handleBodyClick}
+            onPointerUp={captureSelection}
             className="reader-body mt-5"
             style={{
               fontSize: `${fontSize}px`,
@@ -575,6 +678,93 @@ export default function ArticleReader({
         >
           {toast}
         </p>
+      )}
+
+      {/* T6b — a kept passage. The pill appears only while text inside the story
+          body is selected, and it stays tappable after the browser collapses
+          that selection underneath it. */}
+      {pendingHighlight && !composerOpen && (
+        <button
+          type="button"
+          data-testid="highlight-pill"
+          onClick={() => setComposerOpen(true)}
+          className="absolute inset-x-4 bottom-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] z-30 mx-auto flex max-w-sm items-center gap-2 rounded-full border border-line bg-ink px-4 py-2.5 text-left text-canvas shadow-lg"
+        >
+          <Highlighter className="size-4 shrink-0 text-accent" aria-hidden />
+          <span className="min-w-0 flex-1 truncate text-[0.8rem] font-medium">
+            {pendingHighlight}
+          </span>
+          <span className="shrink-0 text-[0.64rem] font-semibold uppercase tracking-[0.12em] text-canvas/70">
+            Highlight
+          </span>
+        </button>
+      )}
+
+      {/* The composer belongs to the reader, so Escape here must only close it. */}
+      {pendingHighlight && composerOpen && (
+        <div
+          role="group"
+          aria-label="Save highlight"
+          data-testid="highlight-composer"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              closeComposer();
+            }
+          }}
+          className="absolute inset-x-0 bottom-0 z-40 border-t border-line bg-surface px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] shadow-2xl"
+        >
+          <div className="mx-auto w-full max-w-[40rem]">
+            <p className="text-[0.62rem] font-semibold uppercase tracking-[0.14em] text-muted">
+              Save highlight
+            </p>
+            <blockquote
+              data-testid="highlight-preview"
+              className="mt-2 max-h-24 overflow-y-auto border-l-2 border-accent pl-3 font-serif text-[0.92rem] leading-relaxed text-ink"
+            >
+              {pendingHighlight}
+            </blockquote>
+
+            <label
+              htmlFor="highlight-note"
+              className="mt-3 block text-[0.66rem] font-semibold uppercase tracking-[0.12em] text-muted"
+            >
+              Note (optional)
+            </label>
+            <textarea
+              id="highlight-note"
+              ref={noteRef}
+              data-testid="highlight-note"
+              value={note}
+              rows={2}
+              maxLength={MAX_HIGHLIGHT_NOTE_CHARS}
+              onChange={(event) => setNote(event.target.value)}
+              placeholder="Why this stayed with you"
+              className="mt-1 w-full resize-none rounded-xl border border-line bg-canvas px-3 py-2 text-[0.9rem] text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            />
+
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                data-testid="cancel-highlight"
+                onClick={closeComposer}
+                className="min-h-11 flex-1 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-muted"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                data-testid="confirm-highlight"
+                onClick={() => void saveHighlight()}
+                disabled={savingHighlight}
+                className="min-h-11 flex-1 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-accent-ink transition-opacity hover:opacity-90 disabled:opacity-50"
+              >
+                Save highlight
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Four controls, and nothing else. Hides on the way down the page — and

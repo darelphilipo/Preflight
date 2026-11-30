@@ -9,14 +9,18 @@
 
 ## In Progress
 
-_(none — next up is T6b)_
+_(none — next up is T6b-b)_
 
 ## Queue
 
-- [ ] **T6b — Highlights & Notes, Markdown Export & iOS Guardrail**
-  - **Goal:** Finish T6: keep the passage that mattered, get it off the device, and stop iOS evicting the edition.
-  - **Scope:** Passage-selection highlight capture (with optional note) in `ArticleReader.tsx` → `highlights` table; render highlights in `SavedLibrary.tsx` with delete; one-tap **Export to Markdown** / **Copy** of every bookmark + highlight + queued link; dismissible iOS Safari **Share → Add to Home Screen** persistence tip (persisted dismissal preference).
-  - **Acceptance:** Mobile & desktop Playwright tests verify highlight creation, Markdown export content and the iOS tip dismissal; `README.md` updated.
+- [ ] **T6b-b — Saved Highlights List, Delete & Markdown Export (`src/components/SavedLibrary.tsx`, `src/lib/saved.ts`)**
+  - **Goal:** Get the kept passages and everything else off the device in a portable Markdown file.
+  - **Scope:** Render highlights (with their note and source story) in the Saved tab with one-tap delete; a **Export to Markdown** / **Copy** action that assembles every bookmark + highlight + queued link into one Markdown document (download + clipboard), emitting `highlights_exported` (`{ bookmarks, highlights, links, format }`).
+  - **Acceptance:** Mobile & desktop Playwright tests verify the highlight list, delete, and that the exported Markdown contains the bookmark title, highlight quote and link host.
+- [ ] **T6b-c — iOS Add-to-Home-Screen Persistence Tip (`src/components/SavedLibrary.tsx`, `src/components/PreflightSetup.tsx`)**
+  - **Goal:** Stop iOS Safari quietly evicting the edition after seven days of non-use.
+  - **Scope:** A dismissible **Share → Add to Home Screen** tip shown only on iOS Safari outside standalone mode, with a persisted `iosTipDismissed` preference, emitting `ios_tip_dismissed`.
+  - **Acceptance:** Mobile & desktop Playwright tests verify the tip's dismissal persists across reload (and that the tip is absent on a non-iOS user agent).
 
 - [ ] **T7 — Full Airplane-Mode End-to-End Regression Pack (`e2e/airplane-mode.spec.ts`)**
   - **Goal:** Guarantee real browser airplane-mode survival across both viewports.
@@ -73,6 +77,7 @@ _(none — next up is T6b)_
   - **Acceptance:** Mobile (`390x844`) & desktop (`1280x800`) Playwright tests verify opening Wind Down, switching soundscapes, setting timer, dimming screen, closing cleanly with zero console errors or overflow; `npm run build` and `npm run test:e2e` pass; `CONTEXT.md` + `README.md` updated.
 
 ## Done
+- [x] **T6b-a — Passage Highlight Capture in the Cabin Reader:** `src/lib/highlights.ts` (`normalizeHighlightText` / `normalizeHighlightNote` / `addHighlight`, 500 / 400 char clamps, blocked storage returns `null`) writes the `highlights` table; `ArticleReader.tsx` captures a selection that is fully inside `reader-body` (pointerup + debounced `selectionchange`), shows a floating `highlight-pill`, and opens `highlight-composer` with an optional note whose Escape closes only the composer; emits `highlight_created` (`{ topicId, textLength, hasNote }`, never the quoted text) and adds `e2e/highlights.spec.ts` (2 tests × 2 viewports) — 128/128 green.
 - [x] **Issue — Browser/Android Back across all views:** Tabs are now real history entries (`#preflight` / `#edition` / `#saved` via `src/lib/historyRouting.ts`), so tapping a bottom tab or **Open Magazine** pushes an entry and Back returns to the previous tab instead of exiting; the Edition search bar owns `#edition/search` (`src/lib/useSearchHistory.ts`) so Back dismisses search first and the X control consumes its own entry; reader entries carry `preflightTab` in `history.state`, so closing a story lands on `#edition` or `#saved`, and refreshing/deep-linking a tab hash restores that tab; emits `tab_selected` (`{ tab }`) and adds `e2e/history-routing.spec.ts` (5 tests × 2 viewports) — 124/124 green.
 - [x] **T5b-d — Tighter Offline Image Budget:** Catalog photos are now encoded at 640px / `webp({ quality: 62, effort: 6, smartSubsample: true })` through a shared, side-effect-free `scripts/image-budget.mjs` helper (feed config can ask for smaller images but never wider than 640), so more verified stories fit inside the same 45 MB flight download. `e2e/image-budget.spec.ts` adds 2 tests × 2 viewports that assert the builder uses the tightened options and that a deterministic synthetic photo really encodes smaller than the old 800px/quality-75 pipeline — 114/114 green.
 - [x] **T5b-c — Full-Card Tap Targets & Story Thumbnails:** Every story card in `EditionHome.tsx` is now one tap target — a transparent stretched `<button>` (`open-<id>`, `aria-label="Read <title>"`) sits above the text and below a raised `z-20` **Mark read** control (which `stopPropagation`s), so tapping anywhere on the card opens the reader while Mark read still toggles in place, and Enter/Space work natively. Cards render a right-aligned `76x76` rounded `object-cover` thumbnail from the packer-verified `heroImage` (`thumb-<id>`), omitted entirely for image-lite packs. `e2e/story-cards.spec.ts` adds 4 tests × 2 viewports (tap + Enter/Space open, Mark read isolation, square verified thumbnail, image-lite text fallback) — 110/110 green.
