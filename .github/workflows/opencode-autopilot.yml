@@ -149,7 +149,15 @@ jobs:
           git clean -fd .github/workflows/ 2>/dev/null || true
           git add -A
             git commit -m "feat(opencode): autonomous run #${{ github.run_number }} (${RUN_DURATION})"
-            git push origin main
+            if git pull --rebase origin main && git push origin main; then
+              echo "Pushed cleanly to main"
+            else
+              git rebase --abort 2>/dev/null || true
+              git checkout -B wip/opencode-checkpoint
+              git push -f origin wip/opencode-checkpoint
+              echo "Rebase conflict — saved verified work to wip/opencode-checkpoint"
+              exit 1
+            fi
             echo "pushed=true" >> "$GITHUB_OUTPUT"
           elif [ "$OUTCOME" = "checkpoint" ]; then
             git checkout -B wip/opencode-checkpoint
