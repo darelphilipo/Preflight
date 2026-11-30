@@ -3,6 +3,7 @@ import { Bookmark, Link2, ShieldCheck, Trash2 } from "lucide-react";
 import ArticleReader, { type StoryPatch } from "./ArticleReader";
 import type { EditionStory } from "../lib/edition";
 import { isAnalyticsOptOut, setAnalyticsOptOut, trackEvent } from "../lib/analytics";
+import { useReaderHistory } from "../lib/useReaderHistory";
 import {
   clearQueuedLinks,
   getSavedLibrary,
@@ -115,15 +116,32 @@ export default function SavedLibrary() {
     setReading(story);
   }, []);
 
-  const closeReader = useCallback(() => {
-    setReading(null);
+  const closeReader = useCallback(
+    (via: "control" | "history" = "control") => {
+      setReading(null);
 
-    const trigger = readingTrigger.current;
-    readingTrigger.current = null;
-    if (trigger) requestAnimationFrame(() => trigger.focus());
+      const trigger = readingTrigger.current;
+      readingTrigger.current = null;
+      if (trigger) requestAnimationFrame(() => trigger.focus());
 
-    void refresh();
-  }, [refresh]);
+      void trackEvent("reader_closed", { via });
+      void refresh();
+    },
+    [refresh]
+  );
+
+  // T5b — browser/Android Back closes a saved story too, instead of leaving.
+  const openSavedFromHistory = useCallback(
+    (articleId: string) => {
+      const story = view?.bookmarks.find((entry) => entry.article.id === articleId);
+      if (story) setReading(story);
+    },
+    [view]
+  );
+
+  const closeReaderFromHistory = useCallback(() => closeReader("history"), [closeReader]);
+
+  useReaderHistory(reading?.article.id ?? null, openSavedFromHistory, closeReaderFromHistory);
 
   // One anonymous event per visit: how much is actually being kept. Counts only.
   useEffect(() => {
@@ -491,7 +509,7 @@ export default function SavedLibrary() {
           key={reading.article.id}
           story={reading}
           stories={view?.bookmarks ?? []}
-          onClose={closeReader}
+          onClose={() => closeReader("control")}
           onNavigate={setReading}
           onStoryPatch={patchStory}
         />

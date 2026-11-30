@@ -9,14 +9,24 @@
 
 ## In Progress
 
-_(none — next up is T6b)_
+_(none — next up is T5b-b)_
 
 ## Queue
 
-- [ ] **T5b — Mobile Reading UX Polish & Tighter Image Compression**
-  - **Goal:** Fix Android back-button exits, make article cards full-tap with visual thumbnails, add manual cache clearing, and shrink offline image payload.
-  - **Scope:** (1) Push `#article/<id>` via `history.pushState` when opening `ArticleReader` and handle `popstate` so browser/Android Back returns to `EditionHome` at the preserved scroll position instead of exiting the site. (2) Add a **Clear Cached Edition** button in `PreflightSetup` (wipes cached articles/editions + `preflight-images-v1`/`preflight-catalog-v1` while keeping Bookmarks & Highlights, showing freed MB) and a secondary **Reset All Local Data** option in `SavedLibrary`. (3) Make entire article cards clickable in `EditionHome` (keyboard accessible, `stopPropagation` on Bookmark buttons) and render a clean right-aligned `76x76` rounded `object-cover` thumbnail from `heroImage` (omit cleanly if no image). (4) Tighten `scripts/build-feeds.mjs` to `maxWidthPx: 640` and `webp({ quality: 62, effort: 6, smartSubsample: true })`.
-  - **Acceptance:** Mobile (`390x844`) & desktop (`1280x800`) Playwright tests verify browser Back navigation, full-card tap, thumbnail rendering, and cache clearing; `npm run build` and `npm run test:e2e` pass; `CONTEXT.md` + `README.md` updated.
+- [ ] **T5b-b — One-Tap Cache Clearing (Boarding Card + Saved Library)**
+  - **Goal:** Let a traveller reclaim the 45 MB pack on demand without losing what they kept.
+  - **Scope:** Add a **Clear Cached Edition** button in `PreflightSetup` that wipes `editions` / `articles` / `articleContent` and both `preflight-images-v1` + `preflight-catalog-v1` buckets while keeping Bookmarks, Highlights and `queuedLinks`, and reports the freed MB; add a secondary, two-tap **Reset All Local Data** option in `SavedLibrary`. Emit `cache_cleared` (`{ freedBytes, keptBookmarks }`).
+  - **Acceptance:** Mobile (`390x844`) & desktop (`1280x800`) Playwright tests verify the edition + caches are emptied, bookmarks survive a clear, and the freed-MB copy is honest; `npm run build` and `npm run test:e2e` pass; `CONTEXT.md` + `README.md` updated.
+
+- [ ] **T5b-c — Full-Card Tap Targets & Story Thumbnails (`EditionHome.tsx`)**
+  - **Goal:** Make every story card a single obvious tap, with a real photo to scan by.
+  - **Scope:** Make the whole card open the reader (keyboard accessible, `stopPropagation` on **Mark read**), and render a right-aligned `76x76` rounded `object-cover` thumbnail from the verified `heroImage`, omitted cleanly when the pack has no image.
+  - **Acceptance:** Mobile (`390x844`) & desktop (`1280x800`) Playwright tests verify tapping the card body opens the reader, Enter/Space works from the keyboard, the thumbnail renders for an image pack and disappears for an image-lite one; zero horizontal overflow; `npm run build` and `npm run test:e2e` pass; `CONTEXT.md` + `README.md` updated.
+
+- [ ] **T5b-d — Tighter Offline Image Budget (`scripts/build-feeds.mjs`)**
+  - **Goal:** Fit more verified stories into the same 45 MB ceiling.
+  - **Scope:** Tighten `downloadAndCompressImage()` to `maxWidthPx: 640` and `webp({ quality: 62, effort: 6, smartSubsample: true })`, and prove the payload shrink in a pure helper test rather than by eyeballing the deploy.
+  - **Acceptance:** A spec asserts the compression options are applied (exported constants / pure helper) and the existing packer specs stay green on both viewports; `npm run build` and `npm run test:e2e` pass; `CONTEXT.md` updated.
 
 - [ ] **T6b — Highlights & Notes, Markdown Export & iOS Guardrail**
   - **Goal:** Finish T6: keep the passage that mattered, get it off the device, and stop iOS evicting the edition.
@@ -78,6 +88,7 @@ _(none — next up is T6b)_
   - **Acceptance:** Mobile (`390x844`) & desktop (`1280x800`) Playwright tests verify opening Wind Down, switching soundscapes, setting timer, dimming screen, closing cleanly with zero console errors or overflow; `npm run build` and `npm run test:e2e` pass; `CONTEXT.md` + `README.md` updated.
 
 ## Done
+- [x] **T5b-a — Browser/Android Back Closes the Cabin Reader:** `src/lib/useReaderHistory.ts` gives the full-screen reader one history entry (with a shareable `#article/<id>` hash) so Back dismisses the story instead of leaving the site; **Next story →** replaces that entry (Back always returns to the cover), in-app close consumes it (no double-Back), and a real Back press is detected by the entry state so it never pops twice. Wired into `EditionHome.tsx` and `SavedLibrary.tsx`; emits `reader_closed` (`{ via: control | history }`). `e2e/reader-history.spec.ts` adds 3 tests × 2 viewports — 98/98 green.
 - [x] **Issue #5 — Live UI bug sweep:** Fixed the false airplane-mode flash on cold load (optimistic connectivity probe in `src/lib/useOnlineStatus.ts`, settled by the first catalog response or a real network failure), the double page scrollbar behind the reader (`document.body` scroll lock + scrollbar-width compensation in `ArticleReader.tsx`), the "No story…" flash while a search is in flight (`EditionHome.tsx`), scraper boilerplate/duplicate-lead/dead-widget cleanup (`scripts/feed-cleanup.mjs` wired into `scripts/build-feeds.mjs`), and dynamic chapter counts under Hide read plus `1 STORY` pluralization in `SavedLibrary.tsx`; added `e2e/live-bugs.spec.ts` (5 tests × 2 viewports) — 92/92 green.
 - [x] **Issue (P0 UI/UX & WCAG accessibility):** Fixed all five P0 bugs — Hide-read all-read escape hatch + search focus ring (`EditionHome.tsx`), reader `role="dialog"`/`aria-modal`/initial focus/Escape/focus-restore + exposed progressbar and `inert` hidden toolbar (`ArticleReader.tsx`), retryable storage-error states with a polite Saved loading region, and a two-tap **Clear all** confirm (`SavedLibrary.tsx`); added `e2e/a11y-resilience.spec.ts` (5 tests × 2 viewports) — 82/82 green.
 - [x] **T6a — Saved Library: Bookmarks, Read-After-Landing Links, Reading Stats & Privacy Toggle:** `src/lib/saved.ts` (`getSavedLibrary` joining `articles.isBookmarked` + `articleContent`, the `queuedLinks` queue, the `highlights` count and `getLocalStats`, all degrading to an empty library on blocked storage) backs a real `SavedLibrary.tsx`: bookmarked stories that reopen in the cabin reader and can be unbookmarked, the **Read After Landing** queue (host only, one-tap remove / clear all), an on-device **Reading moments** card, and an **Anonymous analytics** opt-out switch that survives reload and stops queueing immediately. Emits `saved_opened` / `saved_bookmark_removed` / `queued_link_removed` / `queued_links_cleared` / `analytics_optout_changed`; `e2e/saved-library.spec.ts` adds 3 tests × 2 viewports — 72/72 green.

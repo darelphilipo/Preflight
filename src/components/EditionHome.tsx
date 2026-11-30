@@ -13,6 +13,7 @@ import {
   type EditionView,
 } from "../lib/edition";
 import { resolveCatalogUrl } from "../lib/flightPacker";
+import { useReaderHistory } from "../lib/useReaderHistory";
 
 /**
  * T4 — Mode 2: the in-flight magazine cover.
@@ -436,7 +437,7 @@ export default function EditionHome() {
     setReadingId(story.article.id);
   }, []);
 
-  const closeReader = useCallback(() => {
+  const closeReader = useCallback((via: "control" | "history" = "control") => {
     setReadingId(null);
 
     const trigger = readerTrigger.current;
@@ -445,7 +446,22 @@ export default function EditionHome() {
       // The reader unmounts in this commit; focus the trigger on the next frame.
       requestAnimationFrame(() => trigger.focus());
     }
+
+    // How a traveller leaves a story is a real product signal — no title, no URL.
+    void trackEvent("reader_closed", { via });
   }, []);
+
+  /**
+   * T5b — Android/browser Back must close the story, not the app. The hook owns
+   * the history entry; these callbacks just mirror it into `readingId`.
+   */
+  const openStoryFromHistory = useCallback((articleId: string) => {
+    setReadingId(articleId);
+  }, []);
+
+  const closeReaderFromHistory = useCallback(() => closeReader("history"), [closeReader]);
+
+  useReaderHistory(readingId, openStoryFromHistory, closeReaderFromHistory);
 
   const retryLoad = useCallback(() => {
     void trackEvent("load_retried", { surface: "edition" });
@@ -797,7 +813,7 @@ export default function EditionHome() {
           key={readingStory.article.id}
           story={readingStory}
           stories={view.stories}
-          onClose={closeReader}
+          onClose={() => closeReader("control")}
           onNavigate={(next) => setReadingId(next.article.id)}
           onStoryPatch={patchStory}
         />
