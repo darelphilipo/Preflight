@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
+import type {
+  KeyboardEvent as ReactKeyboardEvent,
+  MouseEvent as ReactMouseEvent,
+  ReactNode,
+} from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -52,6 +56,10 @@ const THEME_CYCLE: { id: Theme; label: string; icon: LucideIcon }[] = [
   { id: "sepia", label: "Sepia", icon: Coffee },
   { id: "oled", label: "Cabin dim", icon: MoonStar },
 ];
+
+/** Everything a keyboard user can land on inside the dialog. */
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export type StoryPatch = {
   isRead?: boolean;
@@ -125,6 +133,7 @@ export default function ArticleReader({
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  const dialogRef = useRef<HTMLElement | null>(null);
   const lastTop = useRef(0);
   const progressRef = useRef(0);
   const saveTimer = useRef<number | null>(null);
@@ -281,6 +290,47 @@ export default function ArticleReader({
     }
   }, [progress, articleId, topicId, readMinutes, onStoryPatch, story.article.isRead]);
 
+  // Focus the dialog itself on open: screen readers announce it, and the first
+  // Tab starts inside the story instead of on the page behind the overlay.
+  useLayoutEffect(() => {
+    dialogRef.current?.focus();
+  }, []);
+
+  /**
+   * Keep Tab inside the modal. The reader covers the whole screen, so letting
+   * focus wander onto the cover behind it would be a keyboard dead end.
+   */
+  const handleDialogKeyDown = useCallback((event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Tab") return;
+
+    const node = dialogRef.current;
+    if (!node) return;
+
+    // `[inert]` is skipped: the auto-hidden toolbar must never be tabbable.
+    const focusable = Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+      (element) => element.closest("[inert]") === null && element.getClientRects().length > 0
+    );
+
+    if (focusable.length === 0) {
+      event.preventDefault();
+      return;
+    }
+
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = document.activeElement;
+
+    if (event.shiftKey) {
+      if (active === first || active === node) {
+        event.preventDefault();
+        last.focus();
+      }
+    } else if (active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -353,7 +403,13 @@ export default function ArticleReader({
 
   if (!content) {
     return (
-      <div
+      <section
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Story unavailable"
+        tabIndex={-1}
+        onKeyDown={handleDialogKeyDown}
         data-testid="article-reader"
         className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-canvas px-6 text-center"
       >
@@ -368,18 +424,24 @@ export default function ArticleReader({
         >
           Back to edition
         </button>
-      </div>
+      </section>
     );
   }
 
   return (
     <section
-      data-testid="article-reader"
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
       aria-label={`Reading ${content.title}`}
+      tabIndex={-1}
+      onKeyDown={handleDialogKeyDown}
+      data-testid="article-reader"
       className="fixed inset-0 z-50 flex flex-col bg-canvas text-ink"
     >
-      {/* 2px reading-progress hairline */}
-      <div aria-hidden className="absolute inset-x-0 top-0 z-20 h-0.5 bg-line/50">
+      {/* 2px reading-progress hairline. The track is decorative, but the bar
+          itself must stay in the accessibility tree so progress is announced. */}
+      <div className="absolute inset-x-0 top-0 z-20 h-0.5 bg-line/50">
         <div
           data-testid="reader-progress"
           data-progress={progress.toFixed(3)}
@@ -490,10 +552,13 @@ export default function ArticleReader({
         </p>
       )}
 
-      {/* Four controls, and nothing else. Hides on the way down the page. */}
+      {/* Four controls, and nothing else. Hides on the way down the page — and
+          leaves the tab order entirely while it is off-screen. */}
       <div
         data-testid="reader-bar"
         data-hidden={barHidden ? "true" : "false"}
+        inert={barHidden}
+        aria-hidden={barHidden ? true : undefined}
         className={`absolute inset-x-0 bottom-0 z-20 border-t border-line bg-canvas/95 backdrop-blur-xl transition-transform duration-200 ease-out ${
           barHidden ? "translate-y-full" : "translate-y-0"
         }`}

@@ -45,6 +45,32 @@ function plural(count: number, one: string, many: string): string {
   return count === 1 ? one : many;
 }
 
+/**
+ * "Hide read" is the one control that can empty the edition, so it must stay
+ * reachable from *every* state — including the all-read one. Rendering it here
+ * (instead of only inside the chapter header) is what stops a finished edition
+ * from becoming a dead end.
+ */
+function HideReadSwitch({ hidden, onToggle }: { hidden: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={hidden}
+      data-testid="hide-read"
+      onClick={onToggle}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.7rem] font-semibold transition-colors ${
+        hidden
+          ? "border-accent/50 bg-accent/10 text-accent"
+          : "border-line bg-surface text-muted hover:text-ink"
+      }`}
+    >
+      <EyeOff className="size-3.5" aria-hidden />
+      Hide read
+    </button>
+  );
+}
+
 /** One story card: source, headline, standfirst, reading time, finished flag. */
 function StoryCard({
   story,
@@ -251,6 +277,9 @@ function RepackNotice() {
 export default function EditionHome() {
   const [view, setView] = useState<EditionView | null>(null);
   const [loading, setLoading] = useState(true);
+  // A storage rejection must never leave the traveller on a skeleton forever.
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [activeTopic, setActiveTopic] = useState<string | null>(null);
   const [hideRead, setHideRead] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -260,23 +289,38 @@ export default function EditionHome() {
   // T5: the story currently open in the zero-chrome reader (null = on the cover).
   const [readingId, setReadingId] = useState<string | null>(null);
   const searchInput = useRef<HTMLInputElement | null>(null);
+  // The element that opened the reader, so closing it returns focus there.
+  const readerTrigger = useRef<HTMLElement | null>(null);
   const restoreScrollTo = useRef(editionScrollY);
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
+    setLoadError(false);
 
     void (async () => {
-      const [next, prefs] = await Promise.all([getEditionView(), getPreference("hideRead")]);
-      if (cancelled) return;
-      setView(next);
-      setHideRead(prefs);
-      setLoading(false);
+      try {
+        // E2E seam: `e2e/a11y-resilience.spec.ts` forces this rejection to prove
+        // the retryable error state. A real traveller never sets this global.
+        if (window.__PREFLIGHT_FORCE_STORAGE_ERROR__) {
+          throw new Error("storage unavailable");
+        }
+
+        const [next, prefs] = await Promise.all([getEditionView(), getPreference("hideRead")]);
+        if (cancelled) return;
+        setView(next);
+        setHideRead(prefs);
+      } catch {
+        if (!cancelled) setLoadError(true);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
   // Remember the list position while the traveller is in another tab…
   //
@@ -386,10 +430,27 @@ export default function EditionHome() {
   }, []);
 
   const openStory = useCallback((story: EditionStory) => {
+    // Remember which card opened the reader so focus can come home on close.
+    const active = document.activeElement;
+    readerTrigger.current = active instanceof HTMLElement ? active : null;
     setReadingId(story.article.id);
   }, []);
 
-  const closeReader = useCallback(() => setReadingId(null), []);
+  const closeReader = useCallback(() => {
+    setReadingId(null);
+
+    const trigger = readerTrigger.current;
+    readerTrigger.current = null;
+    if (trigger) {
+      // The reader unmounts in this commit; focus the trigger on the next frame.
+      requestAnimationFrame(() => trigger.focus());
+    }
+  }, []);
+
+  const retryLoad = useCallback(() => {
+    void trackEvent("load_retried", { surface: "edition" });
+    setReloadKey((current) => current + 1);
+  }, []);
 
   const selectChapter = useCallback((topicId: string | null) => {
     setActiveTopic(topicId);
@@ -432,6 +493,38 @@ export default function EditionHome() {
         (activeTopic === null || topicIdOf(story) === activeTopic)
     );
   }, [view, searching, results, hideRead, unread, cover, activeTopic]);
+
+  if (loadError) {
+    return (
+      <section aria-labelledby="edition-heading" className="space-y-4">
+        <div>
+          <p className="eyebrow">Step 02 · Edition</p>
+          <h1
+            id="edition-heading"
+            className="mt-2 font-serif text-[2rem] leading-[1.08] font-semibold tracking-tight text-balance"
+          >
+            This edition could not open.
+          </h1>
+        </div>
+        <p
+          role="status"
+          data-testid="edition-load-error"
+          className="text-[0.95rem] leading-relaxed text-muted"
+        >
+          This device refused to read its local storage, so the magazine cannot be shown right now.
+          Nothing was deleted — try again.
+        </p>
+        <button
+          type="button"
+          data-testid="edition-retry"
+          onClick={retryLoad}
+          className="rounded-full border border-ink bg-ink px-4 py-2 text-sm font-semibold text-canvas transition-opacity hover:opacity-85"
+        >
+          Try again
+        </button>
+      </section>
+    );
+  }
 
   if (loading) {
     return (
@@ -534,8 +627,20 @@ export default function EditionHome() {
         >
           <p className="font-serif text-xl font-semibold">You have read this whole edition.</p>
           <p className="mt-2 text-[0.85rem] leading-relaxed text-muted">
-            Turn off Hide read to look back over it, or pack a fresh one before your next flight.
+            Show the finished stories again, or pack a fresh edition before your next flight.
           </p>
+          {/* Never trap the traveller here: the switch and a direct action both stay on screen. */}
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              data-testid="show-read-stories"
+              onClick={toggleHideRead}
+              className="rounded-full border border-ink bg-ink px-3.5 py-1.5 text-[0.75rem] font-semibold text-canvas transition-opacity hover:opacity-85"
+            >
+              Show read stories
+            </button>
+            <HideReadSwitch hidden={hideRead} onToggle={toggleHideRead} />
+          </div>
         </div>
       ) : (
         <>
@@ -544,21 +649,7 @@ export default function EditionHome() {
           <div>
             <div className="flex items-center justify-between gap-3">
               <h2 className="font-serif text-lg font-semibold">Chapters</h2>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={hideRead}
-                data-testid="hide-read"
-                onClick={toggleHideRead}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.7rem] font-semibold transition-colors ${
-                  hideRead
-                    ? "border-accent/50 bg-accent/10 text-accent"
-                    : "border-line bg-surface text-muted hover:text-ink"
-                }`}
-              >
-                <EyeOff className="size-3.5" aria-hidden />
-                Hide read
-              </button>
+              <HideReadSwitch hidden={hideRead} onToggle={toggleHideRead} />
             </div>
 
             <div
@@ -618,7 +709,7 @@ export default function EditionHome() {
                   aria-label="Search this edition"
                   placeholder="Title, source or topic"
                   onChange={(event) => setQuery(event.target.value)}
-                  className="w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-muted/80"
+                  className="w-full min-w-0 rounded-sm bg-transparent text-sm placeholder:text-muted/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 />
                 <button
                   type="button"

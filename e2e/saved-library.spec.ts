@@ -140,7 +140,11 @@ test.describe("saved library", () => {
     expect(dropped.props).toMatchObject({ host: "example.com" });
     expect(JSON.stringify(dropped.props)).not.toContain("/report/");
 
-    // Clear all empties the queue in one tap.
+    // Clear all is destructive, so it asks once before wiping the queue.
+    await page.getByTestId("clear-links").click();
+    await expect(page.getByTestId("clear-links")).toHaveText("Confirm clear?");
+    await expect(page.getByTestId("queued-links").locator("li")).toHaveCount(1);
+
     await page.getByTestId("clear-links").click();
     await expect(page.getByTestId("queued-links")).toHaveCount(0);
     await expect(page.getByTestId("queued-links-empty")).toBeVisible();
