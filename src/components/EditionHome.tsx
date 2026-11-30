@@ -14,6 +14,7 @@ import {
 } from "../lib/edition";
 import { resolveCatalogUrl } from "../lib/flightPacker";
 import { useReaderHistory } from "../lib/useReaderHistory";
+import { useSearchHistory } from "../lib/useSearchHistory";
 
 /**
  * T4 — Mode 2: the in-flight magazine cover.
@@ -517,6 +518,13 @@ export default function EditionHome() {
     setResults([]);
     setSearchSettled(false);
   }, []);
+
+  /**
+   * Issue fix — Back dismisses the search bar before it leaves the Edition (and
+   * the site). The hook owns the `#edition/search` entry; these callbacks mirror
+   * it into `searchOpen`, exactly like the reader's history contract.
+   */
+  useSearchHistory(searchOpen, openSearch, closeSearch);
 
   const searching = searchOpen && query.trim().length > 0;
 

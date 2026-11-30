@@ -7,8 +7,12 @@ import SavedLibrary from "./components/SavedLibrary";
 import { useOnlineStatus } from "./lib/useOnlineStatus";
 import { flushAnalytics, isStandalone, trackEvent } from "./lib/analytics";
 import { readStoredTheme } from "./lib/theme";
-
-type TabId = "preflight" | "edition" | "saved";
+import {
+  pushTab,
+  resolveTab,
+  syncTabEntry,
+  type TabId,
+} from "./lib/historyRouting";
 
 const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: "preflight", label: "Pre-Flight", icon: PlaneTakeoff },
@@ -23,13 +27,47 @@ const VIEWS: Record<TabId, ComponentType> = {
 };
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<TabId>("preflight");
+  // Issue fix: the tab lives in the URL (`#preflight` / `#edition` / `#saved`),
+  // so browser/Android Back moves between tabs instead of leaving the site.
+  const [activeTab, setActiveTab] = useState<TabId>(() => resolveTab());
   const isOnline = useOnlineStatus();
   const ActiveView = VIEWS[activeTab];
   const bootTracked = useRef(false);
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+
+  // The entry we booted on has to know which tab it is, or a later Back press
+  // would land on it with nothing to resolve. This normalises in place (no extra
+  // entry) and preserves `#edition/search` if the page was reloaded there.
+  useEffect(() => {
+    syncTabEntry(activeTabRef.current);
+  }, []);
+
+  // A real Back/Forward press re-reads the tab from the entry the browser landed
+  // on. Reader (`#article/<id>`) and search entries carry the tab in their state,
+  // so landing on either keeps the underlying tab intact.
+  useEffect(() => {
+    const handlePopState = () => setActiveTab(resolveTab());
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  /**
+   * Switch tabs by pushing an entry, so Back returns to the previous tab
+   * (Edition → Pre-Flight) rather than exiting.
+   */
+  const selectTab = useCallback((tab: TabId) => {
+    if (activeTabRef.current === tab) return;
+
+    pushTab(tab);
+    setActiveTab(tab);
+    // Only the tab id — never page content, a story title or a URL.
+    void trackEvent("tab_selected", { tab });
+  }, []);
 
   // T3b: the boarding card hands a packed edition straight to Mode 2.
-  const openMagazine = useCallback(() => setActiveTab("edition"), []);
+  const openMagazine = useCallback(() => selectTab("edition"), [selectTab]);
 
   // T2b: one anonymous `app_opened` per launch, queued locally first. A ref guard
   // keeps React StrictMode's double-mount from double-counting in dev.
@@ -58,6 +96,15 @@ export default function App() {
     <div className="flex min-h-dvh flex-col bg-canvas text-ink">
       <a
         href="#main"
+        onClick={(event) => {
+          // A fragment jump would add a stray history entry that Back has to
+          // walk through. Move focus directly instead; the href stays for no-JS.
+          const main = document.getElementById("main");
+          if (!main) return;
+          event.preventDefault();
+          main.focus();
+          main.scrollIntoView();
+        }}
         className="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:rounded-full focus:bg-ink focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-canvas"
       >
         Skip to content
@@ -97,7 +144,7 @@ export default function App() {
         )}
       </header>
 
-      <main id="main" className="mx-auto w-full max-w-2xl flex-1 px-5 pt-6 pb-32">
+      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-2xl flex-1 px-5 pt-6 pb-32">
         {activeTab === "preflight" ? (
           <PreflightSetup onOpenMagazine={openMagazine} />
         ) : (
@@ -116,7 +163,7 @@ export default function App() {
               <button
                 key={id}
                 type="button"
-                onClick={() => setActiveTab(id)}
+                onClick={() => selectTab(id)}
                 aria-current={isActive ? "page" : undefined}
                 className={`flex flex-1 flex-col items-center gap-1 rounded-2xl px-2 py-2 transition-colors ${
                   isActive ? "text-accent" : "text-muted hover:bg-surface-2 hover:text-ink"
