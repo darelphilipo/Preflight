@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Check, Clock3, EyeOff, Highlighter, Search, X } from "lucide-react";
 import ArticleReader, { type StoryPatch } from "./ArticleReader";
+import PhotoGallery from "./PhotoGallery";
 import { getPreference, setPreference } from "../db/preflightDb";
 import { trackEvent } from "../lib/analytics";
 import {
@@ -1092,6 +1093,12 @@ export default function EditionHome({ onOpenSaved }: { onOpenSaved?: () => void 
           )}
         </>
       )}
+
+      {/* T9b — the back of the magazine. Deliberately outside the cover/list
+          branch: a finished edition still keeps its photo spread. */}
+      <div className="border-t border-line pt-6">
+        <PhotoGallery gallery={view.edition.gallery} />
+      </div>
 
       {readingStory && (
         <ArticleReader

@@ -1,5 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mockCatalog, packAndOpenMagazine, waitForBoardingCard } from "./support/catalogFixture";
+import {
+  mockGalleryCatalog,
+  packAndOpenMagazine,
+  waitForBoardingCard,
+} from "./support/catalogFixture";
 import {
   expectNoErrors,
   expectNoHorizontalOverflow,
@@ -101,7 +105,7 @@ test.describe("airplane mode", () => {
     const errors = watchForErrors(page);
 
     await holdServiceWorker(page);
-    await mockCatalog(page);
+    await mockGalleryCatalog(page);
     await gotoApp(page);
     await waitForBoardingCard(page);
     await packAndOpenMagazine(page);
@@ -112,7 +116,8 @@ test.describe("airplane mode", () => {
     expect(editions[0]).toMatchObject({ status: "ready", articleCount: 3 });
 
     const cachesBefore = await readCachePaths(page);
-    expect(cachesBefore.images).toHaveLength(3);
+    // Three story heroes + the two Wikimedia Commons gallery photos.
+    expect(cachesBefore.images).toHaveLength(5);
     expect(cachesBefore.catalog.length).toBeGreaterThanOrEqual(3);
 
     // … and the shell is in the worker's precache, so a reload can boot alone.
@@ -133,6 +138,31 @@ test.describe("airplane mode", () => {
       return photo.complete && photo.naturalWidth > 0;
     });
     expect(coverLoaded).toBe(true);
+
+    // T9b — the back-of-the-magazine photo spread is on the device too.
+    await page.getByTestId("photo-gallery").scrollIntoViewIfNeeded();
+    const galleryLoaded = await page
+      .getByTestId("gallery-thumb-commons-sunset-over-the-baltic-sea")
+      .evaluate((image) => {
+        const photo = image as HTMLImageElement;
+        return photo.complete && photo.naturalWidth > 0;
+      });
+    expect(galleryLoaded).toBe(true);
+
+    await page.getByTestId("gallery-photo-commons-sunset-over-the-baltic-sea").click();
+    await expect(page.getByTestId("gallery-viewer")).toBeVisible();
+    await expect(page.getByTestId("gallery-viewer-title")).toHaveText(
+      "Sunset over the Baltic Sea"
+    );
+    const viewerLoaded = await page.getByTestId("gallery-viewer-image").evaluate((image) => {
+      const photo = image as HTMLImageElement;
+      return photo.complete && photo.naturalWidth > 0;
+    });
+    expect(viewerLoaded).toBe(true);
+    // In the air there is nowhere for the licence page to go.
+    await expect(page.getByTestId("gallery-commons-link")).toHaveCount(0);
+    await page.getByTestId("gallery-close").click();
+    await expect(page.getByTestId("gallery-viewer")).toHaveCount(0);
 
     // Instant offline search still works with no network.
     await page.getByTestId("search-toggle").click();
