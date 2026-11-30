@@ -17,6 +17,7 @@ import {
   TANGO_PUZZLE_ID,
   boardFromPuzzle,
   decodeTangoBoard,
+  encodeTangoBoard,
   loadPuzzleState,
   savePuzzleState,
 } from "../../lib/puzzles";
@@ -125,7 +126,7 @@ export default function TangoPuzzle() {
     void savePuzzleState({
       id: TANGO_PUZZLE_ID,
       seed: puzzle.seed,
-      cells,
+      board: encodeTangoBoard(cells),
       solved,
     });
   }, [puzzle, cells, solved]);

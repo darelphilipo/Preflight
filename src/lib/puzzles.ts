@@ -6,25 +6,32 @@ import {
   type TangoPuzzle,
   type TangoSymbol,
 } from "./tango";
+import { QUEENS_SIZE, type QueensCell, type QueensPuzzle } from "./queens";
 
 /**
- * T10a-a — on-device puzzle progress.
+ * T10a-a / T10b-a — on-device puzzle progress.
  *
  * A puzzle is played for two minutes on a plane, so its board has to survive a
  * reload and a screen lock exactly like a story's scroll position does. The row
- * is one tiny string per board (`.`, `s`, `m`) keyed by puzzle id, which keeps
- * Dexie writes cheap and makes the stored shape readable in devtools.
+ * is one tiny string per board keyed by puzzle id, which keeps Dexie writes
+ * cheap and makes the stored shape readable in devtools.
  *
- * Every read/write degrades gracefully: blocked storage means the board lives
- * for this session only, never a crash on the Puzzles screen.
+ * Each puzzle owns its own alphabet (Tango: `.`/`s`/`m`, Queens: `.`/`x`/`q`),
+ * but they share one writer: `savePuzzleState()` stores whatever board string
+ * the board component hands it. Every read/write degrades gracefully — blocked
+ * storage means the board lives for this session only, never a crash on the
+ * Puzzles screen.
  */
 
-/** One row per puzzle type — Tango is the first. */
+/** One row per puzzle type. */
 export const TANGO_PUZZLE_ID = "tango";
+export const QUEENS_PUZZLE_ID = "queens";
 
 const EMPTY = ".";
 const SUN_CODE = "s";
 const MOON_CODE = "m";
+const MARK_CODE = "x";
+const CROWN_CODE = "q";
 
 function codeOf(symbol: TangoSymbol): string {
   return symbol === "sun" ? SUN_CODE : MOON_CODE;
@@ -63,6 +70,45 @@ export function boardFromPuzzle(puzzle: TangoPuzzle): TangoCell[] {
   return cells;
 }
 
+function queensCodeOf(cell: QueensCell): string {
+  if (cell === "crown") return CROWN_CODE;
+  if (cell === "mark") return MARK_CODE;
+  return EMPTY;
+}
+
+function queensCellOf(code: string): QueensCell {
+  if (code === CROWN_CODE) return "crown";
+  if (code === MARK_CODE) return "mark";
+  return null;
+}
+
+/** `crown, mark, null…` → `"qx.…"` — always exactly `size * size` characters. */
+export function encodeQueensBoard(cells: QueensCell[], size: number = QUEENS_SIZE): string {
+  return Array.from({ length: size * size }, (_, index) => queensCodeOf(cells[index] ?? null)).join("");
+}
+
+/** The inverse, tolerant of a short/hand-edited row: anything odd reads as empty. */
+export function decodeQueensBoard(
+  raw: string | null | undefined,
+  size: number = QUEENS_SIZE
+): QueensCell[] {
+  const source = typeof raw === "string" ? raw : "";
+
+  return Array.from({ length: size * size }, (_, index) =>
+    queensCellOf(source[index] ?? EMPTY)
+  );
+}
+
+/**
+ * A fresh Queens board: no givens, only the traveller's own notes and crowns.
+ *
+ * (The colour regions are part of the puzzle, not the grid, so they are rebuilt
+ * from the stored seed instead of being stored again.)
+ */
+export function queensBoardFromPuzzle(puzzle: QueensPuzzle): QueensCell[] {
+  return new Array<QueensCell>(puzzle.size * puzzle.size).fill(null);
+}
+
 export async function loadPuzzleState(id: string): Promise<PuzzleStateRow | null> {
   try {
     return (await db.puzzles.get(id)) ?? null;
@@ -76,18 +122,20 @@ export async function loadPuzzleState(id: string): Promise<PuzzleStateRow | null
  *
  * `startedAt` is preserved across saves so the UI can tell a resumed board from
  * a brand-new one, and `solved` is stored rather than re-derived on load: the
- * rules that decide "solved" live in `lib/tango.ts`, not in the database.
+ * rules that decide "solved" live in the puzzle's own engine module, not in the
+ * database. The board string is encoded by the caller (`encodeTangoBoard()` /
+ * `encodeQueensBoard()`), so this writer never needs to know the puzzle type.
  */
 export async function savePuzzleState({
   id,
   seed,
-  cells,
+  board,
   solved,
   now = Date.now(),
 }: {
   id: string;
   seed: string;
-  cells: TangoCell[];
+  board: string;
   solved: boolean;
   now?: number;
 }): Promise<PuzzleStateRow | null> {
@@ -95,7 +143,7 @@ export async function savePuzzleState({
   const row: PuzzleStateRow = {
     id,
     seed,
-    board: encodeTangoBoard(cells),
+    board,
     solved,
     startedAt: existing?.startedAt ?? now,
     updatedAt: now,
