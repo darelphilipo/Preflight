@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "maxTotalImageMB": 38,
   "maxImageWidthPx": 640,
   "curiosity": {
@@ -217,6 +217,60 @@
           "name": "xkcd",
           "url": "https://xkcd.com/rss.xml",
           "maxItems": 4
+        },
+        {
+          "id": "smbc",
+          "name": "SMBC",
+          "url": "https://www.smbc-comics.com/comic/rss",
+          "maxItems": 4
+        },
+        {
+          "id": "existential-comics",
+          "name": "Existential Comics",
+          "url": "https://existentialcomics.com/rss.xml",
+          "maxItems": 3
+        }
+      ]
+    },
+    {
+      "id": "indie",
+      "name": "Indie Web",
+      "minWords": 150,
+      "feeds": [
+        {
+          "id": "kagi-smallweb",
+          "name": "Kagi Small Web",
+          "url": "https://kagi.com/api/v1/smallweb/feed/",
+          "maxItems": 6
+        },
+        {
+          "id": "lobsters",
+          "name": "Lobsters",
+          "url": "https://lobste.rs/rss",
+          "maxItems": 5
+        }
+      ]
+    },
+    {
+      "id": "visuals",
+      "name": "Memes & Visuals",
+      "minWords": 0,
+      "feeds": [
+        {
+          "id": "lemmy-memes",
+          "name": "Lemmy Memes",
+          "type": "lemmy",
+          "instance": "https://lemmy.world",
+          "community": "memes",
+          "maxItems": 6
+        },
+        {
+          "id": "lemmy-photography",
+          "name": "Lemmy Photography",
+          "type": "lemmy",
+          "instance": "https://lemmy.world",
+          "community": "photography",
+          "maxItems": 5
         }
       ]
     }

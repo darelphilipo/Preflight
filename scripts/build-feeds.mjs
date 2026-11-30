@@ -446,6 +446,49 @@ async function main() {
 
     for (const feed of topic.feeds) {
       console.log(`Fetching [${topic.id}] ${feed.name}...`);
+      if (feed.type === "lemmy") {
+        try {
+          const apiUrl = `${feed.instance}/api/v3/post/list?community_name=${encodeURIComponent(feed.community)}&sort=TopDay&limit=${(feed.maxItems || 6) * 2}`;
+          const res = await fetchWithTimeout(apiUrl, { headers: { Accept: "application/json" } });
+          const data = await res.json();
+          let added = 0;
+          for (const entry of data?.posts || []) {
+            if (added >= (feed.maxItems || 6)) break;
+            const post = entry?.post;
+            if (!post || post.nsfw || entry?.community?.nsfw || post.deleted || post.removed) continue;
+            const imgUrl = post.url || post.thumbnail_url || "";
+            if (!/\.(jpe?g|png|webp|gif)(\?.*)?$/i.test(imgUrl)) continue;
+            const saved = await downloadAndCompressImage(imgUrl, config.maxImageWidthPx || 640, budgetState);
+            if (!saved) continue;
+            const cleanTitle = decodeEntities(post.name || "").replace(/\s+/g, " ").trim();
+            if (!cleanTitle) continue;
+            const caption = post.body ? `<p>${decodeEntities(post.body).slice(0, 300)}</p>` : "";
+            const html = `<figure><img src="${saved.publicPath}" alt="" loading="lazy" /></figure>${caption}`;
+            topicArticles.push({
+              id: shortHash(post.ap_id || imgUrl),
+              topicId: topic.id,
+              sourceId: feed.id,
+              sourceName: feed.name,
+              title: cleanTitle,
+              byline: entry?.creator?.name ? `@${entry.creator.name}` : "",
+              publishedAt: post.published || generatedAt,
+              url: post.ap_id || imgUrl,
+              excerpt: post.body ? decodeEntities(post.body).slice(0, 180).trim() : `${feed.name} visual`,
+              html,
+              heroImage: saved.publicPath,
+              imageUrls: [saved.publicPath],
+              wordCount: 15,
+              readMinutes: 1,
+              estimatedBytes: Buffer.byteLength(html, "utf-8") + saved.bytes,
+            });
+            added += 1;
+          }
+        } catch (err) {
+          console.warn(`  [feed-skipped] ${feed.name}: ${err.message}`);
+        }
+        continue;
+      }
+
       try {
         const res = await fetchWithTimeout(feed.url);
         const xml = await res.text();
@@ -474,7 +517,7 @@ async function main() {
             )
           );
 
-          const skipFullFetch = feed.id === "xkcd";
+          const skipFullFetch = ["xkcd", "smbc", "existential-comics"].includes(feed.id);
           const { html: extractedHtml, byline } = await extractFullArticle(
             link,
             fallbackHtml,
@@ -494,7 +537,7 @@ async function main() {
             stripBoilerplateText(decodeEntities(stripTags(localized.html)))
           );
           const wordCount = plainText.split(/\s+/).filter(Boolean).length;
-          const hasComicImage = feed.id === "xkcd" && localized.imageUrls.length > 0;
+          const hasComicImage = ["xkcd", "smbc", "existential-comics"].includes(feed.id) && localized.imageUrls.length > 0;
           if (hasComicImage) {
             const altMatch = (fallbackHtml || "").match(/title=["']([^"']+)["']/i);
             if (altMatch) {
