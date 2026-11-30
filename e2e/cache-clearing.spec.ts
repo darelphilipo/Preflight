@@ -140,6 +140,14 @@ test.describe("cache clearing", () => {
 
     await openPackedEdition(page);
 
+    // A non-default theme proves the reset reaches localStorage, not just Dexie.
+    const themeGroup = page.getByRole("group", { name: "Reading theme" });
+    await themeGroup.getByRole("button", { name: "Sepia" }).click();
+    await expect(themeGroup.getByRole("button", { name: "Sepia" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+
     await page.getByTestId("open-cover-story").click();
     await expect(page.getByTestId("article-reader")).toBeVisible();
     await page.getByTestId("reader-bookmark").click();
@@ -167,28 +175,91 @@ test.describe("cache clearing", () => {
 
     await expect(page.getByTestId("reset-all-status")).toContainText("Erased");
     await expect(page.getByTestId("saved-bookmarks-empty")).toBeVisible();
+    await expect(page.getByTestId("saved-highlights-empty")).toBeVisible();
     await expect(page.getByTestId("queued-links-empty")).toBeVisible();
     await expect(page.getByTestId("stats-stories")).toHaveText("0");
 
-    // Every content table and both Cache Storage buckets are empty.
+    // Every content table is empty — including the saved preferences.
     await expect
       .poll(async () => ((await readTable(page, "editions")) ?? []).length)
       .toBe(0);
     expect(((await readTable(page, "articles")) ?? []).length).toBe(0);
     expect(((await readTable(page, "articleContent")) ?? []).length).toBe(0);
+    expect(((await readTable(page, "highlights")) ?? []).length).toBe(0);
+    expect(((await readTable(page, "queuedLinks")) ?? []).length).toBe(0);
+    expect(((await readTable(page, "preferences")) ?? []).length).toBe(0);
 
+    // The queue was wiped too: only the reset's own receipt was written back.
+    await expect
+      .poll(async () => ((await readTable<{ name: string }>(page, "analyticsQueue")) ?? []).length)
+      .toBe(1);
+    const remaining = (await readTable<{ name: string }>(page, "analyticsQueue")) ?? [];
+    expect(remaining.map((row) => row.name)).toEqual(["cache_cleared"]);
+
+    // Both Cache Storage buckets are gone.
     const cleared = await readCachePaths(page);
     expect(cleared.images).toEqual([]);
     expect(cleared.catalog).toEqual([]);
 
-    // Preferences survive: a reset must not flip the traveller's theme.
+    // localStorage followed: the seeded Sepia key is gone and the screen is
+    // already Light, so the receipt describes what the traveller can see.
+    expect(await page.evaluate(() => localStorage.getItem("preflight:theme"))).not.toBe("sepia");
+    await expect(themeGroup.getByRole("button", { name: "Light" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+
+    // Nothing comes back on a reload: no edition, still Light.
     await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(themeGroup.getByRole("button", { name: "Light" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
     await primaryNav(page).getByRole("button", { name: "Edition" }).click();
     await expect(page.getByRole("heading", { name: "Your magazine lands here." })).toBeVisible();
 
     const event = await waitForAnalyticsEvent(page, "cache_cleared");
     expect(event.props).toMatchObject({ scope: "all", keptBookmarks: 0 });
     expect(Number(event.props.freedBytes)).toBeGreaterThan(0);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("reset keeps an analytics opt-out instead of silently re-enabling tracking", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+
+    await openPackedEdition(page);
+    await primaryNav(page).getByRole("button", { name: "Saved" }).click();
+
+    // Opt out first: a reset is not consent to start recording again.
+    const optOut = page.getByTestId("analytics-optout");
+    await expect(optOut).toHaveAttribute("aria-checked", "true");
+    await optOut.click();
+    await expect(optOut).toHaveAttribute("aria-checked", "false");
+
+    await page.getByTestId("reset-all").click();
+    await expect(page.getByTestId("reset-all")).toHaveText("Confirm reset?");
+    await page.getByTestId("reset-all").click();
+
+    await expect(page.getByTestId("reset-all-status")).toContainText("Erased");
+    await expect(page.getByTestId("saved-bookmarks-empty")).toBeVisible();
+
+    // The only preference that survives is the one the traveller chose for privacy.
+    await expect
+      .poll(async () => ((await readTable(page, "preferences")) ?? []).length)
+      .toBe(1);
+    const preferences = (await readTable<{ key: string; value: unknown }>(page, "preferences")) ?? [];
+    expect(preferences[0]).toMatchObject({ key: "analyticsOptOut", value: true });
+
+    // And no reset receipt was queued, because the traveller is opted out.
+    expect(((await readTable(page, "analyticsQueue")) ?? []).length).toBe(0);
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await primaryNav(page).getByRole("button", { name: "Saved" }).click();
+    await expect(page.getByTestId("analytics-optout")).toHaveAttribute("aria-checked", "false");
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

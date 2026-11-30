@@ -7,7 +7,9 @@ import { isAnalyticsOptOut, setAnalyticsOptOut, trackEvent } from "../lib/analyt
 import { formatBytes } from "../lib/format";
 import { resetAllLocalData } from "../lib/localData";
 import { consumeSavedHighlightsRequest } from "../lib/savedNavigation";
+import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { useReaderHistory } from "../lib/useReaderHistory";
+import { useTheme } from "../lib/useTheme";
 import {
   buildSavedMarkdown,
   clearQueuedLinks,
@@ -16,6 +18,7 @@ import {
   removeBookmark,
   removeHighlight,
   removeQueuedLink,
+  safeHttpUrl,
   type SavedLibraryView,
 } from "../lib/saved";
 
@@ -58,6 +61,10 @@ export default function SavedLibrary() {
   const [resetMessage, setResetMessage] = useState<string | null>(null);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [passageMessage, setPassageMessage] = useState<string | null>(null);
+  // A saved link tapped in the air must answer instead of looking dead.
+  const [linkMessage, setLinkMessage] = useState<string | null>(null);
+  const isOnline = useOnlineStatus();
+  const { setTheme } = useTheme();
   const openedTracked = useRef(false);
   const confirmTimer = useRef<number | null>(null);
   const resetTimer = useRef<number | null>(null);
@@ -107,6 +114,11 @@ export default function SavedLibrary() {
     };
   }, []);
 
+  // Back on the ground, the "still in the air" answer is no longer true.
+  useEffect(() => {
+    if (isOnline) setLinkMessage(null);
+  }, [isOnline]);
+
   /** Show a short-lived export receipt, replacing any older one. */
   const showExportNotice = useCallback((text: string) => {
     setExportMessage(text);
@@ -147,23 +159,30 @@ export default function SavedLibrary() {
   /**
    * Erase the device. Two taps, because it is the one action that also removes
    * bookmarks, highlights and the Read After Landing queue.
+   *
+   * The reset also drops the saved preferences and the app's `localStorage`
+   * keys, so the screen has to follow it immediately: the theme returns to
+   * Light in place, or the receipt would describe a device state the traveller
+   * can still see was not reset.
    */
   const resetAll = useCallback(async () => {
     disarmReset();
     setReading(null);
+    setLinkMessage(null);
 
     const { freedBytes } = await resetAllLocalData();
 
+    setTheme("light");
     await refresh();
     setResetMessage(
       freedBytes > 0
-        ? `Erased ${formatBytes(freedBytes)} from this device. Your theme and settings stayed.`
+        ? `Erased ${formatBytes(freedBytes)} from this device. The edition, bookmarks, passages, saved links and settings are gone.`
         : "Nothing was stored on this device to erase."
     );
 
     // Emitted after the wipe so the event itself is not deleted with the queue.
     void trackEvent("cache_cleared", { scope: "all", freedBytes, keptBookmarks: 0 });
-  }, [disarmReset, refresh]);
+  }, [disarmReset, refresh, setTheme]);
 
   const openSavedStory = useCallback((story: EditionStory) => {
     const active = document.activeElement;
@@ -622,35 +641,86 @@ export default function SavedLibrary() {
                 data-testid="queued-links"
                 className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface"
               >
-                {view.links.map((link) => (
-                  <li
-                    key={link.id}
-                    data-testid={`queued-link-${link.id}`}
-                    className="flex items-start gap-3 px-4 py-3.5"
-                  >
-                    <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl bg-surface-2 text-accent">
-                      <Link2 className="size-4" aria-hidden />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[0.92rem] leading-snug font-semibold">
-                        {link.title || "Saved link"}
-                      </p>
-                      <p className="mt-0.5 truncate text-[0.74rem] text-muted">
-                        {hostOf(link.url)}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      data-testid={`remove-link-${link.id}`}
-                      aria-label={`Remove ${link.title || "saved link"}`}
-                      onClick={() => void dropLink(link.id, link.url)}
-                      className="grid size-9 shrink-0 place-items-center rounded-xl text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                {view.links.map((link) => {
+                  const target = safeHttpUrl(link.url);
+                  const title = link.title || "Saved link";
+
+                  return (
+                    <li
+                      key={link.id}
+                      data-testid={`queued-link-${link.id}`}
+                      className="flex items-start gap-3 px-4 py-3.5"
                     >
-                      <Trash2 className="size-4" aria-hidden />
-                    </button>
-                  </li>
-                ))}
+                      <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl bg-surface-2 text-accent">
+                        <Link2 className="size-4" aria-hidden />
+                      </span>
+                      {target ? (
+                        /*
+                         * A real anchor, not a div with a handler: the queue is
+                         * the whole point of "Read After Landing", so a tap on
+                         * the ground must navigate in a new tab. `noopener`
+                         * keeps the opened page away from this window, and the
+                         * only thing that can cancel it is the airplane-mode
+                         * answer below.
+                         */
+                        <a
+                          data-testid={`open-link-${link.id}`}
+                          href={target}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(event) => {
+                            if (!isOnline) {
+                              event.preventDefault();
+                              setLinkMessage(
+                                "You're still in the air — this link opens once you land. It stays here."
+                              );
+                              return;
+                            }
+                            void trackEvent("saved_link_opened", { host: hostOf(link.url) });
+                          }}
+                          className="flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded-lg outline-offset-4 focus-visible:outline-2 focus-visible:outline-accent"
+                        >
+                          <span className="truncate text-[0.92rem] leading-snug font-semibold underline decoration-line underline-offset-4 hover:decoration-accent">
+                            {title}
+                          </span>
+                          <span className="mt-0.5 truncate text-[0.74rem] text-muted">
+                            {hostOf(link.url)}
+                          </span>
+                        </a>
+                      ) : (
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[0.92rem] leading-snug font-semibold">
+                            {title}
+                          </p>
+                          <p className="mt-0.5 truncate text-[0.74rem] text-muted">
+                            This saved link has no usable web address.
+                          </p>
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        data-testid={`remove-link-${link.id}`}
+                        aria-label={`Remove ${link.title || "saved link"}`}
+                        onClick={() => void dropLink(link.id, link.url)}
+                        className="grid size-9 shrink-0 place-items-center rounded-xl text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                      >
+                        <Trash2 className="size-4" aria-hidden />
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
+            )}
+
+            {linkMessage && (
+              <p
+                role="status"
+                aria-live="polite"
+                data-testid="link-status"
+                className="text-[0.78rem] leading-relaxed text-muted"
+              >
+                {linkMessage}
+              </p>
             )}
           </section>
 

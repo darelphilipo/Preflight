@@ -170,6 +170,25 @@ export async function clearQueuedLinks(): Promise<number> {
   }
 }
 
+/**
+ * Only ever hand the browser an absolute `http(s)` URL.
+ *
+ * The reader already refuses to queue anything else, but the Saved tab is a
+ * rendering surface of its own: a legacy or hand-edited row must never become a
+ * `javascript:` link, so the anchor is built from this validated string (and a
+ * link that fails it renders as plain text instead of a dead tap target).
+ */
+export function safeHttpUrl(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "http:" || parsed.protocol === "https:"
+      ? parsed.toString()
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Host only — a saved link's path or query could carry a token, so it is never reported. */
 export function hostOf(url: string): string {
   try {

@@ -1,4 +1,4 @@
-import { db } from "../db/preflightDb";
+import { db, getPreference, setPreference } from "../db/preflightDb";
 import { CATALOG_CACHE_NAME, IMAGE_CACHE_NAME } from "./flightPacker";
 import { textByteLength } from "./format";
 
@@ -12,9 +12,9 @@ import { textByteLength } from "./format";
  *  - `clearCachedEdition()` frees the packed edition (bodies + images + catalog)
  *    while preserving bookmarks, highlights and the Read After Landing queue.
  *  - `resetAllLocalData()` erases everything on the device — edition, bookmarks,
- *    highlights, queued links and reading moments — but keeps preferences
- *    (theme, analytics opt-out) so a reset never feels like a factory wipe of
- *    the traveller's accessibility choices.
+ *    highlights, queued links, reading moments, saved preferences and the app's
+ *    `localStorage` keys — with one exception: an analytics opt-out is written
+ *    back, because a reset must never silently turn tracking on.
  *
  * Both are pure device operations: no network, and every failure degrades to a
  * no-op instead of throwing into a render path. `freedBytes` measures exactly
@@ -31,7 +31,18 @@ export interface ClearResult {
   keptBookmarks: number;
 }
 
+export interface ResetResult extends ClearResult {
+  /** App-owned `localStorage` keys that were removed (e.g. `preflight:theme`). */
+  clearedKeys: string[];
+}
+
 const CACHE_NAMES = [IMAGE_CACHE_NAME, CATALOG_CACHE_NAME] as const;
+
+/** Every key this app writes to `localStorage` starts with this prefix. */
+const LOCAL_STORAGE_PREFIX = "preflight:";
+
+/** The one preference a reset must not silently re-enable (privacy, not content). */
+const ANALYTICS_OPT_OUT_KEY = "analyticsOptOut";
 
 /** Sum the real body size of every entry in one Cache Storage bucket. */
 async function cacheBytes(name: string): Promise<number> {
@@ -74,6 +85,33 @@ async function deleteCaches(): Promise<void> {
 
 function htmlBytes(html: string | undefined): number {
   return textByteLength(html);
+}
+
+/**
+ * Drop only the keys this app wrote (`preflight:theme`, …).
+ *
+ * A prefix filter rather than `localStorage.clear()`: this origin may host the
+ * app next to other pages, and wiping their storage would be rude.
+ */
+function clearLocalStorageKeys(): string[] {
+  if (typeof window === "undefined") return [];
+
+  const cleared: string[] = [];
+
+  try {
+    const storage = window.localStorage;
+    // Iterate backwards: removing an item re-indexes the live collection.
+    for (let index = storage.length - 1; index >= 0; index -= 1) {
+      const key = storage.key(index);
+      if (!key || !key.startsWith(LOCAL_STORAGE_PREFIX)) continue;
+      storage.removeItem(key);
+      cleared.push(key);
+    }
+  } catch {
+    // Blocked localStorage: nothing to clear, and never a crash.
+  }
+
+  return cleared;
 }
 
 /**
@@ -132,12 +170,23 @@ export async function clearCachedEdition(): Promise<ClearResult> {
 }
 
 /**
- * Erase every story, bookmark, highlight, saved link and reading moment on this
- * device. Preferences are deliberately preserved — a reset should not silently
- * flip a traveller back to Light theme or re-enable analytics they turned off.
+ * Erase every story, bookmark, highlight, saved link, reading moment and saved
+ * preference on this device — plus the app's `localStorage` keys — so "Reset all
+ * local data" really is the empty device it claims to be.
+ *
+ * The traveller's anonymous-analytics choice is the one exception: re-enabling
+ * tracking as a side effect of a reset would be a privacy regression, so it is
+ * read before the wipe and written back afterwards.
  */
-export async function resetAllLocalData(): Promise<ClearResult> {
+export async function resetAllLocalData(): Promise<ResetResult> {
   let freedBytes = await imageCacheBytes();
+
+  let analyticsOptOut = false;
+  try {
+    analyticsOptOut = (await getPreference(ANALYTICS_OPT_OUT_KEY)) === true;
+  } catch {
+    // Blocked storage: the wipe below is still attempted.
+  }
 
   try {
     const contents = await db.articleContent.toArray();
@@ -152,6 +201,7 @@ export async function resetAllLocalData(): Promise<ClearResult> {
         db.highlights,
         db.queuedLinks,
         db.analyticsQueue,
+        db.preferences,
       ],
       async () => {
         await db.editions.clear();
@@ -160,13 +210,23 @@ export async function resetAllLocalData(): Promise<ClearResult> {
         await db.highlights.clear();
         await db.queuedLinks.clear();
         await db.analyticsQueue.clear();
+        await db.preferences.clear();
       }
     );
   } catch {
     // Blocked storage still frees the caches below.
   }
 
-  await deleteCaches();
+  if (analyticsOptOut) {
+    try {
+      await setPreference(ANALYTICS_OPT_OUT_KEY, true);
+    } catch {
+      // The in-memory opt-out cache in `analytics.ts` still honours it.
+    }
+  }
 
-  return { freedBytes, keptBookmarks: 0 };
+  await deleteCaches();
+  const clearedKeys = clearLocalStorageKeys();
+
+  return { freedBytes, keptBookmarks: 0, clearedKeys };
 }
