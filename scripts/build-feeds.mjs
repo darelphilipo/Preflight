@@ -58,6 +58,7 @@ const xmlParser = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: "@_",
   trimValues: true,
+  processEntities: { maxTotalExpansions: 50000 },
 });
 
 function shortHash(input) {
@@ -125,7 +126,7 @@ async function extractFullArticle(url, fallbackHtml, skipFullFetch) {
   }
   try {
     const res = await fetchWithTimeout(url);
-    const pageHtml = await res.text();
+    const pageHtml = (await res.text()).replace(/<style[\s\S]*?<\/style>/gi, "");
     const dom = new JSDOM(pageHtml, { url });
     const reader = new Readability(dom.window.document);
     const parsed = reader.parse();
