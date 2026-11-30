@@ -81,7 +81,7 @@ test.describe("history routing", () => {
       timeout: 20_000,
     });
 
-    await page.getByRole("button", { name: "Open Magazine" }).click();
+    await page.getByTestId("open-edition").click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
     await expect(page).toHaveURL(/#edition$/);
 

@@ -273,7 +273,10 @@ test.describe("packer hardening", () => {
     expect(first.images.filter((path) => path.endsWith("-a.webp"))).toHaveLength(3);
 
     // Flight 2 — a different catalog generation, so every image is new.
+    // T5e: after a verified pack the primary action reads "Open Edition →", so
+    // repacking the same choices starts from the quiet Repack control.
     suffix = "b";
+    await page.getByTestId("repack").click();
     await page.getByRole("button", { name: "Pack for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
       timeout: 20_000,

@@ -128,7 +128,7 @@ test.describe("edition cover", () => {
     await page.getByRole("switch", { name: "Simulate offline" }).click();
     await expect(page.getByTestId("offline-banner")).toBeVisible();
 
-    await page.getByRole("button", { name: "Open Magazine" }).click();
+    await page.getByTestId("open-edition").click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
     await expect(page.getByTestId("offline-banner")).toBeVisible();
 

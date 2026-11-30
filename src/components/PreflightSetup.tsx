@@ -79,6 +79,13 @@ const STATS = [
 
 type PackState = "idle" | "packing" | "done" | "error";
 
+/** T5e: what the primary CTA needs to know about the edition on the device. */
+type PackedEdition = {
+  articleCount: number;
+  totalBytes: number;
+  status: "ready" | "partial";
+};
+
 type PreflightSetupProps = {
   /** T3b: hand the packed edition to Mode 2 (the Edition tab). */
   onOpenMagazine?: () => void;
@@ -180,6 +187,11 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   const [message, setMessage] = useState("Ready when you are.");
   const [progress, setProgress] = useState<PackProgress | null>(null);
   const [result, setResult] = useState<PackResult | null>(null);
+  // T5e: the edition currently on the device, and whether the traveller has
+  // touched a choice since it was packed. Together they decide whether the
+  // primary action reads "Open Edition →" or "Pack for flight".
+  const [packed, setPacked] = useState<PackedEdition | null>(null);
+  const [dirty, setDirty] = useState(false);
   const [storedBytes, setStoredBytes] = useState(0);
   const [clearing, setClearing] = useState(false);
   const [clearMessage, setClearMessage] = useState<string | null>(null);
@@ -212,7 +224,18 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       .orderBy("packedAt")
       .last()
       .then((edition) => {
-        if (!cancelled) setStoredBytes(edition?.totalBytes ?? 0);
+        if (cancelled) return;
+        setStoredBytes(edition?.totalBytes ?? 0);
+
+        // A returning traveller who never changes a choice gets "Open Edition →"
+        // straight away instead of being asked to pack the same flight again.
+        if (edition && (edition.status === "ready" || edition.status === "partial")) {
+          setPacked({
+            articleCount: edition.articleCount,
+            totalBytes: edition.totalBytes,
+            status: edition.status,
+          });
+        }
       })
       .catch(() => {
         // A missing database just means the meter starts at zero.
@@ -230,6 +253,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         : [...selectedTopics, topicId];
 
       setSelectedTopics(next);
+      setDirty(true);
       void setPreference("selectedTopics", next).catch(() => {});
       void trackEvent("topics_selected", {
         count: next.length,
@@ -241,6 +265,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
 
   const handleFlightLength = useCallback((minutes: FlightMinutes) => {
     setFlightMinutes(minutes);
+    setDirty(true);
     void setPreference("flightMinutes", minutes).catch(() => {});
     void trackEvent("flight_length_changed", { minutes });
   }, []);
@@ -248,6 +273,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   const handleImageMode = useCallback(() => {
     const next: ImageMode = imageMode === "lite" ? "full" : "lite";
     setImageMode(next);
+    setDirty(true);
     void setPreference("imageMode", next).catch(() => {});
     void trackEvent("image_mode_changed", { imageMode: next });
   }, [imageMode]);
@@ -260,14 +286,22 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     void trackEvent("offline_simulated", { enabled: next });
   }, [simulatedOffline]);
 
-  const handleOpenMagazine = useCallback(() => {
-    if (!result) return;
+  // T5e: one CTA for both paths — a fresh pack and an edition already on the
+  // device — so the traveller never hunts below the fold for "Open".
+  const handleOpenEdition = useCallback(() => {
+    if (!packed) return;
     void trackEvent("magazine_opened", {
-      articleCount: result.articleCount,
+      articleCount: packed.articleCount,
       flightMinutes,
     });
     onOpenMagazine?.();
-  }, [result, flightMinutes, onOpenMagazine]);
+  }, [packed, flightMinutes, onOpenMagazine]);
+
+  // Repack is deliberately quiet: it only reverts the primary action, it never
+  // starts a download on its own (changing a choice does the same thing).
+  const handleRepack = useCallback(() => {
+    setDirty(true);
+  }, []);
 
   const handleClearEdition = useCallback(async () => {
     if (clearing) return;
@@ -278,6 +312,8 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
 
       setStoredBytes(0);
       setResult(null);
+      setPacked(null);
+      setDirty(false);
       setProgress(null);
       setState("idle");
       setMessage("Ready when you are.");
@@ -316,7 +352,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     setMessage("Preparing your edition…");
 
     try {
-      const packed = await packEdition({
+      const outcome = await packEdition({
         // Explicit inputs: a tap is never lost to a stale preference read.
         topicIds: selectedTopics,
         flightMinutes,
@@ -327,17 +363,31 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         },
       });
 
-      setResult(packed);
-      setStoredBytes(packed.totalBytes);
-      setState(packed.status === "failed" ? "error" : "done");
+      setResult(outcome);
+      setStoredBytes(outcome.totalBytes);
+
+      // T5e: a readable edition flips the primary CTA in place. A failed pack
+      // keeps "Pack for flight" so the traveller can simply try again.
+      if (outcome.status === "ready" || outcome.status === "partial") {
+        setPacked({
+          articleCount: outcome.articleCount,
+          totalBytes: outcome.totalBytes,
+          status: outcome.status,
+        });
+        setDirty(false);
+      } else {
+        setPacked(null);
+      }
+
+      setState(outcome.status === "failed" ? "error" : "done");
       setMessage(
-        packed.status === "ready"
-          ? `Edition saved — ${packed.articleCount} ${plural(
-              packed.articleCount,
+        outcome.status === "ready"
+          ? `Edition saved — ${outcome.articleCount} ${plural(
+              outcome.articleCount,
               "story",
               "stories"
             )} on this device.`
-          : packed.status === "partial"
+          : outcome.status === "partial"
             ? "Edition saved — every article still reads offline."
             : "Nothing could be packed — no story made it into this edition. Try again on Wi-Fi."
       );
@@ -365,6 +415,8 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   const usedBytes = progress?.totalBytes || result?.totalBytes || storedBytes;
   const storagePercent = Math.min(100, Math.round((usedBytes / MAX_PACK_BYTES) * 100));
   const missingImages = result ? result.totalImages - result.verifiedImageCount : 0;
+  // A choice change (or Repack) retires the CTA until the next verified pack.
+  const showPacked = !isPacking && !dirty && packed !== null;
 
   return (
     <section aria-labelledby="preflight-heading" className="space-y-6">
@@ -486,30 +538,67 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           />
         </div>
 
-        <button
-          type="button"
-          onClick={() => void handlePack()}
-          disabled={isPacking || selectedTopics.length === 0 || !isOnline}
-          className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-ink px-5 py-3 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {isPacking ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden />
-          ) : (
-            <PlaneTakeoff className="size-4 -rotate-12" aria-hidden />
-          )}
-          {isPacking ? "Packing…" : "Pack for flight"}
-        </button>
+        {showPacked && packed ? (
+          // T5e — the primary action flips in place: no scrolling below the fold
+          // to find the way into the edition you just packed.
+          <div className="mt-4">
+            <p
+              data-testid="packed-summary"
+              className="flex flex-wrap items-center gap-x-1.5 text-[0.8rem] font-medium leading-relaxed text-accent"
+            >
+              <CheckCircle2 className="size-4 shrink-0" aria-hidden />
+              <span>
+                Flight ready · {packed.articleCount}{" "}
+                {plural(packed.articleCount, "story", "stories")} ·{" "}
+                {formatBytes(packed.totalBytes)} offline
+              </span>
+            </p>
+            <button
+              type="button"
+              data-testid="open-edition"
+              onClick={handleOpenEdition}
+              className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-full bg-accent px-5 py-3 text-sm font-semibold text-accent-ink transition-opacity hover:opacity-90"
+            >
+              Open Edition
+              <ArrowRight className="size-4" aria-hidden />
+            </button>
+            <button
+              type="button"
+              data-testid="repack"
+              onClick={handleRepack}
+              className="mt-1 inline-flex w-full items-center justify-center rounded-full px-5 py-2 text-[0.78rem] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink"
+            >
+              Repack
+            </button>
+          </div>
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => void handlePack()}
+              disabled={isPacking || selectedTopics.length === 0 || !isOnline}
+              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-ink px-5 py-3 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isPacking ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden />
+              ) : (
+                <PlaneTakeoff className="size-4 -rotate-12" aria-hidden />
+              )}
+              {isPacking ? "Packing…" : "Pack for flight"}
+            </button>
 
-        {!isOnline && (
-          <p
-            data-testid="offline-pack-hint"
-            className="mt-2 flex items-start gap-1.5 text-[0.78rem] leading-relaxed text-muted"
-          >
-            <WifiOff className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden />
-            {simulatedOffline
-              ? "Simulated airplane mode is on — turn it off to pack a new edition."
-              : "You are offline — reconnect to pack a new edition."}
-          </p>
+            {!isOnline && (
+              <p
+                data-testid="offline-pack-hint"
+                className="mt-2 flex items-start gap-1.5 text-[0.78rem] leading-relaxed text-muted"
+              >
+                <WifiOff className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden />
+                {simulatedOffline
+                  ? "Simulated airplane mode is on — turn it off to pack a new edition."
+                  : "You are offline — reconnect to pack a new edition."}
+              </p>
+            )}
+          </>
         )}
 
         {isPacking && progress && (
@@ -588,7 +677,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           )}
         </div>
 
-        {result && result.status !== "failed" && (
+        {result && result.status !== "failed" && !dirty && (
           <div
             data-testid="flight-ready"
             className="mt-4 rounded-2xl border border-accent/40 bg-accent/5 p-4"
@@ -608,15 +697,6 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
               {result.verifiedImageCount} {plural(result.verifiedImageCount, "image", "images")}{" "}
               verified offline
             </p>
-            <button
-              type="button"
-              data-testid="open-magazine"
-              onClick={handleOpenMagazine}
-              className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink transition-opacity hover:opacity-90"
-            >
-              Open Magazine
-              <ArrowRight className="size-4" aria-hidden />
-            </button>
           </div>
         )}
 

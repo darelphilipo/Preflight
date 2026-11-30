@@ -164,6 +164,6 @@ export async function packAndOpenMagazine(page: Page): Promise<void> {
     timeout: 20_000,
   });
 
-  await page.getByRole("button", { name: "Open Magazine" }).click();
+  await page.getByTestId("open-edition").click();
   await expect(page.getByTestId("cover-story")).toBeVisible();
 }
