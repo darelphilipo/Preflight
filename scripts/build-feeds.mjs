@@ -35,6 +35,7 @@ import {
   galleryDayKeys,
   galleryRequestUrl,
   normalizeGalleryEntries,
+  tagGalleryPayload,
 } from "./gallery.mjs";
 
 const ROOT = process.cwd();
@@ -254,10 +255,10 @@ async function localizeImages(cleanHtml, articleUrl, maxWidthPx, budgetState) {
 /**
  * T9a — build the back-of-the-magazine photo gallery.
  *
- * Wikimedia's featured-content feed is free, keyless and archives every day, so
- * six small requests give the flight a week of photographs. Each one is
- * re-encoded through the same 640px WebP pipeline the stories use before it is
- * written to `public/data/gallery.json`.
+ * Wikimedia's featured-content feed (English Wikipedia) is free, keyless and
+ * archives every day, so six small requests give the flight a week of Commons
+ * Picture of the Day photographs. Each one is re-encoded through the same 640px
+ * WebP pipeline the stories use before it is written to `public/data/gallery.json`.
  *
  * Deliberately best-effort: a Commons outage (or one unreadable photo) must
  * never fail a deploy that still has stories to publish.
@@ -270,7 +271,7 @@ async function buildGallery({ generatedAt, maxWidthPx, budgetState }) {
       console.log(`Fetching [gallery] Wikimedia Commons ${day}...`);
       const res = await fetchWithTimeout(galleryRequestUrl(day));
       const payload = await res.json();
-      payloads.push({ ...payload, date: day });
+      payloads.push(tagGalleryPayload(payload, day));
     } catch (err) {
       console.warn(`  [gallery-skipped] ${day}: ${err.message}`);
     }

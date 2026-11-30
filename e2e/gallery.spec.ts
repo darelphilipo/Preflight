@@ -2,11 +2,13 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import {
+  GALLERY_API_URL,
   GALLERY_MAX_ENTRIES,
   galleryDayKeys,
   galleryRequestUrl,
   normalizeGalleryEntries,
   parseGalleryEntry,
+  tagGalleryPayload,
 } from "../scripts/gallery.mjs";
 import {
   MAX_GALLERY_ENTRIES,
@@ -66,10 +68,15 @@ async function cachedGalleryPhotos(page: Parameters<typeof readCachePaths>[0]) {
 
 const UPLOAD = "https://upload.wikimedia.org/wikipedia/commons";
 
-/** One day of the Commons featured feed, shaped exactly like the real API. */
+/**
+ * One day of the featured feed, shaped exactly like the real API.
+ *
+ * Note what is missing: the payload has **no** `date` field (the live feed
+ * answers `tfa` / `mostread` / `image` / `onthisday` only), so the builder tags
+ * it with the day it requested via `tagGalleryPayload()`.
+ */
 function featuredPayload(overrides: Record<string, unknown> = {}) {
   return {
-    date: "2026-11-30",
     image: {
       title: "File:Sunset_over_the_Baltic_Sea.jpg",
       thumbnail: {
@@ -93,10 +100,17 @@ function featuredPayload(overrides: Record<string, unknown> = {}) {
   };
 }
 
+/** A payload tagged with the archive day the builder asked for. */
+function dayPayload(day: string, overrides: Record<string, unknown> = {}) {
+  return tagGalleryPayload(featuredPayload(overrides), day) as ReturnType<
+    typeof featuredPayload
+  >;
+}
+
 test("normalises a Wikimedia featured day into a calm photo card", async () => {
   // The raw Commons title becomes a readable one, and wiki markup never leaks
   // into the caption or the credit line.
-  const entry = parseGalleryEntry(featuredPayload());
+  const entry = parseGalleryEntry(featuredPayload(), { date: "2026-11-30" });
 
   expect(entry).not.toBeNull();
   expect(entry?.id).toBe("commons-sunset-over-the-baltic-sea");
@@ -112,11 +126,19 @@ test("normalises a Wikimedia featured day into a calm photo card", async () => {
   expect(entry?.src).toBe(`${UPLOAD}/a/ab/baltic.jpg`);
   expect(entry?.width).toBe(2400);
 
+  // The live feed carries no date of its own, so an untagged payload is
+  // refused and the builder's day tag is what makes the photo datable.
+  expect(parseGalleryEntry(featuredPayload())).toBeNull();
+  expect(tagGalleryPayload(featuredPayload(), "2026-11-30")).toMatchObject({
+    date: "2026-11-30",
+  });
+  expect(tagGalleryPayload(featuredPayload(), "not-a-date")).not.toHaveProperty("date");
+  expect(parseGalleryEntry(dayPayload("2026-11-30"))?.date).toBe("2026-11-30");
+
   // A usable thumbnail wins over a multi-megabyte original: the builder
   // re-encodes to 640px either way.
   const withUsableThumb = parseGalleryEntry(
-    featuredPayload({
-      date: "2026-11-29",
+    dayPayload("2026-11-29", {
       image: {
         ...featuredPayload().image,
         thumbnail: {
@@ -143,13 +165,11 @@ test("normalises a Wikimedia featured day into a calm photo card", async () => {
   // Newest first, de-duplicated, capped — and the archive days descend from the
   // build date so a six-photo gallery spans the last six days.
   const gallery = normalizeGalleryEntries([
-    featuredPayload({
-      date: "2026-11-28",
+    dayPayload("2026-11-28", {
       image: { ...featuredPayload().image, title: "File:Aurora_over_Tromso.jpg" },
     }),
-    featuredPayload({ date: "2026-11-30" }),
-    featuredPayload({
-      date: "2026-11-29",
+    dayPayload("2026-11-30"),
+    dayPayload("2026-11-29", {
       image: { ...featuredPayload().image, title: "File:Desert_road_at_dawn.jpg" },
     }),
   ]);
@@ -161,7 +181,7 @@ test("normalises a Wikimedia featured day into a calm photo card", async () => {
 
   // The same picture featured on two days is listed once (newest wins).
   expect(
-    normalizeGalleryEntries([featuredPayload({ date: "2026-11-30" }), featuredPayload({ date: "2026-11-29" })])
+    normalizeGalleryEntries([dayPayload("2026-11-30"), dayPayload("2026-11-29")])
   ).toHaveLength(1);
 
   expect(galleryDayKeys("2026-11-30", 3)).toEqual([
@@ -170,7 +190,18 @@ test("normalises a Wikimedia featured day into a calm photo card", async () => {
     "2026-11-28",
   ]);
   expect(galleryDayKeys("not-a-date")).toEqual([]);
-  expect(galleryRequestUrl("2026-11-30")).toContain("?date=2026-11-30");
+
+  // The featured feed is requested by date **path**, not a `?date=` query:
+  // `/wikipedia/commons/featured?date=…` is retired and answers 404, which is
+  // what silently emptied `gallery.json`.
+  expect(GALLERY_API_URL).toBe("https://api.wikimedia.org/feed/v1/wikipedia/en/featured");
+  expect(galleryRequestUrl("2026-11-30")).toBe(`${GALLERY_API_URL}/2026/11/30`);
+  expect(galleryRequestUrl("2026-01-05")).toBe(`${GALLERY_API_URL}/2026/01/05`);
+  expect(galleryRequestUrl(new Date("2026-11-30T18:00:00.000Z"))).toBe(
+    `${GALLERY_API_URL}/2026/11/30`
+  );
+  expect(galleryRequestUrl("2026-11-30")).not.toContain("?date=");
+  expect(galleryRequestUrl("not-a-date")).toBe(GALLERY_API_URL);
 
   // The browser contract must never drift from what the builder writes.
   expect(MAX_GALLERY_ENTRIES).toBe(GALLERY_MAX_ENTRIES);
@@ -205,6 +236,13 @@ test("the feed builder fetches, re-encodes and writes the gallery payload", asyn
   expect(builder).toContain('from "./gallery.mjs"');
   expect(builder).toContain("await buildGallery(");
   expect(builder).toContain('"./data/gallery.json"');
+  // The live feed has no date of its own, so the builder tags each payload with
+  // the archive day it requested — otherwise every photo is skipped.
+  expect(builder).toContain("tagGalleryPayload(payload, day)");
+  // The retired `/wikipedia/commons/featured?date=…` endpoint 404s; the URL is
+  // built by the pure helper and must stay path-shaped.
+  expect(builder).toContain("galleryRequestUrl(day)");
+  expect(builder).not.toContain("commons/featured");
   // Every photo goes through the same tightened WebP pipeline as story images.
   expect(builder).toContain("downloadAndCompressImage(entry.src");
   // The index only advertises a gallery the build actually wrote.
