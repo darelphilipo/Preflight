@@ -161,6 +161,85 @@ test.describe("saved library", () => {
     expectNoErrors(errors);
   });
 
+  test("opens a saved Read After Landing link only when the radios are on", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    // Pack on Wi-Fi, then fly: the in-body link is caught by the reader.
+    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+      timeout: 20_000,
+    });
+    await page.getByRole("switch", { name: "Simulate offline" }).click();
+    await expect(page.getByTestId("offline-banner")).toBeVisible();
+    await page.getByTestId("open-edition").click();
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+
+    await page.getByTestId("open-cover-story").click();
+    await expect(page.getByTestId("article-reader")).toBeVisible();
+    await page.getByTestId("reader-body").getByRole("link", { name: "Read the full report" }).click();
+    await expect(page.getByTestId("reader-toast")).toHaveText("Saved to Read After Landing");
+
+    await page.getByTestId("reader-scroll").evaluate((element) => {
+      element.scrollTop = 0;
+      element.dispatchEvent(new Event("scroll"));
+    });
+    await expect(page.getByTestId("reader-back")).toBeInViewport();
+    await page.getByTestId("reader-back").click();
+    await expect(page.getByTestId("article-reader")).toHaveCount(0);
+
+    await openSavedTab(page);
+
+    const [first] = await page
+      .getByTestId("queued-links")
+      .locator("li")
+      .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-testid")));
+    const linkId = String(first).replace("queued-link-", "");
+    const link = page.getByTestId(`open-link-${linkId}`);
+
+    // A real anchor with a real http(s) URL — not a div with a click handler.
+    await expect(link).toHaveAttribute("href", "https://example.com/report/tech/1");
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", /noopener/);
+    await expect(link).toHaveAttribute("rel", /noreferrer/);
+
+    // Tapped in the air it answers politely instead of navigating to an error page.
+    const offlinePopup = page.waitForEvent("popup", { timeout: 1_500 }).catch(() => null);
+    await link.click();
+    expect(await offlinePopup, "an offline tap must not open a new tab").toBeNull();
+    await expect(page.getByTestId("link-status")).toContainText("still in the air");
+    await expect(page.getByTestId(`queued-link-${linkId}`)).toBeVisible();
+
+    // Land: switch the simulation off, and the polite line goes away by itself.
+    await primaryNav(page).getByRole("button", { name: "Pre-Flight" }).click();
+    await page.getByRole("switch", { name: "Simulate offline" }).click();
+    await expect(page.getByTestId("offline-banner")).toHaveCount(0);
+
+    // The destination is stubbed: this proves navigation, not the network.
+    await page.context().route("https://example.com/**", (route) =>
+      route.fulfill({ status: 200, contentType: "text/html", body: "<h1>Landed</h1>" })
+    );
+
+    await openSavedTab(page);
+    await expect(page.getByTestId("link-status")).toHaveCount(0);
+
+    const [popup] = await Promise.all([page.waitForEvent("popup"), link.click()]);
+    await popup.waitForLoadState("domcontentloaded");
+    expect(popup.url()).toBe("https://example.com/report/tech/1");
+    await popup.close();
+
+    // Analytics keeps the host only — never the path or query.
+    const opened = await waitForAnalyticsEvent(page, "saved_link_opened");
+    expect(opened.props).toMatchObject({ host: "example.com" });
+    expect(JSON.stringify(opened.props)).not.toContain("/report/");
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
   test("shows on-device reading stats and honours the analytics opt-out", async ({ page }) => {
     const errors = watchForErrors(page);
 
