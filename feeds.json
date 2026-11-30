@@ -1,43 +1,37 @@
 {
-  "version": 2,
+  "version": 3,
   "maxTotalImageMB": 38,
-  "maxImageWidthPx": 800,
+  "maxImageWidthPx": 640,
   "topics": [
     {
-      "id": "tech",
-      "name": "Tech & Engineering",
-      "minWords": 120,
+      "id": "longreads",
+      "name": "Deep Longreads",
+      "minWords": 250,
       "feeds": [
         {
-          "id": "ars-technica",
-          "name": "Ars Technica",
-          "url": "https://feeds.arstechnica.com/arstechnica/index",
-          "maxItems": 6
-        },
-        {
-          "id": "the-verge",
-          "name": "The Verge",
-          "url": "https://www.theverge.com/rss/index.xml",
+          "id": "aeon",
+          "name": "Aeon Essays",
+          "url": "https://aeon.co/essays/feed.rss",
           "maxItems": 5
         },
         {
-          "id": "hn-top",
-          "name": "Hacker News",
-          "url": "https://hnrss.org/frontpage?points=100",
+          "id": "guardian-longread",
+          "name": "The Guardian Long Read",
+          "url": "https://www.theguardian.com/news/series/the-long-read/rss",
           "maxItems": 5
         },
         {
-          "id": "rest-of-world",
-          "name": "Rest of World",
-          "url": "https://restofworld.org/feed/latest",
-          "maxItems": 5
+          "id": "works-in-progress",
+          "name": "Works in Progress",
+          "url": "https://www.worksinprogress.news/feed",
+          "maxItems": 4
         }
       ]
     },
     {
       "id": "science",
-      "name": "Science & Space",
-      "minWords": 120,
+      "name": "Science & Curiosity",
+      "minWords": 150,
       "feeds": [
         {
           "id": "quanta",
@@ -46,29 +40,60 @@
           "maxItems": 5
         },
         {
-          "id": "nasa",
-          "name": "NASA Breaking News",
-          "url": "https://www.nasa.gov/rss/dyn/breaking_news.rss",
+          "id": "jstor-daily",
+          "name": "JSTOR Daily",
+          "url": "https://daily.jstor.org/feed/",
+          "maxItems": 5
+        },
+        {
+          "id": "psyche",
+          "name": "Psyche",
+          "url": "https://psyche.co/feed",
           "maxItems": 4
         }
       ]
     },
     {
-      "id": "design",
-      "name": "Design & Craft",
-      "minWords": 120,
+      "id": "tech",
+      "name": "Tech & AI",
+      "minWords": 150,
       "feeds": [
         {
-          "id": "smashing",
-          "name": "Smashing Magazine",
-          "url": "https://www.smashingmagazine.com/feed/",
-          "maxItems": 4
+          "id": "rest-of-world",
+          "name": "Rest of World",
+          "url": "https://restofworld.org/feed/latest",
+          "maxItems": 6
         },
         {
-          "id": "its-nice-that",
-          "name": "It's Nice That",
-          "url": "https://www.itsnicethat.com/rss",
-          "maxItems": 4
+          "id": "ars-technica",
+          "name": "Ars Technica",
+          "url": "https://feeds.arstechnica.com/arstechnica/index",
+          "maxItems": 5
+        },
+        {
+          "id": "simon-willison",
+          "name": "Simon Willison",
+          "url": "https://simonwillison.net/atom/everything/",
+          "maxItems": 5
+        }
+      ]
+    },
+    {
+      "id": "culture",
+      "name": "Culture, Art & History",
+      "minWords": 150,
+      "feeds": [
+        {
+          "id": "public-domain-review",
+          "name": "The Public Domain Review",
+          "url": "https://publicdomainreview.org/rss.xml",
+          "maxItems": 5
+        },
+        {
+          "id": "open-culture",
+          "name": "Open Culture",
+          "url": "https://www.openculture.com/feed",
+          "maxItems": 5
         }
       ]
     },
@@ -84,53 +109,34 @@
           "maxItems": 6
         },
         {
-          "id": "al-jazeera",
-          "name": "Al Jazeera",
-          "url": "https://www.aljazeera.com/xml/rss/all.xml",
-          "maxItems": 5
-        },
-        {
           "id": "npr-news",
           "name": "NPR News",
           "url": "https://feeds.npr.org/1001/rss.xml",
           "maxItems": 5
-        }
-      ]
-    },
-    {
-      "id": "longreads",
-      "name": "Deep Longreads",
-      "minWords": 250,
-      "feeds": [
-        {
-          "id": "aeon",
-          "name": "Aeon Essays",
-          "url": "https://aeon.co/feed",
-          "maxItems": 4
         },
         {
-          "id": "longreads",
-          "name": "Longreads",
-          "url": "https://longreads.com/feed/",
-          "maxItems": 4
+          "id": "al-jazeera",
+          "name": "Al Jazeera",
+          "url": "https://www.aljazeera.com/xml/rss/all.xml",
+          "maxItems": 5
         }
       ]
     },
     {
       "id": "breaks",
-      "name": "Light Breaks",
+      "name": "Travel & Light Breaks",
       "minWords": 5,
       "feeds": [
+        {
+          "id": "atlas-obscura",
+          "name": "Atlas Obscura",
+          "url": "https://www.atlasobscura.com/feeds/places",
+          "maxItems": 6
+        },
         {
           "id": "xkcd",
           "name": "xkcd",
           "url": "https://xkcd.com/rss.xml",
-          "maxItems": 5
-        },
-        {
-          "id": "lifehacker",
-          "name": "Lifehacker",
-          "url": "https://lifehacker.com/rss",
           "maxItems": 5
         }
       ]

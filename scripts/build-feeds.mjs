@@ -26,6 +26,34 @@ const PAYWALL_PATTERNS = [
   /sign in to read the full/i,
 ];
 
+const PROMO_PATTERNS = [
+  /\b(black friday|cyber monday|prime day|best deals|gift guide|gift picks)\b/i,
+  /\b(sponsored by|this article is sponsored|paid partnership)\b/i,
+  /\b(may earn a commission|affiliate links?)\b/i,
+];
+
+function decodeEntities(str) {
+  if (!str) return "";
+  return new JSDOM(`<!doctype html><body>${str}</body>`).window.document.body.textContent || "";
+}
+
+function looksPromotional(title, url, text) {
+  if (/\/videos?\//i.test(url || "")) return true;
+  const hay = `${title || ""} ${(text || "").slice(0, 1200)}`;
+  return PROMO_PATTERNS.some((re) => re.test(hay));
+}
+
+function cleanBoilerplate(text) {
+  return decodeEntities(text)
+    .replace(/^skip to (main )?content\s*/i, "")
+    .replace(/the post .*? first appeared on .*?\.$/i, "")
+    .replace(/\s*-\s*by\s+.+?\s+read on aeon\s*$/i, "")
+    .replace(/\bhide caption\b/gi, "")
+    .replace(/recommended stories\s*list of \d+ items[\s\S]*?end of list/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 const xmlParser = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: "@_",
@@ -223,7 +251,7 @@ async function main() {
 
         for (const item of items) {
           const link = extractLink(item);
-          const title = extractText(item.title).trim();
+          const title = decodeEntities(extractText(item.title)).replace(/\s+/g, ' ').trim();
           if (!link || !title) continue;
 
           const fallbackHtml =
@@ -257,6 +285,14 @@ async function main() {
           const plainText = stripBoilerplateText(stripTags(localized.html));
           const wordCount = plainText.split(/\s+/).filter(Boolean).length;
           const hasComicImage = feed.id === "xkcd" && localized.imageUrls.length > 0;
+          if (hasComicImage) {
+            const altMatch = (fallbackHtml || "").match(/title=["']([^"']+)["']/i);
+            if (altMatch) {
+              const cap = decodeEntities(altMatch[1]);
+              localized.html += `<p class="xkcd-caption"><em>${cap}</em></p>`;
+            }
+          }
+          if (looksPromotional(title, link, plainText)) continue;
           if (!hasComicImage && (wordCount < minWords || looksPaywalled(plainText))) continue;
 
           // A short feed subtitle makes a better card preview than the first 220
