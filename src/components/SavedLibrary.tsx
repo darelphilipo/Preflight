@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bookmark, Link2, ShieldCheck, Trash2 } from "lucide-react";
+import { Bookmark, Copy, Download, Highlighter, Link2, ShieldCheck, Trash2 } from "lucide-react";
 import ArticleReader, { type StoryPatch } from "./ArticleReader";
 import type { EditionStory } from "../lib/edition";
 import { isAnalyticsOptOut, setAnalyticsOptOut, trackEvent } from "../lib/analytics";
@@ -7,10 +7,12 @@ import { formatBytes } from "../lib/format";
 import { resetAllLocalData } from "../lib/localData";
 import { useReaderHistory } from "../lib/useReaderHistory";
 import {
+  buildSavedMarkdown,
   clearQueuedLinks,
   getSavedLibrary,
   hostOf,
   removeBookmark,
+  removeHighlight,
   removeQueuedLink,
   type SavedLibraryView,
 } from "../lib/saved";
@@ -52,6 +54,8 @@ export default function SavedLibrary() {
   const [confirmingClear, setConfirmingClear] = useState(false);
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [resetMessage, setResetMessage] = useState<string | null>(null);
+  const [exportMessage, setExportMessage] = useState<string | null>(null);
+  const [passageMessage, setPassageMessage] = useState<string | null>(null);
   const openedTracked = useRef(false);
   const confirmTimer = useRef<number | null>(null);
   const resetTimer = useRef<number | null>(null);
@@ -189,7 +193,7 @@ export default function SavedLibrary() {
     void trackEvent("saved_opened", {
       bookmarks: view.bookmarks.length,
       links: view.links.length,
-      highlights: view.highlightCount,
+      highlights: view.highlights.length,
     });
   }, [view]);
 
@@ -220,6 +224,66 @@ export default function SavedLibrary() {
     void trackEvent("queued_links_cleared", { count: removed });
     await refresh();
   }, [refresh, disarmClear]);
+
+  /** Forget one kept passage. The row disappearing is the receipt. */
+  const dropHighlight = useCallback(
+    async (id: number | undefined, topicId: string) => {
+      if (id == null) return;
+      const removed = await removeHighlight(id);
+      if (!removed) {
+        setPassageMessage("This device could not remove that passage — try again.");
+        return;
+      }
+      setPassageMessage(null);
+      void trackEvent("highlight_removed", { topicId });
+      await refresh();
+    },
+    [refresh]
+  );
+
+  /**
+   * T6b-b — everything the traveller kept, in one plain Markdown document.
+   *
+   * Both paths build the exact same string; only the delivery differs (a real
+   * file download or the system clipboard). Nothing is uploaded: the blob and
+   * the clipboard never leave the device.
+   */
+  const exportLibrary = useCallback(
+    async (format: "download" | "clipboard") => {
+      if (!view) return;
+
+      const markdown = buildSavedMarkdown(view);
+
+      if (format === "download") {
+        const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = "preflight-saved.md";
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        // Revoke once the browser has started the download.
+        window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+        setExportMessage("Markdown file saved to your downloads.");
+      } else {
+        try {
+          await navigator.clipboard.writeText(markdown);
+          setExportMessage("Copied to the clipboard.");
+        } catch {
+          setExportMessage("This browser blocked the clipboard — use Export file instead.");
+        }
+      }
+
+      void trackEvent("highlights_exported", {
+        bookmarks: view.bookmarks.length,
+        highlights: view.highlights.length,
+        links: view.links.length,
+        format,
+      });
+    },
+    [view]
+  );
 
   /**
    * Opting out is absolute, so the event is queued *before* the switch flips
@@ -259,6 +323,9 @@ export default function SavedLibrary() {
 
   const storiesOpened =
     view?.stats.eventCounts.find((entry) => entry.name === "article_opened")?.count ?? 0;
+  const hasAnything =
+    view !== null &&
+    view.bookmarks.length + view.highlights.length + view.links.length > 0;
 
   return (
     <section aria-labelledby="saved-heading" className="space-y-6">
@@ -376,6 +443,89 @@ export default function SavedLibrary() {
             )}
           </section>
 
+          {/* Kept passages ------------------------------------------------- */}
+          <section aria-labelledby="highlights-heading" className="space-y-2">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2
+                id="highlights-heading"
+                className="text-[0.72rem] font-semibold uppercase tracking-[0.16em] text-muted"
+              >
+                Kept passages
+              </h2>
+              <span className="text-[0.72rem] text-muted">{view.highlights.length}</span>
+            </div>
+
+            {view.highlights.length === 0 ? (
+              <div
+                data-testid="saved-highlights-empty"
+                className="rounded-card border border-dashed border-line bg-surface/60 px-6 py-6 text-center"
+              >
+                <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-surface-2 text-muted">
+                  <Highlighter className="size-5" aria-hidden />
+                </span>
+                <p className="mt-3 text-[0.85rem] leading-relaxed text-muted">
+                  Select a sentence while reading and tap{" "}
+                  <span className="font-semibold text-ink">Highlight</span> to keep it here — with
+                  an optional note.
+                </p>
+              </div>
+            ) : (
+              <ul
+                data-testid="saved-highlights"
+                className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface"
+              >
+                {view.highlights.map((entry) => {
+                  const id = entry.highlight.id;
+                  return (
+                    <li
+                      key={id ?? `${entry.highlight.articleId}-${entry.highlight.createdAt}`}
+                      data-testid={`saved-highlight-${id}`}
+                      className="flex items-start gap-3 px-4 py-3.5"
+                    >
+                      <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl bg-surface-2 text-accent">
+                        <Highlighter className="size-4" aria-hidden />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <blockquote className="border-l-2 border-accent/40 pl-3 font-serif text-[0.96rem] leading-relaxed">
+                          {entry.highlight.text}
+                        </blockquote>
+                        {entry.highlight.note && (
+                          <p className="mt-1.5 text-[0.8rem] leading-relaxed text-muted">
+                            <span className="font-semibold text-ink">Note:</span>{" "}
+                            {entry.highlight.note}
+                          </p>
+                        )}
+                        <p className="mt-1.5 truncate text-[0.72rem] text-muted">
+                          From {entry.title} · {entry.sourceName}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        data-testid={`remove-highlight-${id}`}
+                        aria-label={`Remove passage from ${entry.title}`}
+                        onClick={() => void dropHighlight(id, entry.topicId)}
+                        className="grid size-9 shrink-0 place-items-center rounded-xl text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                      >
+                        <Trash2 className="size-4" aria-hidden />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            {passageMessage && (
+              <p
+                role="status"
+                aria-live="polite"
+                data-testid="highlight-status"
+                className="text-[0.78rem] leading-relaxed text-muted"
+              >
+                {passageMessage}
+              </p>
+            )}
+          </section>
+
           {/* Read after landing -------------------------------------------- */}
           <section aria-labelledby="links-heading" className="space-y-2">
             <div className="flex items-baseline justify-between gap-3">
@@ -464,6 +614,55 @@ export default function SavedLibrary() {
                 ))}
               </ul>
             )}
+          </section>
+
+          {/* Portable copy ------------------------------------------------ */}
+          <section aria-labelledby="export-heading" className="space-y-2">
+            <h2
+              id="export-heading"
+              className="text-[0.72rem] font-semibold uppercase tracking-[0.16em] text-muted"
+            >
+              Take it with you
+            </h2>
+            <div className="rounded-card border border-line bg-surface p-4">
+              <p className="text-sm font-semibold">Export everything as Markdown</p>
+              <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
+                Your bookmarks, kept passages and landing links in one plain-text file. Saved to
+                this device — nothing is uploaded.
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="export-markdown"
+                  disabled={!hasAnything}
+                  onClick={() => void exportLibrary("download")}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-ink bg-ink px-4 py-2 text-[0.78rem] font-semibold text-canvas transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Download className="size-3.5" aria-hidden />
+                  Export file
+                </button>
+                <button
+                  type="button"
+                  data-testid="copy-markdown"
+                  disabled={!hasAnything}
+                  onClick={() => void exportLibrary("clipboard")}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-4 py-2 text-[0.78rem] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Copy className="size-3.5" aria-hidden />
+                  Copy
+                </button>
+              </div>
+              {exportMessage && (
+                <p
+                  role="status"
+                  aria-live="polite"
+                  data-testid="export-status"
+                  className="mt-2 text-[0.78rem] leading-relaxed text-accent"
+                >
+                  {exportMessage}
+                </p>
+              )}
+            </div>
           </section>
 
           {/* Reading moments ----------------------------------------------- */}

@@ -2,6 +2,7 @@ import {
   db,
   type ArticleContentRow,
   type ArticleRow,
+  type HighlightRow,
   type QueuedLinkRow,
 } from "../db/preflightDb";
 import { getLocalStats, type LocalReadingStats } from "./analytics";
@@ -20,13 +21,28 @@ export interface SavedStory {
   content: ArticleContentRow | null;
 }
 
+/**
+ * A kept passage joined with enough of its story to be useful on its own.
+ *
+ * The story body is deliberately not carried: a highlight list is a list of
+ * sentences, and pulling 40 KB of HTML per row would make the Saved tab heavy
+ * for no reason.
+ */
+export interface SavedHighlight {
+  highlight: HighlightRow;
+  topicId: string;
+  /** Story title at capture time, or a calm fallback if the body is gone. */
+  title: string;
+  sourceName: string;
+}
+
 export interface SavedLibraryView {
   /** Bookmarked stories, newest published first. */
   bookmarks: SavedStory[];
+  /** Kept passages, newest first. */
+  highlights: SavedHighlight[];
   /** "Read After Landing" links, newest first. */
   links: QueuedLinkRow[];
-  /** Highlights are captured by T6b; the count is reported now so it can never drift. */
-  highlightCount: number;
   stats: LocalReadingStats;
 }
 
@@ -56,25 +72,36 @@ function publishedAtOf(story: SavedStory): number {
  */
 export async function getSavedLibrary(): Promise<SavedLibraryView> {
   let bookmarks: SavedStory[] = [];
+  let highlights: SavedHighlight[] = [];
   let links: QueuedLinkRow[] = [];
-  let highlightCount = 0;
 
   try {
-    const [articles, contents, queued, highlights] = await Promise.all([
+    const [articles, contents, queued, keptPassages] = await Promise.all([
       db.articles.toArray(),
       db.articleContent.toArray(),
       db.queuedLinks.orderBy("savedAt").reverse().toArray(),
-      db.highlights.count(),
+      db.highlights.orderBy("createdAt").reverse().toArray(),
     ]);
 
     const contentById = new Map(contents.map((content) => [content.id, content]));
+    const articleById = new Map(articles.map((article) => [article.id, article]));
     bookmarks = articles
       .filter((article) => article.isBookmarked)
       .map((article) => ({ article, content: contentById.get(article.id) ?? null }))
       .sort((a, b) => publishedAtOf(b) - publishedAtOf(a));
 
+    highlights = keptPassages.map((highlight) => {
+      const content = contentById.get(highlight.articleId);
+      const article = articleById.get(highlight.articleId);
+      return {
+        highlight,
+        topicId: content?.topicId ?? article?.topicId ?? "",
+        title: content?.title ?? "Removed story",
+        sourceName: content?.sourceName ?? "This device",
+      };
+    });
+
     links = queued;
-    highlightCount = highlights;
   } catch {
     // Blocked storage degrades to an empty library, never a crash.
   }
@@ -86,7 +113,7 @@ export async function getSavedLibrary(): Promise<SavedLibraryView> {
     // Same rule: the stats card is a nicety, not a dependency.
   }
 
-  return { bookmarks, links, highlightCount, stats };
+  return { bookmarks, highlights, links, stats };
 }
 
 /** Unpin a story. Reading state only — the body is left alone. */
@@ -104,6 +131,16 @@ export async function removeQueuedLink(id: number): Promise<void> {
     await db.queuedLinks.delete(id);
   } catch {
     // Blocked storage: the row disappears for this render only.
+  }
+}
+
+/** Forget one kept passage. Returns whether the row was really deleted. */
+export async function removeHighlight(id: number): Promise<boolean> {
+  try {
+    await db.highlights.delete(id);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -125,4 +162,69 @@ export function hostOf(url: string): string {
   } catch {
     return "unknown";
   }
+}
+
+/**
+ * T6b-b — the portable copy of everything the traveller kept.
+ *
+ * Pure and synchronous on purpose: the same function backs the file download
+ * and the clipboard write, and it can be unit-tested without a browser. It is
+ * built only when the traveller asks for it — nothing leaves the device on its
+ * own — and it never contains analytics or reading-state flags.
+ */
+export function buildSavedMarkdown(
+  view: SavedLibraryView,
+  exportedAt: Date = new Date()
+): string {
+  const lines: string[] = [];
+  const stamp = exportedAt.toISOString().slice(0, 10);
+
+  lines.push("# Preflight — saved from this flight", "");
+  lines.push(`Exported ${stamp} · kept on this device only.`, "");
+
+  lines.push(`## Bookmarked stories (${view.bookmarks.length})`, "");
+  if (view.bookmarks.length === 0) {
+    lines.push("_No bookmarked stories yet._", "");
+  } else {
+    view.bookmarks.forEach((story) => {
+      const title = story.content?.title ?? "Untitled story";
+      const source = story.content?.sourceName ?? story.article.topicId;
+      const minutes = story.content?.readMinutes ?? story.article.readMinutes;
+      lines.push(`### ${title}`, "");
+      lines.push(`${source} · ${minutes > 0 ? `${minutes} min read` : "Quick read"}`);
+      if (story.content?.url) lines.push("", story.content.url);
+      lines.push("");
+    });
+  }
+
+  lines.push(`## Kept passages (${view.highlights.length})`, "");
+  if (view.highlights.length === 0) {
+    lines.push("_No passages kept yet._", "");
+  } else {
+    view.highlights.forEach((entry) => {
+      const quote = entry.highlight.text.replace(/\s+/g, " ").trim();
+      lines.push(
+        quote
+          .split("\n")
+          .map((line) => `> ${line}`)
+          .join("\n")
+      );
+      lines.push("");
+      if (entry.highlight.note) lines.push(`**Note:** ${entry.highlight.note}`, "");
+      lines.push(`_From: ${entry.title} — ${entry.sourceName}_`, "");
+    });
+  }
+
+  lines.push(`## Read after landing (${view.links.length})`, "");
+  if (view.links.length === 0) {
+    lines.push("_No links waiting for landing._", "");
+  } else {
+    view.links.forEach((link) => {
+      const label = link.title || "Saved link";
+      lines.push(`- [${label}](${link.url}) · ${hostOf(link.url)}`);
+    });
+    lines.push("");
+  }
+
+  return `${lines.join("\n").trim()}\n`;
 }
