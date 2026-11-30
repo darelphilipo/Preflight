@@ -1,0 +1,8 @@
+/**
+ * Types for the pure feed clean-up helpers used by `scripts/build-feeds.mjs`.
+ * The E2E suite imports the module directly to prove the scraper fixes.
+ */
+
+export declare function stripTags(html: string): string;
+export declare function stripBoilerplateText(text: string): string;
+export declare function cleanArticleHtml(html: string, baseUrl: string, dek?: string): string;

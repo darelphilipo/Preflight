@@ -204,6 +204,31 @@ export default function ArticleReader({
     };
   }, []);
 
+  /**
+   * P0 — lock the page behind the overlay.
+   *
+   * The reader is its own scroll container, but the document underneath is still
+   * scrollable, so Chromium paints a second (light grey) scrollbar on the right —
+   * painfully visible in Cabin dim, where the page scrollbar ignores the theme.
+   * Locking `body` overflow while the reader is mounted leaves exactly one
+   * scrollbar. The padding compensation keeps the cover from shifting sideways
+   * when the page scrollbar disappears.
+   */
+  useEffect(() => {
+    const body = document.body;
+    const previousOverflow = body.style.overflow;
+    const previousPaddingRight = body.style.paddingRight;
+    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+
+    body.style.overflow = "hidden";
+    if (scrollbarWidth > 0) body.style.paddingRight = `${scrollbarWidth}px`;
+
+    return () => {
+      body.style.overflow = previousOverflow;
+      body.style.paddingRight = previousPaddingRight;
+    };
+  }, []);
+
   // Resume where the reader left off. A layout effect measures the real height
   // before paint, and one animation frame later re-checks it in case an image
   // changed the column height.

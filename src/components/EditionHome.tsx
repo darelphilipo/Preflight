@@ -473,6 +473,26 @@ export default function EditionHome() {
 
   const unread = useMemo(() => (view ? view.stories.filter((s) => !s.article.isRead) : []), [view]);
 
+  /**
+   * P0 — chapter pills must tell the truth while **Hide read** is on.
+   *
+   * `view.chapters[].count` describes the whole edition, so it kept saying 5
+   * after four stories were hidden. The pills now count the stories actually
+   * visible in each chapter for the current filter.
+   */
+  const visibleChapterCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+
+    for (const story of unread) {
+      const id = topicIdOf(story);
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+
+    return counts;
+  }, [unread]);
+
+  const visibleStoryCount = hideRead ? unread.length : (view?.stories.length ?? 0);
+
   // With Hide read on, the front page itself rolls forward to the next unread
   // story, so a finished edition visibly shrinks instead of lying to you.
   const cover = useMemo(() => {
@@ -671,7 +691,7 @@ export default function EditionHome() {
               >
                 All stories
                 <span className="text-[0.62rem] font-semibold tabular-nums opacity-70">
-                  {view.stories.length}
+                  {visibleStoryCount}
                 </span>
               </button>
 
@@ -690,7 +710,7 @@ export default function EditionHome() {
                 >
                   {chapter.name}
                   <span className="text-[0.62rem] font-semibold tabular-nums opacity-70">
-                    {chapter.count}
+                    {hideRead ? (visibleChapterCounts.get(chapter.id) ?? 0) : chapter.count}
                   </span>
                 </button>
               ))}
@@ -747,7 +767,9 @@ export default function EditionHome() {
             )}
           </div>
 
-          {listStories.length > 0 ? (
+          {/* While the debounced search is still in flight, show nothing instead
+              of a contradictory "No story…" line beside "Searching this device…". */}
+          {searching && !searchSettled ? null : listStories.length > 0 ? (
             <ol data-testid="story-list" className="divide-y divide-line">
               {listStories.map((story) => (
                 <li key={story.article.id} className="py-5 first:pt-0 last:pb-0">

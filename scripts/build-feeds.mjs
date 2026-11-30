@@ -6,6 +6,7 @@ import { JSDOM } from "jsdom";
 import { Readability } from "@mozilla/readability";
 import createDOMPurify from "dompurify";
 import sharp from "sharp";
+import { cleanArticleHtml, stripBoilerplateText, stripTags } from "./feed-cleanup.mjs";
 
 const ROOT = process.cwd();
 const FEEDS_FILE = path.join(ROOT, "feeds.json");
@@ -74,10 +75,6 @@ function extractLink(item) {
   if (alt) return alt["@_href"];
   const first = links.find((l) => l?.["@_href"]);
   return first ? first["@_href"] : "";
-}
-
-function stripTags(html) {
-  return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 }
 
 function looksPaywalled(text) {
@@ -235,13 +232,21 @@ async function main() {
             extractText(item.description) ||
             extractText(item.summary);
 
+          // The feed's own subtitle. Kept only for de-duplication and the card
+          // excerpt — a full-article description is not a subtitle.
+          const dekText = stripBoilerplateText(
+            stripTags(extractText(item.description) || extractText(item.summary) || "")
+          );
+
           const skipFullFetch = feed.id === "xkcd";
           const { html: extractedHtml, byline } = await extractFullArticle(
             link,
             fallbackHtml,
             skipFullFetch
           );
-          const cleanHtml = sanitizeHtml(extractedHtml, link);
+          // P0: strip boilerplate, duplicated leads and dead interactive embeds
+          // before DOMPurify and image localization run.
+          const cleanHtml = sanitizeHtml(cleanArticleHtml(extractedHtml, link, dekText), link);
           const localized = await localizeImages(
             cleanHtml,
             link,
@@ -249,10 +254,15 @@ async function main() {
             budgetState
           );
 
-          const plainText = stripTags(localized.html);
+          const plainText = stripBoilerplateText(stripTags(localized.html));
           const wordCount = plainText.split(/\s+/).filter(Boolean).length;
           const hasComicImage = feed.id === "xkcd" && localized.imageUrls.length > 0;
           if (!hasComicImage && (wordCount < minWords || looksPaywalled(plainText))) continue;
+
+          // A short feed subtitle makes a better card preview than the first 220
+          // characters of the body (which would repeat paragraph 1 verbatim).
+          const excerptSource =
+            dekText.length >= 40 && dekText.length <= 300 ? dekText : plainText;
 
           const readMinutes = Math.max(1, Math.round(wordCount / WORDS_PER_MINUTE));
           const publishedRaw = item.pubDate || item.published || item.updated || generatedAt;
@@ -269,7 +279,8 @@ async function main() {
             byline: byline || extractText(item["dc:creator"]) || extractText(item.author?.name) || "",
             publishedAt,
             url: link,
-            excerpt: plainText.slice(0, 220).trim() + (plainText.length > 220 ? "..." : ""),
+            excerpt:
+              excerptSource.slice(0, 220).trim() + (excerptSource.length > 220 ? "..." : ""),
             html: localized.html,
             heroImage: localized.heroImage,
             imageUrls: localized.imageUrls,

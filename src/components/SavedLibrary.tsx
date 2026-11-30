@@ -422,7 +422,11 @@ export default function SavedLibrary() {
               className="rounded-card border border-line bg-surface p-4"
             >
               <div className="grid grid-cols-3 gap-2">
-                <StatTile label="Stories" value={String(storiesOpened)} testId="stats-stories" />
+                <StatTile
+                  label={storiesOpened === 1 ? "Story" : "Stories"}
+                  value={String(storiesOpened)}
+                  testId="stats-stories"
+                />
                 <StatTile
                   label="Days active"
                   value={String(view.stats.daysActive)}
