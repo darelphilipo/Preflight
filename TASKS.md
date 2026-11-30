@@ -33,6 +33,11 @@ _(none — next up is T6b)_
   - **Scope:** Add three 1-tap mood pills above the topic list (**Deep Focus**: Longreads + Science; **Light & Visual**: Light Breaks + Design + Photo Gallery; **World Briefing**: World News + Tech) that toggle the matching topics while still allowing manual tweaks. Track `vibe_selected` via `src/lib/analytics.ts`.
   - **Acceptance:** Mobile (`390x844`) & desktop (`1280x800`) Playwright tests verify preset selection updates topics and packs cleanly; `npm run build` and `npm run test:e2e` pass.
 
+- [ ] **T8b — Reading-Time Filter, Quick-Dismiss Skimming & "End of Edition" Colophon (`src/components/EditionHome.tsx`)**
+  - **Goal:** Support natural flight reading habits—quick skimming, matching a story to remaining flight time, and guilt-free finite completion.
+  - **Scope:** (1) Add a quiet reading-time filter pill strip in `EditionHome.tsx` (`All`, `Quick ≤ 5m`, `Deep 10m+`) that combines cleanly with Topic Chapters and `Hide read`. (2) Add a subtle 1-tap dismiss/skip action on story cards (persisted locally in Dexie) so flyers can trim their edition down to their top picks right after takeoff. (3) Replace the generic all-read empty state with a calm magazine-style **"End of Edition" colophon card** showing stories read, total minutes read, highlights saved, a direct button to view Saved Highlights, and a button to show read/dismissed stories again. Track `length_filter_changed` and `edition_completed` via `src/lib/analytics.ts`.
+  - **Acceptance:** Mobile (`390x844`) & desktop (`1280x800`) Playwright tests verify time-length filtering, dismissing a story, and the End of Edition colophon; `npm run build` and `npm run test:e2e` pass; `CONTEXT.md` + `README.md` updated.
+
 - [ ] **T9 — Wikipedia Rabbit Hole & Visual Photo Gallery (`scripts/build-feeds.mjs`, `src/components/PhotoGallery.tsx`)**
   - **Goal:** Add evergreen curiosity reads and a calm visual break without hitting Reddit 403 blocks.
   - **Scope:** Extend `scripts/build-feeds.mjs` to fetch Wikipedia's free daily Featured Article + "On This Day" (`curiosity.json`) and Wikimedia Commons Picture of the Day (`gallery.json`) via the public Wikimedia REST API (WebP compressed <= 800px). Render a distraction-free swipeable/tappable Photo Gallery spread inside the Edition view that works 100% offline from Cache Storage.
