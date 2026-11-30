@@ -533,3 +533,166 @@ export async function waitForCuriosityBoardingCard(page: Page): Promise<void> {
     "true"
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/*  T9d — a flight with memes, a comic and a Wikimedia gallery, so the        */
+/*  combined back-of-the-magazine spread is provable.                         */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * One edition carrying every picture shape the spread must merge:
+ *  - two Wikimedia photos (the existing gallery payload),
+ *  - two single-image Lemmy posts from the `visuals` chapter,
+ *  - one xkcd comic strip from `breaks`,
+ *  - one ordinary text story from `breaks` with no image at all.
+ *
+ * That last story is load-bearing: it proves the merge only takes pictures the
+ * packer verified, not every article in a visual chapter.
+ */
+function visualArticle(input: {
+  id: string;
+  topicId: string;
+  sourceName: string;
+  title: string;
+  publishedAt: string;
+  url: string;
+  excerpt: string;
+  image?: string;
+}): TestArticle {
+  const imageMarkup = input.image
+    ? `<figure><img src="${input.image}" alt="" loading="lazy" /></figure>`
+    : "";
+
+  return {
+    id: input.id,
+    topicId: input.topicId,
+    sourceName: input.sourceName,
+    title: input.title,
+    publishedAt: input.publishedAt,
+    url: input.url,
+    excerpt: input.excerpt,
+    html: `${imageMarkup}<p>${input.excerpt}</p>`,
+    imageUrls: input.image ? [input.image] : [],
+    wordCount: 20,
+    readMinutes: 1,
+    estimatedBytes: 1_000,
+  };
+}
+
+export const VISUAL_CATALOG_INDEX: TestIndex = {
+  version: 2,
+  generatedAt: GENERATED_AT,
+  totalArticles: 4,
+  totalImagesBytes: 4 * IMAGE_BYTES.byteLength,
+  topics: [
+    {
+      id: "visuals",
+      name: "Memes & Visuals",
+      articleCount: 2,
+      estimatedBytes: 2_000,
+      file: "./data/topics/visuals.json",
+    },
+    {
+      id: "breaks",
+      name: "Travel & Light Breaks",
+      articleCount: 2,
+      estimatedBytes: 2_000,
+      file: "./data/topics/breaks.json",
+    },
+  ],
+};
+
+export const VISUAL_CATALOG_TOPICS: Record<string, TestTopicPayload> = {
+  visuals: {
+    generatedAt: GENERATED_AT,
+    topic: { id: "visuals", name: "Memes & Visuals" },
+    articles: [
+      visualArticle({
+        id: "visuals-1",
+        topicId: "visuals",
+        sourceName: "Lemmy Memes",
+        title: "Cats on a keyboard",
+        publishedAt: "2026-11-30T10:00:00.000Z",
+        url: "https://lemmy.world/post/cats-on-a-keyboard",
+        excerpt: "A cat discovers the warmest part of the laptop.",
+        image: "./data/images/visuals-1.webp",
+      }),
+      visualArticle({
+        id: "visuals-2",
+        topicId: "visuals",
+        sourceName: "Lemmy Photography",
+        title: "Fog on the ridge",
+        publishedAt: "2026-11-29T10:00:00.000Z",
+        url: "https://lemmy.world/post/fog-on-the-ridge",
+        excerpt: "Morning fog rolling over a pine ridge.",
+        image: "./data/images/visuals-2.webp",
+      }),
+    ],
+  },
+  breaks: {
+    generatedAt: GENERATED_AT,
+    topic: { id: "breaks", name: "Travel & Light Breaks" },
+    articles: [
+      visualArticle({
+        id: "breaks-1",
+        topicId: "breaks",
+        sourceName: "xkcd",
+        title: "A comic about deadlines",
+        publishedAt: "2026-11-28T10:00:00.000Z",
+        url: "https://xkcd.com/3000/",
+        excerpt: "Deadlines are just suggestions with consequences.",
+        image: "./data/images/breaks-1.webp",
+      }),
+      // No image: it must never appear in the spread.
+      visualArticle({
+        id: "breaks-2",
+        topicId: "breaks",
+        sourceName: "Atlas Obscura",
+        title: "A hidden museum",
+        publishedAt: "2026-11-27T10:00:00.000Z",
+        url: "https://www.atlasobscura.com/places/a-hidden-museum",
+        excerpt: "A tiny museum behind an unmarked door.",
+      }),
+    ],
+  },
+};
+
+/** The same index, advertising the shared two-photo Wikimedia gallery. */
+export function visualCatalogIndexWithGallery(
+  entries: TestGalleryEntry[] = GALLERY_ENTRIES
+): TestIndex & { gallery: { file: string; count: number } } {
+  return {
+    ...VISUAL_CATALOG_INDEX,
+    gallery: { file: "./data/gallery.json", count: entries.length },
+  };
+}
+
+/** Serve the visuals + comics catalog and the Wikimedia gallery together. */
+export async function mockVisualGalleryCatalog(
+  page: Page,
+  entries: TestGalleryEntry[] = GALLERY_ENTRIES
+): Promise<void> {
+  await page.route("**/data/index.json", (route) =>
+    route.fulfill({ json: visualCatalogIndexWithGallery(entries) })
+  );
+  await page.route("**/data/topics/*.json", (route) => {
+    const file = new URL(route.request().url()).pathname.split("/").pop() ?? "";
+    const id = file.replace(/\.json$/, "");
+    return route.fulfill({
+      json: VISUAL_CATALOG_TOPICS[id] ?? VISUAL_CATALOG_TOPICS.visuals,
+    });
+  });
+  await page.route("**/data/images/**", (route) =>
+    route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES })
+  );
+  await page.route("**/data/gallery.json", (route) =>
+    route.fulfill({ json: galleryPayload(entries) })
+  );
+}
+
+/** Wait for the two-topic boarding card (visuals + breaks). */
+export async function waitForVisualBoardingCard(page: Page): Promise<void> {
+  await expect(page.getByTestId("catalog-summary")).toContainText("4 stories");
+  await expect(page.getByTestId("topic-pill-visuals")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("topic-pill-breaks")).toHaveAttribute("aria-pressed", "true");
+}

@@ -20,6 +20,17 @@
  */
 export const MAX_GALLERY_ENTRIES = 6;
 
+/**
+ * T9d — how many pictures the back-of-the-magazine spread can carry once the
+ * Wikimedia photos are joined by the flight's memes and comics.
+ *
+ * Deliberately larger than `MAX_GALLERY_ENTRIES`: that cap protects the
+ * Wikimedia payload, while this one keeps the combined rail a pleasant scroll
+ * rather than an endless strip. Wikimedia photos come first so the bonus photo
+ * spread is never pushed out by a chatty meme chapter.
+ */
+export const MAX_SPREAD_ENTRIES = 12;
+
 export interface GalleryEntry {
   id: string;
   /** `YYYY-MM-DD` the picture was featured on Commons. */
@@ -28,6 +39,12 @@ export interface GalleryEntry {
   caption?: string;
   artist?: string;
   credit?: string;
+  /**
+   * T9d — where the picture came from. Wikimedia entries leave this empty (the
+   * credit line defaults to Wikimedia Commons); a packed meme or comic carries
+   * its source name so the credit never misattributes it.
+   */
+  source?: string;
   /** Same-origin Commons file page (never required for offline viewing). */
   filePage?: string;
   /** Catalog-relative path, e.g. `./data/images/ab12cd34ef56.webp`. */
@@ -94,6 +111,7 @@ export function galleryEntriesFrom(payload: unknown): GalleryEntry[] {
       caption: asOptional(entry.caption),
       artist: asOptional(entry.artist),
       credit: asOptional(entry.credit),
+      source: asOptional(entry.source),
       filePage: asOptional(entry.filePage),
       src,
       width: asNumber(entry.width),
@@ -136,9 +154,10 @@ export function formatGalleryDate(date: string): string {
  * sentence instead of leaving the picture unexplained.
  */
 export function galleryCaption(entry: GalleryEntry): string {
+  const source = entry.source?.trim() || "Wikimedia Commons";
   return (
     entry.caption?.trim() ||
-    `A freely licensed photograph published by Wikimedia Commons${
+    `A freely licensed picture published by ${source}${
       entry.date ? ` on ${formatGalleryDate(entry.date)}` : ""
     }.`
   );
@@ -146,7 +165,7 @@ export function galleryCaption(entry: GalleryEntry): string {
 
 /** `Jane Doe · CC BY-SA 4.0 · Wikimedia Commons`, without duplicate parts. */
 export function galleryCredit(entry: GalleryEntry): string {
-  const parts = [entry.artist, entry.credit, "Wikimedia Commons"]
+  const parts = [entry.artist, entry.credit, entry.source?.trim() || "Wikimedia Commons"]
     .map((part) => (part ?? "").trim())
     .filter((part, index, all) => part.length > 0 && all.indexOf(part) === index);
   return parts.join(" · ");
@@ -161,4 +180,103 @@ export function galleryAspectRatio(entry: GalleryEntry): number {
 /** The edition's gallery, or an empty list for builds that shipped none. */
 export function galleryFromEdition(gallery: GalleryEntry[] | undefined): GalleryEntry[] {
   return Array.isArray(gallery) ? gallery.slice(0, MAX_GALLERY_ENTRIES) : [];
+}
+
+/* -------------------------------------------------------------------------- */
+/*  T9d — memes and comics join the back-of-the-magazine spread.              */
+/* -------------------------------------------------------------------------- */
+
+/** The catalog chapter that carries single-image posts (Lemmy memes/photos). */
+const VISUAL_TOPIC_ID = "visuals";
+
+/**
+ * Comic feeds that belong in the photo spread. Matched by source name because
+ * the packed body keeps the display name, not the feed id.
+ */
+const COMIC_SOURCE_NAMES = new Set(["xkcd", "smbc", "existential comics"]);
+
+/** The slice of an edition story the gallery needs (keeps this module pure). */
+export interface GalleryStoryContent {
+  topicId?: string;
+  sourceName?: string;
+  title?: string;
+  excerpt?: string;
+  url?: string;
+  publishedAt?: string;
+  heroImage?: string | null;
+}
+
+export interface GalleryStory {
+  article: { id: string };
+  content: GalleryStoryContent | null;
+}
+
+/** A packed visual chapter or a comic strip — never an ordinary longread. */
+export function isVisualGalleryStory(story: GalleryStory): boolean {
+  const content = story.content;
+  if (!content) return false;
+  if (content.topicId === VISUAL_TOPIC_ID) return true;
+  return COMIC_SOURCE_NAMES.has((content.sourceName ?? "").trim().toLowerCase());
+}
+
+/** `2026-11-30T10:00:00.000Z` → `2026-11-30`, or `""` when unparseable. */
+function galleryDateOf(publishedAt: string | undefined): string {
+  const text = asString(publishedAt);
+  if (!/^\d{4}-\d{2}-\d{2}/.test(text) || !Number.isFinite(Date.parse(text))) return "";
+  return text.slice(0, 10);
+}
+
+/**
+ * Turn packed memes/comics into gallery entries.
+ *
+ * Only the packer-verified `heroImage` may be used (ADR-008/012): a story whose
+ * photo failed verification has no picture to show in airplane mode, so it is
+ * simply not part of the spread. The story's title, excerpt and source become
+ * the caption and credit, and its link is the source page.
+ */
+export function visualGalleryEntries(stories: GalleryStory[]): GalleryEntry[] {
+  const entries: GalleryEntry[] = [];
+
+  for (const story of stories) {
+    const content = story.content;
+    if (!content || !isVisualGalleryStory(story)) continue;
+
+    const src = asString(content.heroImage);
+    const title = asString(content.title);
+    if (!src || !title) continue;
+
+    entries.push({
+      id: `visual-${story.article.id}`,
+      date: galleryDateOf(content.publishedAt),
+      title,
+      caption: asOptional(content.excerpt),
+      // A visual with no source name must never fall back to the Wikimedia
+      // credit; "Preflight visual" is the honest generic label.
+      source: asOptional(content.sourceName) ?? "Preflight visual",
+      filePage: asOptional(content.url),
+      src,
+    });
+  }
+
+  return entries;
+}
+
+/**
+ * The combined spread: verified Wikimedia photos first, then the flight's memes
+ * and comics, de-duplicated by image path and capped so the rail stays calm.
+ */
+export function mergeGalleryEntries(
+  editionGallery: GalleryEntry[] | undefined,
+  stories: GalleryStory[] = []
+): GalleryEntry[] {
+  const seen = new Set<string>();
+  const merged: GalleryEntry[] = [];
+
+  for (const entry of [...galleryFromEdition(editionGallery), ...visualGalleryEntries(stories)]) {
+    if (seen.has(entry.src)) continue;
+    seen.add(entry.src);
+    merged.push(entry);
+  }
+
+  return merged.slice(0, MAX_SPREAD_ENTRIES);
 }

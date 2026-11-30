@@ -159,8 +159,8 @@ test.describe("airplane mode", () => {
       return photo.complete && photo.naturalWidth > 0;
     });
     expect(viewerLoaded).toBe(true);
-    // In the air there is nowhere for the licence page to go.
-    await expect(page.getByTestId("gallery-commons-link")).toHaveCount(0);
+    // In the air there is nowhere for the source page to go.
+    await expect(page.getByTestId("gallery-source-link")).toHaveCount(0);
     await page.getByTestId("gallery-close").click();
     await expect(page.getByTestId("gallery-viewer")).toHaveCount(0);
 

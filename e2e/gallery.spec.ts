@@ -12,10 +12,14 @@ import {
 } from "../scripts/gallery.mjs";
 import {
   MAX_GALLERY_ENTRIES,
+  MAX_SPREAD_ENTRIES,
   formatGalleryDate,
   galleryCaption,
   galleryCredit,
   galleryEntriesFrom,
+  mergeGalleryEntries,
+  visualGalleryEntries,
+  type GalleryStory,
 } from "../src/lib/gallery";
 import {
   GALLERY_ENTRIES,
@@ -228,6 +232,104 @@ test("normalises a Wikimedia featured day into a calm photo card", async () => {
   expect(galleryCredit({ ...GALLERY_ENTRIES[0], artist: "", credit: "" })).toBe(
     "Wikimedia Commons"
   );
+
+  // T9d — packed memes/comics join the spread as first-class pictures.
+  const stories: GalleryStory[] = [
+    {
+      article: { id: "visuals-1" },
+      content: {
+        topicId: "visuals",
+        sourceName: "Lemmy Memes",
+        title: "Cats on a keyboard",
+        excerpt: "A cat on a laptop.",
+        url: "https://lemmy.world/post/cats",
+        publishedAt: "2026-11-30T10:00:00.000Z",
+        heroImage: "./data/images/visuals-1.webp",
+      },
+    },
+    {
+      article: { id: "breaks-1" },
+      content: {
+        topicId: "breaks",
+        sourceName: "xkcd",
+        title: "A comic about deadlines",
+        excerpt: "Deadlines are suggestions.",
+        url: "https://xkcd.com/3000/",
+        publishedAt: "2026-11-28T10:00:00.000Z",
+        heroImage: "./data/images/breaks-1.webp",
+      },
+    },
+    // Ordinary longread with a photo: never part of the visual spread.
+    {
+      article: { id: "tech-1" },
+      content: {
+        topicId: "tech",
+        sourceName: "Ars Technica",
+        title: "A chip story",
+        publishedAt: "2026-11-27T10:00:00.000Z",
+        heroImage: "./data/images/tech-1.webp",
+      },
+    },
+    // Visual story whose photo failed verification: no broken frame.
+    {
+      article: { id: "visuals-2" },
+      content: {
+        topicId: "visuals",
+        sourceName: "Lemmy Photography",
+        title: "No photo here",
+        publishedAt: "2026-11-26T10:00:00.000Z",
+        heroImage: null,
+      },
+    },
+  ];
+
+  const visuals = visualGalleryEntries(stories);
+  expect(visuals.map((entry) => entry.id)).toEqual(["visual-visuals-1", "visual-breaks-1"]);
+  expect(visuals[0]).toMatchObject({
+    date: "2026-11-30",
+    title: "Cats on a keyboard",
+    source: "Lemmy Memes",
+    filePage: "https://lemmy.world/post/cats",
+  });
+  expect(galleryCredit(visuals[0])).toBe("Lemmy Memes");
+  expect(galleryCaption(visuals[0])).toBe("A cat on a laptop.");
+  expect(galleryCredit(visuals[1])).toBe("xkcd");
+  // The source fallback names the real publisher, not Wikimedia Commons.
+  expect(galleryCaption({ ...visuals[0], caption: "", date: "" })).toContain("Lemmy Memes");
+
+  // Wikimedia photos stay first; the visuals follow, de-duplicated by src.
+  const merged = mergeGalleryEntries(GALLERY_ENTRIES, stories);
+  expect(merged.map((entry) => entry.id)).toEqual([
+    ...GALLERY_ENTRIES.map((entry) => entry.id),
+    "visual-visuals-1",
+    "visual-breaks-1",
+  ]);
+  expect(mergeGalleryEntries(undefined, [])).toEqual([]);
+  expect(
+    mergeGalleryEntries(GALLERY_ENTRIES, [
+      {
+        article: { id: "duplicate" },
+        content: {
+          topicId: "visuals",
+          sourceName: "Lemmy Memes",
+          title: "Duplicate",
+          heroImage: GALLERY_ENTRIES[0].src,
+        },
+      },
+    ])
+  ).toHaveLength(GALLERY_ENTRIES.length);
+
+  // A hand-edited or unusually chatty edition cannot make the rail endless.
+  const manyStories: GalleryStory[] = Array.from({ length: 20 }, (_, index) => ({
+    article: { id: `visual-${index}` },
+    content: {
+      topicId: "visuals",
+      sourceName: "Lemmy Memes",
+      title: `Meme ${index}`,
+      heroImage: `./data/images/meme-${index}.webp`,
+    },
+  }));
+  expect(mergeGalleryEntries([], manyStories)).toHaveLength(MAX_SPREAD_ENTRIES);
 });
 
 test("the feed builder fetches, re-encodes and writes the gallery payload", async () => {

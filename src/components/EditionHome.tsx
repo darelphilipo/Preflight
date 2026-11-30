@@ -14,6 +14,7 @@ import {
   type EditionView,
 } from "../lib/edition";
 import { resolveCatalogUrl } from "../lib/flightPacker";
+import { mergeGalleryEntries } from "../lib/gallery";
 import { countHighlights } from "../lib/saved";
 import { requestSavedHighlights } from "../lib/savedNavigation";
 import { useReaderHistory } from "../lib/useReaderHistory";
@@ -486,6 +487,16 @@ export default function EditionHome({ onOpenSaved }: { onOpenSaved?: () => void 
   const restoreScrollTo = useRef(editionScrollY);
   // T8b-c: the colophon's kept-passage count (null until the device answers).
   const [highlightCount, setHighlightCount] = useState<number | null>(null);
+
+  /**
+   * T9d — one back-of-the-magazine spread: the verified Wikimedia photos first,
+   * then the flight's packed memes and comics. A single memo keeps the section
+   * and its count honest, and an empty list hides the whole section.
+   */
+  const galleryPhotos = useMemo(
+    () => mergeGalleryEntries(view?.edition.gallery, view?.stories ?? []),
+    [view]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -1094,11 +1105,14 @@ export default function EditionHome({ onOpenSaved }: { onOpenSaved?: () => void 
         </>
       )}
 
-      {/* T9b — the back of the magazine. Deliberately outside the cover/list
-          branch: a finished edition still keeps its photo spread. */}
-      <div className="border-t border-line pt-6">
-        <PhotoGallery gallery={view.edition.gallery} />
-      </div>
+      {/* T9b/T9d — the back of the magazine: verified Wikimedia photos plus the
+          flight's memes and comics. Deliberately outside the cover/list branch
+          (a finished edition keeps its spread) and hidden entirely when empty. */}
+      {galleryPhotos.length > 0 && (
+        <div className="border-t border-line pt-6">
+          <PhotoGallery photos={galleryPhotos} />
+        </div>
+      )}
 
       {readingStory && (
         <ArticleReader
