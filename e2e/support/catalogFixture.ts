@@ -239,6 +239,43 @@ export async function waitForVibeBoardingCard(page: Page): Promise<void> {
 }
 
 /* -------------------------------------------------------------------------- */
+/*  Issue — mixed thumbnails, so the card footer alignment is provable.       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The same three-story edition as `mockCatalog`, except `science-1` advertises
+ * no images at all.
+ *
+ * `packEdition()` only records a `heroImage` it verified into Cache Storage, so
+ * that card renders without a thumbnail while `tech-2` keeps one. One edition
+ * carrying both card shapes is exactly the alignment case from the issue: the
+ * Mark-read pill must hug the same right edge whether or not a 76×76 photo is
+ * sitting beside the headline.
+ */
+export const MIXED_THUMB_CATALOG_TOPICS: Record<string, TestTopicPayload> = {
+  tech: CATALOG_TOPICS.tech,
+  science: {
+    ...CATALOG_TOPICS.science,
+    articles: CATALOG_TOPICS.science.articles.map((article) =>
+      article.id === "science-1" ? { ...article, imageUrls: [] } : article
+    ),
+  },
+};
+
+/** Serve the mixed-thumbnail catalog (index + topics + tiny images). */
+export async function mockMixedThumbnailCatalog(page: Page): Promise<void> {
+  await page.route("**/data/index.json", (route) => route.fulfill({ json: CATALOG_INDEX }));
+  await page.route("**/data/topics/*.json", (route) => {
+    const id = route.request().url().endsWith("/science.json") ? "science" : "tech";
+    return route.fulfill({ json: MIXED_THUMB_CATALOG_TOPICS[id] });
+  });
+  await page.route("**/data/images/**", (route) =>
+    route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES })
+  );
+}
+
+
+/* -------------------------------------------------------------------------- */
 /*  T8b-a — a mixed-length catalog, so the story-length filter is provable.   */
 /* -------------------------------------------------------------------------- */
 
