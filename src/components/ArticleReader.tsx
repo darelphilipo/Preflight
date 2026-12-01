@@ -589,7 +589,7 @@ export default function ArticleReader({
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
         <article className="mx-auto w-full max-w-[40rem] px-5 pt-[calc(env(safe-area-inset-top,0px)+1.5rem)] pb-44">
-          <p className="flex flex-wrap items-center gap-x-2 text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-muted">
+          <p className="flex flex-wrap items-center gap-x-2 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
             <span>{content.topicName}</span>
             <span aria-hidden>·</span>
             <span className="normal-case tracking-normal">{content.sourceName}</span>

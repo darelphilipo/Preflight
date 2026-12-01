@@ -35,7 +35,9 @@
   --pf-surface: #fffdf8;
   --pf-surface-2: #efeae0;
   --pf-ink: #171a1f;
-  --pf-muted: #626a76;
+  /* T5c: darkened from #626a76 so muted text clears 5:1 on every surface,
+     including the warm `--pf-chip` wash where it used to land at 4.49:1. */
+  --pf-muted: #5a626e;
   --pf-line: #e2dcd0;
   --pf-accent: #b3451d;
   --pf-accent-ink: #fff8f2;
@@ -48,9 +50,13 @@
   --pf-surface: #f9f1e1;
   --pf-surface-2: #e8dcc4;
   --pf-ink: #3b2f23;
-  --pf-muted: #7b6a55;
+  /* T5c: the old warm grey (#7b6a55) failed AA on sepia paper (4.17:1 on the
+     canvas, 3.83:1 on `--pf-surface-2`); this clears 5:1 on all four surfaces. */
+  --pf-muted: #625340;
   --pf-line: #d9c9ad;
-  --pf-accent: #98571c;
+  /* T5c: one step deeper so accent text on `--pf-surface-2` / `--pf-chip`
+     reaches 4.5:1 (it used to read 4.16:1 / 4.06:1). */
+  --pf-accent: #8c4e17;
   --pf-accent-ink: #fdf5e6;
   --pf-chip: #e7d9bf;
 }
@@ -106,7 +112,9 @@
 
 @layer components {
   .eyebrow {
-    font-size: 0.68rem;
+    /* T5c: 12px floor — 0.68rem (10.9px) was below the legibility line on a
+       phone held in a cabin light. */
+    font-size: 0.75rem;
     font-weight: 600;
     letter-spacing: 0.18em;
     text-transform: uppercase;

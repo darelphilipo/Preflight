@@ -284,7 +284,7 @@ function StoryCard({
 
       <div className="flex items-start gap-4">
         <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-x-2 text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-muted">
+          <p className="flex flex-wrap items-center gap-x-2 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
             <span>{content.topicName}</span>
             <span aria-hidden>·</span>
             <span className="normal-case tracking-normal">{content.sourceName}</span>

@@ -809,7 +809,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
 
         <div className="mt-4 border-t border-line pt-4 pb-2" data-testid="storage-meter">
           <div className="flex items-baseline justify-between gap-3">
-            <p className="flex items-center gap-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-muted">
+            <p className="flex items-center gap-1.5 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
               <HardDrive className="size-3.5" aria-hidden />
               Offline storage
             </p>

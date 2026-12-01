@@ -283,7 +283,7 @@ export default function PhotoGallery({ photos }: { photos: GalleryEntry[] }) {
           className="fixed inset-0 z-50 flex flex-col bg-canvas"
         >
           <div className="flex items-center justify-between gap-3 px-4 py-3">
-            <p className="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-muted">
+            <p className="text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
               <Images className="mr-1.5 inline size-3.5 align-[-2px] text-accent" aria-hidden />
               <span data-testid="gallery-position">
                 {openIndex + 1} of {photos.length}
