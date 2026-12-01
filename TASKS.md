@@ -12,6 +12,22 @@ _(none — next up is **T14b**, then T14c, T13a, T13b)_
 
 ## Queue
 
+### T15a — Streamline Pre-Flight Boarding Card (Drop Flight Mood, Collapse Technical Details & iPhone `Got it` Fix)
+- **Goal:** Simplify first-time onboarding on `#preflight` based on real user testing so travelers see one unmistakable path: **Topics → Flight length → Pack for flight**.
+- **Remove Flight Mood:** Remove the `FLIGHT MOOD` preset strip (`Deep Focus`, `Light & Visual`, `World Briefing`) from `PreflightSetup.tsx` (retire or skip `e2e/vibe-presets.spec.ts` cleanly so CI stays green). Keep Topic chips front and center.
+- **Collapse Technical Controls:** Move `Image-lite`, `Simulate offline`, the `45 MB` storage meter, `Clear cached edition`, and any "how packing works" explainer copy into a single collapsed-by-default **`More options & storage`** disclosure (`aria-expanded`, `min-h-[44px]` trigger) below the primary `Pack for flight` button. Keep all controls 100% functional when expanded.
+- **iPhone `Got it` Pill Wrap Fix (`src/components/IosInstallTip.tsx`):** Add `whitespace-nowrap shrink-0` to the `Got it` button so it stays a crisp single-line pill beside "Shown once — never again after this." on narrow iPhone Safari viewports (`360–390px`), and verify single-line height in `e2e/ios-install-tip.spec.ts`.
+- **Tests:** Update affected boarding-card/offline/cache-clearing Playwright specs to expand `More options & storage` when testing those controls, verify no Flight Mood strip and collapsed technical options on initial load, and assert single-line `Got it` button rendering on `390x844` and `1280x800`.
+
+### T15b — Sticky Packing Progress & `Open Edition →` Dock Above Bottom Nav
+- **Goal:** Ensure travelers never miss when packing finishes even if they scroll elsewhere on `#preflight` while waiting.
+- **Sticky Dock:** When packing starts on `#preflight`, show a compact, high-contrast sticky dock pinned just above the bottom navigation bar (safe clearance, never overlaps nav or page bottom):
+  - **While packing:** Displays live stage progress (e.g. `Packing… 2/4 topics` / `Verifying images`).
+  - **When complete (`Flight ready`):** Flips in place (`aria-live="polite"`) to **`✓ N stories offline · Open Edition →`** (`min-h-[44px]` tap target) so the user can jump straight into `#edition` from any scroll position.
+  - **Dismissal / Sync:** Hides cleanly when the user opens `#edition`, starts a repack, clears the edition, or edits topics/flight length.
+- **Tests:** Add a targeted Playwright spec (`e2e/sticky-pack-dock.spec.ts`) verifying the sticky dock remains inside the viewport even when scrolled down on `#preflight`, updates from packing to `Open Edition →`, opens `#edition` on click, and has zero horizontal overflow on `390x844` and `1280x800`.
+
+
 ### T14b — Cabin Dim / OLED Accent Unification, WCAG AA Contrast & Gallery Caption Polish
 - **Goal:** Eliminate theme token drift in Cabin Dim / OLED, fix borderline micro-label contrast, and normalize Photo Gallery caption styling.
 - **Split:** `T14b-a` (selected-state accent token + tests, below) then `T14b-b` (OLED/Light/Sepia helper-text contrast sweep + photo-gallery caption decoration).
