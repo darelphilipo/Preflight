@@ -15,6 +15,7 @@ import {
   isSleepTimerMinutes,
   isSoundscapeId,
   mediaSessionMetadataFor,
+  normalizeVolume,
   remainingSeconds,
   renderSoundscape,
   sleepTimerGain,
@@ -237,6 +238,27 @@ test.describe("wind down audio engine", () => {
       artist: "Preflight",
       album: "Wind Down",
     });
+  });
+
+  test("a remembered volume is clamped, never trusted", async () => {
+    // T12c — the stored value is a claim: a hand-edited row can hold anything,
+    // and the slider/`<audio>` element only accept 0–1.
+    expect(normalizeVolume(0.42, 0.7)).toBeCloseTo(0.42, 5);
+    expect(normalizeVolume(1, 0.7)).toBe(1);
+    expect(normalizeVolume(0, 0.7)).toBe(0);
+    expect(normalizeVolume(7, 0.7)).toBe(1);
+    expect(normalizeVolume(-3, 0.7)).toBe(0);
+
+    // Junk falls back to the documented default instead of silencing the night.
+    expect(normalizeVolume(undefined, 0.7)).toBe(0.7);
+    expect(normalizeVolume(null, 0.7)).toBe(0.7);
+    expect(normalizeVolume("0.4", 0.7)).toBe(0.7);
+    expect(normalizeVolume(Number.NaN, 0.7)).toBe(0.7);
+    expect(normalizeVolume(Number.POSITIVE_INFINITY, 0.7)).toBe(0.7);
+    expect(normalizeVolume(0.4, Number.NaN)).toBe(0.4);
+    expect(normalizeVolume(0.4, 4)).toBe(0.4);
+    // …but a junk value never wins over a junk fallback's documented 0.7.
+    expect(normalizeVolume("0.4", Number.NaN)).toBe(0.7);
   });
 
   test("the engine is pure: no imports, no network, no bundled audio asset", async () => {

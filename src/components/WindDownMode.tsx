@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Moon, Pause, Play, SunMedium, Timer, Volume2, X } from "lucide-react";
 import { trackEvent } from "../lib/analytics";
+import { DEFAULT_PREFERENCES, getPreference, setPreference } from "../db/preflightDb";
 import {
   AMBIENT_FADE_OUT_SECONDS,
   AMBIENT_LOOP_SECONDS,
@@ -8,7 +9,9 @@ import {
   SOUNDSCAPES,
   createSoundscapeWav,
   formatCountdown,
+  isSoundscapeId,
   mediaSessionMetadataFor,
+  normalizeVolume,
   remainingSeconds,
   sleepTimerGain,
   type SleepTimerMinutes,
@@ -30,7 +33,10 @@ import {
  *
  * It is a modal dialog: Escape closes it, Tab stays inside it, the page behind it
  * cannot scroll, and focus returns to the button that opened it. Every control is
- * at least 44px so it can be found in the dark.
+ * at least 44px so it can be found in the dark. T12c: the sound and volume are
+ * remembered (`preferences.windDownSoundscape` / `windDownVolume`), so a second
+ * night starts where the last one ended, and closing the overlay always leaks
+ * neither sound nor a display wake lock.
  *
  * Analytics carry counts and soundscape ids only — never a story, a title or a
  * sleep pattern.
@@ -38,8 +44,13 @@ import {
 
 type TimerChoice = SleepTimerMinutes | null;
 
-const DEFAULT_SOUNDSCAPE: SoundscapeId = "cabin-rain";
-const DEFAULT_VOLUME = 0.7;
+// The documented `preferences` defaults are the one source of truth, so a change
+// there can never leave the overlay starting from a different sound.
+const DEFAULT_SOUNDSCAPE: SoundscapeId = DEFAULT_PREFERENCES.windDownSoundscape;
+const DEFAULT_VOLUME = DEFAULT_PREFERENCES.windDownVolume;
+
+/** How long the volume slider settles before its choice is written to Dexie. */
+const VOLUME_SAVE_DELAY_MS = 400;
 
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
@@ -63,9 +74,17 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const dimButtonRef = useRef<HTMLButtonElement | null>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
+  // T12c: hydration must never overwrite a choice the traveller already made
+  // while the preference read was still in flight.
+  const soundscapeTouchedRef = useRef(false);
+  const volumeTouchedRef = useRef(false);
+  const volumeRef = useRef(volume);
+  const volumeSaveRef = useRef<number | null>(null);
   // The timer's own end-of-flight handler, kept in a ref so the interval does not
   // need to be rebuilt every time a receipt line changes.
   const finishRef = useRef<() => void>(() => {});
+
+  volumeRef.current = volume;
 
   const releaseWakeLock = useCallback(() => {
     const lock = wakeLockRef.current;
@@ -87,12 +106,12 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
     setStatus("The sleep timer finished. The sound has faded out.");
   };
 
-  // One mount: remember the trigger, focus the dialog, report the open once.
+  // One mount: remember the trigger, focus the dialog, and make sure that closing
+  // the overlay (however it closes) really leaves silence behind it.
   useEffect(() => {
     const trigger = document.activeElement;
     triggerRef.current = trigger instanceof HTMLElement ? trigger : null;
     closeRef.current?.focus();
-    void trackEvent("winddown_started", { soundscape: DEFAULT_SOUNDSCAPE });
 
     return () => {
       // A silent overlay is the point: never leave audio behind the magazine.
@@ -102,11 +121,43 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
       sourceRef.current = null;
       if (source) URL.revokeObjectURL(source.url);
 
+      // T12c: a volume tap that has not settled yet must not be lost on close.
+      if (volumeSaveRef.current !== null) {
+        window.clearTimeout(volumeSaveRef.current);
+        volumeSaveRef.current = null;
+        void setPreference("windDownVolume", clamp01(volumeRef.current));
+      }
+
       const backTo = triggerRef.current;
       triggerRef.current = null;
       if (backTo) requestAnimationFrame(() => backTo.focus());
     };
   }, [releaseWakeLock]);
+
+  // T12c — reopen where the last night ended. The stored sound and volume are
+  // read once, guarded by the "touched" refs so a quick tap is never overwritten,
+  // and then the open is reported once with the sound it actually started on.
+  useEffect(() => {
+    let cancelled = false;
+
+    void (async () => {
+      const [storedSoundscape, storedVolume] = await Promise.all([
+        getPreference("windDownSoundscape"),
+        getPreference("windDownVolume"),
+      ]);
+      if (cancelled) return;
+
+      const remembered = isSoundscapeId(storedSoundscape) ? storedSoundscape : DEFAULT_SOUNDSCAPE;
+      if (!soundscapeTouchedRef.current) setSoundscape(remembered);
+      if (!volumeTouchedRef.current) setVolume(normalizeVolume(storedVolume, DEFAULT_VOLUME));
+
+      void trackEvent("winddown_started", { soundscape: remembered });
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const close = useCallback(() => {
     stopSound();
@@ -269,7 +320,15 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
 
   const chooseSoundscape = useCallback(
     (id: SoundscapeId) => {
-      setSoundscape(id);
+      soundscapeTouchedRef.current = true;
+
+      if (id !== soundscape) {
+        setSoundscape(id);
+        // T12c: remembered for the next night, and reported as ids only.
+        void setPreference("windDownSoundscape", id);
+        void trackEvent("winddown_soundscape_changed", { soundscape: id });
+      }
+
       if (!playing) return;
 
       void (async () => {
@@ -281,8 +340,22 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
         }
       })();
     },
-    [playing, startPlayback]
+    [playing, soundscape, startPlayback]
   );
+
+  // The slider is a stream of events, so the write is debounced; closing the
+  // overlay flushes whatever has not settled yet (see the mount cleanup).
+  const changeVolume = useCallback((next: number) => {
+    volumeTouchedRef.current = true;
+    const value = clamp01(next);
+    setVolume(value);
+
+    if (volumeSaveRef.current !== null) window.clearTimeout(volumeSaveRef.current);
+    volumeSaveRef.current = window.setTimeout(() => {
+      volumeSaveRef.current = null;
+      void setPreference("windDownVolume", value);
+    }, VOLUME_SAVE_DELAY_MS);
+  }, []);
 
   const chooseTimer = useCallback((minutes: TimerChoice) => {
     setTimerMinutes(minutes);
@@ -420,7 +493,7 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
               value={Math.round(volume * 100)}
               aria-label="Volume"
               data-testid="winddown-volume"
-              onChange={(event) => setVolume(Number(event.target.value) / 100)}
+              onChange={(event) => changeVolume(Number(event.target.value) / 100)}
               className="h-11 w-full min-w-0 accent-[#f5c86b]"
             />
           </div>

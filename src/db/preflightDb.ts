@@ -1,4 +1,5 @@
 import Dexie, { type Table } from "dexie";
+import type { SoundscapeId } from "../lib/ambientAudio";
 import type { GalleryEntry } from "../lib/gallery";
 import type { Theme } from "../lib/theme";
 
@@ -43,6 +44,13 @@ export interface Preferences {
   hideRead: boolean;
   /** T6b-c: the iOS "Add to Home Screen" tip was dismissed for good. */
   iosTipDismissed: boolean;
+  /**
+   * T12c: Wind Down remembers the sound the traveller fell asleep to, so
+   * reopening it (or coming back the next night) does not start from scratch.
+   */
+  windDownSoundscape: SoundscapeId;
+  /** T12c: Wind Down volume as a 0–1 fraction (the slider shows `× 100`). */
+  windDownVolume: number;
 }
 
 /** Defaults match the calm, text-first baseline the boarding card starts from. */
@@ -56,6 +64,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   analyticsOptOut: false,
   hideRead: false,
   iosTipDismissed: false,
+  windDownSoundscape: "cabin-rain",
+  windDownVolume: 0.7,
 };
 
 export interface EditionRow {

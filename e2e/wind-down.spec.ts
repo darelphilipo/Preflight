@@ -145,6 +145,105 @@ test.describe("wind down", () => {
 
     expectNoErrors(errors);
   });
+  test("remembers the last sound and volume, and stops the sound when it closes", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+    await gotoApp(page);
+    await packAndOpenMagazine(page);
+
+    await page.getByTestId("open-winddown").click();
+    const overlay = page.getByTestId("winddown-overlay");
+    await expect(overlay).toBeVisible();
+
+    // A first visit starts on the documented defaults.
+    await expect(page.getByTestId("winddown-soundscape-cabin-rain")).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await expect(page.getByTestId("winddown-volume")).toHaveValue("70");
+
+    // Choose another sound: the change is reported as an id only.
+    await page.getByTestId("winddown-soundscape-ocean-waves").click();
+    await expect(page.getByTestId("winddown-soundscape-ocean-waves")).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    const changed = await waitForAnalyticsEvent(page, "winddown_soundscape_changed");
+    expect(changed.props?.soundscape).toBe("ocean-waves");
+    expect(Object.keys(changed.props ?? {})).toEqual(["soundscape"]);
+
+    await page.getByTestId("winddown-volume").fill("42");
+    await expect(page.getByTestId("winddown-volume")).toHaveValue("42");
+
+    // Start the sound, then close mid-play. The overlay is the only owner of the
+    // player, so closing it must leave real silence behind the magazine.
+    await page.getByTestId("winddown-play").click();
+    await expect(page.getByTestId("winddown-play")).toHaveAttribute("data-playing", "true");
+    await page.evaluate(() => {
+      (window as unknown as { __winddownAudio?: HTMLAudioElement }).__winddownAudio =
+        document.querySelector<HTMLAudioElement>('[data-testid="winddown-audio"]') ?? undefined;
+    });
+
+    await page.getByTestId("winddown-close").click();
+    await expect(overlay).toHaveCount(0);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            (window as unknown as { __winddownAudio?: HTMLAudioElement }).__winddownAudio?.paused ??
+            false
+        )
+      )
+      .toBe(true);
+
+    // Both choices reached the device — the debounced volume write is flushed on
+    // close, so a quick tap cannot be lost.
+    await expect
+      .poll(async () => {
+        const rows = await readTable<{ key: string; value: unknown }>(page, "preferences");
+        return rows?.find((row) => row.key === "windDownSoundscape")?.value ?? null;
+      })
+      .toBe("ocean-waves");
+    await expect
+      .poll(async () => {
+        const rows = await readTable<{ key: string; value: unknown }>(page, "preferences");
+        const stored = rows?.find((row) => row.key === "windDownVolume")?.value;
+        return typeof stored === "number" ? Math.round(stored * 100) : null;
+      })
+      .toBe(42);
+
+    // Reopening starts where the last night ended.
+    await page.getByTestId("open-winddown").click();
+    await expect(page.getByTestId("winddown-soundscape-ocean-waves")).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await expect(page.getByTestId("winddown-volume")).toHaveValue("42");
+
+    // …and so does a later launch: reload with the edition still on the device.
+    await page.reload();
+    await page.getByTestId("open-winddown").click();
+    await expect(page.getByTestId("winddown-soundscape-ocean-waves")).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await expect(page.getByTestId("winddown-volume")).toHaveValue("42");
+
+    // The open is reported with the sound it actually started on (id only).
+    await expect
+      .poll(async () => {
+        const rows = (await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? [];
+        return rows.filter((row) => row.name === "winddown_started").at(-1)?.props?.soundscape ?? null;
+      })
+      .toBe("ocean-waves");
+
+    await expectNoHorizontalOverflow(page);
+    await page.getByTestId("winddown-close").click();
+    await expect(page.getByTestId("winddown-overlay")).toHaveCount(0);
+
+    expectNoErrors(errors);
+  });
 });
 
 test.describe("wind down with reduced motion", () => {

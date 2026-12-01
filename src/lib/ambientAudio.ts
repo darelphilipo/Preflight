@@ -435,6 +435,25 @@ export function formatCountdown(seconds: number): string {
   return `${minutes}:${rest.toString().padStart(2, "0")}`;
 }
 
+/**
+ * T12c — a stored volume is a *claim*, not a fact.
+ *
+ * A hand-edited or half-written `preferences` row can hold `null`, `"0.4"`, `NaN`
+ * or `7`; the slider and the `<audio>` element can only accept 0–1. Anything that
+ * is not a real finite number falls back to the documented default, and anything
+ * numeric is clamped, so reopening Wind Down can never start at silence (or at a
+ * gain the browser would refuse).
+ */
+export function normalizeVolume(value: unknown, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return typeof fallback === "number" && Number.isFinite(fallback)
+      ? Math.max(0, Math.min(1, fallback))
+      : 0.7;
+  }
+  return Math.max(0, Math.min(1, value));
+}
+
+
 /* ------------------------------------------------------------------ */
 /* Lock-screen labels                                                  */
 /* ------------------------------------------------------------------ */
