@@ -567,13 +567,16 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
       </div>
 
       {dim && (
+        // T14b — the only control on a dimmed screen must still be readable:
+        // #5d636c read 3.47:1 on black, #8b929b clears AA at 6.7:1 while
+        // staying calm enough for a night surface.
         <button
           ref={dimButtonRef}
           type="button"
           data-testid="winddown-undim"
           aria-label="Brighten screen"
           onClick={closeDim}
-          className="absolute inset-0 grid place-items-end justify-items-center bg-black pb-10 text-[0.75rem] text-[#5d636c] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#f5c86b]"
+          className="absolute inset-0 grid place-items-end justify-items-center bg-black pb-10 text-[0.75rem] text-[#8b929b] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#f5c86b]"
         >
           Tap to brighten
         </button>

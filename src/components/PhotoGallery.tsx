@@ -21,6 +21,22 @@ import { useOverlayHistory } from "../lib/useOverlayHistory";
 const COLLAPSED_TILES_MOBILE = 6;
 const COLLAPSED_TILES_DESKTOP = 8;
 
+/**
+ * T14b — one caption treatment for the tile and the lightbox.
+ *
+ * The tile title used to underline on hover while the viewer title never did,
+ * so the same photo's title read as two different things depending on where it
+ * was painted. Both now share this single rule: serif, semibold, tight tracking
+ * and — deliberately — no `text-decoration`, because neither title is a link
+ * (the whole tile is the button). The hover affordance is the image's own
+ * scale, not an underline that appears on only one of the two surfaces.
+ */
+const GALLERY_TITLE_CLASS = "font-serif font-semibold tracking-tight";
+
+/** The `source · date` / credit line, shared by the tile and the viewer. */
+const GALLERY_META_CLASS = "text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted";
+
+
 /** The breakpoint `columns-2 md:columns-3` switches on. */
 const WIDE_QUERY = "(min-width: 768px)";
 
@@ -264,11 +280,17 @@ export default function PhotoGallery({ photos }: { photos: GalleryEntry[] }) {
                   className="block h-auto max-h-[420px] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                 />
               </span>
-              <span className="mt-2 block text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
+              <span
+                data-testid={`gallery-meta-${entry.id}`}
+                className={`mt-2 block ${GALLERY_META_CLASS}`}
+              >
                 {entry.source?.trim() ? `${entry.source.trim()} · ` : ""}
                 {formatGalleryDate(entry.date)}
               </span>
-              <span className="mt-0.5 line-clamp-2 block font-serif text-[0.95rem] leading-snug font-semibold underline-offset-4 group-hover:underline">
+              <span
+                data-testid={`gallery-title-${entry.id}`}
+                className={`mt-0.5 line-clamp-2 block text-[0.95rem] leading-snug ${GALLERY_TITLE_CLASS}`}
+              >
                 {entry.title}
               </span>
             </button>
@@ -303,7 +325,7 @@ export default function PhotoGallery({ photos }: { photos: GalleryEntry[] }) {
           className="fixed inset-0 z-50 flex flex-col bg-canvas"
         >
           <div className="flex items-center justify-between gap-3 px-4 py-3">
-            <p className="text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
+            <p className={GALLERY_META_CLASS}>
               <Images className="mr-1.5 inline size-3.5 align-[-2px] text-accent" aria-hidden />
               <span data-testid="gallery-position">
                 {openIndex + 1} of {photos.length}
@@ -334,7 +356,7 @@ export default function PhotoGallery({ photos }: { photos: GalleryEntry[] }) {
           <div className="space-y-2 px-5 pt-3 pb-6">
             <p
               data-testid="gallery-viewer-title"
-              className="font-serif text-[1.15rem] leading-tight font-semibold text-balance"
+              className={`text-[1.15rem] leading-tight text-balance ${GALLERY_TITLE_CLASS}`}
             >
               {preview.title}
             </p>

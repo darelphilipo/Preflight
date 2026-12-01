@@ -1097,7 +1097,10 @@ export default function EditionHome({
                   }`}
                 >
                   All stories
-                  <span className="text-[0.75rem] font-semibold tabular-nums opacity-70">
+                  {/* T14b — no opacity on a count: at 70% the muted tone dropped
+                      to 4.2:1 on Cabin Dim's surface. Full muted is legible in
+                      every cabin light; the size/weight already make it secondary. */}
+                  <span className="text-[0.75rem] font-semibold tabular-nums">
                     {visibleStoryCount}
                   </span>
                 </button>
@@ -1116,7 +1119,7 @@ export default function EditionHome({
                     }`}
                   >
                     {chapter.name}
-                    <span className="text-[0.75rem] font-semibold tabular-nums opacity-70">
+                    <span className="text-[0.75rem] font-semibold tabular-nums">
                       {filtersActive ? (visibleChapterCounts.get(chapter.id) ?? 0) : chapter.count}
                     </span>
                   </button>
@@ -1174,7 +1177,7 @@ export default function EditionHome({
                   aria-label="Search this edition"
                   placeholder="Title, source or topic"
                   onChange={(event) => setQuery(event.target.value)}
-                  className="w-full min-w-0 rounded-sm bg-transparent text-sm placeholder:text-muted/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  className="w-full min-w-0 rounded-sm bg-transparent text-sm placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 />
                 <button
                   type="button"
