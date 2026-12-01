@@ -87,11 +87,11 @@ export default function IosInstallTip({ surface = "preflight" }: IosInstallTipPr
               type="button"
               data-testid="dismiss-ios-tip"
               onClick={dismiss}
-              className="inline-flex min-h-9 items-center rounded-full border border-ink bg-ink px-4 py-2 text-[0.78rem] font-semibold text-canvas transition-opacity hover:opacity-85"
+              className="inline-flex min-h-11 items-center rounded-full border border-ink bg-ink px-4 py-2 text-[0.78rem] font-semibold text-canvas transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               Got it
             </button>
-            <p className="text-[0.72rem] leading-relaxed text-muted">
+            <p className="text-[0.75rem] leading-relaxed text-muted">
               Shown once — never again after this.
             </p>
           </div>

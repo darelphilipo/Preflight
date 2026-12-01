@@ -223,7 +223,7 @@ export default function TangoPuzzle() {
           <p className="eyebrow">Tango · 6 × 6</p>
           <h3 className="mt-1 font-serif text-[1.15rem] leading-tight font-semibold">Suns & Moons</h3>
         </div>
-        <p data-testid="tango-moves" className="text-[0.72rem] font-medium tabular-nums text-muted">
+        <p data-testid="tango-moves" className="text-[0.75rem] font-medium tabular-nums text-muted">
           {moves} {moves === 1 ? "move" : "moves"} · {puzzle.givens.length} fixed
         </p>
       </div>
@@ -288,7 +288,7 @@ export default function TangoPuzzle() {
                 gridColumn: horizontal ? column * 2 + 2 : column * 2 + 1,
                 gridRow: horizontal ? row * 2 + 1 : row * 2 + 2,
               }}
-              className="grid place-items-center text-[0.68rem] leading-none font-bold text-muted"
+              className="grid place-items-center text-[0.75rem] leading-none font-bold text-muted"
             >
               {kind === "same" ? "=" : "×"}
             </span>

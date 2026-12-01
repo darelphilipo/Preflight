@@ -108,7 +108,7 @@ function HideReadSwitch({ hidden, onToggle }: { hidden: boolean; onToggle: () =>
       aria-checked={hidden}
       data-testid="hide-read"
       onClick={onToggle}
-      className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[0.7rem] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+      className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[0.75rem] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
         hidden
           ? "border-accent/50 bg-accent/10 text-accent"
           : "border-line bg-surface text-muted hover:text-ink"
@@ -178,7 +178,7 @@ function EndOfEdition({
           >
             {stories}
           </dd>
-          <dt className="mt-1.5 text-[0.62rem] font-semibold uppercase tracking-[0.12em] text-muted">
+          <dt className="mt-1.5 text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-muted">
             {plural(stories, "Story", "Stories")} read
           </dt>
         </div>
@@ -189,7 +189,7 @@ function EndOfEdition({
           >
             {formatReadingTime(minutes)}
           </dd>
-          <dt className="mt-1.5 text-[0.62rem] font-semibold uppercase tracking-[0.12em] text-muted">
+          <dt className="mt-1.5 text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-muted">
             Read
           </dt>
         </div>
@@ -200,7 +200,7 @@ function EndOfEdition({
           >
             {highlights}
           </dd>
-          <dt className="mt-1.5 text-[0.62rem] font-semibold uppercase tracking-[0.12em] text-muted">
+          <dt className="mt-1.5 text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-muted">
             {plural(highlights, "Passage", "Passages")} kept
           </dt>
         </div>
@@ -331,7 +331,7 @@ function StoryCard({
               event.stopPropagation();
               onToggleRead(story);
             }}
-            className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[0.7rem] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+            className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[0.75rem] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
               isRead
                 ? "border-accent/50 bg-accent/10 text-accent"
                 : "border-line bg-surface text-muted hover:text-ink"
@@ -390,7 +390,7 @@ function CoverStory({
 
         <div className={`relative ${hero ? "text-white" : "text-ink"}`}>
           <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.6rem] font-semibold uppercase tracking-[0.16em] ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.75rem] font-semibold uppercase tracking-[0.16em] ${
               hero ? "border-white/35 bg-black/25 backdrop-blur" : "border-ink/15 bg-surface/70"
             }`}
           >
@@ -416,7 +416,7 @@ function CoverStory({
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <p
-              className={`text-[0.7rem] font-semibold uppercase tracking-[0.14em] ${
+              className={`text-[0.75rem] font-semibold uppercase tracking-[0.14em] ${
                 hero ? "text-white/80" : "text-muted"
               }`}
             >
@@ -429,7 +429,7 @@ function CoverStory({
                 aria-label={isRead ? "Mark cover story as unread" : "Mark cover story as read"}
                 data-testid={`mark-read-${story.article.id}`}
                 onClick={() => onToggleRead(story)}
-                className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[0.68rem] font-semibold backdrop-blur transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[0.75rem] font-semibold backdrop-blur transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   hero
                     ? "border-white/35 bg-black/25 text-white"
                     : "border-line bg-surface text-muted hover:text-ink"
@@ -938,7 +938,7 @@ export default function EditionHome({
 
         <div className="cover-skeleton relative aspect-4/5 max-h-[24rem] overflow-hidden rounded-card border border-line p-6 sm:aspect-3/2 sm:max-h-[26rem]">
           <div className="flex h-full flex-col justify-end">
-            <span className="w-fit rounded-full border border-ink/15 bg-surface/70 px-2.5 py-1 text-[0.62rem] font-semibold uppercase tracking-[0.14em] backdrop-blur">
+            <span className="w-fit rounded-full border border-ink/15 bg-surface/70 px-2.5 py-1 text-[0.75rem] font-semibold uppercase tracking-[0.14em] backdrop-blur">
               Cover story
             </span>
             <p className="mt-3 max-w-[15ch] font-serif text-3xl leading-[1.04] font-semibold text-balance">
@@ -975,7 +975,7 @@ export default function EditionHome({
     : null;
 
   return (
-    <section aria-labelledby="edition-heading" className="space-y-7">
+    <section aria-labelledby="edition-heading" className="space-y-7 md:space-y-8">
       <header>
         <p className="eyebrow">Step 02 · Edition</p>
 
@@ -1028,7 +1028,7 @@ export default function EditionHome({
               role="group"
               aria-label="Topic chapters"
               data-testid="chapter-rail"
-              className="-mx-5 mt-2 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="-mx-5 mt-2 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:-mx-8 md:gap-3 md:px-8"
             >
               <button
                 type="button"
@@ -1042,7 +1042,7 @@ export default function EditionHome({
                 }`}
               >
                 All stories
-                <span className="text-[0.62rem] font-semibold tabular-nums opacity-70">
+                <span className="text-[0.75rem] font-semibold tabular-nums opacity-70">
                   {visibleStoryCount}
                 </span>
               </button>
@@ -1061,7 +1061,7 @@ export default function EditionHome({
                   }`}
                 >
                   {chapter.name}
-                  <span className="text-[0.62rem] font-semibold tabular-nums opacity-70">
+                  <span className="text-[0.75rem] font-semibold tabular-nums opacity-70">
                     {filtersActive ? (visibleChapterCounts.get(chapter.id) ?? 0) : chapter.count}
                   </span>
                 </button>
@@ -1073,9 +1073,9 @@ export default function EditionHome({
               role="group"
               aria-label="Story length"
               data-testid="length-filter"
-              className="-mx-5 mt-2 flex items-center gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="-mx-5 mt-2 flex items-center gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:-mx-8 md:gap-3 md:px-8"
             >
-              <span className="shrink-0 text-[0.62rem] font-semibold uppercase tracking-[0.14em] text-muted">
+              <span className="shrink-0 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
                 Length
               </span>
               {LENGTH_FILTERS.map((filter) => (
@@ -1085,7 +1085,7 @@ export default function EditionHome({
                   aria-pressed={lengthFilter === filter.id}
                   data-testid={`length-${filter.id}`}
                   onClick={() => selectLength(filter.id)}
-                  className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 text-[0.72rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                  className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 text-[0.75rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                     lengthFilter === filter.id
                       ? "border-accent/50 bg-accent/10 text-accent"
                       : "border-line bg-surface text-muted hover:text-ink"

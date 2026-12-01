@@ -6,7 +6,7 @@ import {
   primaryNav,
   watchForErrors,
 } from "./support/harness";
-import { mockCatalog, packAndOpenMagazine } from "./support/catalogFixture";
+import { mockCatalog, mockGalleryCatalog, packAndOpenMagazine, waitForBoardingCard } from "./support/catalogFixture";
 
 /**
  * T5c-b — the 44px touch-target floor.
@@ -159,6 +159,44 @@ test.describe("touch targets", () => {
       await expectTouchTarget(page.getByTestId("copy-markdown"), "Copy");
       await expectTouchTarget(page.getByTestId("analytics-optout"), "analytics switch");
       await expectTouchTarget(page.getByTestId("reset-all"), "Reset all local data");
+    }
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("the boarding card's clear controls and the gallery viewer arrows meet the floor", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+    await mockGalleryCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    if (onMobile()) {
+      // The quiet storage escape hatch, and the confirm/cancel pair it arms.
+      await expectTouchTarget(page.getByTestId("clear-edition"), "Clear cached edition");
+      await page.getByTestId("clear-edition").click();
+      await expect(page.getByTestId("clear-edition-cancel")).toBeVisible();
+      await expectTouchTarget(page.getByTestId("clear-edition"), "Confirm clear?");
+      await expectTouchTarget(page.getByTestId("clear-edition-cancel"), "clear Cancel");
+      await page.getByTestId("clear-edition-cancel").click();
+      await expect(page.getByTestId("clear-edition-cancel")).toHaveCount(0);
+    }
+
+    await packAndOpenMagazine(page);
+
+    // The full-screen viewer's own navigation, which a thumb has to find in
+    // the dark with the cabin lights off.
+    const gallery = page.getByTestId("photo-gallery");
+    await gallery.scrollIntoViewIfNeeded();
+    await page.getByTestId("gallery-photo-commons-sunset-over-the-baltic-sea").click();
+    await expect(page.getByTestId("gallery-viewer")).toBeVisible();
+
+    if (onMobile()) {
+      await expectTouchTarget(page.getByTestId("gallery-prev"), "previous photo");
+      await expectTouchTarget(page.getByTestId("gallery-next"), "next photo");
+      await expectTouchTarget(page.getByTestId("gallery-source-link"), "photo source link");
     }
 
     await expectNoHorizontalOverflow(page);

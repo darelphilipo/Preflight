@@ -273,7 +273,7 @@ export default function QueensPuzzle() {
             One crown per region
           </h3>
         </div>
-        <p data-testid="queens-moves" className="text-[0.72rem] font-medium tabular-nums text-muted">
+        <p data-testid="queens-moves" className="text-[0.75rem] font-medium tabular-nums text-muted">
           {moves} {moves === 1 ? "move" : "moves"} · {size} regions
         </p>
       </div>
@@ -305,7 +305,7 @@ export default function QueensPuzzle() {
         })}
         <span
           data-testid="queens-size-hint"
-          className="self-center text-[0.72rem] text-muted"
+          className="self-center text-[0.75rem] text-muted"
         >
           {size === 6
             ? "6 × 6 is the calm one."

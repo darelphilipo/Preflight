@@ -41,7 +41,7 @@ function StatTile({ label, value, testId }: { label: string; value: string; test
       <p data-testid={testId} className="font-serif text-xl leading-none font-semibold">
         {value}
       </p>
-      <p className="mt-1.5 text-[0.66rem] font-semibold uppercase tracking-[0.12em] text-muted">
+      <p className="mt-1.5 text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-muted">
         {label}
       </p>
     </div>
@@ -434,11 +434,11 @@ export default function SavedLibrary() {
             <div className="flex items-baseline justify-between gap-3">
               <h2
                 id="bookmarks-heading"
-                className="text-[0.72rem] font-semibold uppercase tracking-[0.16em] text-muted"
+                className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-muted"
               >
                 Bookmarked stories
               </h2>
-              <span className="text-[0.72rem] text-muted">{view.bookmarks.length}</span>
+              <span className="text-[0.75rem] text-muted">{view.bookmarks.length}</span>
             </div>
 
             {view.bookmarks.length === 0 ? (
@@ -477,7 +477,7 @@ export default function SavedLibrary() {
                         <p className="font-serif text-[1.02rem] leading-snug font-semibold text-balance">
                           {title}
                         </p>
-                        <p className="mt-1 text-[0.74rem] text-muted">
+                        <p className="mt-1 text-[0.75rem] text-muted">
                           {source} · {formatMinutes(minutes)}
                         </p>
                       </button>
@@ -505,11 +505,11 @@ export default function SavedLibrary() {
             <div className="flex items-baseline justify-between gap-3">
               <h2
                 id="highlights-heading"
-                className="text-[0.72rem] font-semibold uppercase tracking-[0.16em] text-muted"
+                className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-muted"
               >
                 Kept passages
               </h2>
-              <span className="text-[0.72rem] text-muted">{view.highlights.length}</span>
+              <span className="text-[0.75rem] text-muted">{view.highlights.length}</span>
             </div>
 
             {view.highlights.length === 0 ? (
@@ -552,7 +552,7 @@ export default function SavedLibrary() {
                             {entry.highlight.note}
                           </p>
                         )}
-                        <p className="mt-1.5 truncate text-[0.72rem] text-muted">
+                        <p className="mt-1.5 truncate text-[0.75rem] text-muted">
                           From {entry.title} · {entry.sourceName}
                         </p>
                       </div>
@@ -588,7 +588,7 @@ export default function SavedLibrary() {
             <div className="flex items-baseline justify-between gap-3">
               <h2
                 id="links-heading"
-                className="text-[0.72rem] font-semibold uppercase tracking-[0.16em] text-muted"
+                className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-muted"
               >
                 Read after landing
               </h2>
@@ -599,7 +599,7 @@ export default function SavedLibrary() {
                       type="button"
                       data-testid="clear-links"
                       onClick={() => void dropAllLinks()}
-                      className="inline-flex min-h-11 items-center text-[0.72rem] font-semibold text-accent underline decoration-accent/40 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      className="inline-flex min-h-11 items-center text-[0.75rem] font-semibold text-accent underline decoration-accent/40 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                     >
                       Confirm clear?
                     </button>
@@ -607,7 +607,7 @@ export default function SavedLibrary() {
                       type="button"
                       data-testid="clear-links-cancel"
                       onClick={disarmClear}
-                      className="inline-flex min-h-11 items-center text-[0.72rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      className="inline-flex min-h-11 items-center text-[0.75rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                     >
                       Cancel
                     </button>
@@ -617,7 +617,7 @@ export default function SavedLibrary() {
                     type="button"
                     data-testid="clear-links"
                     onClick={armClear}
-                    className="inline-flex min-h-11 items-center text-[0.72rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    className="inline-flex min-h-11 items-center text-[0.75rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   >
                     Clear all
                   </button>
@@ -683,7 +683,7 @@ export default function SavedLibrary() {
                           <span className="truncate text-[0.92rem] leading-snug font-semibold underline decoration-line underline-offset-4 hover:decoration-accent">
                             {title}
                           </span>
-                          <span className="mt-0.5 truncate text-[0.74rem] text-muted">
+                          <span className="mt-0.5 truncate text-[0.75rem] text-muted">
                             {hostOf(link.url)}
                           </span>
                         </a>
@@ -692,7 +692,7 @@ export default function SavedLibrary() {
                           <p className="truncate text-[0.92rem] leading-snug font-semibold">
                             {title}
                           </p>
-                          <p className="mt-0.5 truncate text-[0.74rem] text-muted">
+                          <p className="mt-0.5 truncate text-[0.75rem] text-muted">
                             This saved link has no usable web address.
                           </p>
                         </div>
@@ -728,7 +728,7 @@ export default function SavedLibrary() {
           <section aria-labelledby="export-heading" className="space-y-2">
             <h2
               id="export-heading"
-              className="text-[0.72rem] font-semibold uppercase tracking-[0.16em] text-muted"
+              className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-muted"
             >
               Take it with you
             </h2>
@@ -777,7 +777,7 @@ export default function SavedLibrary() {
           <section aria-labelledby="stats-heading" className="space-y-2">
             <h2
               id="stats-heading"
-              className="text-[0.72rem] font-semibold uppercase tracking-[0.16em] text-muted"
+              className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-muted"
             >
               Reading moments
             </h2>
@@ -802,7 +802,7 @@ export default function SavedLibrary() {
                   testId="stats-offline"
                 />
               </div>
-              <p className="mt-3 text-[0.74rem] leading-relaxed text-muted">
+              <p className="mt-3 text-[0.75rem] leading-relaxed text-muted">
                 Counted on this device from anonymous events. Nothing is uploaded unless a
                 collector is configured.
               </p>
@@ -813,7 +813,7 @@ export default function SavedLibrary() {
           <section aria-labelledby="privacy-heading" className="space-y-2">
             <h2
               id="privacy-heading"
-              className="text-[0.72rem] font-semibold uppercase tracking-[0.16em] text-muted"
+              className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-muted"
             >
               Privacy
             </h2>
@@ -857,7 +857,7 @@ export default function SavedLibrary() {
           <section aria-labelledby="device-heading" className="space-y-2">
             <h2
               id="device-heading"
-              className="text-[0.72rem] font-semibold uppercase tracking-[0.16em] text-muted"
+              className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-muted"
             >
               Device storage
             </h2>

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   MIN_MICRO_LABEL_PX,
   WCAG_AA_NORMAL,
@@ -16,8 +16,10 @@ import {
   expectNoErrors,
   expectNoHorizontalOverflow,
   gotoApp,
+  primaryNav,
   watchForErrors,
 } from "./support/harness";
+import { mockCatalog, packAndOpenMagazine, waitForBoardingCard } from "./support/catalogFixture";
 
 /**
  * T5c-a — Theme contrast tokens + the 12px micro-label floor.
@@ -32,6 +34,11 @@ import {
 
 const ROOT = path.resolve(process.cwd());
 const STYLESHEET = path.join(ROOT, "src", "index.css");
+
+// The floor sweep below packs a mocked catalog, and `page.route` cannot
+// intercept service-worker requests, so the worker stays blocked here. The
+// token tests are unaffected (they only read the stylesheet and repaint).
+test.use({ serviceWorkers: "block" });
 
 type ThemeName = "light" | "sepia" | "oled";
 type Tokens = Record<string, string>;
@@ -220,6 +227,98 @@ test.describe("painted contrast", () => {
       await expectNoHorizontalOverflow(page);
     }
 
+    expectNoErrors(errors);
+  });
+});
+
+/**
+ * T5c-b-b — the rest of the type-scale rescue.
+ *
+ * The first painted test grades the labels it can name on the boarding card.
+ * This one is deliberately blunt: it walks every painted text node in the app
+ * and fails on *any* of them below the 12px floor, on the boarding card, the
+ * Edition cover, the cabin reader and the Saved tab. A named-selector test
+ * only protects the labels someone remembered to list; a sweep protects the
+ * ones the next feature adds.
+ *
+ * Decorative glyphs (`aria-hidden`, e.g. the Tango `=`/`×` gutter marks) and
+ * screen-reader-only text are not reading type, so they are skipped.
+ */
+async function collectUndersizedLabels(page: Page, floor: number) {
+  return page.evaluate((minPx) => {
+    const undersized: { text: string; fontSize: number; selector: string }[] = [];
+    const seen = new Set<Element>();
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let node: Node | null = walker.nextNode();
+
+    while (node) {
+      const text = (node.textContent ?? "").trim();
+      const parent = node.parentElement;
+      node = walker.nextNode();
+
+      if (!text || !parent || seen.has(parent)) continue;
+      seen.add(parent);
+
+      // Decoration and screen-reader-only copy are not labels a traveller reads.
+      if (parent.closest('[aria-hidden="true"], .sr-only')) continue;
+
+      const size = Number.parseFloat(window.getComputedStyle(parent).fontSize);
+      if (!Number.isFinite(size) || size >= minPx) continue;
+
+      // Ignore anything the layout is not actually painting.
+      const rect = parent.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) continue;
+
+      undersized.push({
+        text: text.slice(0, 40),
+        fontSize: size,
+        selector: parent.tagName.toLowerCase(),
+      });
+    }
+
+    return undersized;
+  }, floor);
+}
+
+test.describe("micro-label floor", () => {
+  test("no painted text renders below 12px anywhere in the app", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    const surfaces: { name: string; labels: { text: string; fontSize: number; selector: string }[] }[] =
+      [];
+
+    surfaces.push({ name: "boarding card", labels: await collectUndersizedLabels(page, MIN_MICRO_LABEL_PX) });
+
+    await packAndOpenMagazine(page);
+    surfaces.push({ name: "edition cover", labels: await collectUndersizedLabels(page, MIN_MICRO_LABEL_PX) });
+
+    await page.getByTestId("open-cover-story").click();
+    await expect(page.getByTestId("article-reader")).toBeVisible();
+    surfaces.push({ name: "cabin reader", labels: await collectUndersizedLabels(page, MIN_MICRO_LABEL_PX) });
+
+    // Keep one story so the Saved tab renders its real rows, not just empties.
+    await page.getByTestId("reader-bookmark").click();
+    await page.getByTestId("reader-back").click();
+    await expect(page.getByTestId("article-reader")).toHaveCount(0);
+
+    await primaryNav(page).getByRole("button", { name: "Saved" }).click();
+    await expect(page.getByTestId("saved-bookmarks")).toBeVisible();
+    surfaces.push({ name: "saved tab", labels: await collectUndersizedLabels(page, MIN_MICRO_LABEL_PX) });
+
+    for (const surface of surfaces) {
+      expect(
+        surface.labels,
+        `${surface.name} still paints text below ${MIN_MICRO_LABEL_PX}px: ${JSON.stringify(
+          surface.labels
+        )}`
+      ).toEqual([]);
+    }
+
+    await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
   });
 });

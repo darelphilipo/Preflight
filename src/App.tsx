@@ -157,7 +157,7 @@ export default function App() {
       </a>
 
       <header className="sticky top-0 z-30 border-b border-line bg-canvas/85 backdrop-blur-xl">
-        <div className="mx-auto flex w-full max-w-2xl items-center gap-3 px-5 pt-[calc(env(safe-area-inset-top,0px)+0.85rem)] pb-3">
+        <div className="mx-auto flex w-full max-w-2xl items-center gap-3 px-5 pt-[calc(env(safe-area-inset-top,0px)+0.85rem)] pb-3 md:px-8">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-ink text-canvas">
               <PlaneTakeoff className="size-4 -rotate-12" strokeWidth={2} aria-hidden />
@@ -166,7 +166,7 @@ export default function App() {
               <p className="font-serif text-[1.05rem] leading-none font-semibold tracking-tight">
                 Preflight
               </p>
-              <p className="mt-1 truncate text-[0.62rem] uppercase tracking-[0.2em] text-muted">
+              <p className="mt-1 truncate text-[0.75rem] uppercase tracking-[0.2em] text-muted">
                 Offline edition
               </p>
             </div>
@@ -180,7 +180,7 @@ export default function App() {
           <div
             role="status"
             data-testid="offline-banner"
-            className="border-t border-line bg-surface-2/70 px-5 py-1.5 text-[0.72rem] font-medium text-muted"
+            className="border-t border-line bg-surface-2/70 px-5 py-1.5 text-[0.75rem] font-medium text-muted md:px-8"
           >
             <span className="mx-auto flex w-full max-w-2xl items-center gap-2">
               <WifiOff className="size-3.5 shrink-0 text-accent" aria-hidden />
@@ -190,7 +190,7 @@ export default function App() {
         )}
       </header>
 
-      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-2xl flex-1 px-5 pt-6 pb-40">
+      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-2xl flex-1 px-5 pt-6 pb-40 md:px-8 md:pt-8">
         {activeTab === "preflight" ? (
           <PreflightSetup onOpenMagazine={openMagazine} />
         ) : activeTab === "edition" ? (
@@ -222,7 +222,7 @@ export default function App() {
                 }`}
               >
                 <Icon className="size-5" strokeWidth={isActive ? 2.3 : 1.9} aria-hidden />
-                <span className="text-[0.62rem] font-semibold uppercase tracking-[0.12em]">
+                <span className="text-[0.75rem] font-semibold uppercase tracking-[0.12em]">
                   {label}
                 </span>
               </button>

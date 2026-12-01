@@ -292,7 +292,7 @@ export default function WordPuzzle() {
             Five in six
           </h3>
         </div>
-        <p data-testid="word-guesses" className="text-[0.72rem] font-medium tabular-nums text-muted">
+        <p data-testid="word-guesses" className="text-[0.75rem] font-medium tabular-nums text-muted">
           {guesses.length} of {MAX_GUESSES} guesses
         </p>
       </div>
@@ -334,7 +334,7 @@ export default function WordPuzzle() {
               {state !== "empty" && (
                 <span
                   aria-hidden
-                  className="absolute right-1 bottom-0.5 text-[0.6rem] leading-none font-bold"
+                  className="absolute right-1 bottom-0.5 text-[0.75rem] leading-none font-bold"
                 >
                   {MARKER[state]}
                 </span>
@@ -356,7 +356,7 @@ export default function WordPuzzle() {
                   focusBoard();
                 }}
                 aria-label="Submit guess"
-                className="inline-flex min-h-11 min-w-11 flex-[1.6] items-center justify-center gap-1 rounded-md border border-line bg-surface-2 px-1 text-[0.7rem] font-semibold text-ink transition-colors hover:bg-chip focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="inline-flex min-h-11 min-w-11 flex-[1.6] items-center justify-center gap-1 rounded-md border border-line bg-surface-2 px-1 text-[0.75rem] font-semibold text-ink transition-colors hover:bg-chip focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 <CornerDownLeft className="size-4" aria-hidden />
                 <span className="hidden sm:inline">Enter</span>
@@ -459,7 +459,7 @@ export default function WordPuzzle() {
         </button>
 
         {/* The marks never rely on colour alone: the glyph is named here too. */}
-        <ul className="flex flex-wrap items-center gap-3 text-[0.7rem] leading-none text-muted">
+        <ul className="flex flex-wrap items-center gap-3 text-[0.75rem] leading-none text-muted">
           <li className="flex items-center gap-1">
             <span aria-hidden className="font-bold text-ink">
               ✓

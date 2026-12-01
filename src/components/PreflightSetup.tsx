@@ -574,7 +574,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           </div>
           <span
             data-testid="flight-length-badge"
-            className="shrink-0 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-[0.62rem] font-semibold uppercase tracking-[0.14em] text-muted"
+            className="shrink-0 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted"
           >
             {hydrated ? formatFlightLength(flightMinutes) : "—"}
           </span>
@@ -605,7 +605,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                   >
                     <span>{vibe.label}</span>
                     <span
-                      className={`rounded-full px-1.5 py-0.5 text-[0.62rem] font-semibold tabular-nums ${
+                      className={`rounded-full px-1.5 py-0.5 text-[0.75rem] font-semibold tabular-nums ${
                         active ? "bg-accent/15 text-accent" : "bg-surface-2 text-muted"
                       }`}
                       aria-hidden
@@ -643,7 +643,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                 >
                   <span>{topic.name}</span>
                   <span
-                    className={`rounded-full px-1.5 py-0.5 text-[0.62rem] font-semibold tabular-nums ${
+                    className={`rounded-full px-1.5 py-0.5 text-[0.75rem] font-semibold tabular-nums ${
                       active ? "bg-accent/15 text-accent" : "bg-surface-2 text-muted"
                     }`}
                   >
@@ -813,7 +813,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
               <HardDrive className="size-3.5" aria-hidden />
               Offline storage
             </p>
-            <p className="text-[0.72rem] font-medium tabular-nums text-muted">
+            <p className="text-[0.75rem] font-medium tabular-nums text-muted">
               {formatBytes(usedBytes)} of {formatBytes(MAX_PACK_BYTES)}
             </p>
           </div>
@@ -825,7 +825,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           </div>
 
           <div className="mt-3 flex items-center justify-between gap-3">
-            <p className="text-[0.72rem] leading-relaxed text-muted">
+            <p className="text-[0.75rem] leading-relaxed text-muted">
               Bookmarked stories stay on the device when you clear the edition.
             </p>
             {confirmingClear ? (
@@ -835,7 +835,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                   data-testid="clear-edition"
                   onClick={() => void handleClearEdition()}
                   disabled={clearing || isPacking}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-accent bg-accent px-3 py-2 text-[0.72rem] font-semibold text-accent-ink transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-accent bg-accent px-3 py-2 text-[0.75rem] font-semibold text-accent-ink transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {clearing ? (
                     <Loader2 className="size-3.5 animate-spin" aria-hidden />
@@ -848,7 +848,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                   type="button"
                   data-testid="clear-edition-cancel"
                   onClick={disarmClearEdition}
-                  className="rounded-full px-2 py-2 text-[0.72rem] font-semibold text-muted underline decoration-line underline-offset-4 transition-colors hover:text-ink"
+                  className="inline-flex min-h-11 items-center rounded-full px-3 py-2 text-[0.75rem] font-semibold text-muted underline decoration-line underline-offset-4 transition-colors hover:text-ink"
                 >
                   Cancel
                 </button>
@@ -859,7 +859,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                 data-testid="clear-edition"
                 onClick={armClearEdition}
                 disabled={clearing || isPacking}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-2 text-[0.72rem] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-2 text-[0.75rem] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {clearing ? (
                   <Loader2 className="size-3.5 animate-spin" aria-hidden />
@@ -945,7 +945,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
             <dt className="sr-only">{label}</dt>
             <dd>
               <span className="block font-serif text-xl font-semibold">{value}</span>
-              <span className="mt-0.5 block text-[0.65rem] uppercase tracking-[0.12em] text-muted">
+              <span className="mt-0.5 block text-[0.75rem] uppercase tracking-[0.12em] text-muted">
                 {label}
               </span>
             </dd>

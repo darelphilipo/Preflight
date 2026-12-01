@@ -122,7 +122,7 @@ function BarButton({
       }`}
     >
       {children}
-      <span aria-hidden className="text-[0.7rem] font-semibold uppercase tracking-[0.08em]">
+      <span aria-hidden className="text-[0.75rem] font-semibold uppercase tracking-[0.08em]">
         {label}
       </span>
     </button>
@@ -634,7 +634,7 @@ export default function ArticleReader({
           />
 
           <footer className="mt-10 border-t border-line pt-6">
-            <p className="text-[0.72rem] font-semibold uppercase tracking-[0.14em] text-muted">
+            <p className="text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
               End of story
             </p>
 
@@ -646,7 +646,7 @@ export default function ArticleReader({
                 className="mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-3 text-left transition-colors hover:border-accent/50"
               >
                 <span className="min-w-0">
-                  <span className="block text-[0.62rem] font-semibold uppercase tracking-[0.14em] text-muted">
+                  <span className="block text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
                     Next story
                   </span>
                   <span className="mt-1 block truncate font-serif text-[1.05rem] font-semibold">
@@ -694,7 +694,7 @@ export default function ArticleReader({
           <span className="min-w-0 flex-1 truncate text-[0.8rem] font-medium">
             {pendingHighlight}
           </span>
-          <span className="shrink-0 text-[0.64rem] font-semibold uppercase tracking-[0.12em] text-canvas/70">
+          <span className="shrink-0 text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-canvas/70">
             Highlight
           </span>
         </button>
@@ -716,7 +716,7 @@ export default function ArticleReader({
           className="absolute inset-x-0 bottom-0 z-40 border-t border-line bg-surface px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] shadow-2xl"
         >
           <div className="mx-auto w-full max-w-[40rem]">
-            <p className="text-[0.62rem] font-semibold uppercase tracking-[0.14em] text-muted">
+            <p className="text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
               Save highlight
             </p>
             <blockquote
@@ -728,7 +728,7 @@ export default function ArticleReader({
 
             <label
               htmlFor="highlight-note"
-              className="mt-3 block text-[0.66rem] font-semibold uppercase tracking-[0.12em] text-muted"
+              className="mt-3 block text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-muted"
             >
               Note (optional)
             </label>
@@ -805,7 +805,7 @@ export default function ArticleReader({
             <span
               aria-hidden
               data-testid="reader-font-size"
-              className="min-w-6 text-center text-[0.7rem] font-semibold tabular-nums text-muted"
+              className="min-w-6 text-center text-[0.75rem] font-semibold tabular-nums text-muted"
             >
               {fontSize}
             </span>

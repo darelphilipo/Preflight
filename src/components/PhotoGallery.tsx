@@ -213,7 +213,7 @@ export default function PhotoGallery({ photos }: { photos: GalleryEntry[] }) {
             Photo gallery
           </h2>
         </div>
-        <p data-testid="gallery-count" className="text-[0.72rem] font-medium text-muted">
+        <p data-testid="gallery-count" className="text-[0.75rem] font-medium text-muted">
           {photos.length} {photos.length === 1 ? "photo" : "photos"}
         </p>
       </div>
@@ -244,7 +244,7 @@ export default function PhotoGallery({ photos }: { photos: GalleryEntry[] }) {
                   className="block h-auto max-h-[420px] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                 />
               </span>
-              <span className="mt-2 block text-[0.62rem] font-semibold uppercase tracking-[0.14em] text-muted">
+              <span className="mt-2 block text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
                 {entry.source?.trim() ? `${entry.source.trim()} · ` : ""}
                 {formatGalleryDate(entry.date)}
               </span>
@@ -324,7 +324,7 @@ export default function PhotoGallery({ photos }: { photos: GalleryEntry[] }) {
             >
               {galleryCaption(preview)}
             </p>
-            <p data-testid="gallery-viewer-credit" className="text-[0.72rem] leading-relaxed text-muted">
+            <p data-testid="gallery-viewer-credit" className="text-[0.75rem] leading-relaxed text-muted">
               {galleryCredit(preview)}
               {preview.date ? ` · ${formatGalleryDate(preview.date)}` : ""}
             </p>
@@ -363,7 +363,7 @@ export default function PhotoGallery({ photos }: { photos: GalleryEntry[] }) {
                   href={preview.filePage}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-2 text-[0.75rem] font-semibold text-ink transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-2 text-[0.75rem] font-semibold text-ink transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   {preview.source?.trim() || "Wikimedia Commons"}
                   <ExternalLink className="size-3.5" aria-hidden />
