@@ -1,21 +1,69 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ChevronDown, Puzzle } from "lucide-react";
 import TangoPuzzle from "./puzzles/TangoPuzzle";
+import QueensPuzzle from "./puzzles/QueensPuzzle";
 
 /**
- * T10a-b — the back-of-the-magazine Puzzles spread.
+ * T10a-b / T10b-b — the back-of-the-magazine Puzzles spread.
  *
- * A quiet card at the very end of the edition, below the photo spread, with one
- * tap to open the board. It is deliberately not gated on unread stories: a
- * finished edition (or the End of Edition colophon) still gets its puzzle, the
+ * Quiet cards at the very end of the edition, below the photo spread, each with
+ * one tap to open its board. They are deliberately not gated on unread stories:
+ * a finished edition (or the End of Edition colophon) still gets its puzzle, the
  * same way a print magazine keeps its crossword at the back.
  *
- * The board itself is loaded only after the traveller asks for it, so the
- * edition never pays for a puzzle generator on first paint.
+ * A board is mounted only after the traveller asks for it, so the edition never
+ * pays for a puzzle generator on first paint.
  */
-export default function PuzzleSection() {
+
+function PuzzleCard({
+  title,
+  blurb,
+  playLabel,
+  openTestId,
+  closeTestId,
+  children,
+}: {
+  title: string;
+  blurb: string;
+  playLabel: string;
+  openTestId: string;
+  closeTestId: string;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
 
+  return (
+    <div className="rounded-2xl border border-line bg-surface p-4">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="font-serif text-[1rem] leading-tight font-semibold">{title}</p>
+          <p className="mt-1 text-[0.8rem] leading-relaxed text-muted">{blurb}</p>
+        </div>
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-2 text-accent">
+          <Puzzle className="size-5" aria-hidden />
+        </span>
+      </div>
+
+      <button
+        type="button"
+        data-testid={open ? closeTestId : openTestId}
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+        className="mt-3 inline-flex min-h-11 w-full items-center justify-between gap-2 rounded-full border border-line bg-surface-2 px-4 text-[0.82rem] font-semibold text-ink transition-colors hover:bg-chip focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        {open ? "Close the board" : playLabel}
+        <ChevronDown
+          className={`size-4 transition-transform ${open ? "rotate-180" : ""}`}
+          aria-hidden
+        />
+      </button>
+
+      {open && <div className="mt-4 border-t border-line pt-4">{children}</div>}
+    </div>
+  );
+}
+
+export default function PuzzleSection() {
   return (
     <section aria-labelledby="puzzles-heading" data-testid="puzzle-section" className="space-y-3">
       <div>
@@ -28,39 +76,26 @@ export default function PuzzleSection() {
         </h2>
       </div>
 
-      <div className="rounded-2xl border border-line bg-surface p-4">
-        <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="font-serif text-[1rem] leading-tight font-semibold">Tango</p>
-            <p className="mt-1 text-[0.8rem] leading-relaxed text-muted">
-              A calm 6 × 6 Sun &amp; Moon logic puzzle. No timer, no sound — just the grid, saved
-              on this device for the next quiet stretch.
-            </p>
-          </div>
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-surface-2 text-accent">
-            <Puzzle className="size-5" aria-hidden />
-          </span>
-        </div>
-
-        <button
-          type="button"
-          data-testid={open ? "close-puzzle" : "open-puzzle"}
-          aria-expanded={open}
-          onClick={() => setOpen((current) => !current)}
-          className="mt-3 inline-flex min-h-11 w-full items-center justify-between gap-2 rounded-full border border-line bg-surface-2 px-4 text-[0.82rem] font-semibold text-ink transition-colors hover:bg-chip focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      <div className="space-y-3">
+        <PuzzleCard
+          title="Tango"
+          blurb="A calm 6 × 6 Sun & Moon logic puzzle. No timer, no sound — just the grid, saved on this device for the next quiet stretch."
+          playLabel="Play Tango"
+          openTestId="open-puzzle"
+          closeTestId="close-puzzle"
         >
-          {open ? "Close the board" : "Play Tango"}
-          <ChevronDown
-            className={`size-4 transition-transform ${open ? "rotate-180" : ""}`}
-            aria-hidden
-          />
-        </button>
+          <TangoPuzzle />
+        </PuzzleCard>
 
-        {open && (
-          <div className="mt-4 border-t border-line pt-4">
-            <TangoPuzzle />
-          </div>
-        )}
+        <PuzzleCard
+          title="Queens"
+          blurb="One crown in every row, column and coloured region — and no two crowns touching. 6 × 6 by default, with a 7 × 7 board if you want a longer think."
+          playLabel="Play Queens"
+          openTestId="open-queens"
+          closeTestId="close-queens"
+        >
+          <QueensPuzzle />
+        </PuzzleCard>
       </div>
     </section>
   );

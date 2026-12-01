@@ -131,10 +131,13 @@ test.describe("Tango on the Puzzles spread", () => {
     await expect(flagged).not.toHaveCount(0);
     await expect(page.getByTestId(`tango-cell-${row[0]}`)).toHaveAttribute("data-conflict", "true");
 
-    // Undo removes the third Sun, so the line is legal again.
+    // Undo removes the third Sun: the empty cell drops out of the flagged set.
+    // The rest of the board is deliberately not asserted to be conflict-free —
+    // some boards carry a vertical `=`/`×` mark next to a fixed cell, and a
+    // different daily board must not make this test lie.
     await page.getByTestId("tango-undo").click();
     await expect(page.getByTestId(`tango-cell-${row[2]}`)).toHaveAttribute("data-symbol", "empty");
-    await expect(flagged).toHaveCount(0);
+    await expect(page.getByTestId(`tango-cell-${row[2]}`)).toHaveAttribute("data-conflict", "false");
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
