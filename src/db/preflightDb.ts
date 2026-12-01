@@ -51,6 +51,15 @@ export interface Preferences {
   windDownSoundscape: SoundscapeId;
   /** T12c: Wind Down volume as a 0–1 fraction (the slider shows `× 100`). */
   windDownVolume: number;
+  /**
+   * T13a: the traveller's measured reading pace, in words per minute.
+   * `0` means "not calibrated yet" and every estimate falls back to
+   * `DEFAULT_WPM`. Written only from `computeWpm()` samples, and always read
+   * through `normalizePersonalWpm()` so a hand-edited row cannot skew a flight.
+   */
+  personalWpm: number;
+  /** T13a: the newest few pace samples, so the stored pace is a rolling median. */
+  personalWpmSamples: number[];
 }
 
 /** Defaults match the calm, text-first baseline the boarding card starts from. */
@@ -66,6 +75,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   iosTipDismissed: false,
   windDownSoundscape: "cabin-rain",
   windDownVolume: 0.7,
+  personalWpm: 0,
+  personalWpmSamples: [],
 };
 
 export interface EditionRow {
