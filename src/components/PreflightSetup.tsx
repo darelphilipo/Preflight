@@ -126,37 +126,65 @@ type PreflightSetupProps = {
   onOpenMagazine?: () => void;
 };
 
-/** Shared switch chrome for the two quiet toggles on the boarding card. */
-function ToggleSwitch({
+/**
+ * A quiet switch whose whole row is the thumb target (T14a).
+ *
+ * The visual track stays compact (44 x 24), but a 24px-tall control alone is a
+ * miss in a boarding queue, so the row itself is the button: the title and its
+ * one-line explanation are both inside the tap target, and the switch keeps its
+ * accessible name and state.
+ */
+function ToggleRow({
   checked,
   label,
+  title,
+  description,
+  rowTestId,
   testId,
+  className,
   onChange,
 }: {
   checked: boolean;
+  /** The accessible name of the switch itself. */
   label: string;
+  title: string;
+  description: string;
+  rowTestId: string;
   testId?: string;
+  className: string;
   onChange: () => void;
 }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      data-testid={testId}
-      onClick={onChange}
-      className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${
-        checked ? "border-accent/60 bg-accent/80" : "border-line bg-surface-2"
-      }`}
-    >
-      <span
-        className={`absolute top-0.5 size-4.5 rounded-full bg-canvas shadow-sm transition-[left] ${
-          checked ? "left-[1.45rem]" : "left-0.5"
-        }`}
-        aria-hidden
-      />
-    </button>
+    <div data-testid={rowTestId}>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        data-testid={testId}
+        onClick={onChange}
+        className={`flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:bg-surface-2 ${className}`}
+      >
+        <span className="min-w-0">
+          <span className="block text-sm font-semibold">{title}</span>
+          <span className="mt-0.5 block text-[0.78rem] leading-relaxed text-muted">
+            {description}
+          </span>
+        </span>
+        <span
+          aria-hidden
+          className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${
+            checked ? "border-accent/60 bg-accent/80" : "border-line bg-surface-2"
+          }`}
+        >
+          <span
+            className={`absolute top-0.5 size-4.5 rounded-full bg-canvas shadow-sm transition-[left] ${
+              checked ? "left-[1.45rem]" : "left-0.5"
+            }`}
+          />
+        </span>
+      </button>
+    </div>
   );
 }
 
@@ -735,19 +763,15 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           </div>
         </fieldset>
 
-        <div className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface-2/60 px-3 py-2.5">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold">Image-lite</p>
-            <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
-              Text-first packing for slow airport Wi-Fi.
-            </p>
-          </div>
-          <ToggleSwitch
-            checked={imageMode === "lite"}
-            label="Image-lite"
-            onChange={handleImageMode}
-          />
-        </div>
+        <ToggleRow
+          checked={imageMode === "lite"}
+          label="Image-lite"
+          title="Image-lite"
+          description="Text-first packing for slow airport Wi-Fi."
+          rowTestId="image-lite-row"
+          className="mt-5 rounded-2xl border border-line bg-surface-2/60"
+          onChange={handleImageMode}
+        />
 
         {!hydrated ? (
           // Reserve the CTA's height so the card does not jump when Dexie answers.
@@ -784,7 +808,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
               type="button"
               data-testid="repack"
               onClick={handleRepack}
-              className="mt-1 inline-flex w-full items-center justify-center rounded-full px-5 py-2 text-[0.78rem] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink"
+              className="mt-1 inline-flex min-h-11 w-full items-center justify-center rounded-full px-5 py-2 text-[0.78rem] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               Repack
             </button>
@@ -959,20 +983,16 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           </div>
         )}
 
-        <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-dashed border-line px-3 py-2.5">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold">Simulate offline</p>
-            <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
-              Prove this edition works with the radios off — before you fly.
-            </p>
-          </div>
-          <ToggleSwitch
-            checked={simulatedOffline}
-            label="Simulate offline"
-            testId="simulate-offline"
-            onChange={handleSimulateOffline}
-          />
-        </div>
+        <ToggleRow
+          checked={simulatedOffline}
+          label="Simulate offline"
+          title="Simulate offline"
+          description="Prove this edition works with the radios off — before you fly."
+          rowTestId="simulate-offline-row"
+          testId="simulate-offline"
+          className="mt-4 rounded-2xl border border-dashed border-line"
+          onChange={handleSimulateOffline}
+        />
       </div>
 
       <div className="rounded-card border border-line bg-surface p-5">

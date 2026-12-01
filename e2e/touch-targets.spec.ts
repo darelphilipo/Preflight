@@ -165,6 +165,41 @@ test.describe("touch targets", () => {
     expectNoErrors(errors);
   });
 
+  test("the Pre-Flight Repack link and both toggle rows are thumb-sized", async ({ page }) => {
+    const errors = watchForErrors(page);
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    // The two quiet switches are compact tracks, but the row around them is the
+    // real thumb target — a 24px track on its own is a miss in a boarding queue.
+    if (onMobile()) {
+      await expectTouchTarget(page.getByTestId("image-lite-row"), "Image-lite row");
+      await expectTouchTarget(page.getByTestId("simulate-offline-row"), "Simulate offline row");
+    }
+
+    // Tapping the row itself must flip the switch, not just the 24px track.
+    const offlineSwitch = page.getByRole("switch", { name: "Simulate offline" });
+    await expect(offlineSwitch).toHaveAttribute("aria-checked", "false");
+    await page.getByTestId("simulate-offline-row").click();
+    await expect(offlineSwitch).toHaveAttribute("aria-checked", "true");
+    await page.getByTestId("simulate-offline-row").click();
+    await expect(offlineSwitch).toHaveAttribute("aria-checked", "false");
+
+    // Pack so the quiet Repack link appears beside the Open Edition handoff.
+    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+      timeout: 20_000,
+    });
+
+    if (onMobile()) {
+      await expectTouchTarget(page.getByTestId("repack"), "Repack link");
+    }
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
   test("the boarding card's clear controls and the gallery viewer arrows meet the floor", async ({
     page,
   }) => {
@@ -194,6 +229,7 @@ test.describe("touch targets", () => {
     await expect(page.getByTestId("gallery-viewer")).toBeVisible();
 
     if (onMobile()) {
+      await expectTouchTarget(page.getByTestId("gallery-close"), "close photo gallery");
       await expectTouchTarget(page.getByTestId("gallery-prev"), "previous photo");
       await expectTouchTarget(page.getByTestId("gallery-next"), "next photo");
       await expectTouchTarget(page.getByTestId("gallery-source-link"), "photo source link");
