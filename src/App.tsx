@@ -9,6 +9,7 @@ import { flushAnalytics, isStandalone, trackEvent } from "./lib/analytics";
 import { readStoredTheme } from "./lib/theme";
 import {
   articleIdFromHash,
+  clearStaleOverlayState,
   pushTab,
   resolveTab,
   syncTabEntry,
@@ -64,6 +65,11 @@ export default function App() {
   // to once the reader opens the shared story.
   useEffect(() => {
     syncTabEntry(activeTabRef.current);
+    // Issue fix: a reload while an overlay was open leaves its key in
+    // `history.state`, which would make the next Back press look like a
+    // navigation *into* that overlay. The reader's own hook cleans its key too;
+    // doing it once here covers the viewer, the highlight sheet and Wind Down.
+    clearStaleOverlayState();
   }, []);
 
   // The deep link is a one-shot intent. A missing story simply leaves the
@@ -72,14 +78,21 @@ export default function App() {
     setDeepLinkArticleId(null);
   }, []);
 
-  // A real Back/Forward press re-reads the tab from the entry the browser landed
-  // on. Reader (`#article/<id>`) and search entries carry the tab in their state,
-  // so landing on either keeps the underlying tab intact.
+  // A real Back/Forward press re-reads the tab from the route the browser landed
+  // on. Issue fix: `hashchange` is listened to as well, because the active tab is
+  // derived from the URL (hash first, then `history.state`) — a Back press that
+  // only changes the fragment must never leave the old tab highlighted. Reader
+  // (`#article/<id>`) and overlay entries carry the tab in their state, so
+  // landing on either keeps the underlying tab intact.
   useEffect(() => {
-    const handlePopState = () => setActiveTab(resolveTab());
+    const syncFromRoute = () => setActiveTab(resolveTab());
 
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
+    window.addEventListener("popstate", syncFromRoute);
+    window.addEventListener("hashchange", syncFromRoute);
+    return () => {
+      window.removeEventListener("popstate", syncFromRoute);
+      window.removeEventListener("hashchange", syncFromRoute);
+    };
   }, []);
 
   // Issue fix: a top-level tab change starts at the top of the screen. The

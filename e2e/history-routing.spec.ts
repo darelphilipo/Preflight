@@ -1,5 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mockCatalog, packAndOpenMagazine, waitForBoardingCard } from "./support/catalogFixture";
+import {
+  GALLERY_ENTRIES,
+  mockCatalog,
+  mockGalleryCatalog,
+  packAndOpenMagazine,
+  waitForBoardingCard,
+} from "./support/catalogFixture";
 import {
   expectNoErrors,
   expectNoHorizontalOverflow,
@@ -9,6 +15,7 @@ import {
   waitForAnalyticsEvent,
   watchForErrors,
 } from "./support/harness";
+import { resolveTabFromRoute } from "../src/lib/historyRouting";
 
 /**
  * Issue fix — browser / Android Back across the whole app.
@@ -31,6 +38,26 @@ async function openPackedEdition(page: Page): Promise<void> {
   await gotoApp(page);
   await waitForBoardingCard(page);
   await packAndOpenMagazine(page);
+}
+
+/** Select `characters` chars of the first body paragraph and return the text. */
+async function selectPassage(page: Page, characters: number): Promise<string> {
+  return page.getByTestId("reader-body").evaluate((body, length) => {
+    const paragraph = body.querySelector("p");
+    const node = paragraph?.firstChild;
+    if (!paragraph || !node) throw new Error("the fixture body has no first paragraph");
+
+    const range = document.createRange();
+    range.setStart(node, 0);
+    range.setEnd(node, Math.min(length as number, node.textContent?.length ?? 0));
+
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+
+    body.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    return selection?.toString() ?? "";
+  }, characters);
 }
 
 test.describe("history routing", () => {
@@ -195,6 +222,175 @@ test.describe("history routing", () => {
     await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
     await expect(tab(page, "Edition")).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(TABS[1].heading);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("the active tab is derived from the route, not a stale history state", async () => {
+    // Pure: a hash that names a tab always wins, so a Back press can never leave
+    // the previous tab highlighted (Issue: `SAVED` stayed lit after Back).
+    expect(resolveTabFromRoute("#edition", { preflightTab: "saved" })).toBe("edition");
+    expect(resolveTabFromRoute("#saved/search", { preflightTab: "preflight" })).toBe("saved");
+    expect(resolveTabFromRoute("#preflight", null)).toBe("preflight");
+
+    // `#article/<id>` names no tab, so the reader entry's state is the truth —
+    // this is what keeps a story opened from Saved on the Saved tab.
+    expect(resolveTabFromRoute("#article/tech-1", { preflightTab: "saved" })).toBe("saved");
+    expect(resolveTabFromRoute("", null)).toBe("preflight");
+  });
+
+  test("Next story pushes an entry, so Back walks B → A → #edition", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await openPackedEdition(page);
+
+    await page.getByTestId("open-cover-story").click();
+    await expect(page.getByTestId("reader-title")).toHaveText("tech story 1");
+    await expect.poll(() => page.url()).toContain("#article/tech-1");
+
+    await page.getByTestId("reader-next").click();
+    await expect(page.getByTestId("reader-title")).toHaveText("science story 1");
+    await expect.poll(() => page.url()).toContain("#article/science-1");
+
+    // Back #1 steps between stories instead of skipping the first one.
+    await page.goBack();
+    await expect(page.getByTestId("article-reader")).toBeVisible();
+    await expect(page.getByTestId("reader-title")).toHaveText("tech story 1");
+    await expect.poll(() => page.url()).toContain("#article/tech-1");
+
+    // Back #2 closes the reader and lands on the Edition it came from.
+    await page.goBack();
+    await expect(page.getByTestId("article-reader")).toHaveCount(0);
+    await expect(page).toHaveURL(/#edition$/);
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+    await expect(tab(page, "Edition")).toHaveAttribute("aria-current", "page");
+
+    // The in-app `< BACK` control still returns to the origin in one tap, even
+    // from the second story: it consumes every reader entry it pushed.
+    await page.getByTestId("open-cover-story").click();
+    await page.getByTestId("reader-next").click();
+    await expect(page.getByTestId("reader-title")).toHaveText("science story 1");
+    await page.getByTestId("reader-back").click();
+    await expect(page.getByTestId("article-reader")).toHaveCount(0);
+    await expect(page).toHaveURL(/#edition$/);
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+
+    // Nothing was left behind: one Back leaves the Edition for Pre-Flight.
+    await page.goBack();
+    await expect(page).toHaveURL(/#preflight$/);
+    await expect(page.getByTestId("catalog-summary")).toBeVisible();
+    await expect(tab(page, "Pre-Flight")).toHaveAttribute("aria-current", "page");
+    await expect(nav(page).locator('[aria-current="page"]')).toHaveCount(1);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("Back closes the photo lightbox and keeps the Edition highlighted", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await mockGalleryCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+    await packAndOpenMagazine(page);
+
+    const firstPhoto = page.getByTestId(`gallery-photo-${GALLERY_ENTRIES[0].id}`);
+    await firstPhoto.scrollIntoViewIfNeeded();
+    await firstPhoto.click();
+    await expect(page.getByTestId("gallery-viewer")).toBeVisible();
+    await expect(page.getByTestId("gallery-position")).toHaveText("1 of 2");
+
+    // Back closes the viewer and stays on the Edition (and on its tab).
+    await page.goBack();
+    await expect(page.getByTestId("gallery-viewer")).toHaveCount(0);
+    await expect(page).toHaveURL(/#edition$/);
+    await expect(page.getByTestId("photo-gallery")).toBeVisible();
+    await expect(tab(page, "Edition")).toHaveAttribute("aria-current", "page");
+    await expect(nav(page).locator('[aria-current="page"]')).toHaveCount(1);
+
+    // The viewer's entry was really consumed: Back now leaves the Edition.
+    await page.goBack();
+    await expect(page).toHaveURL(/#preflight$/);
+    await expect(tab(page, "Pre-Flight")).toHaveAttribute("aria-current", "page");
+
+    // Back in the Edition, closing with the X keeps history just as clean.
+    await tab(page, "Edition").click();
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+    await firstPhoto.scrollIntoViewIfNeeded();
+    await firstPhoto.click();
+    await expect(page.getByTestId("gallery-viewer")).toBeVisible();
+
+    await page.getByTestId("gallery-close").click();
+    await expect(page.getByTestId("gallery-viewer")).toHaveCount(0);
+    await expect(page).toHaveURL(/#edition$/);
+
+    await page.goBack();
+    await expect(page).toHaveURL(/#preflight$/);
+    await expect(page.getByTestId("catalog-summary")).toBeVisible();
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("Back dismisses the highlight sheet without leaving the story", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await openPackedEdition(page);
+    await page.getByTestId("open-cover-story").click();
+    await expect(page.getByTestId("reader-body")).toBeVisible();
+
+    const selected = await selectPassage(page, 48);
+    expect(selected.trim().length).toBeGreaterThan(20);
+    await page.getByTestId("highlight-pill").click();
+    await expect(page.getByTestId("highlight-composer")).toBeVisible();
+    await expect(page).toHaveURL(/#article\/tech-1$/);
+
+    // Back dismisses only the sheet: the story is still open underneath.
+    await page.goBack();
+    await expect(page.getByTestId("highlight-composer")).toHaveCount(0);
+    await expect(page.getByTestId("article-reader")).toBeVisible();
+    await expect(page.getByTestId("reader-title")).toHaveText("tech story 1");
+    await expect(page).toHaveURL(/#article\/tech-1$/);
+    await expect(page.getByTestId("highlight-pill")).toBeVisible();
+
+    // The sheet's entry is gone, so the next Back closes the story.
+    await page.goBack();
+    await expect(page.getByTestId("article-reader")).toHaveCount(0);
+    await expect(page).toHaveURL(/#edition$/);
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("Back closes Wind Down, silences it and keeps the Edition", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await openPackedEdition(page);
+    await page.getByTestId("open-winddown").click();
+    await expect(page.getByTestId("winddown-overlay")).toBeVisible();
+
+    await page.getByTestId("winddown-play").click();
+    await expect(page.getByTestId("winddown-play")).toHaveAttribute("data-playing", "true");
+    const audio = await page.getByTestId("winddown-audio").elementHandle();
+    expect(audio).not.toBeNull();
+
+    await page.goBack();
+
+    // The overlay is gone, the Edition is intact, and no sound plays on.
+    await expect(page.getByTestId("winddown-overlay")).toHaveCount(0);
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+    await expect(page).toHaveURL(/#edition$/);
+    await expect(tab(page, "Edition")).toHaveAttribute("aria-current", "page");
+    await expect
+      .poll(() => audio!.evaluate((element) => (element as HTMLAudioElement).paused))
+      .toBe(true);
+
+    // Back again leaves the Edition: the overlay left no stray entry behind.
+    await page.goBack();
+    await expect(page).toHaveURL(/#preflight$/);
+    await expect(page.getByTestId("catalog-summary")).toBeVisible();
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
