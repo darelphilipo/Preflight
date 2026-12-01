@@ -196,6 +196,34 @@ function progressMessage(progress: PackProgress): string {
   }
 }
 
+/**
+ * T15b — the sticky dock's packing line.
+ *
+ * Shorter than the in-card live region on purpose: the dock is a glanceable
+ * status pill floating above the tab bar, so it names the phase and the count
+ * and nothing else.
+ */
+function dockPackingLabel(progress: PackProgress | null): string {
+  if (!progress) return "Packing…";
+
+  switch (progress.phase) {
+    case "catalog":
+      return "Packing… checking the catalog";
+    case "topics":
+      return progress.topicsTotal > 0
+        ? `Packing… ${progress.topicsDone}/${progress.topicsTotal} topics`
+        : "Packing…";
+    case "images":
+      return progress.imagesTotal > 0
+        ? `Verifying images ${progress.imagesDone}/${progress.imagesTotal}`
+        : "Verifying images…";
+    case "saving":
+      return "Saving your edition…";
+    case "done":
+      return "Edition saved.";
+  }
+}
+
 /** Coarse percentage for the progress bar; phases are weighted by real work. */
 function progressPercent(progress: PackProgress): number {
   switch (progress.phase) {
@@ -249,6 +277,10 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // parks everything technical behind a single disclosure. It is deliberately
   // session-only: a reload should show the calm card again, not a settings wall.
   const [showOptions, setShowOptions] = useState(false);
+  // T15b: the sticky dock is armed by an actual pack on this screen and stays
+  // armed until the edition is cleared, so a reload that merely finds an older
+  // edition on the device shows the calm card, not a floating "Open Edition".
+  const [dockArmed, setDockArmed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -403,6 +435,8 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       setDirty(false);
       setProgress(null);
       setState("idle");
+      // T15b: nothing is on the device any more, so the dock has nothing to offer.
+      setDockArmed(false);
       setMessage("Ready when you are.");
       setClearMessage(
         freedBytes > 0
@@ -436,6 +470,9 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     setState("packing");
     setResult(null);
     setProgress(null);
+    // T15b: a pack the traveller started on this screen earns the sticky dock,
+    // so the finished handoff is reachable from wherever they scrolled to.
+    setDockArmed(true);
     // Any "Freed …" receipt belongs to the last clear, not this pack. Remove it
     // the moment a new download starts so two status lines never compete.
     setClearMessage(null);
@@ -550,6 +587,9 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // like two contradictory states.
   const catalogSettled = catalog !== null || catalogFailed;
   const showPacked = !isPacking && !dirty && packed !== null && catalogSettled;
+  // T15b: while packing the dock is progress; once verified it is the handoff.
+  // A choice change (dirty), a clear, or leaving for #edition retires it.
+  const showDock = dockArmed && (isPacking || showPacked);
 
   return (
     <section aria-labelledby="preflight-heading" className="space-y-6">
@@ -960,6 +1000,75 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           </div>
         ))}
       </dl>
+
+      {/*
+        T15b — the sticky pack dock.
+
+        A pack can take a while on airport Wi-Fi, and the boarding card is tall
+        enough that the verified handoff can finish well out of view. This dock
+        floats just above the tab bar for the whole pack: it reports the live
+        stage while downloading and flips in place to the "Open Edition →"
+        handoff once the edition is verified. It deliberately renders only after
+        a pack started *here* (session state), so a returning traveller with an
+        older edition on the device gets the calm card instead of a floating CTA.
+      */}
+      {showDock && (
+        <div
+          data-testid="sticky-pack-dock"
+          data-dock-state={showPacked ? "ready" : "packing"}
+          className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] z-20"
+        >
+          <div className="mx-auto w-full max-w-2xl px-5 md:px-8">
+            {showPacked && packed ? (
+              <div
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+                data-testid="dock-ready"
+                className="flex items-center gap-2 rounded-2xl bg-ink px-3 py-2 text-canvas shadow-[0_14px_34px_-14px_rgba(0,0,0,0.6)]"
+              >
+                <CheckCircle2 className="size-4 shrink-0" aria-hidden />
+                <p className="min-w-0 flex-1 text-[0.78rem] leading-tight font-semibold">
+                  {packed.articleCount}{" "}
+                  {plural(packed.articleCount, "story", "stories")} offline
+                </p>
+                <button
+                  type="button"
+                  data-testid="dock-open-edition"
+                  onClick={handleOpenEdition}
+                  className="pointer-events-auto inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-accent-solid px-4 text-[0.8rem] font-semibold text-accent-solid-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  Open Edition
+                  <ArrowRight className="size-4" aria-hidden />
+                </button>
+              </div>
+            ) : (
+              // Duplicate of the in-card live region on purpose: this one is a
+              // glance target, so it stays out of the accessibility tree and the
+              // card's `pack-status` remains the single announced narration.
+              <div
+                aria-hidden="true"
+                data-testid="dock-packing"
+                className="flex items-center gap-2 rounded-2xl bg-ink px-3 py-2 text-canvas shadow-[0_14px_34px_-14px_rgba(0,0,0,0.6)]"
+              >
+                <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
+                <p
+                  data-testid="dock-packing-label"
+                  className="min-w-0 flex-1 text-[0.78rem] leading-tight font-semibold"
+                >
+                  {dockPackingLabel(progress)}
+                </p>
+                <span className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-canvas/25">
+                  <span
+                    className="block h-full rounded-full bg-accent-solid transition-[width] duration-300"
+                    style={{ width: `${progress ? progressPercent(progress) : 4}%` }}
+                  />
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 }
