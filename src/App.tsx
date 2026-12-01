@@ -2,17 +2,38 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Bookmark, BookOpen, PlaneTakeoff, WifiOff, type LucideIcon } from "lucide-react";
 import { ThemeSwitcher } from "./components/ThemeSwitcher";
 import PreflightSetup from "./components/PreflightSetup";
-import EditionHome from "./components/EditionHome";
+import EditionHome, { resetEditionScroll } from "./components/EditionHome";
 import SavedLibrary from "./components/SavedLibrary";
 import { useOnlineStatus } from "./lib/useOnlineStatus";
 import { flushAnalytics, isStandalone, trackEvent } from "./lib/analytics";
 import { readStoredTheme } from "./lib/theme";
 import {
+  articleIdFromHash,
   pushTab,
   resolveTab,
   syncTabEntry,
   type TabId,
 } from "./lib/historyRouting";
+
+/**
+ * A cold `#article/<id>` link (one with no reader state, i.e. not a reload of a
+ * story that was open) has to wait for IndexedDB before it can open anything.
+ * Reading it once at boot keeps the address intact while the app hydrates.
+ */
+function readBootArticleId(): string | null {
+  const state = window.history.state;
+  if (
+    state &&
+    typeof state === "object" &&
+    typeof (state as { preflightReader?: unknown }).preflightReader === "string"
+  ) {
+    // A reload of a reader entry: the established contract is to land on the
+    // cover, so the reader hook can strip the stale hash.
+    return null;
+  }
+
+  return articleIdFromHash(window.location.hash);
+}
 
 const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: "preflight", label: "Pre-Flight", icon: PlaneTakeoff },
@@ -23,7 +44,13 @@ const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
 export default function App() {
   // Issue fix: the tab lives in the URL (`#preflight` / `#edition` / `#saved`),
   // so browser/Android Back moves between tabs instead of leaving the site.
-  const [activeTab, setActiveTab] = useState<TabId>(() => resolveTab());
+  const bootArticleId = useRef(readBootArticleId()).current;
+  const [activeTab, setActiveTab] = useState<TabId>(() =>
+    bootArticleId ? "edition" : resolveTab()
+  );
+  // Held only until EditionHome has hydrated the cached article (or proven it
+  // is not on this device), so a tab remount never reopens a stale deep link.
+  const [deepLinkArticleId, setDeepLinkArticleId] = useState<string | null>(bootArticleId);
   const isOnline = useOnlineStatus();
   const bootTracked = useRef(false);
   const activeTabRef = useRef(activeTab);
@@ -31,9 +58,18 @@ export default function App() {
 
   // The entry we booted on has to know which tab it is, or a later Back press
   // would land on it with nothing to resolve. This normalises in place (no extra
-  // entry) and preserves `#edition/search` if the page was reloaded there.
+  // entry) and preserves `#edition/search` if the page was reloaded there. A
+  // cold `#article/<id>` link is rewritten to `#edition`: the story id has
+  // already been captured above, and the cover becomes the entry Back returns
+  // to once the reader opens the shared story.
   useEffect(() => {
     syncTabEntry(activeTabRef.current);
+  }, []);
+
+  // The deep link is a one-shot intent. A missing story simply leaves the
+  // traveller on the cover (the hash is already `#edition`), never on an error.
+  const resolveDeepLink = useCallback(() => {
+    setDeepLinkArticleId(null);
   }, []);
 
   // A real Back/Forward press re-reads the tab from the entry the browser landed
@@ -45,6 +81,14 @@ export default function App() {
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
+
+  // Issue fix: a top-level tab change starts at the top of the screen. The
+  // Edition deliberately keeps its own reading position (restored by its layout
+  // effect), so only the other tabs are reset here.
+  useEffect(() => {
+    if (activeTab === "edition") return;
+    window.scrollTo(0, 0);
+  }, [activeTab]);
 
   /**
    * Switch tabs by pushing an entry, so Back returns to the previous tab
@@ -59,8 +103,14 @@ export default function App() {
     void trackEvent("tab_selected", { tab });
   }, []);
 
-  // T3b: the boarding card hands a packed edition straight to Mode 2.
-  const openMagazine = useCallback(() => selectTab("edition"), [selectTab]);
+  // T3b: the boarding card hands a packed edition straight to Mode 2. Issue fix:
+  // that handoff always starts at the top of the magazine — returning to a
+  // scroll position saved from an earlier visit would hide the cover the
+  // traveller just asked to open.
+  const openMagazine = useCallback(() => {
+    resetEditionScroll();
+    selectTab("edition");
+  }, [selectTab]);
 
   // T8b-c: the End of Edition colophon hands a finished flight to its passages.
   const openSaved = useCallback(() => selectTab("saved"), [selectTab]);
@@ -140,11 +190,15 @@ export default function App() {
         )}
       </header>
 
-      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-2xl flex-1 px-5 pt-6 pb-32">
+      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-2xl flex-1 px-5 pt-6 pb-40">
         {activeTab === "preflight" ? (
           <PreflightSetup onOpenMagazine={openMagazine} />
         ) : activeTab === "edition" ? (
-          <EditionHome onOpenSaved={openSaved} />
+          <EditionHome
+            onOpenSaved={openSaved}
+            initialArticleId={deepLinkArticleId}
+            onInitialArticleResolved={resolveDeepLink}
+          />
         ) : (
           <SavedLibrary />
         )}

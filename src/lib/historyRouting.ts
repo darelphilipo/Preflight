@@ -20,6 +20,7 @@
 export type TabId = "preflight" | "edition" | "saved";
 
 const TAB_STATE_KEY = "preflightTab";
+const ARTICLE_HASH_PREFIX = "#article/";
 
 /** The URL hash each tab owns. */
 export const TAB_HASH: Record<TabId, string> = {
@@ -50,6 +51,26 @@ export function tabFromHistoryState(state: unknown): TabId | null {
 export function tabFromHash(hash: string): TabId | null {
   const head = hash.replace(/^#/, "").split("/")[0];
   return isTabId(head) ? head : null;
+}
+
+/**
+ * The story id in an `#article/<id>` hash, or `null` for any other URL.
+ *
+ * A shared deep link has no `preflightTab` state, so this is the only signal
+ * that boot should wait for IndexedDB and open the cached story instead of
+ * falling through to Pre-Flight.
+ */
+export function articleIdFromHash(hash: string): string | null {
+  if (!hash.startsWith(ARTICLE_HASH_PREFIX)) return null;
+
+  const raw = hash.slice(ARTICLE_HASH_PREFIX.length);
+  if (!raw) return null;
+
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
 }
 
 /** Which tab the current history entry belongs to. */

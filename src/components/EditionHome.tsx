@@ -73,6 +73,19 @@ function matchesLength(story: EditionStory, filter: LengthFilter): boolean {
  */
 let editionScrollY = 0;
 
+/**
+ * Issue fix — an explicit "open the magazine" intent starts at the cover.
+ *
+ * The Edition restores its own reading position across tab switches, which is
+ * right for the tab bar but wrong for the boarding card's **Open Edition →**
+ * handoff (a traveller who once scrolled to the photo spread would not see the
+ * cover they just asked for). Resetting the module-level position is enough:
+ * EditionHome's restore effect then scrolls the fresh mount to the top.
+ */
+export function resetEditionScroll(): void {
+  editionScrollY = 0;
+}
+
 function topicIdOf(story: EditionStory): string {
   return story.content?.topicId ?? story.article.topicId;
 }
@@ -466,7 +479,17 @@ function RepackNotice() {
   );
 }
 
-export default function EditionHome({ onOpenSaved }: { onOpenSaved?: () => void }) {
+export default function EditionHome({
+  onOpenSaved,
+  initialArticleId = null,
+  onInitialArticleResolved,
+}: {
+  onOpenSaved?: () => void;
+  /** A shared `#article/<id>` link captured before the app normalised the URL. */
+  initialArticleId?: string | null;
+  /** Called once, after the link has been opened or proven absent. */
+  onInitialArticleResolved?: () => void;
+}) {
   const [view, setView] = useState<EditionView | null>(null);
   const [loading, setLoading] = useState(true);
   // A storage rejection must never leave the traveller on a skeleton forever.
@@ -485,6 +508,8 @@ export default function EditionHome({ onOpenSaved }: { onOpenSaved?: () => void 
   const searchInput = useRef<HTMLInputElement | null>(null);
   // The element that opened the reader, so closing it returns focus there.
   const readerTrigger = useRef<HTMLElement | null>(null);
+  // A cold `#article/<id>` link is resolved exactly once, after hydration.
+  const deepLinkHandled = useRef(false);
   const restoreScrollTo = useRef(editionScrollY);
   // T8b-c: the colophon's kept-passage count (null until the device answers).
   const [highlightCount, setHighlightCount] = useState<number | null>(null);
@@ -528,6 +553,30 @@ export default function EditionHome({ onOpenSaved }: { onOpenSaved?: () => void 
     };
   }, [reloadKey]);
 
+  /**
+   * Issue fix — a shared `#article/<id>` link opens that story.
+   *
+   * The app captures the id before normalising the URL to `#edition`, so the
+   * reader is only opened once the edition has actually hydrated (and only if
+   * that story is on this device). The intent is one-shot: a later tab remount
+   * must never reopen a stale link.
+   */
+  useEffect(() => {
+    if (deepLinkHandled.current || !initialArticleId || loading) return;
+
+    deepLinkHandled.current = true;
+    const story = view?.stories.find((entry) => entry.article.id === initialArticleId) ?? null;
+
+    if (story) {
+      // The boot entry is already `#edition`, so the reader hook pushes a fresh
+      // `#article/<id>` entry and Back lands on the cover.
+      readerTrigger.current = null;
+      setReadingId(story.article.id);
+    }
+
+    onInitialArticleResolved?.();
+  }, [initialArticleId, loading, view, onInitialArticleResolved]);
+
   // Remember the list position while the traveller is in another tab…
   //
   // A *layout* effect cleanup runs during React's mutation phase, while the old
@@ -544,9 +593,10 @@ export default function EditionHome({ onOpenSaved }: { onOpenSaved?: () => void 
   useLayoutEffect(() => {
     if (loading) return;
 
+    // Scroll even when the target is 0: **Open Edition →** resets the stored
+    // position, so the fresh mount must actively return to the cover instead of
+    // silently keeping whatever scroll offset the previous tab left behind.
     const target = restoreScrollTo.current;
-    if (target <= 0) return;
-
     restoreScrollTo.current = 0;
     window.scrollTo(0, target);
   }, [loading]);
@@ -616,6 +666,16 @@ export default function EditionHome({ onOpenSaved }: { onOpenSaved?: () => void 
         ? patchEditionStory(current, story.article.id, { isRead: nextRead })
         : current
     );
+    // Search results are a snapshot from `searchEdition()`, so they need the
+    // same patch — otherwise the card's button says "Mark read" over a story the
+    // edition already marked read, and a second tap would flip it the wrong way.
+    setResults((current) =>
+      current.map((entry) =>
+        entry.article.id === story.article.id
+          ? { ...entry, article: { ...entry.article, isRead: nextRead } }
+          : entry
+      )
+    );
 
     void setArticleRead(story.article.id, nextRead);
     void trackEvent("story_marked_read", { read: nextRead, topicId: topicIdOf(story) });
@@ -637,6 +697,14 @@ export default function EditionHome({ onOpenSaved }: { onOpenSaved?: () => void 
    */
   const patchStory = useCallback((articleId: string, patch: StoryPatch) => {
     setView((current) => (current ? patchEditionStory(current, articleId, patch) : current));
+    // Keep the search snapshot in sync for the same reason as `toggleRead`.
+    setResults((current) =>
+      current.map((entry) =>
+        entry.article.id === articleId
+          ? { ...entry, article: { ...entry.article, ...patch } }
+          : entry
+      )
+    );
   }, []);
 
   const openStory = useCallback((story: EditionStory) => {

@@ -59,6 +59,21 @@ const REGION_ALPHA = { light: 0.22, sepia: 0.28, oled: 0.44 } as const;
 
 const REGION_BORDER_ALPHA = { light: 0.85, sepia: 0.85, oled: 0.9 } as const;
 
+/**
+ * Issue fix — subtle inner cell gridlines.
+ *
+ * Region borders alone leave a large block looking like one tap target, which
+ * makes a 7 × 7 board (and the bigger 6 × 6 regions) hard to count across. A
+ * one-pixel inset line per cell restores the grid without competing with the
+ * 2px region boundaries, and the colour rises on Sepia and OLED so the line
+ * survives every cabin light.
+ */
+const CELL_GRID_LINE = {
+  light: "rgba(0, 0, 0, 0.12)",
+  sepia: "rgba(80, 55, 25, 0.18)",
+  oled: "rgba(255, 255, 255, 0.2)",
+} as const;
+
 function toRgba(hex: string, alpha: number): string {
   const value = hex.replace("#", "");
   const red = Number.parseInt(value.slice(0, 2), 16);
@@ -245,6 +260,7 @@ export default function QueensPuzzle() {
   const { size, regions } = puzzle;
   const fillAlpha = REGION_ALPHA[theme];
   const borderAlpha = REGION_BORDER_ALPHA[theme];
+  const gridLine = CELL_GRID_LINE[theme];
 
   return (
     <div data-testid="queens-puzzle" className="space-y-4">
@@ -287,7 +303,14 @@ export default function QueensPuzzle() {
             </button>
           );
         })}
-        <span className="self-center text-[0.72rem] text-muted">6 × 6 is the calm one.</span>
+        <span
+          data-testid="queens-size-hint"
+          className="self-center text-[0.72rem] text-muted"
+        >
+          {size === 6
+            ? "6 × 6 is the calm one."
+            : "7 × 7 — a little more to hold in mind."}
+        </span>
       </div>
 
       <div
@@ -321,6 +344,7 @@ export default function QueensPuzzle() {
               data-symbol={symbol}
               data-region={region}
               data-conflict={conflict ? "true" : "false"}
+              data-gridline="true"
               aria-label={`Row ${row + 1}, column ${column + 1}: ${symbol}, region ${region + 1}${conflict ? ", breaks a rule" : ""}`}
               onClick={() => handleTap(index)}
               style={{
@@ -330,6 +354,7 @@ export default function QueensPuzzle() {
                 borderBottomWidth: bottom ? 2 : 0,
                 borderLeftWidth: left ? 2 : 0,
                 borderRightWidth: right ? 2 : 0,
+                boxShadow: `inset 0 0 0 1px ${gridLine}`,
               }}
               className={`grid aspect-square min-h-11 min-w-0 place-items-center border-solid transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${
                 conflict ? "ring-2 ring-inset ring-rose-500" : ""

@@ -227,6 +227,11 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   const [packed, setPacked] = useState<PackedEdition | null>(null);
   const [dirty, setDirty] = useState(false);
   const [storedBytes, setStoredBytes] = useState(0);
+  // Issue fix: the card used to paint `1h` / **Pack for flight** from its
+  // defaults for a frame before Dexie answered, even when a saved 3h choice and
+  // a packed edition were already on the device. Nothing that depends on stored
+  // state renders until both reads settle.
+  const [hydrated, setHydrated] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [clearMessage, setClearMessage] = useState<string | null>(null);
   // Clearing a packed edition is destructive, so it takes a second tap. The
@@ -236,6 +241,14 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
 
   useEffect(() => {
     let cancelled = false;
+    let pending = 2;
+
+    // Both the catalog/preference read and the edition read have to settle
+    // before the card can tell the truth about the device.
+    const settle = () => {
+      pending -= 1;
+      if (pending === 0 && !cancelled) setHydrated(true);
+    };
 
     // Reading the catalog also warms the catalog cache, so a second pack works
     // even if the airport Wi-Fi dies between visits.
@@ -255,7 +268,8 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       })
       .catch(() => {
         if (!cancelled) setCatalogFailed(true);
-      });
+      })
+      .finally(settle);
 
     // The meter must reflect the edition already on the device before any pack.
     db.editions
@@ -277,7 +291,8 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       })
       .catch(() => {
         // A missing database just means the meter starts at zero.
-      });
+      })
+      .finally(settle);
 
     return () => {
       cancelled = true;
@@ -561,7 +576,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
             data-testid="flight-length-badge"
             className="shrink-0 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-[0.62rem] font-semibold uppercase tracking-[0.14em] text-muted"
           >
-            {formatFlightLength(flightMinutes)}
+            {hydrated ? formatFlightLength(flightMinutes) : "—"}
           </span>
         </div>
 
@@ -695,7 +710,14 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           />
         </div>
 
-        {showPacked && packed ? (
+        {!hydrated ? (
+          // Reserve the CTA's height so the card does not jump when Dexie answers.
+          <div
+            data-testid="boarding-cta-skeleton"
+            aria-hidden
+            className="mt-4 h-11 rounded-full bg-surface-2/70"
+          />
+        ) : showPacked && packed ? (
           // T5e — the primary action flips in place: no scrolling below the fold
           // to find the way into the edition you just packed.
           <div className="mt-4">
@@ -785,7 +807,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           {message}
         </p>
 
-        <div className="mt-4 border-t border-line pt-4" data-testid="storage-meter">
+        <div className="mt-4 border-t border-line pt-4 pb-2" data-testid="storage-meter">
           <div className="flex items-baseline justify-between gap-3">
             <p className="flex items-center gap-1.5 text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-muted">
               <HardDrive className="size-3.5" aria-hidden />
@@ -812,7 +834,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                   type="button"
                   data-testid="clear-edition"
                   onClick={() => void handleClearEdition()}
-                  disabled={clearing}
+                  disabled={clearing || isPacking}
                   className="inline-flex items-center gap-1.5 rounded-full border border-accent bg-accent px-3 py-2 text-[0.72rem] font-semibold text-accent-ink transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {clearing ? (
@@ -836,7 +858,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                 type="button"
                 data-testid="clear-edition"
                 onClick={armClearEdition}
-                disabled={clearing}
+                disabled={clearing || isPacking}
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-2 text-[0.72rem] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {clearing ? (
