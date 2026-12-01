@@ -3,6 +3,14 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: ["main"]
+    paths-ignore:
+      - "TASKS.md"
+      - "AGENTS.md"
+      - "CONTEXT.md"
+      - "RUN_LOG.md"
+      - "README.md"
+      - "e2e/**"
+      - ".github/workflows/opencode-*.yml"
   schedule:
     - cron: "0 */6 * * *"
   workflow_dispatch:
