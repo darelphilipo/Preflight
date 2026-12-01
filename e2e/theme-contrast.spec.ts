@@ -19,7 +19,12 @@ import {
   primaryNav,
   watchForErrors,
 } from "./support/harness";
-import { mockCatalog, packAndOpenMagazine, waitForBoardingCard } from "./support/catalogFixture";
+import {
+  expandMoreOptions,
+  mockCatalog,
+  packAndOpenMagazine,
+  waitForBoardingCard,
+} from "./support/catalogFixture";
 
 /**
  * T5c-a — Theme contrast tokens + the 12px micro-label floor.
@@ -185,6 +190,10 @@ test.describe("painted contrast", () => {
     // The boarding card is the densest screen of small type in the app.
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
+    // T15a-b: the storage meter (and its labels) live behind the disclosure, so
+    // the audit opens it — the quiet type there is still quiet type.
+    await expandMoreOptions(page);
+
     for (const theme of THEMES) {
       await page.getByRole("button", { name: `${theme.label} theme` }).click();
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme.id);
@@ -311,6 +320,8 @@ test.describe("micro-label floor", () => {
     const surfaces: { name: string; labels: { text: string; fontSize: number; selector: string }[] }[] =
       [];
 
+    // Open the one technical disclosure first, so its labels are graded too.
+    await expandMoreOptions(page);
     surfaces.push({ name: "boarding card", labels: await collectUndersizedLabels(page, MIN_MICRO_LABEL_PX) });
 
     await packAndOpenMagazine(page);

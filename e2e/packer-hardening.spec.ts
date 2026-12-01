@@ -4,6 +4,7 @@ import {
   CATALOG_TOPICS,
   GENERATED_AT,
   IMAGE_BYTES,
+  expandMoreOptions,
   type TestTopicPayload,
 } from "./support/catalogFixture";
 import {
@@ -301,6 +302,7 @@ test.describe("packer hardening", () => {
     expect(completed.status).toBe("ready");
 
     // Flight 3 — image-lite owns no images at all, so the bucket is emptied.
+    await expandMoreOptions(page);
     await page.getByRole("switch", { name: "Image-lite" }).click();
     await page.getByRole("button", { name: "Pack for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("0 images verified offline", {
@@ -512,6 +514,7 @@ test.describe("packer hardening", () => {
     await expect(page.getByTestId("catalog-summary")).toContainText("4 stories");
     await expect(page.getByTestId("topic-pill-tech")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("flight-length-badge")).toHaveText("1 hour");
+    await expandMoreOptions(page);
     await expect(page.getByTestId("storage-meter")).toContainText("of 45 MB");
 
     // Preferences are unreadable, yet a choice still applies to this session.

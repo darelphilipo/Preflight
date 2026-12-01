@@ -6,6 +6,7 @@ import {
   estimatePack,
 } from "../src/lib/flightPacker";
 import {
+  expandMoreOptions,
   mockCatalog,
   mockVibeCatalog,
   waitForBoardingCard,
@@ -160,6 +161,7 @@ test.describe("pack estimate on the boarding card", () => {
     await expect(estimate).toContainText("≈ 4 stories");
 
     // Image-lite changes the bytes, never the number of stories promised.
+    await expandMoreOptions(page);
     await page.getByRole("switch", { name: "Image-lite" }).click();
     await expect(estimate).toContainText("≈ 4 stories");
 

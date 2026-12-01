@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { mockCatalog, waitForBoardingCard } from "./support/catalogFixture";
+import { expandMoreOptions, mockCatalog, waitForBoardingCard } from "./support/catalogFixture";
 import {
   expectNoErrors,
   expectNoHorizontalOverflow,
@@ -41,6 +41,8 @@ test.describe("offline simulation", () => {
     const banner = page.getByTestId("offline-banner");
     const toggle = page.getByRole("switch", { name: "Simulate offline" });
 
+    // T15a-b: the simulator lives behind the one technical disclosure.
+    await expandMoreOptions(page);
     await expect(banner).toHaveCount(0);
     await expect(toggle).toHaveAttribute("aria-checked", "false");
 
@@ -60,6 +62,7 @@ test.describe("offline simulation", () => {
     // In-memory only: a reload must never trap the traveller in airplane mode.
     await page.reload({ waitUntil: "domcontentloaded" });
     await waitForBoardingCard(page);
+    await expandMoreOptions(page);
     await expect(page.getByTestId("offline-banner")).toHaveCount(0);
     await expect(page.getByRole("switch", { name: "Simulate offline" })).toHaveAttribute(
       "aria-checked",
@@ -82,6 +85,7 @@ test.describe("offline simulation", () => {
 
     await expect(packButton).toBeEnabled();
 
+    await expandMoreOptions(page);
     await toggle.click();
     await expect(packButton).toBeDisabled();
     await expect(page.getByTestId("offline-pack-hint")).toContainText(
@@ -116,6 +120,7 @@ test.describe("offline simulation", () => {
     });
 
     // The handoff must work with the radios "off" — that is the whole promise.
+    await expandMoreOptions(page);
     await page.getByRole("switch", { name: "Simulate offline" }).click();
     await expect(page.getByTestId("offline-banner")).toBeVisible();
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
   Clock3,
   HardDrive,
   ImageOff,
@@ -244,6 +245,10 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // timer disarms the confirm if the traveller walks away mid-thought.
   const [confirmingClear, setConfirmingClear] = useState(false);
   const clearConfirmTimer = useRef<number | null>(null);
+  // T15a-b: the card keeps the one path (Topics → Flight length → Pack) and
+  // parks everything technical behind a single disclosure. It is deliberately
+  // session-only: a reload should show the calm card again, not a settings wall.
+  const [showOptions, setShowOptions] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -655,16 +660,6 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           </div>
         </fieldset>
 
-        <ToggleRow
-          checked={imageMode === "lite"}
-          label="Image-lite"
-          title="Image-lite"
-          description="Text-first packing for slow airport Wi-Fi."
-          rowTestId="image-lite-row"
-          className="mt-5 rounded-2xl border border-line bg-surface-2/60"
-          onChange={handleImageMode}
-        />
-
         {!hydrated ? (
           // Reserve the CTA's height so the card does not jump when Dexie answers.
           <div
@@ -776,82 +771,6 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           {message}
         </p>
 
-        <div className="mt-4 border-t border-line pt-4 pb-2" data-testid="storage-meter">
-          <div className="flex items-baseline justify-between gap-3">
-            <p className="flex items-center gap-1.5 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
-              <HardDrive className="size-3.5" aria-hidden />
-              Offline storage
-            </p>
-            <p className="text-[0.75rem] font-medium tabular-nums text-muted">
-              {formatBytes(usedBytes)} of {formatBytes(MAX_PACK_BYTES)}
-            </p>
-          </div>
-          <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-2" aria-hidden>
-            <div
-              className="h-full rounded-full bg-ink/60 transition-[width] duration-300"
-              style={{ width: `${storagePercent}%` }}
-            />
-          </div>
-
-          <div className="mt-3 flex items-center justify-between gap-3">
-            <p className="text-[0.75rem] leading-relaxed text-muted">
-              Bookmarked stories stay on the device when you clear the edition.
-            </p>
-            {confirmingClear ? (
-              <span className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                <button
-                  type="button"
-                  data-testid="clear-edition"
-                  onClick={() => void handleClearEdition()}
-                  disabled={clearing || isPacking}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-accent bg-accent px-3 py-2 text-[0.75rem] font-semibold text-accent-ink transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {clearing ? (
-                    <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                  ) : (
-                    <Trash2 className="size-3.5" aria-hidden />
-                  )}
-                  {clearing ? "Clearing…" : "Confirm clear?"}
-                </button>
-                <button
-                  type="button"
-                  data-testid="clear-edition-cancel"
-                  onClick={disarmClearEdition}
-                  className="inline-flex min-h-11 items-center rounded-full px-3 py-2 text-[0.75rem] font-semibold text-muted underline decoration-line underline-offset-4 transition-colors hover:text-ink"
-                >
-                  Cancel
-                </button>
-              </span>
-            ) : (
-              <button
-                type="button"
-                data-testid="clear-edition"
-                onClick={armClearEdition}
-                disabled={clearing || isPacking}
-                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-2 text-[0.75rem] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {clearing ? (
-                  <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                ) : (
-                  <Trash2 className="size-3.5" aria-hidden />
-                )}
-                {clearing ? "Clearing…" : "Clear cached edition"}
-              </button>
-            )}
-          </div>
-
-          {clearMessage && (
-            <p
-              role="status"
-              aria-live="polite"
-              data-testid="clear-edition-status"
-              className="mt-2 text-[0.78rem] leading-relaxed text-accent"
-            >
-              {clearMessage}
-            </p>
-          )}
-        </div>
-
         {result && result.status !== "failed" && !dirty && (
           <div
             data-testid="flight-ready"
@@ -875,33 +794,157 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           </div>
         )}
 
-        <ToggleRow
-          checked={simulatedOffline}
-          label="Simulate offline"
-          title="Simulate offline"
-          description="Prove this edition works with the radios off — before you fly."
-          rowTestId="simulate-offline-row"
-          testId="simulate-offline"
-          className="mt-4 rounded-2xl border border-dashed border-line"
-          onChange={handleSimulateOffline}
-        />
-      </div>
+        {/*
+          T15a-b — one disclosure, below the primary action.
+          The traveller's path stays Topics → Flight length → Pack for flight;
+          Image-lite, the storage meter (with its clear control) and the
+          offline simulator are maintenance, not configuration, so they wait
+          here until asked for.
+        */}
+        <div className="mt-4 border-t border-line pt-3">
+          <button
+            type="button"
+            data-testid="more-options-toggle"
+            aria-expanded={showOptions}
+            aria-controls="more-options-region"
+            onClick={() => setShowOptions((open) => !open)}
+            className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-1 text-left text-[0.82rem] font-semibold text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            <span>More options &amp; storage</span>
+            <ChevronDown
+              aria-hidden
+              className={`size-4 shrink-0 transition-transform ${showOptions ? "rotate-180" : ""}`}
+            />
+          </button>
 
-      <div className="rounded-card border border-line bg-surface p-5">
-        <h2 className="font-serif text-lg font-semibold">How packing works</h2>
-        <ul className="mt-4 space-y-4">
-          {FEATURES.map(({ icon: Icon, title, copy }) => (
-            <li key={title} className="flex gap-3">
-              <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl bg-surface-2 text-accent">
-                <Icon className="size-4" aria-hidden />
-              </span>
-              <div>
-                <p className="text-sm font-semibold">{title}</p>
-                <p className="mt-0.5 text-[0.82rem] leading-relaxed text-muted">{copy}</p>
+          {showOptions && (
+            <div
+              id="more-options-region"
+              data-testid="more-options-region"
+              className="mt-3 space-y-4"
+            >
+              <ToggleRow
+                checked={imageMode === "lite"}
+                label="Image-lite"
+                title="Image-lite"
+                description="Text-first packing for slow airport Wi-Fi."
+                rowTestId="image-lite-row"
+                className="rounded-2xl border border-line bg-surface-2/60"
+                onChange={handleImageMode}
+              />
+
+              <div
+                className="rounded-2xl border border-line bg-surface-2 px-3 py-3 pb-2"
+                data-testid="storage-meter"
+              >
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="flex items-center gap-1.5 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
+                    <HardDrive className="size-3.5" aria-hidden />
+                    Offline storage
+                  </p>
+                  <p className="text-[0.75rem] font-medium tabular-nums text-muted">
+                    {formatBytes(usedBytes)} of {formatBytes(MAX_PACK_BYTES)}
+                  </p>
+                </div>
+                <div
+                  className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-2"
+                  aria-hidden
+                >
+                  <div
+                    className="h-full rounded-full bg-ink/60 transition-[width] duration-300"
+                    style={{ width: `${storagePercent}%` }}
+                  />
+                </div>
+
+                <div className="mt-3 flex items-center justify-between gap-3">
+                  <p className="text-[0.75rem] leading-relaxed text-muted">
+                    Bookmarked stories stay on the device when you clear the edition.
+                  </p>
+                  {confirmingClear ? (
+                    <span className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        data-testid="clear-edition"
+                        onClick={() => void handleClearEdition()}
+                        disabled={clearing || isPacking}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-accent bg-accent px-3 py-2 text-[0.75rem] font-semibold text-accent-ink transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {clearing ? (
+                          <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                        ) : (
+                          <Trash2 className="size-3.5" aria-hidden />
+                        )}
+                        {clearing ? "Clearing…" : "Confirm clear?"}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="clear-edition-cancel"
+                        onClick={disarmClearEdition}
+                        className="inline-flex min-h-11 items-center rounded-full px-3 py-2 text-[0.75rem] font-semibold text-muted underline decoration-line underline-offset-4 transition-colors hover:text-ink"
+                      >
+                        Cancel
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid="clear-edition"
+                      onClick={armClearEdition}
+                      disabled={clearing || isPacking}
+                      className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-2 text-[0.75rem] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {clearing ? (
+                        <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                      ) : (
+                        <Trash2 className="size-3.5" aria-hidden />
+                      )}
+                      {clearing ? "Clearing…" : "Clear cached edition"}
+                    </button>
+                  )}
+                </div>
+
+                {clearMessage && (
+                  <p
+                    role="status"
+                    aria-live="polite"
+                    data-testid="clear-edition-status"
+                    className="mt-2 text-[0.78rem] leading-relaxed text-accent"
+                  >
+                    {clearMessage}
+                  </p>
+                )}
               </div>
-            </li>
-          ))}
-        </ul>
+
+              <ToggleRow
+                checked={simulatedOffline}
+                label="Simulate offline"
+                title="Simulate offline"
+                description="Prove this edition works with the radios off — before you fly."
+                rowTestId="simulate-offline-row"
+                testId="simulate-offline"
+                className="rounded-2xl border border-dashed border-line"
+                onChange={handleSimulateOffline}
+              />
+
+              <div className="rounded-2xl border border-line bg-surface-2/40 p-4">
+                <h3 className="font-serif text-base font-semibold">How packing works</h3>
+                <ul className="mt-3 space-y-3">
+                  {FEATURES.map(({ icon: Icon, title, copy }) => (
+                    <li key={title} className="flex gap-3">
+                      <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-xl bg-surface text-accent">
+                        <Icon className="size-3.5" aria-hidden />
+                      </span>
+                      <div>
+                        <p className="text-sm font-semibold">{title}</p>
+                        <p className="mt-0.5 text-[0.82rem] leading-relaxed text-muted">{copy}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       <dl className="grid grid-cols-3 gap-2 text-center">

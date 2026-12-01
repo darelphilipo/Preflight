@@ -14,6 +14,7 @@ import {
 } from "./support/harness";
 import {
   GALLERY_ENTRIES,
+  expandMoreOptions,
   mockCatalog,
   mockGalleryCatalog,
   packAndOpenMagazine,
@@ -151,7 +152,9 @@ test.describe("T14b-b helper text contrast", () => {
 
     // The densest screen of quiet type: the storage receipt, the live status
     // line, the catalog summary and every uppercase eyebrow (Topics, Flight
-    // length, Flight mood).
+    // length). T15a-b: the storage receipt is behind the disclosure now.
+    await expandMoreOptions(page);
+
     const BOARDING_LABELS = [
       '[data-testid="storage-meter"] p',
       '[data-testid="pack-status"]',

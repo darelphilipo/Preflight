@@ -23,6 +23,7 @@ import {
 } from "../src/lib/gallery";
 import {
   GALLERY_ENTRIES,
+  expandMoreOptions,
   mockGalleryCatalog,
   packAndOpenMagazine,
   remockGallery,
@@ -407,6 +408,8 @@ test("Image-lite flights carry no gallery at all", async ({ page }) => {
   await gotoApp(page);
   await waitForBoardingCard(page);
 
+  // T15a-b: Image-lite lives behind the technical disclosure.
+  await expandMoreOptions(page);
   await page.getByRole("switch", { name: "Image-lite" }).click();
   await page.getByRole("button", { name: "Pack for flight" }).click();
   await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {

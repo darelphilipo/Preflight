@@ -3,6 +3,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import {
   CATALOG_INDEX,
+  expandMoreOptions,
   mockCatalog,
   packAndOpenMagazine,
   waitForBoardingCard,
@@ -54,6 +55,7 @@ async function packEdition(page: Page): Promise<void> {
 
 /** First tap arms the confirm; the second tap really clears. */
 async function confirmClear(page: Page): Promise<void> {
+  await expandMoreOptions(page);
   await page.getByTestId("clear-edition").click();
   await expect(page.getByTestId("clear-edition")).toHaveText("Confirm clear?");
   await page.getByTestId("clear-edition").click();
@@ -133,6 +135,7 @@ test.describe("live UI audit", () => {
     expect(shownSize, "the packed summary shows an offline size").toBeTruthy();
 
     // First tap only arms the confirm.
+    await expandMoreOptions(page);
     await page.getByTestId("clear-edition").click();
     await expect(page.getByTestId("clear-edition")).toHaveText("Confirm clear?");
     expect(((await readTable(page, "editions")) ?? []).length).toBe(1);

@@ -6,7 +6,13 @@ import {
   primaryNav,
   watchForErrors,
 } from "./support/harness";
-import { mockCatalog, mockGalleryCatalog, packAndOpenMagazine, waitForBoardingCard } from "./support/catalogFixture";
+import {
+  expandMoreOptions,
+  mockCatalog,
+  mockGalleryCatalog,
+  packAndOpenMagazine,
+  waitForBoardingCard,
+} from "./support/catalogFixture";
 
 /**
  * T5c-b — the 44px touch-target floor.
@@ -173,6 +179,12 @@ test.describe("touch targets", () => {
 
     // The two quiet switches are compact tracks, but the row around them is the
     // real thumb target — a 24px track on its own is a miss in a boarding queue.
+    // T15a-b: they (and the trigger itself) live behind the disclosure.
+    if (onMobile()) {
+      await expectTouchTarget(page.getByTestId("more-options-toggle"), "More options toggle");
+    }
+    await expandMoreOptions(page);
+
     if (onMobile()) {
       await expectTouchTarget(page.getByTestId("image-lite-row"), "Image-lite row");
       await expectTouchTarget(page.getByTestId("simulate-offline-row"), "Simulate offline row");
@@ -210,6 +222,7 @@ test.describe("touch targets", () => {
 
     if (onMobile()) {
       // The quiet storage escape hatch, and the confirm/cancel pair it arms.
+      await expandMoreOptions(page);
       await expectTouchTarget(page.getByTestId("clear-edition"), "Clear cached edition");
       await page.getByTestId("clear-edition").click();
       await expect(page.getByTestId("clear-edition-cancel")).toBeVisible();

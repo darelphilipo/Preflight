@@ -1,5 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mockCatalog, packAndOpenMagazine, waitForBoardingCard } from "./support/catalogFixture";
+import {
+  expandMoreOptions,
+  mockCatalog,
+  packAndOpenMagazine,
+  waitForBoardingCard,
+} from "./support/catalogFixture";
 import {
   expectNoErrors,
   expectNoHorizontalOverflow,
@@ -54,6 +59,7 @@ async function openPackedEditionOffline(page: Page): Promise<void> {
   await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
     timeout: 20_000,
   });
+  await expandMoreOptions(page);
   await page.getByRole("switch", { name: "Simulate offline" }).click();
   await expect(page.getByTestId("offline-banner")).toBeVisible();
   await page.getByTestId("open-edition").click();

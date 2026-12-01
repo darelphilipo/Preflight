@@ -1,5 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mockCatalog, packAndOpenMagazine, waitForBoardingCard } from "./support/catalogFixture";
+import {
+  expandMoreOptions,
+  mockCatalog,
+  packAndOpenMagazine,
+  waitForBoardingCard,
+} from "./support/catalogFixture";
 import {
   expectNoErrors,
   expectNoHorizontalOverflow,
@@ -156,6 +161,8 @@ test.describe("cabin reader", () => {
     await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
       timeout: 20_000,
     });
+    // T15a-b: the simulator is one quiet row behind the technical disclosure.
+    await expandMoreOptions(page);
     await page.getByRole("switch", { name: "Simulate offline" }).click();
     await expect(page.getByTestId("offline-banner")).toBeVisible();
     await page.getByTestId("open-edition").click();

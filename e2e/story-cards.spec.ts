@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  expandMoreOptions,
   mockCatalog,
   mockMixedThumbnailCatalog,
   packAndOpenMagazine,
@@ -160,6 +161,8 @@ test.describe("story cards", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
+    // T15a-b: Image-lite lives behind the technical disclosure.
+    await expandMoreOptions(page);
     await page.getByRole("switch", { name: "Image-lite" }).click();
     await packAndOpenMagazine(page);
 

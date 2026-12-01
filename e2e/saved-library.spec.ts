@@ -1,5 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mockCatalog, packAndOpenMagazine, waitForBoardingCard } from "./support/catalogFixture";
+import {
+  expandMoreOptions,
+  mockCatalog,
+  packAndOpenMagazine,
+  waitForBoardingCard,
+} from "./support/catalogFixture";
 import {
   expectNoErrors,
   expectNoHorizontalOverflow,
@@ -93,6 +98,8 @@ test.describe("saved library", () => {
     await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
       timeout: 20_000,
     });
+    // T15a-b: the simulator is one quiet row behind the technical disclosure.
+    await expandMoreOptions(page);
     await page.getByRole("switch", { name: "Simulate offline" }).click();
     await expect(page.getByTestId("offline-banner")).toBeVisible();
     await page.getByTestId("open-edition").click();
@@ -173,6 +180,8 @@ test.describe("saved library", () => {
     await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
       timeout: 20_000,
     });
+    // T15a-b: the simulator is one quiet row behind the technical disclosure.
+    await expandMoreOptions(page);
     await page.getByRole("switch", { name: "Simulate offline" }).click();
     await expect(page.getByTestId("offline-banner")).toBeVisible();
     await page.getByTestId("open-edition").click();
@@ -215,6 +224,8 @@ test.describe("saved library", () => {
 
     // Land: switch the simulation off, and the polite line goes away by itself.
     await primaryNav(page).getByRole("button", { name: "Pre-Flight" }).click();
+    // T15a-b: back on the boarding card, the simulator needs the disclosure open.
+    await expandMoreOptions(page);
     await page.getByRole("switch", { name: "Simulate offline" }).click();
     await expect(page.getByTestId("offline-banner")).toHaveCount(0);
 

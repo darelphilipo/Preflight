@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  expandMoreOptions,
   mockCatalog,
   mockVibeCatalog,
   waitForBoardingCard,
@@ -64,7 +65,9 @@ test.describe("boarding card", () => {
     await expect(ready).toContainText("2 stories");
     await expect(ready).toContainText("2 images verified offline");
 
-    // The storage meter always states the ceiling in plain megabytes.
+    // The storage meter always states the ceiling in plain megabytes. T15a-b
+    // parks it behind **More options & storage**, so ask for it first.
+    await expandMoreOptions(page);
     await expect(page.getByTestId("storage-meter")).toContainText("of 45 MB");
 
     // Only the chosen chapter was downloaded.
@@ -101,6 +104,7 @@ test.describe("boarding card", () => {
 
     await page.getByTestId("topic-pill-science").click();
     await page.getByTestId("flight-length-360").click();
+    await expandMoreOptions(page);
     await page.getByRole("switch", { name: "Image-lite" }).click();
     await expect(page.getByRole("switch", { name: "Image-lite" })).toHaveAttribute(
       "aria-checked",
@@ -131,6 +135,8 @@ test.describe("boarding card", () => {
     await expect(page.getByTestId("topic-pill-science")).toHaveAttribute("aria-pressed", "false");
     await expect(page.getByTestId("flight-length-360")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("flight-length-badge")).toHaveText("6+ hours");
+    // The disclosure is session-only, so a reload starts collapsed again.
+    await expandMoreOptions(page);
     await expect(page.getByRole("switch", { name: "Image-lite" })).toHaveAttribute(
       "aria-checked",
       "true"
@@ -147,6 +153,7 @@ test.describe("boarding card", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
+    await expandMoreOptions(page);
     await page.getByRole("switch", { name: "Image-lite" }).click();
     await page.getByRole("button", { name: "Pack for flight" }).click();
 
@@ -202,6 +209,81 @@ test.describe("boarding card", () => {
     // And the retired preset event never fires.
     const rows = (await readTable<{ name: string }>(page, "analyticsQueue")) ?? [];
     expect(rows.some((row) => row.name === "vibe_selected")).toBe(false);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("keeps its technical controls behind one collapsed disclosure", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    const toggle = page.getByTestId("more-options-toggle");
+    await expect(toggle).toBeVisible();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(toggle).toContainText("More options & storage");
+
+    // The one path is on screen: topics, flight length and the primary action.
+    await expect(page.getByTestId("topic-pills")).toBeVisible();
+    await expect(page.getByTestId("flight-length-60")).toBeVisible();
+    const packButton = page.getByRole("button", { name: "Pack for flight" });
+    await expect(packButton).toBeVisible();
+
+    // ... and nothing technical is painted until it is asked for.
+    await expect(page.getByTestId("more-options-region")).toHaveCount(0);
+    await expect(page.getByTestId("storage-meter")).toHaveCount(0);
+    await expect(page.getByTestId("clear-edition")).toHaveCount(0);
+    await expect(page.getByRole("switch", { name: "Image-lite" })).toHaveCount(0);
+    await expect(page.getByRole("switch", { name: "Simulate offline" })).toHaveCount(0);
+    await expect(page.getByText("How packing works")).toHaveCount(0);
+
+    // The disclosure sits below the primary button, not above it.
+    const geometry = await page.evaluate(() => {
+      const button = Array.from(document.querySelectorAll("button")).find(
+        (element) => (element.textContent ?? "").trim() === "Pack for flight"
+      );
+      const trigger = document.querySelector('[data-testid="more-options-toggle"]');
+      if (!button || !trigger) return null;
+      return {
+        packBottom: button.getBoundingClientRect().bottom,
+        toggleTop: trigger.getBoundingClientRect().top,
+        toggleHeight: trigger.getBoundingClientRect().height,
+      };
+    });
+    expect(geometry).not.toBeNull();
+    expect(geometry!.toggleTop).toBeGreaterThanOrEqual(geometry!.packBottom);
+    expect(geometry!.toggleHeight).toBeGreaterThanOrEqual(44);
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByTestId("more-options-region")).toBeVisible();
+    await expect(page.getByTestId("storage-meter")).toContainText("of 45 MB");
+    await expect(page.getByTestId("clear-edition")).toBeVisible();
+    await expect(page.getByRole("switch", { name: "Image-lite" })).toBeVisible();
+    await expect(page.getByRole("switch", { name: "Simulate offline" })).toBeVisible();
+    await expect(page.getByText("How packing works")).toBeVisible();
+
+    // Everything still works when expanded: Image-lite writes through as before.
+    await page.getByRole("switch", { name: "Image-lite" }).click();
+    await expect(page.getByRole("switch", { name: "Image-lite" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+    const mode = await waitForAnalyticsEvent(page, "image_mode_changed");
+    expect(mode.props).toMatchObject({ imageMode: "lite" });
+
+    // Collapsing hides the region but never loses the choice.
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByTestId("more-options-region")).toHaveCount(0);
+    await expandMoreOptions(page);
+    await expect(page.getByRole("switch", { name: "Image-lite" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

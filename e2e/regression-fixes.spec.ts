@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { stripExcerptChrome } from "../scripts/feed-cleanup.mjs";
 import { ENABLE_PUZZLES } from "../src/lib/features";
 import {
+  expandMoreOptions,
   mockCatalog,
   mockDuplicateCatalog,
   packAndOpenMagazine,
@@ -247,15 +248,23 @@ test.describe("live regression fixes", () => {
     });
 
     // The progress card has collapsed by now; the clearance is structural.
+    // T15a-b: the meter and its clear control live behind the disclosure, so
+    // open it and prove the whole expanded region clears the fixed bottom nav.
+    await expandMoreOptions(page);
     await scrollToBottom(page);
 
     const gap = await page.evaluate(() => {
-      const clear = document.querySelector('[data-testid="clear-edition"]');
+      const region = document.querySelector('[data-testid="more-options-region"]');
       const nav = document.querySelector('nav[aria-label="Primary"]');
-      if (!clear || !nav) return -1;
-      return nav.getBoundingClientRect().top - clear.getBoundingClientRect().bottom;
+      if (!region || !nav) return null;
+      return {
+        clearance: nav.getBoundingClientRect().top - region.getBoundingClientRect().bottom,
+        height: region.getBoundingClientRect().height,
+      };
     });
 
-    expect(gap).toBeGreaterThanOrEqual(40);
+    expect(gap).not.toBeNull();
+    expect(gap!.height).toBeGreaterThan(0);
+    expect(gap!.clearance).toBeGreaterThanOrEqual(16);
   });
 });

@@ -185,6 +185,24 @@ export async function waitForBoardingCard(page: Page): Promise<void> {
  * The fixture packs three stories (tech-1, science-1, tech-2) in that order, so
  * `tech story 1` is always the cover and the list always has two cards.
  */
+/**
+ * T15a-b — open the boarding card's **More options & storage** disclosure.
+ *
+ * Image-lite, the storage meter (and its clear control) and the offline
+ * simulator live behind one collapsed region below the primary action, so any
+ * spec that touches them has to ask for it first. Idempotent: calling it when
+ * the region is already open is a no-op.
+ */
+export async function expandMoreOptions(page: Page): Promise<void> {
+  const toggle = page.getByTestId("more-options-toggle");
+  await expect(toggle).toBeVisible();
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") {
+    await toggle.click();
+  }
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByTestId("more-options-region")).toBeVisible();
+}
+
 export async function packAndOpenMagazine(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Pack for flight" }).click();
   await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
