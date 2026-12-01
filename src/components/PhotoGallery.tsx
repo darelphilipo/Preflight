@@ -320,7 +320,11 @@ export default function PhotoGallery({ photos }: { photos: GalleryEntry[] }) {
           ref={viewerRef}
           role="dialog"
           aria-modal="true"
-          aria-label="Photo gallery viewer"
+          // T14c: name the dialog after the picture on screen and describe it
+          // with the caption, instead of a generic "photo gallery viewer" that
+          // tells a screen reader nothing about what just opened.
+          aria-labelledby="gallery-viewer-title"
+          aria-describedby="gallery-viewer-caption"
           data-testid="gallery-viewer"
           className="fixed inset-0 z-50 flex flex-col bg-canvas"
         >
@@ -354,13 +358,15 @@ export default function PhotoGallery({ photos }: { photos: GalleryEntry[] }) {
           </div>
 
           <div className="space-y-2 px-5 pt-3 pb-6">
-            <p
+            <h2
+              id="gallery-viewer-title"
               data-testid="gallery-viewer-title"
               className={`text-[1.15rem] leading-tight text-balance ${GALLERY_TITLE_CLASS}`}
             >
               {preview.title}
-            </p>
+            </h2>
             <p
+              id="gallery-viewer-caption"
               data-testid="gallery-viewer-caption"
               className="text-[0.85rem] leading-relaxed text-muted"
             >

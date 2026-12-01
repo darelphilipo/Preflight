@@ -42,6 +42,20 @@ const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: "saved", label: "Saved", icon: Bookmark },
 ];
 
+/**
+ * T14c — one document title per route.
+ *
+ * The static `<title>` in `index.html` describes the app, but a browser history
+ * entry (and a screen reader's arrival announcement) is far more useful when it
+ * names the screen the traveller is actually on. The boarding card keeps the
+ * shipped title verbatim, so a fresh load matches the manifest and the HTML.
+ */
+const TAB_TITLES: Record<TabId, string> = {
+  preflight: "Preflight — Offline Magazine",
+  edition: "Edition — Preflight",
+  saved: "Saved — Preflight",
+};
+
 export default function App() {
   // Issue fix: the tab lives in the URL (`#preflight` / `#edition` / `#saved`),
   // so browser/Android Back moves between tabs instead of leaving the site.
@@ -101,6 +115,12 @@ export default function App() {
   useEffect(() => {
     if (activeTab === "edition") return;
     window.scrollTo(0, 0);
+  }, [activeTab]);
+
+  // T14c — the document title follows the route, so a history entry (and the
+  // arrival announcement a screen reader makes) names the screen it opens.
+  useEffect(() => {
+    document.title = TAB_TITLES[activeTab];
   }, [activeTab]);
 
   /**
