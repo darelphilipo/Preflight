@@ -8,25 +8,44 @@ import { useEffect, useRef } from "react";
  * the edition. This hook pushes one history entry (with a shareable
  * `#article/<id>` hash) when a story opens, so Back closes the story instead.
  *
- * Rules that keep the history stack honest:
+ * Rules that keep the history stack honest (Issue fix — consistent Back):
  *  - the first open *pushes* an entry, so Back has somewhere to go;
- *  - **Next story →** *replaces* that entry, so Back always returns to the
- *    cover instead of walking back through every story read;
- *  - closing from inside the app (Back control / Escape) consumes the entry it
- *    pushed, so the traveller never has to press Back twice;
- *  - a real Back press lands on a non-reader entry, which is how the reader
- *    knows the browser already moved and must not pop again.
+ *  - **Next story →** pushes a *new* entry, so Back walks B → A → cover, which is
+ *    what the browser's Back button promises;
+ *  - closing from inside the app (the `< BACK` control / Escape) steps back over
+ *    **every** reader entry it pushed (each entry records its depth from the
+ *    origin tab), so `< BACK` on the second story lands on the cover rather than
+ *    on the first story;
+ *  - a real Back press lands on another entry, which is how the reader knows the
+ *    browser already moved and must not step back again.
  */
 
 const HASH_PREFIX = "#article/";
 const HISTORY_KEY = "preflightReader";
+const DEPTH_KEY = "preflightReaderDepth";
 
-type ReaderHistoryState = { [HISTORY_KEY]?: string };
+type ReaderHistoryState = {
+  [HISTORY_KEY]?: string;
+  [DEPTH_KEY]?: number;
+};
+
+function stateObject(state: unknown): Record<string, unknown> {
+  return state && typeof state === "object" ? { ...(state as Record<string, unknown>) } : {};
+}
 
 function readerIdFromState(state: unknown): string | null {
   if (!state || typeof state !== "object") return null;
   const id = (state as ReaderHistoryState)[HISTORY_KEY];
   return typeof id === "string" && id.length > 0 ? id : null;
+}
+
+/** How many reader entries sit between this one and the tab that opened it. */
+function readerDepthFromState(state: unknown): number {
+  if (!state || typeof state !== "object") return 1;
+  const depth = (state as ReaderHistoryState)[DEPTH_KEY];
+  return typeof depth === "number" && Number.isFinite(depth) && depth >= 1
+    ? Math.min(99, Math.floor(depth))
+    : 1;
 }
 
 function readerHash(articleId: string): string {
@@ -48,34 +67,59 @@ export function useReaderHistory(
   openRef.current = onOpen;
   closeRef.current = onClose;
 
-  /** The story this hook currently owns a history entry for. */
-  const entryId = useRef<string | null>(null);
+  /** The reader entry this hook currently owns, and its depth from the tab. */
+  const entry = useRef<{ id: string; depth: number } | null>(null);
+
+  /** Set when a popstate (not a tap) is what moved the reader to a new story. */
+  const fromHistory = useRef(false);
 
   useEffect(() => {
     if (articleId) {
-      const state: ReaderHistoryState = {
-        ...(window.history.state && typeof window.history.state === "object"
-          ? (window.history.state as object)
-          : {}),
-        [HISTORY_KEY]: articleId,
-      };
+      const current = entry.current;
 
-      if (entryId.current === null) {
-        window.history.pushState(state, "", readerHash(articleId));
-      } else {
-        window.history.replaceState(state, "", readerHash(articleId));
+      if (current?.id === articleId) {
+        fromHistory.current = false;
+        return;
       }
 
-      entryId.current = articleId;
+      if (fromHistory.current) {
+        // The browser already walked onto this story's own entry (Forward, or
+        // Back between two stories) — pushing again would duplicate it.
+        fromHistory.current = false;
+        entry.current = {
+          id: articleId,
+          depth: readerDepthFromState(window.history.state),
+        };
+        return;
+      }
+
+      // A fresh open, or **Next story →**: one entry per story, so Back between
+      // two stories is a real navigation.
+      const depth = current ? current.depth + 1 : 1;
+      window.history.pushState(
+        {
+          ...stateObject(window.history.state),
+          [HISTORY_KEY]: articleId,
+          [DEPTH_KEY]: depth,
+        },
+        "",
+        readerHash(articleId)
+      );
+      entry.current = { id: articleId, depth };
       return;
     }
 
-    if (entryId.current === null) return;
+    const current = entry.current;
+    if (!current) return;
 
-    // Closed from inside the app: drop the entry we pushed. (After a genuine
-    // Back press the state is already the previous entry's, so this is a no-op.)
-    entryId.current = null;
-    if (readerIdFromState(window.history.state)) window.history.back();
+    entry.current = null;
+    fromHistory.current = false;
+
+    // Closed from inside the app: step back over every reader entry we pushed,
+    // so `< BACK` (and Escape) always returns to the tab that opened the story.
+    // After a genuine Back press the current entry is no longer a reader entry,
+    // so this never runs.
+    if (readerIdFromState(window.history.state)) window.history.go(-current.depth);
   }, [articleId]);
 
   useEffect(() => {
@@ -83,15 +127,28 @@ export function useReaderHistory(
       const stateId = readerIdFromState(event.state);
 
       if (stateId) {
+        const depth = readerDepthFromState(event.state);
+        const known = entry.current;
+
+        if (known?.id === stateId) {
+          // Back out of an overlay stacked above the reader (the highlight
+          // sheet) lands on the story already on screen: keep the depth honest
+          // and do not treat it as a new open.
+          known.depth = depth;
+          return;
+        }
+
         // Forward into a story again (or Back between two story entries).
-        entryId.current = stateId;
+        fromHistory.current = true;
+        entry.current = { id: stateId, depth };
         openRef.current(stateId);
         return;
       }
 
-      // The browser already left the reader's entry — just close the overlay.
-      if (entryId.current === null) return;
-      entryId.current = null;
+      // The browser already left the reader's entries — just close the overlay.
+      fromHistory.current = false;
+      if (!entry.current) return;
+      entry.current = null;
       closeRef.current();
     };
 
@@ -101,13 +158,14 @@ export function useReaderHistory(
 
   /**
    * A reload keeps the URL hash but not the open overlay. Strip the stale hash
-   * — and the stale `preflightReader` key that survives in `history.state` — so
-   * the boot entry never claims a story is open. Without removing the state key,
-   * closing a story opened after the reload would call `history.back()` onto the
-   * reloaded entry, which still looks like a reader entry, and reopen it.
+   * — and the stale `preflightReader` / `preflightReaderDepth` keys that survive
+   * in `history.state` — so the boot entry never claims a story is open. Without
+   * removing the state key, closing a story opened after the reload would step
+   * back onto the reloaded entry, which still looks like a reader entry, and
+   * reopen it.
    */
   useEffect(() => {
-    if (entryId.current !== null) return;
+    if (entry.current !== null) return;
 
     const current = window.history.state;
     const staleState = readerIdFromState(current) !== null;
@@ -116,9 +174,10 @@ export function useReaderHistory(
     if (!staleState && !staleHash) return;
 
     let state = current;
-    if (staleState && current && typeof current === "object") {
-      const cleaned = { ...(current as Record<string, unknown>) };
+    if (staleState) {
+      const cleaned = stateObject(current);
       delete cleaned[HISTORY_KEY];
+      delete cleaned[DEPTH_KEY];
       state = cleaned;
     }
 

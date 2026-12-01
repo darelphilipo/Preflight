@@ -31,6 +31,7 @@ import {
   type EditionStory,
 } from "../lib/edition";
 import { isConnected } from "../lib/useOnlineStatus";
+import { useOverlayHistory } from "../lib/useOverlayHistory";
 import { useTheme } from "../lib/useTheme";
 import type { Theme } from "../lib/theme";
 
@@ -277,6 +278,20 @@ export default function ArticleReader({
     setNote("");
   }, []);
 
+  // Issue fix — the sheet owns one browser history entry, so Android/browser
+  // Back dismisses it without leaving the story: `#article/<id>` stays
+  // underneath. Cancel/Save consume that entry like every other overlay, so the
+  // next Back still closes the reader instead of "pressing twice".
+  useOverlayHistory({
+    open: composerOpen,
+    stateKey: "preflightHighlight",
+    onOpen: () => {
+      // A forward navigation can only restore a sheet there is a passage for.
+      if (pendingHighlight) setComposerOpen(true);
+    },
+    onClose: closeComposer,
+  });
+
   const saveHighlight = useCallback(async () => {
     if (!pendingHighlight || savingHighlight) return;
 
@@ -460,12 +475,23 @@ export default function ArticleReader({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape") return;
+
+      // Issue fix: the sheet owns Escape while it is open. Dismissing the sheet
+      // must never close the story underneath it — and because Back now leaves
+      // the sheet's own history entry in place, closing the reader here would
+      // strand that entry.
+      if (composerOpen) {
+        closeComposer();
+        return;
+      }
+
+      onClose();
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [onClose, composerOpen, closeComposer]);
 
   const toggleBookmark = useCallback(() => {
     const next = !bookmarked;

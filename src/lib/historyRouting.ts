@@ -73,13 +73,24 @@ export function articleIdFromHash(hash: string): string | null {
   }
 }
 
+/**
+ * Which tab a route belongs to.
+ *
+ * Issue fix — the *hash* wins over `history.state`. Every addressable Preflight
+ * URL names its tab in the first segment (`#edition`, `#edition/search`,
+ * `#edition/gallery`) and the hash is the one thing a Back press is guaranteed
+ * to have updated, so deriving the tab from it keeps the bottom nav in step
+ * with the route. `history.state` is only consulted for `#article/<id>`, whose
+ * first segment is not a tab — the reader spreads the underlying tab into that
+ * entry's state, which is what keeps a story opened from Saved on the Saved tab.
+ */
+export function resolveTabFromRoute(hash: string, state: unknown): TabId {
+  return tabFromHash(hash) ?? tabFromHistoryState(state) ?? "preflight";
+}
+
 /** Which tab the current history entry belongs to. */
 export function resolveTab(): TabId {
-  return (
-    tabFromHistoryState(window.history.state) ??
-    tabFromHash(window.location.hash) ??
-    "preflight"
-  );
+  return resolveTabFromRoute(window.location.hash, window.history.state);
 }
 
 /** Push a new entry for a tab the traveller tapped (Back returns to the old one). */
@@ -107,4 +118,37 @@ export function syncTabEntry(tab: TabId): void {
     "",
     hashMatches ? undefined : TAB_HASH[tab]
   );
+}
+
+/**
+ * Overlay state keys that a reload does **not** restore.
+ *
+ * The reader, the photo viewer, Wind Down and the highlight sheet are all
+ * transient: the boot entry must not claim one is open, or the next Back press
+ * would land on an entry that looks like an overlay and reopen something the
+ * traveller never asked for. `preflightSearch` is deliberately absent — the
+ * Edition search bar *is* restored on reload, which is why its key has to
+ * survive.
+ */
+const EPHEMERAL_OVERLAY_KEYS = [
+  "preflightReader",
+  "preflightReaderDepth",
+  "preflightHighlight",
+  "preflightGallery",
+  "preflightWindDown",
+] as const;
+
+/**
+ * Strip claims left behind by a reload while an overlay was open.
+ *
+ * `replaceState` (never a push) with no URL argument, so the route the app just
+ * normalised — including a restored `#edition/search` entry — is untouched.
+ */
+export function clearStaleOverlayState(): void {
+  const state = stateObject(window.history.state);
+  const stale = EPHEMERAL_OVERLAY_KEYS.filter((key) => key in state);
+  if (stale.length === 0) return;
+
+  for (const key of stale) delete state[key];
+  window.history.replaceState(state, "");
 }

@@ -33,6 +33,7 @@ import { mergeGalleryEntries } from "../lib/gallery";
 import { countHighlights } from "../lib/saved";
 import { requestSavedHighlights } from "../lib/savedNavigation";
 import { useTrailingScrollHint } from "../lib/scrollAffordance";
+import { useOverlayHistory } from "../lib/useOverlayHistory";
 import { useReaderHistory } from "../lib/useReaderHistory";
 import { useSearchHistory } from "../lib/useSearchHistory";
 
@@ -793,6 +794,22 @@ export default function EditionHome({
    */
   useSearchHistory(searchOpen, openSearch, closeSearch);
 
+  /**
+   * Issue fix — Wind Down is an overlay too, so Android/browser Back must close
+   * it (and stop the sound with it) instead of leaving the Edition underneath.
+   * The hook owns the entry; closing from the X/Escape consumes it, exactly like
+   * the photo viewer and the highlight sheet.
+   */
+  const openWindDown = useCallback(() => setWindDownOpen(true), []);
+  const closeWindDown = useCallback(() => setWindDownOpen(false), []);
+
+  useOverlayHistory({
+    open: windDownOpen,
+    stateKey: "preflightWindDown",
+    onOpen: openWindDown,
+    onClose: closeWindDown,
+  });
+
   const searching = searchOpen && query.trim().length > 0;
 
   const unread = useMemo(() => (view ? view.stories.filter((s) => !s.article.isRead) : []), [view]);
@@ -1250,7 +1267,7 @@ export default function EditionHome({
           <button
             type="button"
             data-testid="open-winddown"
-            onClick={() => setWindDownOpen(true)}
+            onClick={openWindDown}
             className="inline-flex min-h-11 items-center rounded-full border border-ink bg-ink px-4 text-[0.75rem] font-semibold text-canvas transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             Wind Down →
@@ -1266,7 +1283,7 @@ export default function EditionHome({
             </div>
           }
         >
-          <WindDownMode onClose={() => setWindDownOpen(false)} />
+          <WindDownMode onClose={closeWindDown} />
         </Suspense>
       )}
 

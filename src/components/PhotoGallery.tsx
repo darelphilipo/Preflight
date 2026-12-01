@@ -9,6 +9,7 @@ import {
   type GalleryEntry,
 } from "../lib/gallery";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
+import { useOverlayHistory } from "../lib/useOverlayHistory";
 
 /**
  * T9e — how many tiles the collapsed spread shows before asking.
@@ -77,6 +78,8 @@ export default function PhotoGallery({ photos }: { photos: GalleryEntry[] }) {
   const viewerRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
+  // Which photo to reopen if the browser navigates forward into the viewer entry.
+  const lastIndexRef = useRef(0);
   // "Opened" describes the spread, not every photo: one tap on the first photo
   // is the moment the traveller chose to look, and later taps are navigation.
   const reportedOpen = useRef(false);
@@ -117,6 +120,7 @@ export default function PhotoGallery({ photos }: { photos: GalleryEntry[] }) {
 
       const active = document.activeElement;
       triggerRef.current = active instanceof HTMLElement ? active : null;
+      lastIndexRef.current = index;
       setOpenIndex(index);
 
       if (!reportedOpen.current) {
@@ -152,6 +156,22 @@ export default function PhotoGallery({ photos }: { photos: GalleryEntry[] }) {
     },
     [photos.length]
   );
+
+  // Issue fix — the viewer owns one browser history entry: Android/browser Back
+  // closes the lightbox and stays on `#edition` instead of leaving the tab (or
+  // the site), and the X control consumes that entry so the next Back leaves the
+  // Edition rather than bouncing back into the viewer.
+  const reopenViewer = useCallback(() => {
+    const index = Math.min(Math.max(lastIndexRef.current, 0), Math.max(photos.length - 1, 0));
+    setOpenIndex(index);
+  }, [photos.length]);
+
+  useOverlayHistory({
+    open: openIndex !== null,
+    stateKey: "preflightGallery",
+    onOpen: reopenViewer,
+    onClose: closeViewer,
+  });
 
   // Escape closes the viewer, arrows move between photos. Both are window-level
   // so the controls work before the traveller has tabbed into the overlay.
