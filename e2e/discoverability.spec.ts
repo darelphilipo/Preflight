@@ -6,7 +6,7 @@ import {
   packAndOpenMagazine,
   waitForBoardingCard,
   waitForCuriosityBoardingCard,
-  waitForVibeBoardingCard,
+  waitForSixTopicBoardingCard,
 } from "./support/catalogFixture";
 import {
   expectNoErrors,
@@ -95,7 +95,7 @@ test.describe("trailing scroll hint", () => {
 
     await mockVibeCatalog(page);
     await gotoApp(page);
-    await waitForVibeBoardingCard(page);
+    await waitForSixTopicBoardingCard(page);
     await packAndOpenMagazine(page);
 
     // The six-topic fixture really does overflow the reading column.

@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { mockCatalog, waitForBoardingCard } from "./support/catalogFixture";
+import {
+  mockCatalog,
+  mockVibeCatalog,
+  waitForBoardingCard,
+  waitForSixTopicBoardingCard,
+} from "./support/catalogFixture";
 import {
   expectNoErrors,
   expectNoHorizontalOverflow,
@@ -162,6 +167,41 @@ test.describe("boarding card", () => {
 
     const mode = await waitForAnalyticsEvent(page, "image_mode_changed");
     expect(mode.props).toMatchObject({ imageMode: "lite" });
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("offers topics and only topics — the Flight Mood strip is retired", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    // The six-topic catalog used to render all three mood presets, so it is the
+    // honest fixture for "they are really gone".
+    await mockVibeCatalog(page);
+    await gotoApp(page);
+    await waitForSixTopicBoardingCard(page);
+
+    await expect(page.getByTestId("vibe-pills")).toHaveCount(0);
+    for (const id of ["vibe-deep-focus", "vibe-light-visual", "vibe-world-briefing"]) {
+      await expect(page.getByTestId(id)).toHaveCount(0);
+    }
+    await expect(page.getByText("Flight mood")).toHaveCount(0);
+    await expect(page.getByText("Deep Focus")).toHaveCount(0);
+
+    // Topics are still the one selection control, and still pack. (The card
+    // starts with every chapter lit, so a tap narrows the flight.)
+    const longreads = page.getByTestId("topic-pill-longreads");
+    await expect(longreads).toHaveAttribute("aria-pressed", "true");
+    await longreads.click();
+    await expect(longreads).toHaveAttribute("aria-pressed", "false");
+    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+      timeout: 20_000,
+    });
+
+    // And the retired preset event never fires.
+    const rows = (await readTable<{ name: string }>(page, "analyticsQueue")) ?? [];
+    expect(rows.some((row) => row.name === "vibe_selected")).toBe(false);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

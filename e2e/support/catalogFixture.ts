@@ -196,10 +196,12 @@ export async function packAndOpenMagazine(page: Page): Promise<void> {
 }
 
 /* -------------------------------------------------------------------------- */
-/*  T8 — a six-topic catalog, so every flight-vibe preset can be exercised.    */
+/*  A six-topic catalog, so the boarding card can be packed at several sizes.  */
+/*  (T8 used it for the flight-vibe presets; T15a retired those, so the       */
+/*  fixture now proves the card offers topics — and only topics.)             */
 /* -------------------------------------------------------------------------- */
 
-/** The catalog slugs the three boarding-card presets draw from. */
+/** The catalog slugs the six-topic fixture draws from. */
 export const VIBE_TOPICS = [
   { id: "longreads", name: "Deep Longreads" },
   { id: "science", name: "Science & Planet" },
@@ -257,12 +259,12 @@ export async function mockVibeCatalog(page: Page): Promise<{ imageRequests: () =
   return { imageRequests: () => imageRequests };
 }
 
-/** Wait for the six-topic boarding card and all three mood presets. */
-export async function waitForVibeBoardingCard(page: Page): Promise<void> {
+/** Wait for the six-topic boarding card, with every topic chip ready. */
+export async function waitForSixTopicBoardingCard(page: Page): Promise<void> {
   await expect(page.getByTestId("catalog-summary")).toContainText("12 stories");
-  await expect(page.getByTestId("vibe-deep-focus")).toBeVisible();
-  await expect(page.getByTestId("vibe-light-visual")).toBeVisible();
-  await expect(page.getByTestId("vibe-world-briefing")).toBeVisible();
+  for (const topic of VIBE_TOPICS) {
+    await expect(page.getByTestId(`topic-pill-${topic.id}`)).toBeVisible();
+  }
 }
 
 /* -------------------------------------------------------------------------- */

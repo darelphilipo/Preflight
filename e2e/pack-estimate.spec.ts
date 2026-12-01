@@ -9,7 +9,7 @@ import {
   mockCatalog,
   mockVibeCatalog,
   waitForBoardingCard,
-  waitForVibeBoardingCard,
+  waitForSixTopicBoardingCard,
 } from "./support/catalogFixture";
 import {
   expectNoErrors,
@@ -99,7 +99,7 @@ test.describe("pack estimate on the boarding card", () => {
 
     await mockVibeCatalog(page);
     await gotoApp(page);
-    await waitForVibeBoardingCard(page);
+    await waitForSixTopicBoardingCard(page);
 
     const estimate = page.getByTestId("pack-estimate");
     await expect(estimate).toBeVisible();

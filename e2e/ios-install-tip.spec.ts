@@ -83,6 +83,64 @@ test.describe("iOS install tip", () => {
       await expectNoHorizontalOverflow(page);
       expectNoErrors(errors);
     });
+
+    // T15a — on a narrow iPhone the helper sentence beside the pill used to
+    // squeeze "Got it" onto two lines. The pill now keeps one crisp line and
+    // the fine print wraps instead.
+    test("keeps Got it on a single crisp line", async ({ page }, testInfo) => {
+      const errors = watchForErrors(page);
+
+      // The report was from iPhone Safari at 360–390px, so a phone run also
+      // measures the narrow end of that range rather than only 390px.
+      if (testInfo.project.name === "mobile") {
+        await page.setViewportSize({ width: 360, height: 780 });
+      }
+
+      await gotoApp(page);
+
+      const tip = page.getByTestId("ios-install-tip-preflight");
+      const pill = page.getByTestId("dismiss-ios-tip");
+      await expect(tip).toBeVisible();
+      await expect(pill).toBeVisible();
+
+      const metrics = await pill.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const style = window.getComputedStyle(el);
+        const box = el.getBoundingClientRect();
+        const tipBox = el.closest("aside")?.getBoundingClientRect();
+        return {
+          text: (el.textContent ?? "").trim(),
+          whiteSpace: style.whiteSpace,
+          flexShrink: style.flexShrink,
+          // One client rect per rendered line box: the honest single-line proof.
+          lineBoxes: range.getClientRects().length,
+          scrollWidth: el.scrollWidth,
+          clientWidth: el.clientWidth,
+          width: box.width,
+          left: box.left,
+          right: box.right,
+          tipLeft: tipBox?.left ?? 0,
+          tipRight: tipBox?.right ?? 0,
+        };
+      });
+
+      expect(metrics.text).toBe("Got it");
+      expect(metrics.lineBoxes).toBe(1);
+      expect(metrics.whiteSpace).toBe("nowrap");
+      expect(metrics.flexShrink).toBe("0");
+      // Not clipped, and the pill sits fully inside the card.
+      expect(metrics.scrollWidth).toBeLessThanOrEqual(metrics.clientWidth + 1);
+      expect(metrics.left).toBeGreaterThanOrEqual(metrics.tipLeft - 1);
+      expect(metrics.right).toBeLessThanOrEqual(metrics.tipRight + 1);
+      expect(metrics.width).toBeGreaterThan(44);
+
+      // The sentence it sits beside is still readable.
+      await expect(tip).toContainText("Shown once — never again after this.");
+
+      await expectNoHorizontalOverflow(page);
+      expectNoErrors(errors);
+    });
   });
 
   test.describe("non-iOS browsers", () => {
