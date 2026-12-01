@@ -231,7 +231,9 @@ export default function App() {
                 onClick={() => selectTab(id)}
                 aria-current={isActive ? "page" : undefined}
                 className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-2 py-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                  isActive ? "text-accent" : "text-muted hover:bg-surface-2 hover:text-ink"
+                  isActive
+                    ? "bg-accent-solid/10 text-accent-solid"
+                    : "text-muted hover:bg-surface-2 hover:text-ink"
                 }`}
               >
                 <Icon className="size-5" strokeWidth={isActive ? 2.3 : 1.9} aria-hidden />

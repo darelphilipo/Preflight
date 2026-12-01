@@ -95,7 +95,7 @@ test.describe("theme contrast tokens", () => {
     const failures: string[] = [];
 
     for (const [theme, tokens] of Object.entries(palette) as [ThemeName, Tokens][]) {
-      for (const name of ["canvas", "surface", "surface-2", "chip", "ink", "muted", "accent", "accent-ink"]) {
+      for (const name of ["canvas", "surface", "surface-2", "chip", "ink", "muted", "accent", "accent-ink", "accent-solid", "accent-solid-ink"]) {
         expect(tokens[name], `${theme} is missing --pf-${name}`).toBeTruthy();
         expect(parseColor(tokens[name]), `${theme} --pf-${name} must be a hex colour`).not.toBeNull();
       }
@@ -132,6 +132,26 @@ test.describe("theme contrast tokens", () => {
         failures.push(
           `${theme}: accent-ink on accent = ${pillRatio === null ? "unparseable" : formatContrastRatio(pillRatio)}`
         );
+      }
+
+      // T14b — every filled/selected control paints `accent-solid-ink` on
+      // `accent-solid`, so that pair carries the same AA floor.
+      const solidRatio = contrastRatio(tokens["accent-solid-ink"], tokens["accent-solid"]);
+      if (solidRatio === null || !meetsWcagAA(tokens["accent-solid-ink"], tokens["accent-solid"])) {
+        failures.push(
+          `${theme}: accent-solid-ink on accent-solid = ${solidRatio === null ? "unparseable" : formatContrastRatio(solidRatio)}`
+        );
+      }
+
+      // T14b — a text-only selection (the bottom nav tab) paints `accent-solid`
+      // as type, so it must clear AA on every surface too.
+      for (const surface of SURFACES) {
+        const ratio = contrastRatio(tokens["accent-solid"], tokens[surface]);
+        if (ratio === null || !meetsWcagAA(tokens["accent-solid"], tokens[surface])) {
+          failures.push(
+            `${theme}: accent-solid on ${surface} = ${ratio === null ? "unparseable" : formatContrastRatio(ratio)}`
+          );
+        }
       }
     }
 

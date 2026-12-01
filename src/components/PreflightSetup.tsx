@@ -752,7 +752,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                   onClick={() => handleFlightLength(option.minutes)}
                   className={`rounded-xl border py-2.5 text-sm font-semibold transition-colors ${
                     active
-                      ? "border-ink bg-ink text-canvas"
+                      ? "border-accent-solid bg-accent-solid text-accent-solid-ink shadow-sm"
                       : "border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink"
                   }`}
                 >
@@ -799,7 +799,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
               type="button"
               data-testid="open-edition"
               onClick={handleOpenEdition}
-              className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-full bg-accent px-5 py-3 text-sm font-semibold text-accent-ink transition-opacity hover:opacity-90"
+              className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-full bg-accent-solid px-5 py-3 text-sm font-semibold text-accent-solid-ink transition-opacity hover:opacity-90"
             >
               Open Edition
               <ArrowRight className="size-4" aria-hidden />

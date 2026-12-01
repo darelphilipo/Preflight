@@ -26,6 +26,8 @@
   --color-line: var(--pf-line);
   --color-accent: var(--pf-accent);
   --color-accent-ink: var(--pf-accent-ink);
+  --color-accent-solid: var(--pf-accent-solid);
+  --color-accent-solid-ink: var(--pf-accent-solid-ink);
   --color-chip: var(--pf-chip);
 }
 
@@ -41,6 +43,10 @@
   --pf-line: #e2dcd0;
   --pf-accent: #b3451d;
   --pf-accent-ink: #fff8f2;
+  /* T14b — one pair for every filled/selected control (theme pill, primary CTA,
+     chosen flight length). Text-only selections use the same token as a colour. */
+  --pf-accent-solid: #b3451d;
+  --pf-accent-solid-ink: #fff8f2;
   --pf-chip: #efe8db;
 }
 
@@ -58,6 +64,8 @@
      reaches 4.5:1 (it used to read 4.16:1 / 4.06:1). */
   --pf-accent: #8c4e17;
   --pf-accent-ink: #fdf5e6;
+  --pf-accent-solid: #8c4e17;
+  --pf-accent-solid-ink: #fdf5e6;
   --pf-chip: #e7d9bf;
 }
 
@@ -71,6 +79,11 @@
   --pf-line: #1f2226;
   --pf-accent: #f5c86b;
   --pf-accent-ink: #191307;
+  /* T14b — Cabin Dim's single selected-state accent. The theme pill, the
+     primary CTA, the chosen flight length and the active nav tab all resolve to
+     this one gold, so a traveller sees one "selected" language after dark. */
+  --pf-accent-solid: #f5c86b;
+  --pf-accent-solid-ink: #191307;
   --pf-chip: #14161a;
 }
 

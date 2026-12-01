@@ -34,7 +34,7 @@ export function ThemeSwitcher() {
             title={`${label} theme`}
             className={`grid size-11 place-items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:size-10 ${
               isActive
-                ? "bg-accent text-accent-ink shadow-sm"
+                ? "bg-accent-solid text-accent-solid-ink shadow-sm"
                 : "text-muted hover:bg-surface-2 hover:text-ink"
             }`}
           >
