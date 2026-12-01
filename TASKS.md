@@ -13,6 +13,15 @@ _(none — next up is T11b, then T12)_
 
 ## Queue
 
+### T9e — Vertical Pinterest-Style Masonry Photo Gallery (with Show-All Expand)
+- **Goal:** Replace the horizontal Photo Gallery carousel with a vertical, self-adjusting Pinterest-style masonry grid that handles mixed aspect ratios (panoramas, portraits, square memes) without dead vertical gaps or cropped captions.
+- **Layout:** Render a vertical multi-column masonry layout (**2 columns** on mobile `390x844`, **3 columns** on desktop `1280x800`) with tight `10px–12px` gutters (`columns-2 md:columns-3` with `break-inside-avoid` or balanced flex columns). Remove horizontal carousel scrolling.
+- **Natural Aspect Ratios:** Render every gallery tile at its natural aspect ratio (`w-full h-auto`, no forced landscape `aspect-*` crop) so meme top/edge captions and portrait photos are never clipped in the grid. Cap only ultra-tall strips (`max-h-[420px] object-cover`) while keeping the full uncropped image in the lightbox.
+- **Compact Captions & Lightbox:** Keep card captions concise (2-line title clamp + muted date/source) and preserve the existing tap-to-open full-screen lightbox (`N OF TOTAL`, prev/next, external source link) across the full photo set.
+- **Progressive Expand:** Show the first **6 tiles on mobile / 8 tiles on desktop** (or 6 by default) with a `min-h-[44px]` **`Show all N photos`** / **`Show fewer`** toggle when there are more photos; emit an anonymous `gallery_expanded` event via `src/lib/analytics.ts`.
+- **Tests:** Add/update targeted Playwright E2E tests for mobile (`390x844`) and desktop (`1280x800`) verifying multi-column vertical layout, uncropped natural aspect-ratio rendering across mixed dimensions, collapsed 6–8 tile cap + expand/collapse toggle, and lightbox navigation.
+
+
 - [ ] **T11b — `static` Adapter, `npm run validate:feed` CLI & Partner Onboarding** (sub-task 2/2 of T11)
   - **Goal:** Let a partner (or the repo owner) prove a feed is valid before it is added to `feeds.json`, and cover the last requested adapter type.
   - **Scope:** Add `scripts/adapters/static.mjs` (a bundled fixture/static JSON story list, no network) and register it in `scripts/adapters/index.mjs`; add `scripts/validate-feed.mjs` (`npm run validate:feed <url-or-file>`) which resolves the adapter, parses the payload, prints one line per `RawItem` (title, date, word count) plus a summary, and exits non-zero with a clear `FeedParseError` message on a malformed feed; extend `e2e/feed-adapters.spec.ts` with the CLI run against `scripts/fixtures/sample-jsonfeed.json`.
