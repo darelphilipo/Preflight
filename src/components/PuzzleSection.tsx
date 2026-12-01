@@ -1,10 +1,15 @@
-import { useState, type ReactNode } from "react";
+import { Suspense, lazy, useState, type ReactNode } from "react";
 import { ChevronDown, Puzzle } from "lucide-react";
 import TangoPuzzle from "./puzzles/TangoPuzzle";
 import QueensPuzzle from "./puzzles/QueensPuzzle";
 
+// The Word board carries the 13 KB five-letter dictionary, and a flight may never
+// open it. Loading it on demand keeps that weight out of the reading bundle while
+// Workbox still precaches the chunk, so it opens in airplane mode too.
+const WordPuzzle = lazy(() => import("./puzzles/WordPuzzle"));
+
 /**
- * T10a-b / T10b-b — the back-of-the-magazine Puzzles spread.
+ * T10a-b / T10b-b / T10c-b — the back-of-the-magazine Puzzles spread.
  *
  * Quiet cards at the very end of the edition, below the photo spread, each with
  * one tap to open its board. They are deliberately not gated on unread stories:
@@ -95,6 +100,24 @@ export default function PuzzleSection() {
           closeTestId="close-queens"
         >
           <QueensPuzzle />
+        </PuzzleCard>
+
+        <PuzzleCard
+          title="Word"
+          blurb="Five letters, six guesses, no timer. Guess any five-letter word and the tiles tell you what landed — right place, in the word, or not there at all."
+          playLabel="Play Word"
+          openTestId="open-word"
+          closeTestId="close-word"
+        >
+          <Suspense
+            fallback={
+              <p role="status" data-testid="word-chunk-loading" className="text-[0.85rem] text-muted">
+                Opening the word…
+              </p>
+            }
+          >
+            <WordPuzzle />
+          </Suspense>
         </PuzzleCard>
       </div>
     </section>
