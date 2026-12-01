@@ -9,23 +9,28 @@ import {
 import { QUEENS_SIZE, type QueensCell, type QueensPuzzle } from "./queens";
 
 /**
- * T10a-a / T10b-a — on-device puzzle progress.
+ * T10a-a / T10b-a / T10c-a — on-device puzzle progress.
  *
  * A puzzle is played for two minutes on a plane, so its board has to survive a
  * reload and a screen lock exactly like a story's scroll position does. The row
  * is one tiny string per board keyed by puzzle id, which keeps Dexie writes
  * cheap and makes the stored shape readable in devtools.
  *
- * Each puzzle owns its own alphabet (Tango: `.`/`s`/`m`, Queens: `.`/`x`/`q`),
- * but they share one writer: `savePuzzleState()` stores whatever board string
- * the board component hands it. Every read/write degrades gracefully — blocked
- * storage means the board lives for this session only, never a crash on the
- * Puzzles screen.
+ * Each puzzle owns its own alphabet (Tango: `.`/`s`/`m`, Queens: `.`/`x`/`q`,
+ * Word: guesses joined by `|`, encoded by `./wordPuzzle`), but they share one
+ * writer: `savePuzzleState()` stores whatever board string the board component
+ * hands it. Every read/write degrades gracefully — blocked storage means the
+ * board lives for this session only, never a crash on the Puzzles screen.
+ *
+ * The Word codec deliberately lives in `./wordPuzzle` rather than here: this
+ * module is imported by the Tango and Queens boards, and reaching back for the
+ * Word engine would drag the 13 KB dictionary into every edition.
  */
 
 /** One row per puzzle type. */
 export const TANGO_PUZZLE_ID = "tango";
 export const QUEENS_PUZZLE_ID = "queens";
+export const WORD_PUZZLE_ID = "word";
 
 const EMPTY = ".";
 const SUN_CODE = "s";
