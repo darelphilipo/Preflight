@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bookmark, Copy, Download, Highlighter, Link2, ShieldCheck, Trash2 } from "lucide-react";
+import {
+  Bookmark,
+  ChevronRight,
+  Copy,
+  Download,
+  Highlighter,
+  Link2,
+  ShieldCheck,
+  Trash2,
+} from "lucide-react";
 import ArticleReader, { type StoryPatch } from "./ArticleReader";
 import IosInstallTip from "./IosInstallTip";
 import type { EditionStory } from "../lib/edition";
@@ -472,14 +481,22 @@ export default function SavedLibrary() {
                         type="button"
                         data-testid={`open-saved-${story.article.id}`}
                         onClick={() => openSavedStory(story)}
-                        className="min-w-0 flex-1 text-left"
+                        className="flex min-w-0 flex-1 items-start gap-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                       >
-                        <p className="font-serif text-[1.02rem] leading-snug font-semibold text-balance">
-                          {title}
-                        </p>
-                        <p className="mt-1 text-[0.75rem] text-muted">
-                          {source} · {formatMinutes(minutes)}
-                        </p>
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-serif text-[1.02rem] leading-snug font-semibold text-balance">
+                            {title}
+                          </span>
+                          <span className="mt-1 block text-[0.75rem] text-muted">
+                            {source} · {formatMinutes(minutes)}
+                          </span>
+                        </span>
+                        {/* T5d-b — a saved row opens the reader; say so. */}
+                        <ChevronRight
+                          className="mt-0.5 size-4 shrink-0 text-muted"
+                          aria-hidden="true"
+                          data-testid={`saved-chevron-${story.article.id}`}
+                        />
                       </button>
                       <button
                         type="button"

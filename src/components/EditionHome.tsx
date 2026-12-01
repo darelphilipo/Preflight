@@ -18,6 +18,7 @@ import { resolveCatalogUrl } from "../lib/flightPacker";
 import { mergeGalleryEntries } from "../lib/gallery";
 import { countHighlights } from "../lib/saved";
 import { requestSavedHighlights } from "../lib/savedNavigation";
+import { useTrailingScrollHint } from "../lib/scrollAffordance";
 import { useReaderHistory } from "../lib/useReaderHistory";
 import { useSearchHistory } from "../lib/useSearchHistory";
 
@@ -856,6 +857,17 @@ export default function EditionHome({
   const visibleStoryCount = filteredPool.length;
   const filtersActive = hideRead || lengthFilter !== "all";
 
+  /**
+   * T5d-b — the chapter rail visibly ends at the screen edge even when three
+   * more chapters are parked past it, so a quiet gradient fades the trailing
+   * edge while (and only while) content is actually hidden there. It is
+   * decoration: `aria-hidden`, `pointer-events-none`, and it steps aside the
+   * moment the traveller reaches the end of the row.
+   */
+  const chapterRail = useTrailingScrollHint<HTMLDivElement>(
+    `${view?.chapters.length ?? 0}:${visibleStoryCount}:${hideRead}:${activeTopic ?? "all"}`
+  );
+
   // With a filter on, the front page itself rolls forward to the newest story
   // that survives it, so a cover never advertises a story the list just hid.
   const cover = useMemo(() => {
@@ -1024,48 +1036,60 @@ export default function EditionHome({
               <HideReadSwitch hidden={hideRead} onToggle={toggleHideRead} />
             </div>
 
-            <div
-              role="group"
-              aria-label="Topic chapters"
-              data-testid="chapter-rail"
-              className="-mx-5 mt-2 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:-mx-8 md:gap-3 md:px-8"
-            >
-              <button
-                type="button"
-                aria-pressed={activeTopic === null}
-                data-testid="chapter-all"
-                onClick={() => selectChapter(null)}
-                className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-[0.78rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                  activeTopic === null
-                    ? "border-ink bg-ink text-canvas"
-                    : "border-line bg-surface text-muted hover:text-ink"
-                }`}
+            <div className="relative">
+              <div
+                ref={chapterRail.ref}
+                role="group"
+                aria-label="Topic chapters"
+                data-testid="chapter-rail"
+                className="-mx-5 mt-2 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:-mx-8 md:gap-3 md:px-8"
               >
-                All stories
-                <span className="text-[0.75rem] font-semibold tabular-nums opacity-70">
-                  {visibleStoryCount}
-                </span>
-              </button>
-
-              {view.chapters.map((chapter) => (
                 <button
-                  key={chapter.id}
                   type="button"
-                  aria-pressed={activeTopic === chapter.id}
-                  data-testid={`chapter-${chapter.id}`}
-                  onClick={() => selectChapter(chapter.id)}
+                  aria-pressed={activeTopic === null}
+                  data-testid="chapter-all"
+                  onClick={() => selectChapter(null)}
                   className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-[0.78rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                    activeTopic === chapter.id
+                    activeTopic === null
                       ? "border-ink bg-ink text-canvas"
                       : "border-line bg-surface text-muted hover:text-ink"
                   }`}
                 >
-                  {chapter.name}
+                  All stories
                   <span className="text-[0.75rem] font-semibold tabular-nums opacity-70">
-                    {filtersActive ? (visibleChapterCounts.get(chapter.id) ?? 0) : chapter.count}
+                    {visibleStoryCount}
                   </span>
                 </button>
-              ))}
+
+                {view.chapters.map((chapter) => (
+                  <button
+                    key={chapter.id}
+                    type="button"
+                    aria-pressed={activeTopic === chapter.id}
+                    data-testid={`chapter-${chapter.id}`}
+                    onClick={() => selectChapter(chapter.id)}
+                    className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-[0.78rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                      activeTopic === chapter.id
+                        ? "border-ink bg-ink text-canvas"
+                        : "border-line bg-surface text-muted hover:text-ink"
+                    }`}
+                  >
+                    {chapter.name}
+                    <span className="text-[0.75rem] font-semibold tabular-nums opacity-70">
+                      {filtersActive ? (visibleChapterCounts.get(chapter.id) ?? 0) : chapter.count}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              {/* T5d-b — "there are more chapters this way" (decoration only). */}
+              {chapterRail.showHint && (
+                <div
+                  aria-hidden="true"
+                  data-testid="chapter-fade"
+                  className="pointer-events-none absolute inset-y-0 -right-5 w-12 bg-gradient-to-l from-canvas via-canvas/70 to-transparent md:-right-8 md:w-16"
+                />
+              )}
             </div>
 
             {/* T8b-a — story length: the same pool as chapters + Hide read. */}
