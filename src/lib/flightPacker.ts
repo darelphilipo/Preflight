@@ -372,6 +372,11 @@ export function planPack(
   const queues = payloads.map((payload) => [...(payload.articles ?? [])].sort(newestFirst));
 
   const articles: CatalogArticle[] = [];
+  // The same wire story can appear in two chapters. IndexedDB keys `articles`
+  // by id, so a duplicate would be collapsed on write and the packed summary
+  // would promise one more story than the edition can show. Dedupe here, where
+  // the budget is still being counted.
+  const seen = new Set<string>();
   let wordCount = 0;
   let estimatedBytes = 0;
   let skipped = 0;
@@ -384,6 +389,11 @@ export function planPack(
       const next = queue.shift();
       if (!next) continue;
 
+      if (seen.has(next.id)) {
+        progressed = true;
+        continue;
+      }
+
       const bytes = Math.max(0, next.estimatedBytes ?? 0);
       const fitsWords = wordCount + (next.wordCount ?? 0) <= targetWords;
       const fitsBytes = estimatedBytes + bytes <= maxBytes;
@@ -394,6 +404,7 @@ export function planPack(
       }
 
       articles.push(next);
+      seen.add(next.id);
       wordCount += next.wordCount ?? 0;
       estimatedBytes += bytes;
       progressed = true;

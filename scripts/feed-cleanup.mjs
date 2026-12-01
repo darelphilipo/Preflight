@@ -84,15 +84,48 @@ export function decodeEntities(value) {
 const AEON_BYLINE_SUFFIX = /\s*(?:[-–—|·]\s*)?by\s+.+?\s+read\s+on\s+aeon\s*$/i;
 const AEON_SOURCE_SUFFIX = /\s*(?:[-–—|·]\s*)?read\s+on\s+aeon\s*$/i;
 
-/** Remove trailing publisher/attribution chrome from an excerpt or preview. */
+/* WordPress appends "The post <title> appeared first on <site>." to its feed
+ * excerpts. It is boilerplate, not a standfirst, so it never reaches a card. */
+const WORDPRESS_SUFFIX = /[\s.]*the post\b.*?\bappeared first on\b.*$/i;
+const READ_MORE_SUFFIX =
+  /[\s…:–—-]*(?:continue reading|read more|read the full (?:story|article|post))\b[\s.:…–—-]*$/i;
+
+/* A drop cap is sometimes emitted as two tokens ("A s a student"), because the
+ * publisher split the first letter into its own element. Re-join only the
+ * unambiguous shape: one capital, then a single lower-case letter. "I am" is
+ * two letters, so an ordinary sentence is left alone. */
+const SPLIT_DROP_CAP = /^([A-Z])\s+([a-z])(?=\s)/;
+
+/**
+ * Remove trailing publisher/attribution chrome from an excerpt or preview.
+ *
+ * Feeds hand over raw Markdown surprisingly often (`**bold**`, `[text](url)`),
+ * and both WordPress and "Continue reading" footers are chrome rather than the
+ * story's own words. Everything here is text-level so it can be proven without
+ * a live feed.
+ */
 export function stripExcerptChrome(value) {
-  return String(value ?? "")
+  let out = String(value ?? "")
+    // Markdown links keep their label, then emphasis markers disappear.
+    .replace(/\[([^\]]+)\]\(\s*(?:https?:\/\/|\/)[^)]*\)/gi, "$1")
+    .replace(/(\*\*|__)(.+?)\1/g, "$2")
+    .replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=$|[\s).,;:!?])/g, "$1$2")
+    // Leading heading / bullet markers from a Markdown preview.
+    .replace(/^\s{0,3}#{1,6}\s+/gm, "")
+    .replace(/^\s{0,3}[-*+]\s+/gm, "");
+
+  out = out
     .replace(/\s+/g, " ")
     .trim()
+    .replace(SPLIT_DROP_CAP, "$1$2")
+    .replace(WORDPRESS_SUFFIX, "")
+    .replace(READ_MORE_SUFFIX, "")
     .replace(AEON_BYLINE_SUFFIX, "")
     .replace(AEON_SOURCE_SUFFIX, "")
     .replace(/\s*[-–—|·:,;]\s*$/, "")
     .trim();
+
+  return out;
 }
 
 /**
@@ -143,6 +176,26 @@ export function cleanArticleHtml(html, baseUrl, dek = "") {
   for (const node of Array.from(doc.querySelectorAll("a, button, span, p, div, li"))) {
     const text = (node.textContent ?? "").replace(/\s+/g, " ").trim();
     if (text && text.length <= 60 && BOILERPLATE_LINE.test(text)) node.remove();
+  }
+
+  // 2b. Drop caps split into their own paragraph ("<p>A</p><p>s a student…</p>").
+  // Re-join the lone letter so neither the reader nor the card excerpt starts
+  // with "A s a student".
+  const loneFirst = doc.querySelector("p");
+  if (loneFirst) {
+    const letter = (loneFirst.textContent ?? "").trim();
+    const next = loneFirst.nextElementSibling;
+
+    if (/^[A-Za-z]$/.test(letter) && next && next.tagName === "P") {
+      next.insertBefore(doc.createTextNode(letter), next.firstChild);
+      loneFirst.remove();
+    }
+  }
+
+  // 2c. WordPress / "Continue reading" footers at the very end of the body.
+  for (const node of Array.from(doc.querySelectorAll("p"))) {
+    const text = normalizeText(node.innerHTML);
+    if (text.length <= 320 && /^the post\b.*\bappeared first on\b/.test(text)) node.remove();
   }
 
   // 3. A leading paragraph that repeats the subtitle or the next paragraph.

@@ -147,6 +147,32 @@ export async function mockCatalog(page: Page): Promise<{ imageRequests: () => nu
   return { imageRequests: () => imageRequests };
 }
 
+/**
+ * Issue #19 — a catalog where the same wire story is published by two chapters.
+ *
+ * IndexedDB keys `articles` by id, so an un-deduped plan would promise one more
+ * story on the boarding card than the Edition can actually show. This fixture
+ * reproduces that exactly: `tech-1` appears in both `tech` and `science`.
+ */
+export const DUPLICATE_CATALOG_TOPICS: Record<string, TestTopicPayload> = {
+  ...CATALOG_TOPICS,
+  science: {
+    ...CATALOG_TOPICS.science,
+    articles: [CATALOG_TOPICS.tech.articles[0], CATALOG_TOPICS.science.articles[0]],
+  },
+};
+
+export async function mockDuplicateCatalog(page: Page): Promise<void> {
+  await page.route("**/data/index.json", (route) => route.fulfill({ json: CATALOG_INDEX }));
+  await page.route("**/data/topics/*.json", (route) => {
+    const id = route.request().url().endsWith("/science.json") ? "science" : "tech";
+    return route.fulfill({ json: DUPLICATE_CATALOG_TOPICS[id] });
+  });
+  await page.route("**/data/images/**", (route) =>
+    route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES })
+  );
+}
+
 /** Wait for the card to have read the catalog and lit every topic pill. */
 export async function waitForBoardingCard(page: Page): Promise<void> {
   await expect(page.getByTestId("catalog-summary")).toContainText("4 stories");
