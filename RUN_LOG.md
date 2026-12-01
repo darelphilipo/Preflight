@@ -51,3 +51,4 @@ Tracks wall-clock duration, timeouts, token usage, build/E2E health, and outcome
 | 2026-12-01 09:59 | #39 | autopilot | 565s | no | 5.6m tokens | pass | pass | main | exit=0 |
 | 2026-12-01 10:31 | #16 | bot (#19) | 1080s | yes | n/a | pass | fail | pr | issue #19 |
 | 2026-12-01 11:07 | #40 | autopilot | 503s | no | 6m tokens | pass | pass | main | exit=0 |
+| 2026-12-01 11:39 | #41 | autopilot | 505s | no | 6.6m tokens | pass | pass | main | exit=0 |

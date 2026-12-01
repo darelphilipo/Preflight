@@ -16,7 +16,7 @@ export function ThemeSwitcher() {
     <div
       role="group"
       aria-label="Reading theme"
-      className="flex items-center gap-0.5 rounded-full border border-line bg-surface p-1"
+      className="flex items-center gap-1 rounded-full border border-line bg-surface p-1"
     >
       {OPTIONS.map(({ id, label, icon: Icon }) => {
         const isActive = theme === id;
@@ -32,7 +32,7 @@ export function ThemeSwitcher() {
             aria-pressed={isActive}
             aria-label={`${label} theme`}
             title={`${label} theme`}
-            className={`grid size-7 place-items-center rounded-full transition-colors ${
+            className={`grid size-11 place-items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:size-10 ${
               isActive
                 ? "bg-accent text-accent-ink shadow-sm"
                 : "text-muted hover:bg-surface-2 hover:text-ink"

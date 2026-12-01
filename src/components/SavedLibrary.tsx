@@ -412,7 +412,7 @@ export default function SavedLibrary() {
               type="button"
               data-testid="saved-retry"
               onClick={retryLoad}
-              className="rounded-full border border-ink bg-ink px-4 py-2 text-sm font-semibold text-canvas transition-opacity hover:opacity-85"
+              className="inline-flex min-h-11 items-center rounded-full border border-ink bg-ink px-4 text-sm font-semibold text-canvas transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               Try again
             </button>
@@ -486,7 +486,7 @@ export default function SavedLibrary() {
                         data-testid={`unbookmark-${story.article.id}`}
                         aria-label={`Remove ${title} from saved`}
                         onClick={() => void unbookmark(story)}
-                        className="grid size-9 shrink-0 place-items-center rounded-xl text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                        className="grid size-11 shrink-0 place-items-center rounded-xl text-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                       >
                         <Trash2 className="size-4" aria-hidden />
                       </button>
@@ -561,7 +561,7 @@ export default function SavedLibrary() {
                         data-testid={`remove-highlight-${id}`}
                         aria-label={`Remove passage from ${entry.title}`}
                         onClick={() => void dropHighlight(id, entry.topicId)}
-                        className="grid size-9 shrink-0 place-items-center rounded-xl text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                        className="grid size-11 shrink-0 place-items-center rounded-xl text-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                       >
                         <Trash2 className="size-4" aria-hidden />
                       </button>
@@ -599,7 +599,7 @@ export default function SavedLibrary() {
                       type="button"
                       data-testid="clear-links"
                       onClick={() => void dropAllLinks()}
-                      className="text-[0.72rem] font-semibold text-accent underline decoration-accent/40 underline-offset-4"
+                      className="inline-flex min-h-11 items-center text-[0.72rem] font-semibold text-accent underline decoration-accent/40 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                     >
                       Confirm clear?
                     </button>
@@ -607,7 +607,7 @@ export default function SavedLibrary() {
                       type="button"
                       data-testid="clear-links-cancel"
                       onClick={disarmClear}
-                      className="text-[0.72rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink"
+                      className="inline-flex min-h-11 items-center text-[0.72rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                     >
                       Cancel
                     </button>
@@ -617,7 +617,7 @@ export default function SavedLibrary() {
                     type="button"
                     data-testid="clear-links"
                     onClick={armClear}
-                    className="text-[0.72rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink"
+                    className="inline-flex min-h-11 items-center text-[0.72rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   >
                     Clear all
                   </button>
@@ -702,7 +702,7 @@ export default function SavedLibrary() {
                         data-testid={`remove-link-${link.id}`}
                         aria-label={`Remove ${link.title || "saved link"}`}
                         onClick={() => void dropLink(link.id, link.url)}
-                        className="grid size-9 shrink-0 place-items-center rounded-xl text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                        className="grid size-11 shrink-0 place-items-center rounded-xl text-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                       >
                         <Trash2 className="size-4" aria-hidden />
                       </button>
@@ -744,7 +744,7 @@ export default function SavedLibrary() {
                   data-testid="export-markdown"
                   disabled={!hasAnything}
                   onClick={() => void exportLibrary("download")}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-ink bg-ink px-4 py-2 text-[0.78rem] font-semibold text-canvas transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-ink bg-ink px-4 text-[0.78rem] font-semibold text-canvas transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   <Download className="size-3.5" aria-hidden />
                   Export file
@@ -754,7 +754,7 @@ export default function SavedLibrary() {
                   data-testid="copy-markdown"
                   disabled={!hasAnything}
                   onClick={() => void exportLibrary("clipboard")}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-4 py-2 text-[0.78rem] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-[0.78rem] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   <Copy className="size-3.5" aria-hidden />
                   Copy
@@ -835,15 +835,20 @@ export default function SavedLibrary() {
                 aria-label="Anonymous analytics"
                 data-testid="analytics-optout"
                 onClick={() => void toggleOptOut()}
-                className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors ${
-                  optedOut ? "bg-line" : "bg-accent"
-                }`}
+                className="relative grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 <span
-                  className={`absolute top-0.5 size-5 rounded-full bg-canvas transition-transform ${
-                    optedOut ? "left-0.5" : "left-[1.375rem]"
+                  aria-hidden
+                  className={`relative h-6 w-11 rounded-full transition-colors ${
+                    optedOut ? "bg-line" : "bg-accent"
                   }`}
-                />
+                >
+                  <span
+                    className={`absolute top-0.5 size-5 rounded-full bg-canvas transition-transform ${
+                      optedOut ? "left-0.5" : "left-[1.375rem]"
+                    }`}
+                  />
+                </span>
               </button>
             </div>
           </section>
@@ -869,7 +874,7 @@ export default function SavedLibrary() {
                     type="button"
                     data-testid="reset-all"
                     onClick={() => void resetAll()}
-                    className="rounded-full border border-accent bg-accent px-4 py-2 text-[0.78rem] font-semibold text-accent-ink transition-opacity hover:opacity-90"
+                    className="inline-flex min-h-11 items-center rounded-full border border-accent bg-accent px-4 text-[0.78rem] font-semibold text-accent-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   >
                     Confirm reset?
                   </button>
@@ -877,7 +882,7 @@ export default function SavedLibrary() {
                     type="button"
                     data-testid="reset-all-cancel"
                     onClick={disarmReset}
-                    className="text-[0.78rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink"
+                    className="inline-flex min-h-11 items-center text-[0.78rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   >
                     Cancel
                   </button>
@@ -887,7 +892,7 @@ export default function SavedLibrary() {
                   type="button"
                   data-testid="reset-all"
                   onClick={armReset}
-                  className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-4 py-2 text-[0.78rem] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                  className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-[0.78rem] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   <Trash2 className="size-3.5" aria-hidden />
                   Reset all local data

@@ -117,12 +117,12 @@ function BarButton({
       data-testid={testId}
       onClick={onClick}
       disabled={disabled}
-      className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 transition-colors disabled:opacity-35 ${
+      className={`flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-35 ${
         pressed ? "text-accent" : "text-muted hover:text-ink"
       }`}
     >
       {children}
-      <span aria-hidden className="text-[0.56rem] font-semibold uppercase tracking-[0.1em]">
+      <span aria-hidden className="text-[0.7rem] font-semibold uppercase tracking-[0.08em]">
         {label}
       </span>
     </button>
@@ -547,7 +547,7 @@ export default function ArticleReader({
         <button
           type="button"
           onClick={onClose}
-          className="rounded-full border border-line bg-surface px-4 py-2 text-sm font-semibold"
+          className="inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           Back to edition
         </button>
@@ -798,7 +798,7 @@ export default function ArticleReader({
               data-testid="reader-font-down"
               onClick={() => changeFontSize(-1)}
               disabled={fontSize <= MIN_FONT_SIZE}
-              className="grid size-8 place-items-center rounded-xl text-muted transition-colors hover:text-ink disabled:opacity-35"
+              className="grid size-11 shrink-0 place-items-center rounded-xl text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-35"
             >
               <Minus className="size-4" aria-hidden />
             </button>
@@ -815,7 +815,7 @@ export default function ArticleReader({
               data-testid="reader-font-up"
               onClick={() => changeFontSize(1)}
               disabled={fontSize >= MAX_FONT_SIZE}
-              className="grid size-8 place-items-center rounded-xl text-muted transition-colors hover:text-ink disabled:opacity-35"
+              className="grid size-11 shrink-0 place-items-center rounded-xl text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-35"
             >
               <Plus className="size-4" aria-hidden />
             </button>

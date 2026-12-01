@@ -108,7 +108,7 @@ function HideReadSwitch({ hidden, onToggle }: { hidden: boolean; onToggle: () =>
       aria-checked={hidden}
       data-testid="hide-read"
       onClick={onToggle}
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.7rem] font-semibold transition-colors ${
+      className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[0.7rem] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
         hidden
           ? "border-accent/50 bg-accent/10 text-accent"
           : "border-line bg-surface text-muted hover:text-ink"
@@ -212,7 +212,7 @@ function EndOfEdition({
           type="button"
           data-testid="show-read-stories"
           onClick={onShowStories}
-          className="rounded-full border border-ink bg-ink px-3.5 py-1.5 text-[0.75rem] font-semibold text-canvas transition-opacity hover:opacity-85"
+          className="inline-flex min-h-11 items-center rounded-full border border-ink bg-ink px-4 text-[0.75rem] font-semibold text-canvas transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           Show read stories
         </button>
@@ -220,7 +220,7 @@ function EndOfEdition({
           type="button"
           data-testid="open-saved-highlights"
           onClick={onOpenHighlights}
-          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1.5 text-[0.75rem] font-semibold text-ink transition-colors hover:bg-surface-2"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-[0.75rem] font-semibold text-ink transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           <Highlighter className="size-3.5 text-accent" aria-hidden />
           Saved highlights
@@ -331,7 +331,7 @@ function StoryCard({
               event.stopPropagation();
               onToggleRead(story);
             }}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.7rem] font-semibold transition-colors ${
+            className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[0.7rem] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
               isRead
                 ? "border-accent/50 bg-accent/10 text-accent"
                 : "border-line bg-surface text-muted hover:text-ink"
@@ -429,7 +429,7 @@ function CoverStory({
                 aria-label={isRead ? "Mark cover story as unread" : "Mark cover story as read"}
                 data-testid={`mark-read-${story.article.id}`}
                 onClick={() => onToggleRead(story)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.68rem] font-semibold backdrop-blur transition-colors ${
+                className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[0.68rem] font-semibold backdrop-blur transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   hero
                     ? "border-white/35 bg-black/25 text-white"
                     : "border-line bg-surface text-muted hover:text-ink"
@@ -445,7 +445,7 @@ function CoverStory({
             type="button"
             data-testid="open-cover-story"
             onClick={() => onOpen(story)}
-            className={`mt-3 inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[0.8rem] font-semibold transition-opacity hover:opacity-90 ${
+            className={`mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 py-2 text-[0.8rem] font-semibold transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
               hero ? "bg-white text-black" : "bg-ink text-canvas"
             }`}
           >
@@ -901,7 +901,7 @@ export default function EditionHome({
           type="button"
           data-testid="edition-retry"
           onClick={retryLoad}
-          className="rounded-full border border-ink bg-ink px-4 py-2 text-sm font-semibold text-canvas transition-opacity hover:opacity-85"
+          className="inline-flex min-h-11 items-center rounded-full border border-ink bg-ink px-4 text-sm font-semibold text-canvas transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           Try again
         </button>
@@ -1035,7 +1035,7 @@ export default function EditionHome({
                 aria-pressed={activeTopic === null}
                 data-testid="chapter-all"
                 onClick={() => selectChapter(null)}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[0.78rem] font-medium transition-colors ${
+                className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-[0.78rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   activeTopic === null
                     ? "border-ink bg-ink text-canvas"
                     : "border-line bg-surface text-muted hover:text-ink"
@@ -1054,7 +1054,7 @@ export default function EditionHome({
                   aria-pressed={activeTopic === chapter.id}
                   data-testid={`chapter-${chapter.id}`}
                   onClick={() => selectChapter(chapter.id)}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[0.78rem] font-medium transition-colors ${
+                  className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-[0.78rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                     activeTopic === chapter.id
                       ? "border-ink bg-ink text-canvas"
                       : "border-line bg-surface text-muted hover:text-ink"
@@ -1085,7 +1085,7 @@ export default function EditionHome({
                   aria-pressed={lengthFilter === filter.id}
                   data-testid={`length-${filter.id}`}
                   onClick={() => selectLength(filter.id)}
-                  className={`inline-flex shrink-0 items-center rounded-full border px-3 py-1 text-[0.72rem] font-medium transition-colors ${
+                  className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 text-[0.72rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                     lengthFilter === filter.id
                       ? "border-accent/50 bg-accent/10 text-accent"
                       : "border-line bg-surface text-muted hover:text-ink"
@@ -1115,7 +1115,7 @@ export default function EditionHome({
                   type="button"
                   aria-label="Close search"
                   onClick={closeSearch}
-                  className="rounded-full p-1 text-muted hover:text-ink"
+                  className="grid size-11 shrink-0 place-items-center rounded-full text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   <X className="size-4" aria-hidden />
                 </button>
@@ -1125,7 +1125,7 @@ export default function EditionHome({
                 type="button"
                 data-testid="search-toggle"
                 onClick={openSearch}
-                className="flex w-full items-center gap-2 border-b border-line pb-2 text-left text-sm text-muted transition-colors hover:text-ink"
+                className="flex min-h-11 w-full items-center gap-2 border-b border-line pb-2 text-left text-sm text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 <Search className="size-4 shrink-0" aria-hidden />
                 Search this edition — works offline
