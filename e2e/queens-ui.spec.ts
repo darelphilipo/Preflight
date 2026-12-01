@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { ENABLE_PUZZLES } from "../src/lib/features";
 import { generateQueensPuzzle } from "../src/lib/queens";
 import { mockCatalog, packAndOpenMagazine, waitForBoardingCard } from "./support/catalogFixture";
 import {
@@ -24,6 +25,9 @@ import {
  */
 
 test.use({ serviceWorkers: "block" });
+
+// T14-0 — the Puzzles spread is feature-flagged off (`src/lib/features.ts`).
+test.skip(!ENABLE_PUZZLES, "Puzzles are feature-flagged off (T14-0).");
 
 async function openQueens(page: Page): Promise<void> {
   await mockCatalog(page);

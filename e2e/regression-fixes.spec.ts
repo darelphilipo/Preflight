@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { stripExcerptChrome } from "../scripts/feed-cleanup.mjs";
+import { ENABLE_PUZZLES } from "../src/lib/features";
 import {
   mockCatalog,
   mockDuplicateCatalog,
@@ -197,6 +198,7 @@ test.describe("live regression fixes", () => {
   });
 
   test("draws inner Queens gridlines on both board sizes", async ({ page }) => {
+    test.skip(!ENABLE_PUZZLES, "Puzzles are feature-flagged off (T14-0).");
     await mockCatalog(page);
     await gotoApp(page);
     await waitForBoardingCard(page);

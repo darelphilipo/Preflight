@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { ENABLE_PUZZLES } from "../src/lib/features";
 import {
   MAX_GUESSES,
   WORD_LENGTH,
@@ -35,6 +36,9 @@ import {
  */
 
 test.use({ serviceWorkers: "block" });
+
+// T14-0 — the Puzzles spread is feature-flagged off (`src/lib/features.ts`).
+test.skip(!ENABLE_PUZZLES, "Puzzles are feature-flagged off (T14-0).");
 
 const FIRST_ANSWER = answerForSeed("word-new-1");
 

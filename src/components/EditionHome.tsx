@@ -11,12 +11,18 @@ import {
 import { BookOpen, Check, Clock3, EyeOff, Highlighter, Search, X } from "lucide-react";
 import ArticleReader, { type StoryPatch } from "./ArticleReader";
 import PhotoGallery from "./PhotoGallery";
-import PuzzleSection from "./PuzzleSection";
 
 // T12b — the sound engine (and its synthesis code) is only paid for when the
 // traveller actually asks to wind down. Workbox still precaches the chunk, so it
 // opens in airplane mode.
 const WindDownMode = lazy(() => import("./WindDownMode"));
+
+// T14-0 — Puzzles are feature-flagged off (see `src/lib/features.ts`). Because
+// the flag is a build-time constant and the spread is reached through a
+// conditional `lazy()`, turning it off leaves the whole Puzzles UI (Tango,
+// Queens, Word and the bundled dictionary) out of the production bundle while
+// the code stays intact. Flip the flag and the spread comes straight back.
+const PuzzleSpread = ENABLE_PUZZLES ? lazy(() => import("./PuzzleSection")) : null;
 import { getPreference, setPreference } from "../db/preflightDb";
 import { trackEvent } from "../lib/analytics";
 import {
@@ -29,6 +35,7 @@ import {
   type EditionView,
 } from "../lib/edition";
 import { resolveCatalogUrl } from "../lib/flightPacker";
+import { ENABLE_PUZZLES } from "../lib/features";
 import { mergeGalleryEntries } from "../lib/gallery";
 import { countHighlights } from "../lib/saved";
 import { requestSavedHighlights } from "../lib/savedNavigation";
@@ -1243,14 +1250,19 @@ export default function EditionHome({
 
       {/* T10a-b — the Puzzles spread closes the edition. A sibling of the
           cover/list branch (and of the colophon) so a finished flight keeps its
-          puzzle, exactly like the photo spread above it. */}
-      <div className="border-t border-line pt-6">
-        <PuzzleSection />
-      </div>
+          puzzle, exactly like the photo spread above it.
+          T14-0: hidden behind `ENABLE_PUZZLES` (currently off), so no section,
+          heading or control renders and the chunk is never requested. */}
+      {PuzzleSpread && (
+        <div className="border-t border-line pt-6">
+          <Suspense fallback={null}>
+            <PuzzleSpread />
+          </Suspense>
+        </div>
+      )}
 
-      {/* T12b — the last page of the arc: reading, then a puzzle, then sleep.
-          A sibling of the colophon branch too, so a finished edition can still
-          wind down. */}
+      {/* T12b — the last page of the arc: reading, then night. A sibling of the
+          colophon branch too, so a finished edition can still wind down. */}
       <div className="border-t border-line pt-6">
         <section aria-labelledby="wind-down-heading" className="space-y-2">
           <p className="eyebrow">Wind down</p>
