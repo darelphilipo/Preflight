@@ -1,7 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { XMLParser } from "fast-xml-parser";
 import { JSDOM } from "jsdom";
 import { Readability } from "@mozilla/readability";
 import createDOMPurify from "dompurify";
@@ -37,6 +36,7 @@ import {
   normalizeGalleryEntries,
   tagGalleryPayload,
 } from "./gallery.mjs";
+import { acceptHeaderForType, parseAdaptedFeed, resolveAdapterType } from "./adapters/index.mjs";
 
 const ROOT = process.cwd();
 const FEEDS_FILE = path.join(ROOT, "feeds.json");
@@ -82,13 +82,6 @@ function looksLikeNavDump(html, plainText) {
   return false;
 }
 
-const xmlParser = new XMLParser({
-  ignoreAttributes: false,
-  attributeNamePrefix: "@_",
-  trimValues: true,
-  processEntities: { maxTotalExpansions: 50000 },
-});
-
 function shortHash(input) {
   return crypto.createHash("sha256").update(String(input)).digest("hex").slice(0, 12);
 }
@@ -111,27 +104,6 @@ async function fetchWithTimeout(url, options = {}) {
   } finally {
     clearTimeout(timer);
   }
-}
-
-function asArray(val) {
-  if (!val) return [];
-  return Array.isArray(val) ? val : [val];
-}
-
-function extractText(val) {
-  if (!val) return "";
-  if (typeof val === "string") return val;
-  if (typeof val === "object") return val["#text"] || val["@_href"] || "";
-  return String(val);
-}
-
-function extractLink(item) {
-  if (typeof item.link === "string") return item.link;
-  const links = asArray(item.link);
-  const alt = links.find((l) => l?.["@_rel"] === "alternate" && l?.["@_href"]);
-  if (alt) return alt["@_href"];
-  const first = links.find((l) => l?.["@_href"]);
-  return first ? first["@_href"] : "";
 }
 
 function looksPaywalled(text) {
@@ -491,32 +463,28 @@ async function main() {
       }
 
       try {
-        const res = await fetchWithTimeout(feed.url);
-        const xml = await res.text();
-        const parsed = xmlParser.parse(xml);
-        const rawItems = parsed?.rss?.channel?.item || parsed?.feed?.entry || [];
-        const items = asArray(rawItems).slice(0, feed.maxItems || 5);
+        // T11a: every source is parsed by the adapter its `type` names (default
+        // `rss`), so an RSS feed and a partner JSON Feed arrive here as the same
+        // `RawItem[]` and share one cleaning/image/budget pipeline below.
+        const adapterType = resolveAdapterType(feed.type);
+        const res = await fetchWithTimeout(feed.url, {
+          headers: { Accept: acceptHeaderForType(adapterType) },
+        });
+        const body = await res.text();
+        const items = parseAdaptedFeed(adapterType, body, { maxItems: feed.maxItems || 5 });
 
         for (const item of items) {
-          const link = extractLink(item);
-          const title = decodeEntities(extractText(item.title)).replace(/\s+/g, ' ').trim();
+          const link = item.url;
+          const title = item.title;
           if (!link || !title) continue;
 
-          const fallbackHtml =
-            extractText(item["content:encoded"]) ||
-            extractText(item.content) ||
-            extractText(item.description) ||
-            extractText(item.summary);
+          const fallbackHtml = item.html;
 
           // The feed's own subtitle. Kept only for de-duplication and the card
           // excerpt — a full-article description is not a subtitle. Entities are
           // decoded (twice when needed) and Aeon's "Read on Aeon" footer is
           // removed before it can become the preview a traveller sees.
-          const dekText = stripExcerptChrome(
-            stripBoilerplateText(
-              decodeEntities(stripTags(extractText(item.description) || extractText(item.summary) || ""))
-            )
-          );
+          const dekText = stripExcerptChrome(stripBoilerplateText(decodeEntities(stripTags(item.summary))));
 
           const skipFullFetch = ["xkcd", "smbc", "existential-comics"].includes(feed.id);
           const { html: extractedHtml, byline } = await extractFullArticle(
@@ -527,12 +495,30 @@ async function main() {
           // P0: strip boilerplate, duplicated leads and dead interactive embeds
           // before DOMPurify and image localization run.
           const cleanHtml = sanitizeHtml(cleanArticleHtml(extractedHtml, link, dekText), link);
-          const localized = await localizeImages(
+          let localized = await localizeImages(
             cleanHtml,
             link,
             config.maxImageWidthPx || IMAGE_MAX_WIDTH_PX,
             budgetState
           );
+          // A partner that declares a hero (`_preflight.heroImage` or `image`) but
+          // ships a text-only body still gets a photo — re-encoded, budgeted and
+          // verified by the same pipeline, so nothing new reaches Cache Storage.
+          if (localized.imageUrls.length === 0 && item.imageUrl) {
+            const saved = await downloadAndCompressImage(
+              item.imageUrl,
+              config.maxImageWidthPx || IMAGE_MAX_WIDTH_PX,
+              budgetState
+            );
+            if (saved) {
+              localized = {
+                html: `<figure><img src="${saved.publicPath}" alt="" loading="lazy" /></figure>${localized.html}`,
+                heroImage: saved.publicPath,
+                imageUrls: [saved.publicPath],
+                imageBytes: saved.bytes,
+              };
+            }
+          }
 
           const plainText = stripExcerptChrome(
             stripBoilerplateText(decodeEntities(stripTags(localized.html)))
@@ -540,10 +526,9 @@ async function main() {
           const wordCount = plainText.split(/\s+/).filter(Boolean).length;
           const hasComicImage = ["xkcd", "smbc", "existential-comics"].includes(feed.id) && localized.imageUrls.length > 0;
           if (hasComicImage) {
-            const altMatch = (fallbackHtml || "").match(/title=["']([^"']+)["']/i);
-            if (altMatch) {
-              const cap = decodeEntities(altMatch[1]);
-              localized.html += `<p class="xkcd-caption"><em>${cap}</em></p>`;
+            const caption = item.titleAttribute;
+            if (caption) {
+              localized.html += `<p class="xkcd-caption"><em>${caption}</em></p>`;
             }
           }
           if (looksPromotional(title, link, plainText) || looksLikeNavDump(localized.html, plainText)) continue;
@@ -555,7 +540,7 @@ async function main() {
             dekText.length >= 40 && dekText.length <= 300 ? dekText : plainText;
 
           const readMinutes = Math.max(1, Math.round(wordCount / WORDS_PER_MINUTE));
-          const publishedRaw = item.pubDate || item.published || item.updated || generatedAt;
+          const publishedRaw = item.publishedAt || generatedAt;
           const publishedAt = Number.isNaN(Date.parse(publishedRaw))
             ? generatedAt
             : new Date(publishedRaw).toISOString();
@@ -566,7 +551,7 @@ async function main() {
             sourceId: feed.id,
             sourceName: feed.name,
             title,
-            byline: byline || extractText(item["dc:creator"]) || extractText(item.author?.name) || "",
+            byline: byline || item.byline || "",
             publishedAt,
             url: link,
             excerpt:

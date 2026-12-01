@@ -1,0 +1,49 @@
+{
+  "version": "https://jsonfeed.org/version/1.1",
+  "title": "The Coastal Courier",
+  "home_page_url": "https://courier.example.org/",
+  "feed_url": "https://courier.example.org/feed.json",
+  "_preflight": {
+    "sourceName": "The Coastal Courier"
+  },
+  "items": [
+    {
+      "id": "https://courier.example.org/dispatches/harbour-lights",
+      "url": "https://courier.example.org/dispatches/harbour-lights",
+      "title": "The harbour lights that guided a generation home",
+      "summary": "For forty years the lamp at the end of the pier was kept by one family.",
+      "content_html": "<p>Every evening at seven, Nell Marchetti climbed the ninety-two steps of the Harbour Point light and lit a lamp that had already been obsolete for eleven years.</p><p>The keepers' logs, donated to the county archive in 2019, record the weather, the ships and, more often than not, the visitors who came up the stairs for the view.</p>",
+      "image": "https://courier.example.org/assets/harbour-lights.jpg",
+      "date_published": "2026-11-28T07:15:00.000Z",
+      "authors": [{ "name": "Ada Whitlock" }],
+      "_preflight": {
+        "dek": "A family kept a decommissioned lighthouse burning long after the coast guard stopped asking them to."
+      }
+    },
+    {
+      "id": "courier-notes-2",
+      "url": "https://courier.example.org/notes/a-quieter-ferry",
+      "external_url": "https://ferry.example.net/timetables/winter",
+      "title": "A quieter ferry timetable for the winter crossing",
+      "summary": "Two sailings a day instead of four, and a cabin that stays warm.",
+      "content_text": "The winter timetable drops to two crossings a day, one at dawn and one at dusk.\n\nPassengers should book a cabin, because the crossing is now long enough to sleep through.\n\nTickets bought before November keep their price.",
+      "date_published": "2026-11-26T18:40:00.000Z",
+      "author": { "name": "Jonah Reyes" }
+    },
+    {
+      "id": "courier-notes-3",
+      "url": "https://courier.example.org/notes/the-last-shipwright",
+      "title": "The last shipwright on the eastern quay",
+      "summary": "",
+      "content_html": "<p>There is one workshop left on the eastern quay, and inside it a man who has been bending oak into hulls since he was fifteen.</p><p>He is training two apprentices, both of whom came to boats from software.</p><figure><img src=\"/assets/quay.jpg\" alt=\"A workshop at the end of the quay\" /></figure>",
+      "date_published": "2026-11-21T09:05:00.000Z",
+      "authors": [{ "name": "Ada Whitlock" }, { "name": "The Coastal Courier" }],
+      "attachments": [
+        {
+          "url": "https://courier.example.org/assets/quay-hero.jpg",
+          "mime_type": "image/jpeg"
+        }
+      ]
+    }
+  ]
+}

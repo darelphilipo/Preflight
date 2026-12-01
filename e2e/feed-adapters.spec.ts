@@ -1,0 +1,332 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { expect, test } from "@playwright/test";
+import {
+  ADAPTER_TYPES,
+  DEFAULT_ADAPTER_TYPE,
+  acceptHeaderForType,
+  parseAdaptedFeed,
+  resolveAdapterType,
+} from "../scripts/adapters/index.mjs";
+import {
+  FeedParseError,
+  createRawItem,
+  normalizeTitle,
+  safeExternalUrl,
+  textToParagraphs,
+  toIsoDate,
+} from "../scripts/adapters/lib.mjs";
+import { extractRssItems, parseRssFeed } from "../scripts/adapters/rss.mjs";
+import { isJsonFeed, parseJsonFeed } from "../scripts/adapters/jsonfeed.mjs";
+
+/**
+ * T11a — the source-adapter layer.
+ *
+ * Every case here is pure: adapters take a string (or a parsed object) and
+ * return `RawItem[]`. No network, no filesystem writes, no build. That is what
+ * makes a partner contract provable in the coding loop — the same reason
+ * `scripts/gallery.mjs` and `scripts/curiosity.mjs` are pure.
+ */
+
+const ROOT = process.cwd();
+const FIXTURE = path.join(ROOT, "scripts", "fixtures", "sample-jsonfeed.json");
+
+const LONG_BODY =
+  "<p>" +
+  "The harbour wall was built in eighteen twelve and has been rebuilt twice, each time by the same family of masons, " +
+  "whose mark is still cut into the stone above the third arch where the tide reaches it." +
+  "</p>";
+
+const RSS_FIXTURE = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>The Coastal Courier</title>
+    <item>
+      <title>Alaska&#039;s last lighthouse keeper</title>
+      <link>https://courier.example.org/dispatches/alaska</link>
+      <description>&lt;p&gt;A lead that the feed repeats.&lt;/p&gt;</description>
+      <content:encoded><![CDATA[${LONG_BODY}]]></content:encoded>
+      <dc:creator>Ada Whitlock</dc:creator>
+      <pubDate>Sat, 28 Nov 2026 07:15:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>   A second   story  </title>
+      <link>https://courier.example.org/dispatches/second</link>
+      <description>Only a description, no full body.</description>
+      <pubDate>not a real date</pubDate>
+    </item>
+    <item>
+      <title>A story with no usable link</title>
+      <link>javascript:alert(1)</link>
+      <description>Hostile link.</description>
+    </item>
+    <item>
+      <link>https://courier.example.org/dispatches/untitled</link>
+      <description>A story with no headline at all.</description>
+    </item>
+  </channel>
+</rss>`;
+
+const ATOM_FIXTURE = `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>The Coastal Courier</title>
+  <entry>
+    <title>Winter crossings</title>
+    <link rel="alternate" href="https://courier.example.org/notes/winter" />
+    <summary>Two sailings a day.</summary>
+    <content type="html">&lt;p&gt;The winter timetable drops to two crossings.&lt;/p&gt;</content>
+    <author><name>Jonah Reyes</name></author>
+    <published>2026-11-26T18:40:00.000Z</published>
+  </entry>
+</feed>`;
+
+const RDF_FIXTURE = `<?xml version="1.0" encoding="UTF-8"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/">
+  <channel><title>DW News</title></channel>
+  <item>
+    <title>Quay reopened</title>
+    <link>https://dw.example.org/quay-reopened</link>
+    <description>The quay reopened after the storm.</description>
+  </item>
+</rdf:RDF>`;
+
+const XKCD_FIXTURE = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><item>
+  <title>Lighthouse</title>
+  <link>https://xkcd.example.org/3012/</link>
+  <description>&lt;img src="https://xkcd.example.org/comics/lighthouse.png" title="The keeper's log is 90% weather." /&gt;</description>
+  <pubDate>Mon, 30 Nov 2026 05:00:00 GMT</pubDate>
+</item></channel></rss>`;
+
+test.describe("T11a source adapters", () => {
+  test("the RSS adapter keeps the builder's exact normalisation contract", () => {
+    const items = parseRssFeed(RSS_FIXTURE, { maxItems: 10 });
+
+    // The hostile `javascript:` link and the headline-less item never reach a
+    // flight: `usableRawItems()` drops them inside the adapter.
+    expect(items).toHaveLength(2);
+
+    const [first, second] = items;
+    // Entities decoded up-front (the P0 double-decode fix) and re-collapsed.
+    expect(first.title).toBe("Alaska's last lighthouse keeper");
+    expect(first.url).toBe("https://courier.example.org/dispatches/alaska");
+    // `content:encoded` wins over `description`, and the dek is kept apart so
+    // the builder can prefer a short subtitle over paragraph 1.
+    expect(first.html).toContain(LONG_BODY.slice(3, 40));
+    expect(first.summary).toContain("A lead that the feed repeats.");
+    expect(first.html).not.toContain("A lead that the feed repeats.");
+    expect(first.byline).toBe("Ada Whitlock");
+    expect(first.publishedAt).toBe("2026-11-28T07:15:00.000Z");
+
+    // Whitespace collapses; a description-only item still yields a body; a
+    // garbage date becomes "" (never a `NaN` that scrambles newest-first order).
+    expect(second.title).toBe("A second story");
+    expect(second.html).toBe("Only a description, no full body.");
+    expect(second.publishedAt).toBe("");
+    expect(second.byline).toBe("");
+  });
+
+  test("the RSS adapter reads Atom alternates, RDF feeds and comic captions", () => {
+    const atom = parseRssFeed(ATOM_FIXTURE);
+    expect(atom).toHaveLength(1);
+    // Atom keeps the story URL in `<link rel="alternate" href="…"/>`.
+    expect(atom[0].url).toBe("https://courier.example.org/notes/winter");
+    expect(atom[0].byline).toBe("Jonah Reyes");
+    expect(atom[0].summary).toBe("Two sailings a day.");
+    expect(atom[0].publishedAt).toBe("2026-11-26T18:40:00.000Z");
+
+    // RSS 1.0 / RDF is how Deutsche Welle publishes; the old inline parser
+    // looked only at `rss.channel.item` and shipped nothing for it.
+    const rdf = parseRssFeed(RDF_FIXTURE);
+    expect(rdf).toHaveLength(1);
+    expect(rdf[0].title).toBe("Quay reopened");
+    expect(rdf[0].url).toBe("https://dw.example.org/quay-reopened");
+
+    // xkcd puts the joke in the image's `title`, so the adapter surfaces it for
+    // the builder's `.xkcd-caption` paragraph.
+    const comic = parseRssFeed(XKCD_FIXTURE);
+    expect(comic).toHaveLength(1);
+    expect(comic[0].titleAttribute).toBe("The keeper's log is 90% weather.");
+
+    expect(extractRssItems({ rss: { channel: { item: [] } } })).toEqual([]);
+    expect(extractRssItems({ feed: { entry: [{ title: "one" }] } })).toHaveLength(1);
+  });
+
+  test("the JSON Feed 1.1 adapter normalises the shipped partner fixture", async () => {
+    const document = JSON.parse(await fs.readFile(FIXTURE, "utf-8"));
+    expect(isJsonFeed(document)).toBe(true);
+
+    const items = parseJsonFeed(document);
+    expect(items).toHaveLength(3);
+
+    const [harbour, ferry, shipwright] = items;
+    expect(harbour.title).toBe("The harbour lights that guided a generation home");
+    expect(harbour.url).toBe("https://courier.example.org/dispatches/harbour-lights");
+    // `_preflight.dek` is the card subtitle; the body is untouched.
+    expect(harbour.summary).toContain("decommissioned lighthouse");
+    expect(harbour.html).toContain("<p>Every evening at seven");
+    expect(harbour.byline).toBe("Ada Whitlock");
+    expect(harbour.publishedAt).toBe("2026-11-28T07:15:00.000Z");
+    // `_preflight.heroImage` / `image` resolve against the feed's base URL.
+    expect(harbour.imageUrl).toBe("https://courier.example.org/assets/harbour-lights.jpg");
+
+    // `external_url` survives as its own field, and a text body becomes paragraphs.
+    expect(ferry.url).toBe("https://courier.example.org/notes/a-quieter-ferry");
+    expect(ferry.externalUrl).toBe("https://ferry.example.net/timetables/winter");
+    expect(ferry.html.match(/<p>/g)).toHaveLength(3);
+    expect(ferry.html).toContain("book a cabin");
+    expect(ferry.byline).toBe("Jonah Reyes");
+
+    // A relative in-body image is not promoted to a hero; the image attachment
+    // is, because it is the publisher's explicit declaration.
+    expect(shipwright.imageUrl).toBe("https://courier.example.org/assets/quay-hero.jpg");
+    expect(shipwright.titleAttribute).toBe("A workshop at the end of the quay");
+  });
+
+  test("malformed payloads fail loudly instead of shipping an empty chapter", async () => {
+    // A captive portal answers `200 text/html`; that must never read as "0 stories".
+    expect(() => parseAdaptedFeed("jsonfeed", "<html>Sign in to the airport Wi-Fi</html>")).toThrow(
+      FeedParseError
+    );
+    expect(() => parseAdaptedFeed("jsonfeed", "<html>…</html>")).toThrow(/not JSON/i);
+
+    for (const payload of [
+      {},
+      { version: "https://example.com/feed", items: [] },
+      { version: "https://jsonfeed.org/version/1.1" },
+      null,
+      [],
+    ]) {
+      expect(isJsonFeed(payload)).toBe(false);
+      expect(() => parseJsonFeed(payload)).toThrow(FeedParseError);
+    }
+
+    // An empty body never becomes an empty-but-valid feed.
+    expect(() => parseAdaptedFeed("rss", "")).toThrow(/empty response/i);
+
+    // The error carries a stable code so a partner can act on it.
+    try {
+      parseJsonFeed({ version: "nope", items: [] });
+      throw new Error("should have thrown");
+    } catch (error) {
+      expect(error).toBeInstanceOf(FeedParseError);
+      expect((error as FeedParseError).code).toBe("invalid-jsonfeed");
+    }
+
+    // A valid document with zero usable items is legal and simply returns [].
+    expect(parseJsonFeed({ version: "https://jsonfeed.org/version/1.1", items: [] })).toEqual([]);
+    expect(
+      parseJsonFeed({
+        version: "https://jsonfeed.org/version/1.1",
+        items: [{ id: "x", title: "No URL anywhere" }],
+      })
+    ).toEqual([]);
+
+    // The fixture on disk stays parseable (T11b's CLI reuses it).
+    const fixture = JSON.parse(await fs.readFile(FIXTURE, "utf-8"));
+    expect(() => parseAdaptedFeed("jsonfeed", JSON.stringify(fixture))).not.toThrow();
+  });
+
+  test("the registry routes by `type`, defaults to rss, and refuses typos", () => {
+    expect(DEFAULT_ADAPTER_TYPE).toBe("rss");
+    expect(ADAPTER_TYPES).toEqual(["rss", "jsonfeed"]);
+
+    // Omitting `type` must keep every existing source in `feeds.json` working.
+    expect(resolveAdapterType(undefined)).toBe("rss");
+    expect(resolveAdapterType("")).toBe("rss");
+    expect(resolveAdapterType(null)).toBe("rss");
+    expect(resolveAdapterType("  JSONFEED  ")).toBe("jsonfeed");
+    expect(resolveAdapterType("rss")).toBe("rss");
+
+    // A typo'd type is loud, and the message names the supported types.
+    expect(() => resolveAdapterType("atom")).toThrow(FeedParseError);
+    expect(() => resolveAdapterType("atom")).toThrow(/Supported types: rss, jsonfeed/);
+
+    expect(acceptHeaderForType("jsonfeed")).toContain("application/feed+json");
+    expect(acceptHeaderForType(undefined)).toContain("application/rss+xml");
+
+    // One entry point, one shape: both adapters answer with RawItems.
+    const fromRss = parseAdaptedFeed("rss", RSS_FIXTURE);
+    const fromJson = parseAdaptedFeed("jsonfeed", JSON.stringify(fixtureDocument()));
+    const shape = [
+      "title",
+      "url",
+      "html",
+      "summary",
+      "byline",
+      "publishedAt",
+      "imageUrl",
+      "titleAttribute",
+      "externalUrl",
+    ];
+    expect(Object.keys(fromRss[0]).sort()).toEqual([...shape].sort());
+    expect(Object.keys(fromJson[0]).sort()).toEqual([...shape].sort());
+  });
+
+  test("`build-feeds.mjs` routes every source through the adapter registry", async () => {
+    const builder = await fs.readFile(path.join(ROOT, "scripts", "build-feeds.mjs"), "utf-8");
+
+    // The old inline parser is gone: a future edit cannot quietly bypass the
+    // adapters and leave one source on a second content model.
+    expect(builder).not.toContain("XMLParser");
+    expect(builder).not.toContain("xmlParser.parse");
+    expect(builder).toContain('from "./adapters/index.mjs"');
+    expect(builder).toContain("resolveAdapterType(feed.type)");
+    expect(builder).toContain("parseAdaptedFeed(adapterType, body");
+    expect(builder).toContain("acceptHeaderForType(adapterType)");
+
+    // The shared pipeline still runs *after* the adapter for every source.
+    expect(builder).toContain("cleanArticleHtml(extractedHtml, link, dekText)");
+    expect(builder).toContain("await localizeImages(");
+  });
+
+  test("RawItem helpers never let a hostile or empty value through", () => {
+    // Only absolute http(s) survives — a `javascript:` story link is dropped.
+    expect(safeExternalUrl("javascript:alert(1)")).toBe("");
+    expect(safeExternalUrl("data:text/html,hi")).toBe("");
+    expect(safeExternalUrl("/relative/story", "https://courier.example.org/")).toBe(
+      "https://courier.example.org/relative/story"
+    );
+    expect(safeExternalUrl("nonsense")).toBe("");
+
+    expect(normalizeTitle("  Alaska&#039;s   coast  ")).toBe("Alaska's coast");
+    expect(normalizeTitle(null)).toBe("");
+    expect(toIsoDate("Sat, 28 Nov 2026 07:15:00 GMT")).toBe("2026-11-28T07:15:00.000Z");
+    expect(toIsoDate("not a date")).toBe("");
+    expect(toIsoDate(undefined)).toBe("");
+
+    // Plain text bodies keep their paragraph breaks and are escaped.
+    expect(textToParagraphs("One <b>line</b>.\n\nTwo.")).toBe(
+      "<p>One &lt;b&gt;line&lt;/b&gt;.</p><p>Two.</p>"
+    );
+
+    const item = createRawItem({
+      title: "  A   title ",
+      url: "javascript:void(0)",
+      imageUrl: "javascript:void(0)",
+      publishedAt: "yesterday",
+    });
+    expect(item.title).toBe("A title");
+    expect(item.url).toBe("");
+    expect(item.imageUrl).toBeNull();
+    expect(item.publishedAt).toBe("");
+    expect(item.html).toBe("");
+  });
+});
+
+/** The fixture as an object, for the routing case (no async needed there). */
+function fixtureDocument() {
+  return {
+    version: "https://jsonfeed.org/version/1.1",
+    title: "Inline",
+    items: [
+      {
+        id: "1",
+        url: "https://courier.example.org/one",
+        title: "One story",
+        content_html: LONG_BODY,
+        date_published: "2026-11-28T07:15:00.000Z",
+      },
+    ],
+  };
+}
