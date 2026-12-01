@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       task_hint:
-        description: "Optional specific task ID or instruction (e.g. T2a)"
+        description: "Optional specific task ID or instruction (e.g. T15a)"
         required: false
         default: ""
 
@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       pushed: ${{ steps.verify.outputs.pushed }}
-    timeout-minutes: 35
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -43,13 +43,24 @@ jobs:
           npm ci || npm install
           npm install -g @opencode/cli@latest
 
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
       - name: Install Playwright Chromium (if configured)
         run: |
           if [ -f playwright.config.ts ] || [ -f playwright.config.js ] || grep -q '"@playwright/test"' package.json; then
-            npx playwright install --with-deps chromium
+            if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then
+              npx playwright install --with-deps chromium
+            else
+              npx playwright install-deps chromium
+            fi
           fi
 
-      - name: Run OpenCode Autonomous Chunk (Soft-Capped at 18m)
+      - name: Run OpenCode Autonomous Chunk (Soft-Capped at 25m)
         id: opencode
         env:
           OPENCODE_KEY: ${{ secrets.OPENCODE_KEY }}
@@ -58,10 +69,12 @@ jobs:
           START_EPOCH=$(date +%s)
           echo "start_epoch=$START_EPOCH" >> "$GITHUB_OUTPUT"
 
-          PROMPT="Follow AGENTS.md strictly. Step 0: Audit git log, src/, e2e/, CONTEXT.md, and TASKS.md so you never duplicate finished work; reprioritize if needed. Step 1: Resume any In Progress task or pick ONE small completable chunk from Queue (or follow this hint if non-empty: '${TASK_HINT}'). If a task is too big for one 15-minute run, split it in TASKS.md and complete only the first sub-task. Step 2: Implement it cleanly, emit anonymous analytics via src/lib/analytics.ts when applicable, and add/update Playwright regression tests for BOTH mobile (390x844) and desktop (1280x800). Step 3: Run npm run build and (if playwright.config.ts exists) npm run test:e2e. Step 4: If nearing time cap, leave code compiling cleanly and move the task to In Progress with exact Handoff notes. Step 5: Update CONTEXT.md (key decisions, incremental builds, gotchas) and README.md ('What Preflight Does') if user-facing features changed."
+          PROMPT="Follow AGENTS.md strictly. Step 0: Audit git log, src/, e2e/, CONTEXT.md, and TASKS.md so you never duplicate finished work; reprioritize if needed. Step 1: Resume any In Progress task or pick ONE small completable chunk from Queue (or follow this hint if non-empty: '${TASK_HINT}'). If a task is too big for one 22-minute run, split it in TASKS.md and complete only the first sub-task. Step 2: Implement it cleanly, emit anonymous analytics via src/lib/analytics.ts when applicable, and add/update Playwright regression tests for BOTH mobile (390x844) and desktop (1280x800). Step 3: Run npm run build and ONLY the targeted Playwright spec(s) you added or edited (e.g. npx playwright test e2e/<spec>.spec.ts). Do NOT run the full npm run test:e2e suite inside this coding loop because CI's post-run Verify step runs the full regression suite once before pushing to main. Step 4: If nearing time cap, leave code compiling cleanly and move the task to In Progress with exact Handoff notes. Step 5: Update CONTEXT.md (key decisions, incremental builds, gotchas) and README.md ('What Preflight Does') if user-facing features changed."
 
           set +e
-          timeout --signal=INT --kill-after=60s 18m             opencode run --model opencode/deepseek-v4.1-flash-free "$PROMPT"             2>&1 | tee /tmp/opencode-run.log
+          timeout --signal=INT --kill-after=60s 25m \
+            opencode run --model opencode/deepseek-v4.1-flash-free "$PROMPT" \
+            2>&1 | tee /tmp/opencode-run.log
           EXIT_CODE=${PIPESTATUS[0]}
           set -e
 
@@ -94,6 +107,23 @@ jobs:
         run: |
           git config user.name "opencode-autopilot[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Always protect workflows from accidental edits
+          git checkout -- .github/workflows/ 2>/dev/null || true
+          git clean -fd .github/workflows/ 2>/dev/null || true
+
+          # Pre-verify safety snapshot to wip/opencode-checkpoint so dev work is never lost
+          PRE_CHANGED=$(git status --porcelain | wc -l | tr -d ' ')
+          SNAPSHOT_PUSHED="no"
+          if [ "$PRE_CHANGED" -gt 0 ]; then
+            git add -A
+            git commit -m "wip(opencode): pre-verify snapshot run #${{ github.run_number }} (${RUN_DURATION})"
+            if git push -f origin HEAD:wip/opencode-checkpoint; then
+              SNAPSHOT_PUSHED="yes"
+              echo "Saved pre-verify snapshot to wip/opencode-checkpoint"
+            fi
+            git reset --mixed HEAD~1
+          fi
 
           BUILD_STATUS="skip"
           E2E_STATUS="skip"
@@ -146,11 +176,14 @@ jobs:
 
           if [ "$OUTCOME" = "main" ]; then
             git checkout -- .github/workflows/ 2>/dev/null || true
-          git clean -fd .github/workflows/ 2>/dev/null || true
-          git add -A
+            git clean -fd .github/workflows/ 2>/dev/null || true
+            git add -A
             git commit -m "feat(opencode): autonomous run #${{ github.run_number }} (${RUN_DURATION})"
             if git pull --rebase origin main && git push origin main; then
               echo "Pushed cleanly to main"
+              if [ "$SNAPSHOT_PUSHED" = "yes" ]; then
+                git push origin --delete wip/opencode-checkpoint 2>/dev/null || true
+              fi
             else
               git rebase --abort 2>/dev/null || true
               git checkout -B wip/opencode-checkpoint
@@ -162,12 +195,13 @@ jobs:
           elif [ "$OUTCOME" = "checkpoint" ]; then
             git checkout -B wip/opencode-checkpoint
             git checkout -- .github/workflows/ 2>/dev/null || true
-          git clean -fd .github/workflows/ 2>/dev/null || true
-          git add -A
+            git clean -fd .github/workflows/ 2>/dev/null || true
+            git add -A
             git commit -m "wip(opencode): checkpoint run #${{ github.run_number }} (build=${BUILD_STATUS}, e2e=${E2E_STATUS}, timeout=${RUN_TIMED_OUT})"
             git push -f origin wip/opencode-checkpoint
             # Still log telemetry on main so timeout/failure trends are tracked
             git checkout main
+            git pull --rebase origin main 2>/dev/null || true
             git checkout wip/opencode-checkpoint -- RUN_LOG.md
             git add RUN_LOG.md
             git commit -m "chore(telemetry): log autopilot run #${{ github.run_number }}" || true
@@ -177,6 +211,7 @@ jobs:
             git add RUN_LOG.md
             if ! git diff --cached --quiet; then
               git commit -m "chore(telemetry): log no-op run #${{ github.run_number }}"
+              git pull --rebase origin main 2>/dev/null || true
               git push origin main
             fi
           fi
