@@ -3,6 +3,7 @@ import {
   GALLERY_ENTRIES,
   mockCatalog,
   mockGalleryCatalog,
+  mockMasonryGalleryCatalog,
   mockVisualGalleryCatalog,
   packAndOpenMagazine,
   waitForBoardingCard,
@@ -22,10 +23,15 @@ import {
  * T9b/T9d — the back-of-the-magazine photo spread.
  *
  * T9a proves the bytes reach the device; this spec proves the traveller can
- * actually look at them: a snap rail of verified pictures, a full-screen viewer
- * with caption/credit and (only while online) the source page, the flight's
- * memes and comics merged in beside the Wikimedia photos, and no dead section
- * at all when the flight carried nothing visual.
+ * actually look at them: a vertical masonry wall of verified pictures, a
+ * full-screen viewer with caption/credit and (only while online) the source
+ * page, the flight's memes and comics merged in beside the Wikimedia photos,
+ * and no dead section at all when the flight carried nothing visual.
+ *
+ * T9e replaces the old horizontal carousel with that wall, so this file also
+ * proves the two/three-column layout, the natural aspect ratio of every tile
+ * (a panorama, a portrait, a square meme, a tall strip), the collapsed cap and
+ * the **Show all N photos** toggle.
  *
  * Runs on BOTH viewports: `mobile` (390x844) and `desktop` (1280x800).
  */
@@ -40,6 +46,20 @@ async function decoded(page: Parameters<typeof gotoApp>[0], testId: string): Pro
     const image = element as HTMLImageElement;
     return image.complete && image.naturalWidth > 0;
   });
+}
+
+/** Scroll a lazy tile into view and wait until its own bytes have decoded. */
+async function waitForDecodedImage(
+  page: Parameters<typeof gotoApp>[0],
+  testId: string
+): Promise<void> {
+  await page.getByTestId(testId).scrollIntoViewIfNeeded();
+  await expect
+    .poll(() => decoded(page, testId), {
+      message: `${testId} should decode its own bytes`,
+      timeout: 10_000,
+    })
+    .toBe(true);
 }
 
 test.describe("photo gallery spread", () => {
@@ -142,11 +162,12 @@ test.describe("photo gallery spread", () => {
     await waitForBoardingCard(page);
     await packAndOpenMagazine(page);
 
-    // T9d: an empty spread is not a section — no heading, no rail, no dead box.
+    // T9d: an empty spread is not a section — no heading, no grid, no dead box.
     await expect(page.getByTestId("photo-gallery")).toHaveCount(0);
     await expect(page.getByTestId("gallery-empty")).toHaveCount(0);
-    await expect(page.getByTestId("gallery-rail")).toHaveCount(0);
+    await expect(page.getByTestId("gallery-grid")).toHaveCount(0);
     await expect(page.getByTestId("gallery-count")).toHaveCount(0);
+    await expect(page.getByTestId("gallery-expand")).toHaveCount(0);
     await expect(page.getByTestId("gallery-photo-commons-sunset-over-the-baltic-sea")).toHaveCount(0);
 
     // Nothing was opened, so nothing was reported.
@@ -248,6 +269,156 @@ test.describe("photo gallery spread", () => {
       expect(serialized).not.toContain("Cats");
       expect(serialized).not.toContain("lemmy.world");
       expect(serialized).not.toContain("xkcd");
+    }
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("lays the spread out as a vertical masonry wall with natural shapes", async ({
+    page,
+  }, testInfo) => {
+    const errors = watchForErrors(page);
+
+    await mockMasonryGalleryCatalog(page);
+    await gotoApp(page);
+    await waitForVisualBoardingCard(page);
+    await packAndOpenMagazine(page);
+
+    const mobile = testInfo.project.name === "mobile";
+    const collapsedCap = mobile ? 6 : 8;
+
+    await page.getByTestId("photo-gallery").scrollIntoViewIfNeeded();
+    await expect(page.getByTestId("photo-gallery")).toBeVisible();
+    await expect(page.getByTestId("gallery-count")).toHaveText("9 photos");
+
+    // A vertical wall, not a carousel: the grid is the multi-column container
+    // and nothing inside the spread scrolls sideways.
+    const grid = page.getByTestId("gallery-grid");
+    await expect(grid).toBeVisible();
+    const columnCount = await grid.evaluate(
+      (element) => getComputedStyle(element).columnCount
+    );
+    expect(columnCount).toBe(mobile ? "2" : "3");
+
+    const sidewaysScrollers = await page.getByTestId("photo-gallery").evaluate((section) =>
+      Array.from(section.querySelectorAll<HTMLElement>("*")).filter((element) => {
+        const style = getComputedStyle(element);
+        const scrolls = style.overflowX === "auto" || style.overflowX === "scroll";
+        return scrolls && element.scrollWidth > element.clientWidth + 1;
+      }).length
+    );
+    expect(sidewaysScrollers).toBe(0);
+
+    // Two columns on a phone, three on a wide screen — measured from where the
+    // tiles really sit, not from the class name.
+    const columnOffsets = await page.getByTestId("photo-gallery").evaluate((section) => {
+      const offsets = new Set<number>();
+      for (const tile of Array.from(
+        section.querySelectorAll<HTMLElement>('[data-testid^="gallery-photo-"]')
+      )) {
+        offsets.add(Math.round(tile.getBoundingClientRect().left * 10) / 10);
+      }
+      return Array.from(offsets).sort((a, b) => a - b);
+    });
+    expect(columnOffsets).toHaveLength(mobile ? 2 : 3);
+
+    // Collapsed: the tail of the spread is simply not in the DOM yet.
+    await expect(
+      page.locator('[data-testid^="gallery-photo-"]')
+    ).toHaveCount(collapsedCap);
+    await expect(page.getByTestId("gallery-photo-visual-breaks-1")).toHaveCount(0);
+    const toggle = page.getByTestId("gallery-expand");
+    await expect(toggle).toHaveText("Show all 9 photos");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    await toggle.scrollIntoViewIfNeeded();
+    const toggleBox = await toggle.boundingBox();
+    expect(toggleBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await toggle.click();
+
+    // Expanded: every picture is on the wall, in one tap, both ways.
+    await expect(page.locator('[data-testid^="gallery-photo-"]')).toHaveCount(9);
+    await expect(toggle).toHaveText("Show fewer");
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const expandedEvent = await waitForAnalyticsEvent(page, "gallery_expanded");
+    expect(expandedEvent.props).toMatchObject({ expanded: true, photos: 9, shown: 9 });
+
+    // Every tile keeps its own natural aspect ratio — no forced landscape crop.
+    for (const [id, ratio] of [
+      ["masonry-panorama-coast", 640 / 300],
+      ["masonry-portrait-lighthouse", 300 / 450],
+      ["masonry-square-window", 420 / 420],
+      ["masonry-panorama-runway", 640 / 200],
+      ["visual-visuals-1", 400 / 400],
+      ["visual-visuals-2", 480 / 160],
+    ] as const) {
+      await waitForDecodedImage(page, `gallery-thumb-${id}`);
+      const measured = await page.getByTestId(`gallery-thumb-${id}`).evaluate((element) => {
+        const image = element as HTMLImageElement;
+        const rect = image.getBoundingClientRect();
+        return {
+          ratio: image.naturalWidth / image.naturalHeight,
+          boxRatio: rect.width / rect.height,
+          height: rect.height,
+        };
+      });
+      expect(measured.ratio).toBeCloseTo(ratio, 1);
+      expect(measured.boxRatio).toBeCloseTo(ratio, 1);
+    }
+
+    // A meme brings its own source, so the tile credits Lemmy, not Wikimedia.
+    await expect(page.getByTestId("gallery-photo-visual-visuals-1")).toContainText(
+      "Lemmy Memes · 30 Nov 2026"
+    );
+
+    // Only an ultra-tall strip is capped (and the lightbox still shows it whole).
+    await waitForDecodedImage(page, "gallery-thumb-visual-breaks-1");
+    const strip = await page.getByTestId("gallery-thumb-visual-breaks-1").evaluate(
+      (element) => {
+        const image = element as HTMLImageElement;
+        const rect = image.getBoundingClientRect();
+        return {
+          ratio: image.naturalWidth / image.naturalHeight,
+          boxRatio: rect.width / rect.height,
+          height: rect.height,
+        };
+      }
+    );
+    expect(strip.ratio).toBeCloseTo(300 / 900, 1);
+    expect(strip.height).toBeLessThanOrEqual(421);
+    expect(strip.boxRatio).toBeGreaterThan(strip.ratio);
+
+    // The lightbox still walks the *whole* photo set from the first tile.
+    await page.getByTestId("gallery-photo-masonry-panorama-coast").click();
+    await expect(page.getByTestId("gallery-position")).toHaveText("1 of 9");
+    await expect(page.getByTestId("gallery-prev")).toBeDisabled();
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByTestId("gallery-position")).toHaveText("2 of 9");
+    await page.keyboard.press("ArrowLeft");
+    await expect(page.getByTestId("gallery-position")).toHaveText("1 of 9");
+    await page.getByTestId("gallery-close").click();
+    await expect(page.getByTestId("gallery-viewer")).toHaveCount(0);
+
+    // Collapsing puts the wall back the way it was — no hidden state left over.
+    await toggle.click();
+    await expect(page.locator('[data-testid^="gallery-photo-"]')).toHaveCount(collapsedCap);
+    await expect(toggle).toHaveText("Show all 9 photos");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    const collapsedEvent = await waitForAnalyticsEvent(page, "gallery_expanded");
+    expect(collapsedEvent.props).toMatchObject({
+      expanded: false,
+      photos: 9,
+      shown: collapsedCap,
+    });
+
+    // Counts only: the toggle never reports a title, a source or an image path.
+    const rows = (await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? [];
+    for (const row of rows.filter((entry) => entry.name === "gallery_expanded")) {
+      const serialized = JSON.stringify(row.props ?? {});
+      expect(serialized).not.toContain("masonry");
+      expect(serialized).not.toContain("Lighthouse");
+      expect(serialized).not.toContain("lemmy");
     }
 
     await expectNoHorizontalOverflow(page);

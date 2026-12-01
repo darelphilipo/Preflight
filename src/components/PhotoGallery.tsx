@@ -4,7 +4,6 @@ import { trackEvent } from "../lib/analytics";
 import { resolveCatalogUrl } from "../lib/flightPacker";
 import {
   formatGalleryDate,
-  galleryAspectRatio,
   galleryCaption,
   galleryCredit,
   type GalleryEntry,
@@ -12,12 +11,53 @@ import {
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 
 /**
+ * T9e — how many tiles the collapsed spread shows before asking.
+ *
+ * A phone gets two columns, so six tiles is three calm rows; a wide screen gets
+ * three columns and eight tiles. The spread is a bonus at the back of the
+ * magazine, not a second story list, so it never opens at full height.
+ */
+const COLLAPSED_TILES_MOBILE = 6;
+const COLLAPSED_TILES_DESKTOP = 8;
+
+/** The breakpoint `columns-2 md:columns-3` switches on. */
+const WIDE_QUERY = "(min-width: 768px)";
+
+/** `matchMedia` as a subscription, so a rotation re-caps the collapsed spread. */
+function useWideViewport(): boolean {
+  const [wide, setWide] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia(WIDE_QUERY).matches
+      : false
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+
+    const query = window.matchMedia(WIDE_QUERY);
+    const onChange = () => setWide(query.matches);
+
+    onChange();
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+
+  return wide;
+}
+
+/**
  * T9b — the back of the magazine.
  *
  * The packer (T9a) only records gallery photos whose WebP bytes really reached
- * Cache Storage, so this spread can render the *same* rail in airplane mode: a
- * horizontal, snap-scrolling strip of freely licensed Wikimedia Commons
- * photographs with a calm full-screen viewer behind each tap.
+ * Cache Storage, so this spread can render the *same* grid in airplane mode: a
+ * vertical masonry wall of freely licensed Wikimedia Commons photographs with a
+ * calm full-screen viewer behind each tap.
+ *
+ * T9e — the wall replaces the old horizontal rail: two columns on a phone and
+ * three on a wide screen, every tile at its own natural aspect ratio (so a
+ * panorama, a portrait and a square meme never share a forced landscape crop),
+ * only ultra-tall strips capped, and a quiet **Show all N photos** toggle for a
+ * flight that carried more than the collapsed cap.
  *
  * T9d — the rail is the *combined* back of the magazine: the Wikimedia photos
  * arrive first, then the flight's packed memes and comics (already mapped to
@@ -31,6 +71,8 @@ import { useOnlineStatus } from "../lib/useOnlineStatus";
  */
 export default function PhotoGallery({ photos }: { photos: GalleryEntry[] }) {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const wide = useWideViewport();
   const online = useOnlineStatus();
   const viewerRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
@@ -38,6 +80,12 @@ export default function PhotoGallery({ photos }: { photos: GalleryEntry[] }) {
   // "Opened" describes the spread, not every photo: one tap on the first photo
   // is the moment the traveller chose to look, and later taps are navigation.
   const reportedOpen = useRef(false);
+
+  // A wide screen has one more column, so it can hold a couple more tiles before
+  // the spread asks to be expanded.
+  const collapsedCap = wide ? COLLAPSED_TILES_DESKTOP : COLLAPSED_TILES_MOBILE;
+  const needsExpand = photos.length > collapsedCap;
+  const visible = expanded || !needsExpand ? photos : photos.slice(0, collapsedCap);
 
   // Counts only, so the event can say how much of the spread was editorial
   // photography versus the flight's memes/comics without naming a source.
@@ -48,6 +96,19 @@ export default function PhotoGallery({ photos }: { photos: GalleryEntry[] }) {
   const visualsCount = photos.length - wikimediaCount;
 
   const preview = openIndex === null ? null : (photos[openIndex] ?? null);
+
+  // Counts only: how many pictures the flight carried and how many are showing.
+  const toggleExpanded = useCallback(() => {
+    setExpanded((current) => {
+      const next = !current;
+      void trackEvent("gallery_expanded", {
+        expanded: next,
+        photos: photos.length,
+        shown: next ? photos.length : Math.min(photos.length, collapsedCap),
+      });
+      return next;
+    });
+  }, [photos.length, collapsedCap]);
 
   const openPhoto = useCallback(
     (index: number) => {
@@ -157,42 +218,60 @@ export default function PhotoGallery({ photos }: { photos: GalleryEntry[] }) {
         </p>
       </div>
 
-      <ul
-        data-testid="gallery-rail"
-        className="-mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        {photos.map((entry, index) => (
-          <li key={entry.id} className="shrink-0 snap-start">
+      <div data-testid="gallery-grid" className="columns-2 gap-x-3 md:columns-3">
+        {visible.map((entry, index) => (
+          <div key={entry.id} className="mb-3 break-inside-avoid">
             <button
               type="button"
               data-testid={`gallery-photo-${entry.id}`}
               aria-label={`Open photo: ${entry.title}`}
               onClick={() => openPhoto(index)}
-              className="group block w-[15rem] text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent sm:w-[17rem]"
+              className="group block w-full text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
             >
-              <span
-                className="block overflow-hidden rounded-xl border border-line bg-surface-2"
-                style={{ aspectRatio: String(galleryAspectRatio(entry)) }}
-              >
+              <span className="block overflow-hidden rounded-xl border border-line bg-surface-2">
                 <img
                   src={resolveCatalogUrl(entry.src)}
                   alt=""
                   data-testid={`gallery-thumb-${entry.id}`}
+                  // The declared dimensions reserve the tile before the WebP
+                  // decodes; `h-auto w-full` then trusts the real ratio, so a
+                  // panorama, a portrait and a square meme each keep their own
+                  // shape instead of a forced landscape crop.
+                  width={entry.width}
+                  height={entry.height}
                   decoding="async"
                   loading="lazy"
-                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                  className="block h-auto max-h-[420px] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                 />
               </span>
               <span className="mt-2 block text-[0.62rem] font-semibold uppercase tracking-[0.14em] text-muted">
+                {entry.source?.trim() ? `${entry.source.trim()} · ` : ""}
                 {formatGalleryDate(entry.date)}
               </span>
-              <span className="mt-0.5 block font-serif text-[0.95rem] leading-snug font-semibold underline-offset-4 group-hover:underline">
+              <span className="mt-0.5 line-clamp-2 block font-serif text-[0.95rem] leading-snug font-semibold underline-offset-4 group-hover:underline">
                 {entry.title}
               </span>
             </button>
-          </li>
+          </div>
         ))}
-      </ul>
+      </div>
+
+      {/* T9e — progressive expand: the wall shows a calm first screen of tiles
+          and offers the rest in one tap. Only rendered when there really is
+          more to see, so a two-photo flight never grows a pointless control. */}
+      {needsExpand && (
+        <div className="flex justify-center pt-1">
+          <button
+            type="button"
+            data-testid="gallery-expand"
+            aria-expanded={expanded}
+            onClick={toggleExpanded}
+            className="inline-flex min-h-11 items-center justify-center rounded-full border border-line bg-surface px-4 text-[0.78rem] font-semibold text-ink transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            {expanded ? "Show fewer" : `Show all ${photos.length} photos`}
+          </button>
+        </div>
+      )}
 
       {preview && openIndex !== null && (
         <div

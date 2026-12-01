@@ -1,3 +1,4 @@
+import { deflateSync } from "node:zlib";
 import { expect, type Page } from "@playwright/test";
 
 /**
@@ -374,6 +375,8 @@ export type TestGalleryEntry = {
   width: number;
   height: number;
   bytes: number;
+  /** T9d/T9e — set for a packed meme/comic so the credit never says Wikimedia. */
+  source?: string;
 };
 
 /** Two photos, deliberately different aspect ratios (layout + prune cases). */
@@ -461,6 +464,193 @@ export async function remockGallery(
     route.fulfill({ json: catalogIndexWithGallery(entries) })
   );
   await page.route("**/data/gallery.json", (route) => route.fulfill({ json: galleryPayload(entries) }));
+}
+
+/* -------------------------------------------------------------------------- */
+/*  T9e — a nine-picture spread with real, mixed image dimensions.             */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Write a real, valid truecolour PNG of the requested size.
+ *
+ * The shared `IMAGE_BYTES` is a 1×1 GIF, which is perfect for "did the bytes
+ * reach the cache?" but useless for an aspect-ratio layout: every image would
+ * decode as a square. This generates a solid-colour PNG so a panorama, a
+ * portrait and a square really have different natural dimensions in the
+ * browser — which is what the masonry spec measures.
+ */
+export function pngBytes(width: number, height: number): Buffer {
+  const table = Array.from({ length: 256 }, (_, index) => {
+    let value = index;
+    for (let bit = 0; bit < 8; bit += 1) {
+      value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
+    }
+    return value >>> 0;
+  });
+
+  const crc32 = (buffer: Buffer): number => {
+    let crc = 0xffffffff;
+    for (const byte of buffer) crc = table[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+    return (crc ^ 0xffffffff) >>> 0;
+  };
+
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const typeBytes = Buffer.from(type, "ascii");
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length, 0);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(Buffer.concat([typeBytes, data])), 0);
+    return Buffer.concat([length, typeBytes, data, crc]);
+  };
+
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8; // bit depth
+  header[9] = 2; // truecolour RGB
+
+  // Every row: filter byte 0, then one solid RGB pixel per column.
+  const row = Buffer.alloc(1 + width * 3);
+  for (let x = 0; x < width; x += 1) {
+    row[1 + x * 3] = 196;
+    row[2 + x * 3] = 184;
+    row[3 + x * 3] = 168;
+  }
+  const raw = Buffer.concat(Array.from({ length: height }, () => row));
+
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+/**
+ * Six Wikimedia pictures across every shape the wall has to survive: wide
+ * panoramas, a portrait, a square and a tall strip. The spread reaches nine
+ * pictures because the packed memes/comics chapter adds three more (below), and
+ * `MAX_GALLERY_ENTRIES` is what caps the Wikimedia side.
+ */
+export const MASONRY_GALLERY_ENTRIES: TestGalleryEntry[] = [
+  {
+    id: "masonry-panorama-coast",
+    date: "2026-11-30",
+    title: "A long coastline at low tide",
+    caption: "Wide water, a single fishing boat.",
+    artist: "Jane Doe",
+    credit: "CC BY-SA 4.0",
+    filePage: "https://commons.wikimedia.org/wiki/File:Coastline.jpg",
+    src: "./data/images/masonry-coast.webp",
+    width: 640,
+    height: 300,
+    bytes: 1024,
+  },
+  {
+    id: "masonry-portrait-lighthouse",
+    date: "2026-11-30",
+    title: "Lighthouse in the fog",
+    caption: "A keeper's tower on a cold morning.",
+    artist: "Sam Rivera",
+    credit: "CC BY 4.0",
+    filePage: "https://commons.wikimedia.org/wiki/File:Lighthouse.jpg",
+    src: "./data/images/masonry-lighthouse.webp",
+    width: 300,
+    height: 450,
+    bytes: 1024,
+  },
+  {
+    id: "masonry-square-window",
+    date: "2026-11-29",
+    title: "Square window, square light",
+    caption: "Noon in a quiet hallway.",
+    artist: "Jane Doe",
+    credit: "CC BY-SA 4.0",
+    filePage: "https://commons.wikimedia.org/wiki/File:Window.jpg",
+    src: "./data/images/masonry-window.webp",
+    width: 420,
+    height: 420,
+    bytes: 1024,
+  },
+  {
+    id: "masonry-panorama-runway",
+    date: "2026-11-29",
+    title: "Clouds over the runway",
+    caption: "The last light before boarding.",
+    artist: "Ana Vidal",
+    credit: "CC BY-SA 3.0",
+    filePage: "https://commons.wikimedia.org/wiki/File:Runway.jpg",
+    src: "./data/images/masonry-runway.webp",
+    width: 640,
+    height: 200,
+    bytes: 1024,
+  },
+  {
+    id: "masonry-portrait-train",
+    date: "2026-11-28",
+    title: "Night train through the Alps",
+    caption: "A sleeper crossing the Alps under a clear sky.",
+    artist: "Sam Rivera",
+    credit: "Public domain",
+    filePage: "https://commons.wikimedia.org/wiki/File:Night_train_Alps.jpg",
+    src: "./data/images/masonry-train.webp",
+    width: 360,
+    height: 480,
+    bytes: 1024,
+  },
+  {
+    id: "masonry-strip-waterfall",
+    date: "2026-11-27",
+    title: "A waterfall in one long frame",
+    caption: "Taller than any column can hold.",
+    artist: "Ana Vidal",
+    credit: "CC BY-SA 4.0",
+    filePage: "https://commons.wikimedia.org/wiki/File:Waterfall.jpg",
+    src: "./data/images/masonry-waterfall.webp",
+    width: 300,
+    height: 900,
+    bytes: 1024,
+  },
+];
+
+/**
+ * The real pixel size served for each image the masonry fixture references.
+ *
+ * The gallery photos plus the packed visuals chapter add up to nine pictures;
+ * `visuals-1` is a square meme, `visuals-2` a wide panorama and `breaks-1` a
+ * tall comic strip.
+ */
+const MASONRY_IMAGE_SIZES: Record<string, { width: number; height: number }> = {
+  "masonry-coast.webp": { width: 640, height: 300 },
+  "masonry-lighthouse.webp": { width: 300, height: 450 },
+  "masonry-window.webp": { width: 420, height: 420 },
+  "masonry-runway.webp": { width: 640, height: 200 },
+  "masonry-train.webp": { width: 360, height: 480 },
+  "masonry-waterfall.webp": { width: 300, height: 900 },
+  "visuals-1.webp": { width: 400, height: 400 },
+  "visuals-2.webp": { width: 480, height: 160 },
+  "breaks-1.webp": { width: 300, height: 900 },
+};
+
+/**
+ * Nine pictures — six Wikimedia photos plus the visuals chapter's three packed
+ * memes/comics — served with images whose real dimensions vary.
+ */
+export async function mockMasonryGalleryCatalog(page: Page): Promise<void> {
+  await mockVisualGalleryCatalog(page, MASONRY_GALLERY_ENTRIES);
+
+  // Registered last, so Playwright checks this handler before the shared 1×1
+  // image route and every tile really decodes at its declared shape.
+  await page.route("**/data/images/**", (route) => {
+    const file = new URL(route.request().url()).pathname.split("/").pop() ?? "";
+    const size = MASONRY_IMAGE_SIZES[file] ?? { width: 640, height: 300 };
+
+    return route.fulfill({
+      status: 200,
+      contentType: "image/png",
+      body: pngBytes(size.width, size.height),
+    });
+  });
 }
 
 /* -------------------------------------------------------------------------- */

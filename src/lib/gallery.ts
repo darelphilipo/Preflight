@@ -171,12 +171,6 @@ export function galleryCredit(entry: GalleryEntry): string {
   return parts.join(" · ");
 }
 
-/** Aspect ratio for a stable layout before the WebP has decoded. */
-export function galleryAspectRatio(entry: GalleryEntry): number {
-  if (!entry.width || !entry.height || entry.height <= 0) return 4 / 3;
-  return entry.width / entry.height;
-}
-
 /** The edition's gallery, or an empty list for builds that shipped none. */
 export function galleryFromEdition(gallery: GalleryEntry[] | undefined): GalleryEntry[] {
   return Array.isArray(gallery) ? gallery.slice(0, MAX_GALLERY_ENTRIES) : [];
