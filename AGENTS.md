@@ -35,7 +35,7 @@ You are building **Preflight**, a mobile-first, 100% browser-only offline magazi
 1. Implement the scoped chunk cleanly, reusing existing hooks and components (`src/lib/useOnlineStatus.ts`, `src/components/SavedLibrary.tsx`, etc.).
 2. Instrument key interactions with `trackEvent(...)` from `src/lib/analytics.ts` (once `T2b` is built).
 3. Add or update Playwright E2E regression tests in `e2e/` for **both** mobile (`390x844`) and desktop (`1280x800`).
-4. Run `npm run build` and (once `playwright.config.ts` exists) `npm run test:e2e`.
+4. Run `npm run build` and **only** the targeted Playwright spec(s) you added or touched (`npx playwright test e2e/<spec>.spec.ts`). Do not run the full `npm run test:e2e` suite inside the coding loop; CI runs it once after you finish.
 
 ### Step 3 — Graceful Time-Cap Handoff
 - If you are approaching the run time limit or hit an unresolved blocker:
@@ -53,10 +53,13 @@ You are building **Preflight**, a mobile-first, 100% browser-only offline magazi
 - Whenever a run ships a user-facing capability, update the `## What Preflight Does` section in `README.md` in plain, traveler-friendly language so the README always reflects what the live app actually does today.
 
 ### Step 6 — Close Out Task
-- If `npm run build` and `npm run test:e2e` pass and all acceptance criteria are met, move the task from `In Progress` to `Done` in `TASKS.md` with a 1-line summary.
+- If `npm run build` and your targeted Playwright spec(s) pass and all acceptance criteria are met, move the task from `In Progress` to `Done` in `TASKS.md` with a 1-line summary.
 
 6. **Never edit `.github/workflows/`:** GitHub Actions' `GITHUB_TOKEN` cannot push workflow files—never create or modify files under `.github/workflows/`.
 
 7. **Do not edit `RUN_LOG.md` manually:** CI appends exact duration, timeout, and token telemetry automatically after every run.
 
 8. **Log GitHub Issue fixes in `TASKS.md`:** Whenever fixing a GitHub Issue via `/opencode`, append a concise 1-line `- [x] **Issue #<N>** ...` entry under `## Done` in `TASKS.md` so future Autopilot runs have full visibility.
+### Fast 2-Tier Testing Rule (Avoid 18m Timeouts)
+- **Inside your coding loop:** Run `npm run build` and **only** the targeted Playwright spec(s) you added or touched (for example, `npx playwright test e2e/<your-spec>.spec.ts`).
+- **Do NOT run the full `npm run test:e2e` suite** during the coding loop—CI's post-run Verify step automatically runs the full dual-viewport regression suite once before pushing to `main`.
