@@ -1,8 +1,22 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { BookOpen, Check, Clock3, EyeOff, Highlighter, Search, X } from "lucide-react";
 import ArticleReader, { type StoryPatch } from "./ArticleReader";
 import PhotoGallery from "./PhotoGallery";
 import PuzzleSection from "./PuzzleSection";
+
+// T12b — the sound engine (and its synthesis code) is only paid for when the
+// traveller actually asks to wind down. Workbox still precaches the chunk, so it
+// opens in airplane mode.
+const WindDownMode = lazy(() => import("./WindDownMode"));
 import { getPreference, setPreference } from "../db/preflightDb";
 import { trackEvent } from "../lib/analytics";
 import {
@@ -506,6 +520,9 @@ export default function EditionHome({
   const [searchSettled, setSearchSettled] = useState(false);
   // T5: the story currently open in the zero-chrome reader (null = on the cover).
   const [readingId, setReadingId] = useState<string | null>(null);
+  // T12b: the Wind Down overlay (soundscapes + sleep timer) is its own full-screen
+  // surface, reached from the back of the edition — never a fourth bottom tab.
+  const [windDownOpen, setWindDownOpen] = useState(false);
   const searchInput = useRef<HTMLInputElement | null>(null);
   // The element that opened the reader, so closing it returns focus there.
   const readerTrigger = useRef<HTMLElement | null>(null);
@@ -1213,6 +1230,45 @@ export default function EditionHome({
       <div className="border-t border-line pt-6">
         <PuzzleSection />
       </div>
+
+      {/* T12b — the last page of the arc: reading, then a puzzle, then sleep.
+          A sibling of the colophon branch too, so a finished edition can still
+          wind down. */}
+      <div className="border-t border-line pt-6">
+        <section aria-labelledby="wind-down-heading" className="space-y-2">
+          <p className="eyebrow">Wind down</p>
+          <h2
+            id="wind-down-heading"
+            className="font-serif text-lg font-semibold tracking-tight"
+          >
+            Three sounds for the lights going off.
+          </h2>
+          <p className="text-[0.85rem] leading-relaxed text-muted">
+            Rain, waves or a warm drift, synthesized on this device. A sleep timer fades it out
+            without downloading a thing.
+          </p>
+          <button
+            type="button"
+            data-testid="open-winddown"
+            onClick={() => setWindDownOpen(true)}
+            className="inline-flex min-h-11 items-center rounded-full border border-ink bg-ink px-4 text-[0.75rem] font-semibold text-canvas transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            Wind Down →
+          </button>
+        </section>
+      </div>
+
+      {windDownOpen && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 grid place-items-center bg-black text-[0.75rem] text-[#9aa2ad]">
+              Preparing the cabin…
+            </div>
+          }
+        >
+          <WindDownMode onClose={() => setWindDownOpen(false)} />
+        </Suspense>
+      )}
 
       {readingStory && (
         <ArticleReader

@@ -258,7 +258,42 @@
   }
 }
 
+/* T12b — Wind Down's 4-4-6 breathing halo (inhale 4 s, hold 4 s, exhale 6 s).
+   It is decoration only: the static fallback is handled by the class's
+   `motion-reduce:animate-none` plus the global reduced-motion rule below. */
+@keyframes winddown-breathe {
+  0% {
+    transform: scale(0.82);
+    opacity: 0.32;
+  }
+  28.5% {
+    transform: scale(1.06);
+    opacity: 0.62;
+  }
+  57% {
+    transform: scale(1.06);
+    opacity: 0.62;
+  }
+  100% {
+    transform: scale(0.82);
+    opacity: 0.32;
+  }
+}
+
+.winddown-halo {
+  animation: winddown-breathe 14s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  /* T12b — the breathing halo has a static fallback: an unlayered animation rule
+     would win over Tailwind's layered `motion-reduce:animate-none`, so the rule
+     is restated here rather than trusting the utility alone. */
+  .winddown-halo {
+    animation: none;
+    opacity: 0.45;
+  }
+
   *,
   *::before,
   *::after {
