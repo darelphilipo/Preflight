@@ -13,6 +13,13 @@ _(none — next up is T14a, now narrowed to its genuine remainder)_
 
 ## Queue
 
+### T14-0 — Feature-Flag Puzzles Off (`ENABLE_PUZZLES = false`)
+- **Goal:** Hide the Puzzles section from the live app to keep Preflight focused on its core offline reading experience, while keeping the puzzle code intact for a future v2 revisit.
+- **Feature Flag:** Add `src/lib/features.ts` exporting `export const ENABLE_PUZZLES = false;` and guard the Puzzles section in `EditionHome.tsx` (and any UI/copy references) behind it so Vite tree-shakes puzzle UI out of the production bundle.
+- **Tests:** Gate puzzle UI Playwright specs (`e2e/puzzles.spec.ts`, `e2e/queens-ui.spec.ts`, `e2e/word*.spec.ts`, etc.) behind `ENABLE_PUZZLES` (e.g. `test.skip(!ENABLE_PUZZLES, ...)`) so CI skips hidden UI without deleting tests, and add a targeted assertion verifying the Puzzles section is not rendered on `#edition` at both `390x844` and `1280x800`.
+- **Docs:** Update `README.md` (`What Preflight Does`) and `CONTEXT.md` to note that Puzzles are feature-flagged off for now.
+
+
 ### T14a-b — Word Keyboard Thumb Sizing, Tight Gutters & Pressed State
 - **Goal:** Give the on-screen QWERTY a comfortable thumb height on a 390px phone and a clear pressed state.
 - **Current state (measured in T14a-a's audit):** every key is `min-h-11` (44px) with `gap-1` / `sm:gap-1.5`, so it clears the floor but sits at the bare minimum, and ten keys in the top row are narrow (~27px wide) on a 390px screen.
