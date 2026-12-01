@@ -13,6 +13,30 @@ _(none — next up is T12)_
 
 ## Queue
 
+### T14a — 44px Mobile Touch Targets, Word Keyboard & Chapters Overflow Cue
+- **Goal:** Bring all interactive controls up to the 44x44px mobile touch-target floor and make horizontal chapter overflow obvious.
+- **Touch Targets (`>= 44x44px`):** Expand tap hit areas (via `min-h-[44px] min-w-[44px]`, padding, or full-row clickable wrappers while keeping compact visuals) on:
+  - `#preflight`: top-right 3-way theme switcher, `FLIGHT MOOD` & `TOPICS` chips, `Repack` & inline `Cancel` links, and `Image-lite` / `Simulate offline` toggle rows.
+  - `#edition`: `LENGTH` filter pills (`All`, `Quick <= 5m`, `Deep 10m+`), search `×` clear button, and Photo Lightbox `<`, `>`, `X` circular buttons.
+  - `#article/<id>` & `#saved`: reader `-` / `+` font-size buttons and Saved trash/remove icon buttons.
+- **Chapters Overflow Affordance:** Add a subtle right-edge gradient fade (matching the active theme canvas) on the `#edition` Chapters horizontal strip whenever it overflows.
+- **Word Puzzle Mobile Keys:** Size on-screen QWERTY keys to `46–48px` height with tight horizontal gutters and clear active press feedback on `390x844` mobile.
+- **Tests:** Add a targeted Playwright spec verifying `>= 44px` bounding boxes on these controls and mobile Word keyboard legibility across `390x844` and `1280x800`.
+
+### T14b — Cabin Dim / OLED Accent Unification, WCAG AA Contrast & Gallery Caption Polish
+- **Goal:** Eliminate theme token drift in Cabin Dim / OLED, fix borderline micro-label contrast, and normalize Photo Gallery caption styling.
+- **Unified OLED Accent:** Standardize active/selected states in Cabin Dim / OLED (top-right active theme pill, `Open Edition ->`, selected `6h+` flight-length segment, and active bottom nav tab) onto a single cohesive primary OLED accent token.
+- **WCAG AA Contrast (`>= 4.5:1`):** Brighten Cabin Dim / OLED secondary micro-labels (`OFFLINE EDITION`, `STORAGE CAP`, `MAX READING`, `ACCOUNTS`, and helper/disabled text) on `#000000`/`#0E0E0E`, and verify Light/Sepia muted helper text (`Ready when you are.`, `N of 11 topics selected`) meets `>= 4.5:1` AA.
+- **Photo Gallery Captions:** Normalize text decoration on Photo Gallery card titles so captions never mix underlined and non-underlined styles.
+- **Tests:** Add a targeted Playwright spec verifying computed WCAG AA contrast (`>= 4.5:1`) on OLED/Light/Sepia muted labels and uniform caption styling in Photo Gallery across `390x844` and `1280x800`.
+
+### T14c — Programmatic Accessibility Gate (ARIA Labels, Landmarks & Heading Hierarchy)
+- **Goal:** Ensure full WCAG 2.1 Level A programmatic accessibility across all routes and lock it in with an E2E check.
+- **Icon-Only Buttons:** Audit and ensure every icon-only button across `#preflight`, `#edition`, Photo Lightbox, Puzzles, `#article/<id>`, and `#saved` (`X`, `<`, `>`, trash/remove, theme switcher, reader `-`/`+`, search `×`) has a clear, non-empty `aria-label` (or visually hidden label).
+- **Semantic Structure:** Verify `<header>`, `<main>`, and `<nav>` landmarks exist cleanly without duplicates and heading levels (`h1` -> `h2` -> `h3`) never skip across all main routes.
+- **Tests:** Add a targeted Playwright E2E accessibility spec asserting landmarks, sequential heading hierarchy, keyboard focus visibility, and accessible names on all interactive icon buttons at `390x844` and `1280x800`.
+
+
 - [ ] **T12 — Wind Down & Sleep Mode (`src/components/WindDownMode.tsx`, `src/lib/ambientAudio.ts`)**
   - **Goal:** Complete the in-flight arc (Read -> Puzzle -> Sleep) with a zero-MB, 100% offline ambient soundscape and dim breathing visual.
   - **Scope:** (1) Build `src/lib/ambientAudio.ts` to synthesize three seamless, non-looping soundscapes locally with zero external MP3 downloads: **Cabin Rain** (filtered pink/brown noise), **Ocean Waves** (slow LFO-modulated noise), and **Warm Drift** (soft low-pass chord pad). Render a seamless in-memory WAV Blob into an `<audio loop>` element (with Media Session API metadata) so playback can survive screen lock on mobile browsers, plus optional Screen Wake Lock (`navigator.wakeLock`) on supported devices. (2) Build `src/components/WindDownMode.tsx` as a calm full-screen OLED `#000000` overlay accessible from the Edition / End-of-Edition spread (no extra bottom tab): soundscape selector, Play/Pause, volume slider, **15 / 30 / 60 min sleep timer** with a gentle 30-second fade-out, a slow 4-4-6 breathing halo (`prefers-reduced-motion` static fallback), and a 1-tap **"Dim screen"** mode. All controls >= 44px, `role="dialog"`, `aria-modal="true"`, Esc-to-close. Track `winddown_started` / `winddown_timer_set` via `src/lib/analytics.ts`.
