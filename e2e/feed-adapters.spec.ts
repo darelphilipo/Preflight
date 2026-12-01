@@ -1,5 +1,7 @@
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
 import {
   ADAPTER_TYPES,
@@ -18,9 +20,21 @@ import {
 } from "../scripts/adapters/lib.mjs";
 import { extractRssItems, parseRssFeed } from "../scripts/adapters/rss.mjs";
 import { isJsonFeed, parseJsonFeed } from "../scripts/adapters/jsonfeed.mjs";
+import {
+  isStaticStoryList,
+  parseStaticFeed,
+  staticSourceName,
+} from "../scripts/adapters/static.mjs";
+import {
+  describeRawItem,
+  detectAdapterType,
+  parseArgs,
+  summarizeItems,
+} from "../scripts/validate-feed.mjs";
 
 /**
- * T11a — the source-adapter layer.
+ * T11a — the source-adapter layer. T11b adds the `static` adapter and the
+ * `validate:feed` CLI.
  *
  * Every case here is pure: adapters take a string (or a parsed object) and
  * return `RawItem[]`. No network, no filesystem writes, no build. That is what
@@ -30,6 +44,7 @@ import { isJsonFeed, parseJsonFeed } from "../scripts/adapters/jsonfeed.mjs";
 
 const ROOT = process.cwd();
 const FIXTURE = path.join(ROOT, "scripts", "fixtures", "sample-jsonfeed.json");
+const STATIC_FIXTURE = path.join(ROOT, "scripts", "fixtures", "static-stories.json");
 
 const LONG_BODY =
   "<p>" +
@@ -229,25 +244,32 @@ test.describe("T11a source adapters", () => {
 
   test("the registry routes by `type`, defaults to rss, and refuses typos", () => {
     expect(DEFAULT_ADAPTER_TYPE).toBe("rss");
-    expect(ADAPTER_TYPES).toEqual(["rss", "jsonfeed"]);
+    expect(ADAPTER_TYPES).toEqual(["rss", "jsonfeed", "static"]);
 
     // Omitting `type` must keep every existing source in `feeds.json` working.
     expect(resolveAdapterType(undefined)).toBe("rss");
     expect(resolveAdapterType("")).toBe("rss");
     expect(resolveAdapterType(null)).toBe("rss");
     expect(resolveAdapterType("  JSONFEED  ")).toBe("jsonfeed");
+    expect(resolveAdapterType("static")).toBe("static");
     expect(resolveAdapterType("rss")).toBe("rss");
 
     // A typo'd type is loud, and the message names the supported types.
     expect(() => resolveAdapterType("atom")).toThrow(FeedParseError);
-    expect(() => resolveAdapterType("atom")).toThrow(/Supported types: rss, jsonfeed/);
+    expect(() => resolveAdapterType("atom")).toThrow(/Supported types: rss, jsonfeed, static/);
 
     expect(acceptHeaderForType("jsonfeed")).toContain("application/feed+json");
+    // A static list is JSON too, so the builder asks for it politely.
+    expect(acceptHeaderForType("static")).toContain("application/json");
     expect(acceptHeaderForType(undefined)).toContain("application/rss+xml");
 
-    // One entry point, one shape: both adapters answer with RawItems.
+    // One entry point, one shape: every adapter answers with RawItems.
     const fromRss = parseAdaptedFeed("rss", RSS_FIXTURE);
     const fromJson = parseAdaptedFeed("jsonfeed", JSON.stringify(fixtureDocument()));
+    const fromStatic = parseAdaptedFeed(
+      "static",
+      JSON.stringify({ stories: [{ title: "One", url: "https://example.org/one" }] })
+    );
     const shape = [
       "title",
       "url",
@@ -261,6 +283,137 @@ test.describe("T11a source adapters", () => {
     ];
     expect(Object.keys(fromRss[0]).sort()).toEqual([...shape].sort());
     expect(Object.keys(fromJson[0]).sort()).toEqual([...shape].sort());
+    expect(Object.keys(fromStatic[0]).sort()).toEqual([...shape].sort());
+  });
+
+  test("the static adapter turns a hand-written story list into ordinary stories", async () => {
+    const document = JSON.parse(await fs.readFile(STATIC_FIXTURE, "utf-8"));
+    expect(isStaticStoryList(document)).toBe(true);
+    expect(staticSourceName(document)).toBe("Editor's Picks");
+
+    const items = parseStaticFeed(document);
+    // The hostile `javascript:` link and the headline-less entry never reach a
+    // flight — the same `usableRawItems()` rule every adapter inherits.
+    expect(items).toHaveLength(2);
+
+    const [tide, ropes] = items;
+    expect(tide.title).toBe("The tide table as a family diary");
+    expect(tide.url).toBe("https://archive.example.org/essays/tide-table");
+    expect(tide.summary).toContain("pencil long after");
+    expect(tide.html).toContain("<p>For sixty years");
+    expect(tide.byline).toBe("Ada Whitlock");
+    expect(tide.publishedAt).toBe("2026-11-27T08:00:00.000Z");
+    // An absolute declared hero survives; a relative one could not be localised.
+    expect(tide.imageUrl).toBe("https://archive.example.org/assets/tide-table.jpg");
+
+    // A plain-text body becomes escaped paragraphs, exactly like JSON Feed.
+    expect(ropes.html.match(/<p>/g)).toHaveLength(2);
+    expect(ropes.html).toContain("bowline");
+    expect(ropes.imageUrl).toBeNull();
+
+    // A bare array is also a story list, and an empty list is legal and empty.
+    const bare = parseStaticFeed([
+      { title: "One", url: "https://example.org/one", text: "Hi." },
+    ]);
+    expect(bare).toHaveLength(1);
+    expect(bare[0].html).toBe("<p>Hi.</p>");
+    expect(parseStaticFeed([])).toEqual([]);
+
+    // Malformed shapes fail loudly; a hand-edited file must never read as
+    // "0 stories" and silently remove a chapter from the issue.
+    expect(() => parseStaticFeed("{not json")).toThrow(/not JSON/i);
+    for (const payload of [{}, { stories: "soon" }, 42, null]) {
+      expect(isStaticStoryList(payload)).toBe(false);
+      expect(() => parseStaticFeed(payload)).toThrow(/static story list/i);
+    }
+    try {
+      parseStaticFeed({ stories: "soon" });
+      throw new Error("should have thrown");
+    } catch (error) {
+      expect(error).toBeInstanceOf(FeedParseError);
+      expect((error as FeedParseError).code).toBe("invalid-static");
+    }
+  });
+
+  test("`validate:feed` proves a feed before it is added to feeds.json", async () => {
+    const run = (args: string[]) =>
+      spawnSync(process.execPath, ["scripts/validate-feed.mjs", ...args], {
+        cwd: ROOT,
+        encoding: "utf-8",
+      });
+
+    // The shipped partner fixture validates cleanly and prints one line per
+    // story (headline, date, word count) plus a summary.
+    const json = run(["scripts/fixtures/sample-jsonfeed.json"]);
+    expect(json.status).toBe(0);
+    expect(json.stdout).toContain("adapter : jsonfeed");
+    expect(json.stdout).toContain("1. The harbour lights that guided a generation home");
+    expect(json.stdout).toContain("2026-11-28 ·");
+    expect(json.stdout).toContain("summary : 3 stories");
+    expect(json.stdout).toContain("result  : OK");
+
+    // A static list is detected without a flag, and `--max-items` is honoured.
+    const staticRun = run(["scripts/fixtures/static-stories.json", "--max-items", "1"]);
+    expect(staticRun.status).toBe(0);
+    expect(staticRun.stdout).toContain("adapter : static");
+    expect(staticRun.stdout).toContain("summary : 1 story");
+
+    // A malformed payload exits non-zero with the adapter's stable code.
+    const brokenPath = path.join(os.tmpdir(), `preflight-broken-feed-${process.pid}.json`);
+    await fs.writeFile(brokenPath, JSON.stringify({ version: 1, stories: "soon" }), "utf-8");
+    const broken = run([brokenPath]);
+    expect(broken.status).toBe(1);
+    expect(broken.stderr).toContain("invalid-static");
+
+    // A captive portal's HTML page is refused instead of reading as 0 stories.
+    const htmlPath = path.join(os.tmpdir(), `preflight-captive-portal-${process.pid}.html`);
+    await fs.writeFile(htmlPath, "<!doctype html><html><body>Sign in</body></html>", "utf-8");
+    const captive = run([htmlPath]);
+    expect(captive.status).toBe(1);
+    expect(captive.stderr).toContain("invalid-rss");
+
+    // A missing file and a non-JSON body are honest failures too.
+    expect(run(["does-not-exist.json"]).status).toBe(1);
+    expect(run(["does-not-exist.json"]).stderr).toContain("not-found");
+
+    // `--type` can force an adapter, and the pure helpers agree with the CLI.
+    expect(detectAdapterType("<rss></rss>")).toBe("rss");
+    expect(detectAdapterType('{"stories":[]}')).toBe("static");
+    expect(
+      detectAdapterType('{"version":"https://jsonfeed.org/version/1.1","items":[]}')
+    ).toBe("jsonfeed");
+    expect(() => detectAdapterType("not a feed at all")).toThrow(/neither XML nor JSON/i);
+
+    expect(parseArgs(["feed.json", "--type=static", "--max-items=2"])).toEqual({
+      target: "feed.json",
+      type: "static",
+      maxItems: 2,
+    });
+    expect(parseArgs(["feed.json", "--type", "rss"])).toEqual({
+      target: "feed.json",
+      type: "rss",
+      maxItems: 5,
+    });
+
+    const described = describeRawItem(
+      {
+        title: "One story",
+        url: "https://example.org/one",
+        html: "<p>Four words are here.</p>",
+        summary: "",
+        byline: "Ada Whitlock",
+        publishedAt: "2026-11-28T07:15:00.000Z",
+        imageUrl: null,
+        titleAttribute: null,
+        externalUrl: null,
+      },
+      1
+    );
+    expect(described).toContain("1. One story");
+    expect(described).toContain("2026-11-28");
+    expect(described).toContain("4 words");
+    expect(described).toContain("Ada Whitlock");
+    expect(summarizeItems([], "static")).toBe("0 stories · 0 words · static adapter");
   });
 
   test("`build-feeds.mjs` routes every source through the adapter registry", async () => {
@@ -274,6 +427,13 @@ test.describe("T11a source adapters", () => {
     expect(builder).toContain("resolveAdapterType(feed.type)");
     expect(builder).toContain("parseAdaptedFeed(adapterType, body");
     expect(builder).toContain("acceptHeaderForType(adapterType)");
+
+    // T11b: a `static` source may live in the repository, so the builder reads
+    // it from disk instead of demanding a server. No other source changes.
+    expect(builder).toContain('from "./adapters/static.mjs"');
+    expect(builder).toContain("readSourceBody(feed, adapterType)");
+    expect(builder).toContain("isRemoteTarget(feed.url)");
+    expect(builder).not.toContain("xmlParser.parse");
 
     // The shared pipeline still runs *after* the adapter for every source.
     expect(builder).toContain("cleanArticleHtml(extractedHtml, link, dekText)");

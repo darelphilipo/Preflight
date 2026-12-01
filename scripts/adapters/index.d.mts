@@ -4,7 +4,7 @@
 
 import type { RawItem } from "./lib.mjs";
 
-export declare type AdapterType = "rss" | "jsonfeed";
+export declare type AdapterType = "rss" | "jsonfeed" | "static";
 
 export declare const DEFAULT_ADAPTER_TYPE: AdapterType;
 export declare const ADAPTER_TYPES: AdapterType[];

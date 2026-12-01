@@ -37,6 +37,7 @@ import {
   tagGalleryPayload,
 } from "./gallery.mjs";
 import { acceptHeaderForType, parseAdaptedFeed, resolveAdapterType } from "./adapters/index.mjs";
+import { isRemoteTarget } from "./adapters/static.mjs";
 
 const ROOT = process.cwd();
 const FEEDS_FILE = path.join(ROOT, "feeds.json");
@@ -108,6 +109,25 @@ async function fetchWithTimeout(url, options = {}) {
 
 function looksPaywalled(text) {
   return PAYWALL_PATTERNS.some((re) => re.test(text));
+}
+
+/**
+ * T11b: read one source's raw body. A `static` source may ship a story list in
+ * the repository (`content/editor-picks.json`) instead of on a server, so it is
+ * read from disk — every other source (and any absolute URL) still goes through
+ * the network with the adapter's own Accept header.
+ *
+ * @param {{ id: string, url: string, type?: unknown }} feed
+ * @param {string} adapterType
+ */
+async function readSourceBody(feed, adapterType) {
+  if (adapterType === "static" && !isRemoteTarget(feed.url)) {
+    return fs.readFile(path.resolve(ROOT, feed.url), "utf-8");
+  }
+  const res = await fetchWithTimeout(feed.url, {
+    headers: { Accept: acceptHeaderForType(adapterType) },
+  });
+  return res.text();
 }
 
 function sanitizeHtml(rawHtml, baseUrl) {
@@ -467,10 +487,7 @@ async function main() {
         // `rss`), so an RSS feed and a partner JSON Feed arrive here as the same
         // `RawItem[]` and share one cleaning/image/budget pipeline below.
         const adapterType = resolveAdapterType(feed.type);
-        const res = await fetchWithTimeout(feed.url, {
-          headers: { Accept: acceptHeaderForType(adapterType) },
-        });
-        const body = await res.text();
+        const body = await readSourceBody(feed, adapterType);
         const items = parseAdaptedFeed(adapterType, body, { maxItems: feed.maxItems || 5 });
 
         for (const item of items) {

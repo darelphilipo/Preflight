@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "sync:feeds": "node scripts/build-feeds.mjs",
+    "validate:feed": "node scripts/validate-feed.mjs",
     "icons": "node scripts/generate-icons.mjs",
     "typecheck:e2e": "tsc -p tsconfig.e2e.json",
     "test:e2e": "npm run typecheck:e2e && playwright test",

@@ -1,6 +1,7 @@
 import { FeedParseError } from "./lib.mjs";
 import { parseJsonFeed } from "./jsonfeed.mjs";
 import { parseRssFeed } from "./rss.mjs";
+import { parseStaticFeed } from "./static.mjs";
 
 /**
  * T11a — the source-adapter registry.
@@ -19,7 +20,10 @@ import { parseRssFeed } from "./rss.mjs";
 export const DEFAULT_ADAPTER_TYPE = "rss";
 
 /** Every adapter that ships with the build. Grows with each new adapter module. */
-export const ADAPTER_TYPES = ["rss", "jsonfeed"];
+export const ADAPTER_TYPES = ["rss", "jsonfeed", "static"];
+
+/** Adapters whose payload is JSON (so the builder asks for JSON politely). */
+const JSON_ADAPTER_TYPES = ["jsonfeed", "static"];
 
 /**
  * Parse a raw response body into `RawItem`s with the adapter the source named.
@@ -37,6 +41,7 @@ export function parseAdaptedFeed(type, body, options = {}) {
     );
   }
   if (adapter === "jsonfeed") return parseJsonFeed(body, options);
+  if (adapter === "static") return parseStaticFeed(body, options);
   return parseRssFeed(body, options);
 }
 
@@ -46,7 +51,7 @@ export function parseAdaptedFeed(type, body, options = {}) {
  * per-source `try/catch` reports the one bad source instead of the whole deploy.
  *
  * @param {unknown} type
- * @returns {"rss" | "jsonfeed"}
+ * @returns {"rss" | "jsonfeed" | "static"}
  */
 export function resolveAdapterType(type) {
   const raw = typeof type === "string" ? type.trim().toLowerCase() : "";
@@ -66,7 +71,7 @@ export function resolveAdapterType(type) {
  * @param {unknown} type
  */
 export function acceptHeaderForType(type) {
-  return resolveAdapterType(type) === "jsonfeed"
+  return JSON_ADAPTER_TYPES.includes(resolveAdapterType(type))
     ? "application/feed+json, application/json;q=0.9, */*;q=0.5"
     : "application/rss+xml, application/atom+xml, application/xml;q=0.9, */*;q=0.5";
 }

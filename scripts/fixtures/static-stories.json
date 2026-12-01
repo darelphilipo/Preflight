@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "sourceName": "Editor's Picks",
+  "stories": [
+    {
+      "title": "The tide table as a family diary",
+      "url": "https://archive.example.org/essays/tide-table",
+      "html": "<p>For sixty years the same notebook recorded the tide twice a day, and in the margins, in pencil, the weather, the catch and who was home.</p><p>The last entry is a single line: the boats came back early.</p>",
+      "dek": "A harbour family kept the tide in pencil long after the almanac was free.",
+      "byline": "Ada Whitlock",
+      "publishedAt": "2026-11-27T08:00:00.000Z",
+      "heroImage": "https://archive.example.org/assets/tide-table.jpg"
+    },
+    {
+      "title": "Learning the ropes at forty",
+      "url": "https://archive.example.org/essays/learning-the-ropes",
+      "text": "Nobody at the sailing school was under thirty, and the instructor said that was the point.\n\nThe first lesson was tying a bowline blindfolded, which sounds like a party trick until the wind is up.",
+      "dek": "A late start, a small boat, and a very patient instructor.",
+      "byline": "Jonah Reyes",
+      "publishedAt": "2026-11-24T17:30:00.000Z"
+    },
+    {
+      "title": "A story with a hostile link",
+      "url": "javascript:alert(1)",
+      "html": "<p>This entry exists to prove a hand-edited list cannot smuggle a script URL into the catalog.</p>"
+    },
+    {
+      "url": "https://archive.example.org/essays/untitled",
+      "html": "<p>A story with no headline at all is not a story a traveller can pick from a cover.</p>"
+    }
+  ]
+}

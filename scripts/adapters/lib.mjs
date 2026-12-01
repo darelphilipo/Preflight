@@ -41,7 +41,7 @@ import { decodeEntities, stripTags } from "../feed-cleanup.mjs";
 /** A malformed feed. `code` is stable so callers (and partners) can act on it. */
 export class FeedParseError extends Error {
   /**
-   * @param {"unknown-type"|"invalid-json"|"invalid-jsonfeed"|"invalid-rss"} code
+   * @param {"unknown-type"|"invalid-json"|"invalid-jsonfeed"|"invalid-static"|"invalid-rss"|"http"|"network"|"not-found"} code
    * @param {string} message
    */
   constructor(code, message) {

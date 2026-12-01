@@ -33,8 +33,8 @@ A source is one object inside a topic's `feeds` array in
 | ---------- | -------- | -------------------------------------------------------------- |
 | `id`       | yes      | Stable slug. Used as `sourceId` and for per-source logging.     |
 | `name`     | yes      | The credit a traveller sees on the card.                        |
-| `url`      | yes      | Absolute `https://` URL of the document.                        |
-| `type`     | no       | `"rss"` (default) or `"jsonfeed"`. Omitting it keeps RSS.       |
+| `url`      | yes      | Absolute `https://` URL of the document, or a repo-relative path for `"static"`. |
+| `type`     | no       | `"rss"` (default), `"jsonfeed"` or `"static"`. Omitting it keeps RSS.          |
 | `maxItems` | no       | Stories taken from this source per build. Default `5`.          |
 
 `type` is matched case-insensitively. Anything else is a **loud** failure: that
@@ -113,6 +113,45 @@ a partner feed is forwarded to a third party.
 
 ---
 
+### 2.5 A static story list (no server at all)
+
+If a chapter is hand-picked — a launch issue, an editor's archive picks, a set of
+public-domain essays — publish the stories directly instead of maintaining a
+feed. Set `"type": "static"` and point `url` at the document. A repo-relative
+path is read from disk by the build, so nothing has to be hosted at all:
+
+```json
+{ "id": "editors-picks", "name": "Editor's Picks",
+  "type": "static", "url": "content/editor-picks.json", "maxItems": 4 }
+```
+
+```json
+{
+  "version": 1,
+  "sourceName": "Editor's Picks",
+  "stories": [
+    {
+      "title": "The tide table as a family diary",
+      "url": "https://archive.example.org/essays/tide-table",
+      "html": "<p>For sixty years the same notebook recorded the tide twice a day…</p>",
+      "dek": "A harbour family kept the tide in pencil long after the almanac was free.",
+      "byline": "Ada Whitlock",
+      "publishedAt": "2026-11-27T08:00:00.000Z",
+      "heroImage": "https://archive.example.org/assets/tide-table.jpg"
+    }
+  ]
+}
+```
+
+A bare array of stories is also accepted. Per story: `title` and `url` are
+required; everything else is optional (`html`/`content_html`, or
+`text`/`content_text` which becomes paragraphs, `dek`/`summary`,
+`byline`/`author`, `publishedAt`, `heroImage`). The same rules apply — a
+`javascript:` link or an untitled entry is dropped, and the story then follows
+the identical pipeline below.
+
+---
+
 ## 3. What the build does to your story
 
 Identical for RSS and JSON Feed, because both adapters return the same
@@ -142,19 +181,29 @@ cabin themes.
 
 ```bash
 npm run validate:feed scripts/fixtures/sample-jsonfeed.json
+npm run validate:feed scripts/fixtures/static-stories.json
 npm run validate:feed https://courier.example.org/feed.json
+npm run validate:feed content/editor-picks.json --type static --max-items 3
 ```
 
-> Shipping in T11b — the adapters and the sample fixture already exist; the CLI
-> wrapper lands next.
+The validator resolves the adapter (by inspection, or from `--type`), reads the
+document from disk or over the network, parses it with the exact code the deploy
+uses, and prints one line per story (title · date · word count) plus a summary.
 
-The validator resolves the adapter, parses the payload, prints one line per
-story (title · date · word count) and exits non-zero with a specific error on a
-malformed document. It fetches nothing beyond the URL you give it.
+| exit | meaning                                                        |
+| ---- | -------------------------------------------------------------- |
+| `0`  | The document parses and at least one story is usable.           |
+| `1`  | Malformed: a JSON/XML/static/HTTP/network code and the reason.  |
+| `2`  | Parses, but no story survived the title + `http(s)` link check. |
 
-`scripts/fixtures/sample-jsonfeed.json` is a complete, working example with
-`_preflight` on both levels, a `content_text` item, an `external_url` item and
-an image attachment.
+It fetches nothing beyond the URL you give it, writes no files and never touches
+`public/data/`.
+
+`scripts/fixtures/sample-jsonfeed.json` is a complete, working JSON Feed example
+with `_preflight` on both levels, a `content_text` item, an `external_url` item
+and an image attachment. `scripts/fixtures/static-stories.json` is a working
+static list that also proves a `javascript:` link and an untitled entry are
+dropped.
 
 ---
 
@@ -164,6 +213,9 @@ an image attachment.
 | ------------------------------------ | ---------------------------------------------------------------- |
 | `invalid-jsonfeed`                    | `version` is not `https://jsonfeed.org/version/1.1` (or `1.0`), or `items` is not an array. |
 | `invalid-json`                        | The URL answered HTML — usually a captive portal, a login wall or a 404 page with `200`. |
+| `invalid-static`                      | The JSON parsed, but it is neither a JSON Feed nor a `{ "stories": [ … ] }` list (a hand-edited `"stories": "soon"` fails here). |
+| `invalid-rss`                         | An HTML page was handed to `validate:feed`, or the XML is not a feed at all. |
+| `not-found` / `network` / `http`      | `validate:feed` could not read the path, reach the host, or got a non-2xx answer. |
 | Chapter empty, no error               | Every item failed the title/link check, or every body fell under the topic's `minWords`. |
 | No photos                            | Bodies had no `<img>`, no `image`, and the image budget was already spent. |
 | Story text is only a teaser          | `content_html` was short, so the article URL was fetched and Readability found nothing. Ship the full body. |
