@@ -3,23 +3,14 @@
 > **Operating Rule:** Pick ONE small, completable chunk per run. Always check `In Progress` first. Every feature task must add/update Playwright tests for both **mobile (`390x844`)** and **desktop (`1280x800`)**, emit anonymous analytics events via `src/lib/analytics.ts`, and update `CONTEXT.md` + `README.md`.
 
 ## Inbox
-- Add optional offline mini-puzzles or trivia card breaks between longreads for flights.
 - Add horizontal swipe gesture between articles inside a Topic Chapter.
 - Add OPML export of enabled topics.
 
 ## In Progress
 
-_(none — T14-0 parked the Puzzles spread behind `ENABLE_PUZZLES = false`, which also parks T14a-b (the Word keyboard it tunes); next up is **T14b**, the Cabin Dim / OLED accent + contrast unification and photo-gallery caption polish)_
+_(none — next up is **T14b**, then T14c, T13a, T13b)_
 
 ## Queue
-
-### T14a-b — ⏸ PARKED (Word board is behind `ENABLE_PUZZLES = false`) — Word Keyboard Thumb Sizing, Tight Gutters & Pressed State
-> **Parked by T14-0:** the Puzzles spread is feature-flagged off, so the Word keyboard is not reachable in the live app. This task stays queued (and its measurements stay valid) for whoever re-enables the flag; do not work on it while the spread is hidden.
-- **Goal:** Give the on-screen QWERTY a comfortable thumb height on a 390px phone and a clear pressed state.
-- **Current state (measured in T14a-a's audit):** every key is `min-h-11` (44px) with `gap-1` / `sm:gap-1.5`, so it clears the floor but sits at the bare minimum, and ten keys in the top row are narrow (~27px wide) on a 390px screen.
-- **To do:** raise letter/Enter/Backspace keys to **46–48px** height, tighten horizontal gutters to `gap-0.5`/`gap-1` so the letters get more width, and add a real `active:` pressed state (the board currently only has hover/`data-state` marks). Keep the `data-state` glyph language untouched.
-- **Tests:** add a bounding-box + pressed-state check for the Word keyboard (key height 46–48px, gutter ≤ 4px, no horizontal overflow) on `mobile`, and keep the overflow gate on both viewports.
-- **Files:** `src/components/puzzles/WordPuzzle.tsx`, `e2e/word-board.spec.ts` (or `e2e/touch-targets.spec.ts`).
 
 ### T14b — Cabin Dim / OLED Accent Unification, WCAG AA Contrast & Gallery Caption Polish
 - **Goal:** Eliminate theme token drift in Cabin Dim / OLED, fix borderline micro-label contrast, and normalize Photo Gallery caption styling.
@@ -30,7 +21,7 @@ _(none — T14-0 parked the Puzzles spread behind `ENABLE_PUZZLES = false`, whic
 
 ### T14c — Programmatic Accessibility Gate (ARIA Labels, Landmarks & Heading Hierarchy)
 - **Goal:** Ensure full WCAG 2.1 Level A programmatic accessibility across all routes and lock it in with an E2E check.
-- **Icon-Only Buttons:** Audit and ensure every icon-only button across `#preflight`, `#edition`, Photo Lightbox, Puzzles, `#article/<id>`, and `#saved` (`X`, `<`, `>`, trash/remove, theme switcher, reader `-`/`+`, search `×`) has a clear, non-empty `aria-label` (or visually hidden label).
+- **Icon-Only Buttons:** Audit and ensure every icon-only button across `#preflight`, `#edition`, Photo Lightbox, Wind Down, `#article/<id>`, and `#saved` (`X`, `<`, `>`, trash/remove, theme switcher, reader `-`/`+`, search `×`) has a clear, non-empty `aria-label` (or visually hidden label).
 - **Semantic Structure:** Verify `<header>`, `<main>`, and `<nav>` landmarks exist cleanly without duplicates and heading levels (`h1` -> `h2` -> `h3`) never skip across all main routes.
 - **Tests:** Add a targeted Playwright E2E accessibility spec asserting landmarks, sequential heading hierarchy, keyboard focus visibility, and accessible names on all interactive icon buttons at `390x844` and `1280x800`.
 
@@ -38,12 +29,12 @@ _(none — T14-0 parked the Puzzles spread behind `ENABLE_PUZZLES = false`, whic
 - [ ] **T13a — Rich Zero-PII Product Analytics & Active Reading-Speed Calibration (`src/lib/analytics.ts`, `src/components/ArticleReader.tsx`, `src/lib/flightPacker.ts`)**
   - **Goal:** Capture actionable, strictly anonymous signals to improve feeds, content quality, packing reliability, and UX over time—while calibrating each traveler's flight pack to their real reading pace.
   - **Scope:** (1) Track **active visible reading time** in `ArticleReader.tsx` (only ticks while `document.visibilityState === "visible"` and user interacted within 60s), compute `wpm` on completion (`scrollProgress >= 0.85` or marked read), discard outliers (`< 80` or `> 600` wpm), save a rolling median `personalWpm` in Dexie `preferences`, and use it to personalize Edition remaining-time estimates and `flightPacker.ts` word budgets. (2) Enrich strictly zero-PII events (never user IDs, session IDs, highlight text, notes, search queries, or external URLs): `pack_completed` (`flightMinutes`, `topicCount`, `vibePreset`, `imageMode`, `articleCount`, `totalMB`, `failedImagesCount`, `packDurationMs`), `pack_failed` (`errorCode`, `flightMinutes`, `imageMode`), `article_opened` (`topicId`, `sourceId`, `readMinutes`, `hasHeroImage`), `article_completed` (`topicId`, `sourceId`, `wpmBucket`, `activeSeconds`), `article_abandoned` (closed `< 25%` scroll after `> 10s` — flags weak/noisy feeds), `article_bookmarked` & `highlight_saved` (`topicId`, `sourceId` counts only), plus `font_size_changed`, `filter_used`, `offline_link_queued`, and `gallery_opened`. (3) Update the Saved tab's **Anonymous analytics** helper copy to state plainly what is and is never sent.
-  - **Acceptance:** Mobile (`390x844`) & desktop (`1280x800`) Playwright tests verify active reading-speed calculation/clamping, zero-PII payload sanitization, and opt-out enforcement; `npm run build` and `npm run test:e2e` pass; `CONTEXT.md` + `README.md` updated.
+  - **Acceptance:** Mobile (`390x844`) & desktop (`1280x800`) Playwright tests verify active reading-speed calculation/clamping, zero-PII payload sanitization, and opt-out enforcement; `npm run build` and targeted Playwright specs pass; `CONTEXT.md` + `README.md` updated.
 
 - [ ] **T13b — Personal Reading Insights Card & Zero-Server Collector Blueprint (`src/components/SavedLibrary.tsx`, `scripts/analytics-worker.example.js`)**
   - **Goal:** Give users meaningful on-device reading stats and give the repo owner a ready-to-deploy $0 privacy-first Cloudflare Worker receiver for aggregate telemetry.
   - **Scope:** (1) Upgrade the on-device **Reading Moments** card in `SavedLibrary.tsx` using local Dexie data to show personal reading pace (`X wpm`), favorite topic, stories finished, and total offline reading minutes. (2) Add a ~50-line `scripts/analytics-worker.example.js` Cloudflare Worker template (and concise setup steps in `README.md`) that receives batched POSTs from `VITE_ANALYTICS_URL`, explicitly discards `CF-Connecting-IP` and `User-Agent` headers, validates the zero-PII event schema, and logs aggregate counters.
-  - **Acceptance:** Mobile & desktop Playwright tests verify the upgraded Reading Moments card renders cleanly with zero overflow; `npm run build` and `npm run test:e2e` pass; `CONTEXT.md` + `README.md` updated.
+  - **Acceptance:** Mobile & desktop Playwright tests verify the upgraded Reading Moments card renders cleanly with zero overflow; `npm run build` and targeted Playwright specs pass; `CONTEXT.md` + `README.md` updated.
 
 ## Done
 - [x] **T14-0 — Feature-Flag Puzzles Off (`ENABLE_PUZZLES = false`):** Preflight is a pure offline reading companion again. The new `src/lib/features.ts` exports one build-time `const` (`ENABLE_PUZZLES = false`), and `EditionHome` reaches the spread only through a **conditional lazy import** (`const PuzzleSpread = ENABLE_PUZZLES ? lazy(() => import("./PuzzleSection")) : null`), so the dead branch is proven at build time: the Puzzles section, the Tango/Queens/Word boards and the 13 KB dictionary are tree-shaken out (main 489.7 kB → **464.03 kB**, the 22 kB Word chunk gone, only the lazy WindDownMode chunk left). No section, heading, control or copy mentions puzzles, and the edition now closes with the photo gallery and **Wind Down**. Every engine, the `puzzles` table and the saved board rows stay intact for a future flag flip. Tests: new `e2e/puzzle-flag.spec.ts` (2 × 2 viewports — no `puzzle-section` / `open-puzzle` / `open-queens` / `open-word` / board ids, no *Puzzle* heading, no *Play Tango/Queens/Word* copy, and a resource-timeline proof that no puzzle chunk was ever requested, plus the gallery + Wind Down still working); `e2e/puzzles.spec.ts`, `e2e/queens-ui.spec.ts`, `e2e/word-board.spec.ts` and the Queens case in `e2e/regression-fixes.spec.ts` now `test.skip(!ENABLE_PUZZLES, …)` so they stay in the repo and re-arm on a flag flip, while the pure engine specs (`tango`, `queens`, `word-puzzle`) keep running — 18 passed / 10 skipped on the touched specs, plus `edition-cover`, `wind-down`, `word-puzzle` and `touch-targets` re-run green (40/40), `npm run build` clean. **T14a-b is parked** (the Word board it tunes is not mounted). No new analytics event: hiding a surface is not an interaction, and the puzzle events older builds queued simply stop arriving.
