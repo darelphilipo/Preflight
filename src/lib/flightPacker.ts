@@ -429,6 +429,78 @@ export function planPack(
 }
 
 /* -------------------------------------------------------------------------- */
+/*  T5d — the pre-pack estimate                                               */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The typical longread length used to promise a story count *before* the topic
+ * payloads are fetched. The index carries only per-topic counts and bytes, so
+ * this one assumption is what turns the same word budget `planPack()` uses into
+ * a number of stories. The UI always says "≈" for exactly that reason.
+ */
+export const ESTIMATE_WORDS_PER_STORY = 1_500;
+
+export interface PackEstimate {
+  /** Stories the flight-length word budget can hold, never more than exist. */
+  stories: number;
+  /** Approximate bytes those stories will occupy on this device. */
+  bytes: number;
+  /** How many stories the selected chapters hold in total. */
+  available: number;
+  /** True when the 45 MB ceiling — not the word budget — is the binding limit. */
+  cappedByBytes: boolean;
+}
+
+/**
+ * T5d — what the boarding card can honestly promise before packing.
+ *
+ * Derived only from the catalog index (`articleCount` + `estimatedBytes`), the
+ * same `WORDS_PER_FLIGHT_HOUR` budget `planPack()` sizes an edition with, and
+ * the 45 MB ceiling. It is deliberately an estimate: the real article lengths
+ * are not known until each topic payload arrives, so the card says "≈".
+ *
+ * `imageShare` is the build's own image fraction (measured from
+ * `index.totalImagesBytes`), which is how an Image-lite flight can promise a
+ * smaller download without inventing a magic "images are 60%" constant.
+ */
+export function estimatePack(
+  topics: Pick<CatalogTopic, "articleCount" | "estimatedBytes">[],
+  flightMinutes: FlightMinutes,
+  options: { imageMode?: ImageMode; imageShare?: number; maxBytes?: number } = {}
+): PackEstimate {
+  const available = topics.reduce(
+    (sum, topic) => sum + Math.max(0, topic.articleCount || 0),
+    0
+  );
+
+  if (available === 0) {
+    return { stories: 0, bytes: 0, available: 0, cappedByBytes: false };
+  }
+
+  const totalBytes = topics.reduce(
+    (sum, topic) => sum + Math.max(0, topic.estimatedBytes || 0),
+    0
+  );
+  const maxBytes = options.maxBytes ?? MAX_PACK_BYTES;
+  const targetWords = Math.round((flightMinutes / 60) * WORDS_PER_FLIGHT_HOUR);
+  const stories = Math.min(
+    available,
+    Math.max(1, Math.floor(targetWords / ESTIMATE_WORDS_PER_STORY))
+  );
+
+  const share =
+    options.imageMode === "lite" ? Math.min(1, Math.max(0, options.imageShare ?? 0)) : 0;
+  const rawBytes = (totalBytes / available) * stories * (1 - share);
+
+  return {
+    stories,
+    bytes: Math.round(Math.min(maxBytes, rawBytes)),
+    available,
+    cappedByBytes: rawBytes > maxBytes,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
 /*  Image verification                                                         */
 /* -------------------------------------------------------------------------- */
 

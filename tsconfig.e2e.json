@@ -11,8 +11,11 @@
     "noEmit": true,
 
     /* Node + browser globals: specs run in Node, but `page.evaluate` bodies
-       execute inside the browser. */
-    "types": ["node"],
+       execute inside the browser. `vite/client` is required because specs may
+       import `src/lib/*` modules that read `import.meta.env` (the packer's
+       BASE_URL, the analytics collector URL) — without it those files fail
+       with "Property 'env' does not exist on type 'ImportMeta'". */
+    "types": ["node", "vite/client"],
 
     "strict": true,
     "noUnusedLocals": true,

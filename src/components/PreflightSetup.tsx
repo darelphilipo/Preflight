@@ -23,6 +23,7 @@ import { formatBytes } from "../lib/format";
 import { clearCachedEdition } from "../lib/localData";
 import {
   MAX_PACK_BYTES,
+  estimatePack,
   fetchCatalogIndex,
   packEdition,
   type CatalogIndex,
@@ -520,6 +521,44 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     }
   }, [state, selectedTopics, flightMinutes, imageMode, isOnline, disarmClearEdition]);
 
+  /**
+   * T5d — the pre-pack estimate.
+   *
+   * Built from the catalog index alone (per-topic counts + bytes), so the card
+   * can answer "how much will this flight cost me?" before one story payload is
+   * fetched. `imageShare` is the build's own image fraction, which is what lets
+   * an Image-lite flight promise a smaller download.
+   */
+  const estimate = useMemo(() => {
+    if (!catalog || selectedTopics.length === 0) return null;
+
+    const chosen = catalog.topics.filter((topic) => selectedTopics.includes(topic.id));
+    const totalBytes = catalog.topics.reduce(
+      (sum, topic) => sum + Math.max(0, topic.estimatedBytes || 0),
+      0
+    );
+    const imageShare =
+      catalog.totalImagesBytes && totalBytes > 0
+        ? Math.min(1, catalog.totalImagesBytes / totalBytes)
+        : 0;
+
+    return estimatePack(chosen, flightMinutes, { imageMode, imageShare });
+  }, [catalog, selectedTopics, flightMinutes, imageMode]);
+
+  // Anonymous, once per boarding card: the size of the promise, counts only.
+  const estimateReported = useRef(false);
+  useEffect(() => {
+    if (estimateReported.current || !estimate || estimate.stories === 0) return;
+    estimateReported.current = true;
+    void trackEvent("pack_estimate_shown", {
+      stories: estimate.stories,
+      available: estimate.available,
+      megabytes: Math.round((estimate.bytes / (1024 * 1024)) * 10) / 10,
+      flightMinutes,
+      imageMode,
+    });
+  }, [estimate, flightMinutes, imageMode]);
+
   const catalogSummary = catalog
     ? `${catalog.topics.length} ${plural(
         catalog.topics.length,
@@ -752,6 +791,20 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           </div>
         ) : (
           <>
+            {!isPacking && estimate && estimate.stories > 0 && (
+              <p
+                data-testid="pack-estimate"
+                className="mt-4 flex flex-wrap items-center gap-x-1.5 text-[0.8rem] leading-relaxed text-muted"
+              >
+                <HardDrive className="size-3.5 shrink-0" aria-hidden />
+                <span>
+                  ≈ {estimate.stories}{" "}
+                  {plural(estimate.stories, "story", "stories")} ·{" "}
+                  {formatBytes(estimate.bytes)}
+                  {estimate.cappedByBytes ? " · 45 MB cap" : ""}
+                </span>
+              </p>
+            )}
             <button
               type="button"
               onClick={() => void handlePack()}
