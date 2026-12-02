@@ -41,6 +41,14 @@ export const PERSONAL_WPM_SAMPLES = 5;
 /** `0` in `preferences.personalWpm` means "not calibrated yet". */
 export const UNCALIBRATED_WPM = 0;
 
+/**
+ * A story only counts as *abandoned* once the traveller really spent time on it
+ * (a glance at the headline is not a signal about the feed) and stopped well
+ * before the end.
+ */
+export const ABANDONED_MIN_ACTIVE_MS = 10_000;
+export const ABANDONED_MAX_PROGRESS = 0.25;
+
 export type WpmBucket = "slow" | "steady" | "brisk";
 
 /** One observation of the reader: is the page visible, when did they last touch it? */
@@ -219,4 +227,26 @@ export function scaleReadMinutes(
   if (targetWpm === UNCALIBRATED_WPM) return Math.round(minutes);
 
   return Math.max(1, Math.round((minutes * sourceWpm) / targetWpm));
+}
+
+/**
+ * Was this story skimmed rather than read?
+ *
+ * Only a traveller who really gave the story time (≥ 10 s of *active* reading)
+ * and then left before a quarter of it counts as abandoning it. A story that
+ * reached the end, one that was already marked read, and a two-second glance
+ * are all deliberately excluded — otherwise the receipt would describe a
+ * stumble as a verdict on the feed.
+ */
+export function shouldReportAbandonment(input: {
+  activeMs: number;
+  progress: number;
+  completed: boolean;
+  alreadyRead?: boolean;
+}): boolean {
+  if (input.completed || input.alreadyRead) return false;
+  if (!Number.isFinite(input.activeMs) || input.activeMs < ABANDONED_MIN_ACTIVE_MS) return false;
+  if (!Number.isFinite(input.progress)) return false;
+
+  return input.progress < ABANDONED_MAX_PROGRESS;
 }

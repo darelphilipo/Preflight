@@ -33,6 +33,13 @@ import {
 import { isConnected } from "../lib/useOnlineStatus";
 import { useOverlayHistory } from "../lib/useOverlayHistory";
 import { useTheme } from "../lib/useTheme";
+import { recordReadingPace } from "../lib/readingPace";
+import {
+  createReadingSession,
+  shouldReportAbandonment,
+  tickReadingSession,
+  type ReadingSession,
+} from "../lib/readingSpeed";
 import type { Theme } from "../lib/theme";
 
 /**
@@ -59,6 +66,8 @@ const MAX_FONT_SIZE = 22;
 const TOAST_MS = 4_000;
 /** Mobile selection handles settle a beat after the finger lifts. */
 const SELECTION_SETTLE_MS = 120;
+/** T13a: how often the active-reading clock is sampled. */
+const SESSION_TICK_MS = 5_000;
 
 const THEME_CYCLE: { id: Theme; label: string; icon: LucideIcon }[] = [
   { id: "light", label: "Light", icon: Sun },
@@ -152,6 +161,9 @@ export default function ArticleReader({
   const opened = useRef<string | null>(null);
   const selectionTimer = useRef<number | null>(null);
   const noteRef = useRef<HTMLTextAreaElement | null>(null);
+  // T13a: how long this story has *really* been read, and when it was last touched.
+  const sessionRef = useRef<ReadingSession>(createReadingSession(Date.now()));
+  const lastInteractionRef = useRef(Date.now());
 
   const [fontSize, setFontSize] = useState(18);
   const [fontFamily, setFontFamily] = useState<FontFamily>("serif");
@@ -420,17 +432,99 @@ export default function ArticleReader({
     };
   }, [articleId]);
 
-  // Finishing a story takes its minutes off the edition's clock.
+  /**
+   * T13a — measure the story's *active* reading time.
+   *
+   * A story left open on a tray table, or a phone face-down in a pocket, is not
+   * being read: `tickReadingSession()` credits an interval only while the page
+   * is visible **and** the traveller touched it inside the idle window. The
+   * flush in the cleanup closes the last partial interval, so closing a story
+   * does not silently lose the seconds since the previous tick.
+   */
+  useEffect(() => {
+    if (!content) return;
+
+    const noteInteraction = () => {
+      lastInteractionRef.current = Date.now();
+    };
+
+    const tick = () => {
+      sessionRef.current = tickReadingSession(sessionRef.current, {
+        now: Date.now(),
+        visible: document.visibilityState === "visible",
+        lastInteractionAt: lastInteractionRef.current,
+      });
+    };
+
+    const timer = window.setInterval(tick, SESSION_TICK_MS);
+    document.addEventListener("visibilitychange", tick);
+    // Capture catches the reader column's own scroll, not just the window's.
+    window.addEventListener("scroll", noteInteraction, { capture: true, passive: true });
+    window.addEventListener("pointerdown", noteInteraction, { passive: true });
+    window.addEventListener("keydown", noteInteraction);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+      window.removeEventListener("scroll", noteInteraction, true);
+      window.removeEventListener("pointerdown", noteInteraction);
+      window.removeEventListener("keydown", noteInteraction);
+
+      // Close the interval that was still open when the story was dismissed.
+      tick();
+      const activeMs = sessionRef.current.activeMs;
+
+      // A skim is a signal about the feed, so it is recorded — but only when the
+      // traveller really spent time on the story and then left early.
+      if (
+        !shouldReportAbandonment({
+          activeMs,
+          progress: progressRef.current,
+          completed: completed.current,
+          alreadyRead: story.article.isRead,
+        })
+      ) {
+        return;
+      }
+
+      void trackEvent("article_abandoned", {
+        topicId,
+        activeSeconds: Math.round(activeMs / 1000),
+        scrollPercent: Math.round(progressRef.current * 100),
+      });
+    };
+  }, [content, topicId, story.article.isRead]);
+
+  // Finishing a story takes its minutes off the edition's clock, and — when the
+  // sample was long enough to trust — teaches the device how fast this traveller
+  // reads, so a later flight can be priced honestly.
   useEffect(() => {
     if (progress < COMPLETE_AT || completed.current) return;
     completed.current = true;
 
-    if (!story.article.isRead) {
-      onStoryPatch(articleId, { isRead: true });
-      void setArticleRead(articleId, true);
-      void trackEvent("article_completed", { topicId, readMinutes });
-    }
-  }, [progress, articleId, topicId, readMinutes, onStoryPatch, story.article.isRead]);
+    if (story.article.isRead) return;
+
+    onStoryPatch(articleId, { isRead: true });
+    void setArticleRead(articleId, true);
+
+    const activeMs = sessionRef.current.activeMs;
+
+    void (async () => {
+      const pace = await recordReadingPace({
+        words: content?.wordCount ?? 0,
+        activeMs,
+      });
+
+      // Counts and a bucket only: the pace, the words and the title never reach
+      // the analytics queue.
+      await trackEvent("article_completed", {
+        topicId,
+        readMinutes,
+        activeSeconds: Math.round(activeMs / 1000),
+        ...(pace ? { wpmBucket: pace.bucket } : {}),
+      });
+    })();
+  }, [progress, articleId, topicId, readMinutes, onStoryPatch, story.article.isRead, content]);
 
   // Focus the dialog itself on open: screen readers announce it, and the first
   // Tab starts inside the story instead of on the page behind the overlay.
