@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { expect, test } from "@playwright/test";
 import {
   CATALOG_INDEX,
@@ -13,7 +15,7 @@ import {
   waitForAnalyticsEvent,
   watchForErrors,
 } from "./support/harness";
-import { cleanArticleHtml, stripBoilerplateText, stripTags } from "../scripts/feed-cleanup.mjs";
+import { cleanArticleHtml, stripBoilerplateText, stripExcerptChrome, stripMarkdown, stripTags } from "../scripts/feed-cleanup.mjs";
 
 /**
  * P0 — live UI bug regression pack.
@@ -31,6 +33,8 @@ import { cleanArticleHtml, stripBoilerplateText, stripTags } from "../scripts/fe
  */
 
 test.use({ serviceWorkers: "block" });
+
+const ROOT = path.resolve(process.cwd());
 
 test.describe("live UI bug fixes", () => {
   test("does not flash airplane mode before the first catalog response", async ({ page }) => {
@@ -238,5 +242,65 @@ test.describe("feed scraper clean-up", () => {
     expect(stripBoilerplateText("Skip to main content… Real reporting starts here.")).toBe(
       "Real reporting starts here."
     );
+  });
+
+  /**
+   * T15c-c — raw Markdown must never reach a card.
+   *
+   * A Lemmy post body is Markdown, so `[#TextureTuesday](https://…)` was shown
+   * to the traveller as literal syntax. The helper keeps the words and drops
+   * every marker, and the builder routes both the Lemmy body and the Curiosity
+   * summary through it.
+   */
+  test("turns Markdown-heavy excerpts into plain text", () => {
+    // The live case: a hashtag link and a bare image, both Markdown.
+    expect(
+      stripMarkdown(
+        "**Morning!** [#TextureTuesday](https://lemmy.world/post/1) is here — [full set](https://imgur.com/a/x) ![alt](https://i.imgur.com/a.jpg)"
+      )
+    ).toBe("Morning! #TextureTuesday is here — full set");
+
+    // A link keeps its label whatever the target looks like (no scheme, mailto,
+    // one level of nested parentheses).
+    expect(stripMarkdown("[the report](www.example.com/x)")).toBe("the report");
+    expect(stripMarkdown("Write to [us](mailto:hi@example.com)")).toBe("Write to us");
+    expect(stripMarkdown("Read [Foo](https://en.wikipedia.org/wiki/Foo_(bar)) today")).toBe(
+      "Read Foo today"
+    );
+
+    // Residual bracket syntax, reference links and autolinks.
+    expect(stripMarkdown("[the report][1] and [notes]")).toBe("the report and notes");
+    expect(stripMarkdown("See <https://example.com/x> for detail")).toBe("See for detail");
+
+    // Emphasis, code and strike markers.
+    expect(stripMarkdown("**bold** __also bold__ *em* _also em_ ~~gone~~ `code`")).toBe(
+      "bold also bold em also em gone code"
+    );
+
+    // A bare URL nobody could tap offline is removed, not printed.
+    expect(stripMarkdown("Source: https://example.com/a/b?c=d. Thanks")).toBe(
+      "Source: Thanks"
+    );
+
+    // Heading / bullet / blockquote markers never lead a preview.
+    expect(stripMarkdown("# Heading\n- bullet one\n> quoted line")).toBe(
+      "Heading bullet one quoted line"
+    );
+
+    // An ordinary sentence is untouched and no stray spacing is introduced.
+    expect(stripMarkdown("A calm sentence with 5 * 3 and no Markdown.")).toBe(
+      "A calm sentence with 5 * 3 and no Markdown."
+    );
+
+    // The excerpt cleaner inherits the Markdown pass, so publisher chrome and
+    // raw syntax disappear in one call.
+    expect(
+      stripExcerptChrome("**Big** news and a [full report](https://example.com/x) … Read more")
+    ).toBe("Big news and a full report");
+
+    // The builder really cleans a Lemmy post body and the Curiosity summary.
+    const builder = readFileSync(path.join(ROOT, "scripts/build-feeds.mjs"), "utf8");
+    expect(builder).toMatch(/stripExcerptChrome\(\s*stripBoilerplateText\(\s*decodeEntities\(post\.body/);
+    expect(builder).toMatch(/curiosityExcerpt\(stripExcerptChrome\(excerptSource\)\)/);
   });
 });

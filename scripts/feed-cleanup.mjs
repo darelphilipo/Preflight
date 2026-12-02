@@ -96,6 +96,58 @@ const READ_MORE_SUFFIX =
  * two letters, so an ordinary sentence is left alone. */
 const SPLIT_DROP_CAP = /^([A-Z])\s+([a-z])(?=\s)/;
 
+/* A Markdown link target may contain one level of nested parentheses
+ * (`…/wiki/Foo_(bar)`), so a naive `[^)]*` would leave `(bar)` behind. */
+const MD_TARGET = "(?:[^()\\s]|\\([^()]*\\))*";
+
+const MD_IMAGE = new RegExp(`!\\[([^\\]]*)\\]\\(\\s*${MD_TARGET}\\s*\\)`, "g");
+const MD_LINK = new RegExp(`\\[([^\\]]*)\\]\\(\\s*${MD_TARGET}\\s*\\)`, "g");
+const MD_REFERENCE_LINK = /\[([^\]]+)\]\[[^\]]*\]/g;
+const MD_BRACKET = /\[([^\]]+)\]/g;
+const MD_AUTOLINK = /<((?:https?:\/\/|mailto:)[^>\s]+)>/gi;
+const MD_INLINE_CODE = /`+([^`]+)`+/g;
+const MD_BOLD = /(\*\*|__)(.+?)\1/g;
+const MD_STRIKE = /~~(.+?)~~/g;
+const MD_ITALIC = /(^|[\s(])[*_]([^*_\n]+)[*_](?=$|[\s).,;:!?])/g;
+const MD_HEADING = /^\s{0,3}#{1,6}\s+/gm;
+const MD_BLOCKQUOTE = /^\s{0,3}>\s?/gm;
+const MD_BULLET = /^\s{0,3}[-*+]\s+/gm;
+const BARE_URL = /(?:https?:\/\/|www\.)[^\s<>()[\]{}"']+/gi;
+
+/**
+ * Flatten raw Markdown into the plain sentence a card can actually show.
+ *
+ * Publishers (and Lemmy post bodies in particular) hand over Markdown
+ * constantly: `[#TextureTuesday](https://…)` became a card preview verbatim.
+ * A link keeps its label, an inline image is dropped entirely (its alt text is
+ * not the story), emphasis / code / strike markers disappear, and a bare URL
+ * that was never wrapped in a link is removed rather than shown as a string of
+ * characters nobody can tap in a packed edition.
+ *
+ * Pure and text-level so the E2E suite can prove it without a live feed.
+ */
+export function stripMarkdown(value) {
+  const out = String(value ?? "")
+    .replace(MD_IMAGE, " ")
+    .replace(MD_LINK, "$1")
+    .replace(MD_REFERENCE_LINK, "$1")
+    .replace(MD_BRACKET, "$1")
+    .replace(MD_AUTOLINK, " ")
+    .replace(MD_INLINE_CODE, "$1")
+    .replace(MD_BOLD, "$2")
+    .replace(MD_STRIKE, "$1")
+    .replace(MD_HEADING, "")
+    .replace(MD_BLOCKQUOTE, "")
+    .replace(MD_BULLET, "")
+    .replace(MD_ITALIC, "$1$2")
+    .replace(BARE_URL, " ")
+    .replace(/\(\s*\)/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  return out;
+}
+
 /**
  * Remove trailing publisher/attribution chrome from an excerpt or preview.
  *
@@ -105,14 +157,7 @@ const SPLIT_DROP_CAP = /^([A-Z])\s+([a-z])(?=\s)/;
  * a live feed.
  */
 export function stripExcerptChrome(value) {
-  let out = String(value ?? "")
-    // Markdown links keep their label, then emphasis markers disappear.
-    .replace(/\[([^\]]+)\]\(\s*(?:https?:\/\/|\/)[^)]*\)/gi, "$1")
-    .replace(/(\*\*|__)(.+?)\1/g, "$2")
-    .replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=$|[\s).,;:!?])/g, "$1$2")
-    // Leading heading / bullet markers from a Markdown preview.
-    .replace(/^\s{0,3}#{1,6}\s+/gm, "")
-    .replace(/^\s{0,3}[-*+]\s+/gm, "");
+  let out = stripMarkdown(value);
 
   out = out
     .replace(/\s+/g, " ")

@@ -386,7 +386,7 @@ async function buildCuriosity({ generatedAt, settings, maxWidthPx, budgetState }
         byline: "",
         publishedAt: item.publishedAt,
         url: item.url,
-        excerpt: curiosityExcerpt(excerptSource),
+        excerpt: curiosityExcerpt(stripExcerptChrome(excerptSource)),
         html: localized.html,
         heroImage: localized.heroImage,
         imageUrls: localized.imageUrls,
@@ -455,7 +455,13 @@ async function main() {
             if (!saved) continue;
             const cleanTitle = decodeEntities(post.name || "").replace(/\s+/g, " ").trim();
             if (!cleanTitle) continue;
-            const caption = post.body ? `<p>${decodeEntities(post.body).slice(0, 300)}</p>` : "";
+            // A Lemmy post body is Markdown, so a card would otherwise show
+            // `[#TextureTuesday](https://…)` verbatim. One pass through the
+            // shared cleaner keeps the words and drops the syntax.
+            const cleanBody = stripExcerptChrome(
+              stripBoilerplateText(decodeEntities(post.body || ""))
+            );
+            const caption = cleanBody ? `<p>${cleanBody.slice(0, 300)}</p>` : "";
             const html = `<figure><img src="${saved.publicPath}" alt="" loading="lazy" /></figure>${caption}`;
             topicArticles.push({
               id: shortHash(post.ap_id || imgUrl),
@@ -466,7 +472,7 @@ async function main() {
               byline: entry?.creator?.name ? `@${entry.creator.name}` : "",
               publishedAt: post.published || generatedAt,
               url: post.ap_id || imgUrl,
-              excerpt: post.body ? decodeEntities(post.body).slice(0, 180).trim() : `${feed.name} visual`,
+              excerpt: cleanBody ? cleanBody.slice(0, 180).trim() : `${feed.name} visual`,
               html,
               heroImage: saved.publicPath,
               imageUrls: [saved.publicPath],

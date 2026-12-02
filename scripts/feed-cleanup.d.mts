@@ -5,6 +5,7 @@
 
 export declare function stripTags(html: string): string;
 export declare function decodeEntities(value: string): string;
+export declare function stripMarkdown(value: string): string;
 export declare function stripExcerptChrome(value: string): string;
 export declare function stripBoilerplateText(text: string): string;
 export declare function cleanArticleHtml(html: string, baseUrl: string, dek?: string): string;
