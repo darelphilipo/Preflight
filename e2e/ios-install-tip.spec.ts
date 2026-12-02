@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { mockCatalog, waitForBoardingCard } from "./support/catalogFixture";
 import {
   expectNoErrors,
   expectNoHorizontalOverflow,
@@ -33,6 +34,18 @@ const ANDROID_CHROME_UA =
 
 type PreferenceRecord = { key: string; value: unknown };
 
+/**
+ * T17 — the tip now waits for a packed edition on the boarding card, so every
+ * case packs first. That is the real moment the advice matters: there is now
+ * something worth losing to iOS's storage sweep.
+ */
+async function packEdition(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Pack for flight" }).click();
+  await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    timeout: 20_000,
+  });
+}
+
 /** Read one persisted preference straight from IndexedDB. */
 async function readPreference(page: Page, key: string): Promise<unknown> {
   const rows = (await readTable<PreferenceRecord>(page, "preferences")) ?? [];
@@ -46,9 +59,15 @@ test.describe("iOS install tip", () => {
     test("offers the tip on both surfaces and forgets it once dismissed", async ({ page }) => {
       const errors = watchForErrors(page);
 
+      await mockCatalog(page);
       await gotoApp(page);
+      await waitForBoardingCard(page);
 
-      // Pre-Flight shows it…
+      // T17: a first visit shows no tip at all — the Pack button owns the fold.
+      await expect(page.getByTestId("ios-install-tip-preflight")).toHaveCount(0);
+
+      // …it appears once an edition is packed…
+      await packEdition(page);
       await expect(page.getByTestId("ios-install-tip-preflight")).toBeVisible();
       await expect(page.getByTestId("ios-install-tip-preflight")).toContainText(
         "Add to Home Screen"
@@ -96,7 +115,10 @@ test.describe("iOS install tip", () => {
         await page.setViewportSize({ width: 360, height: 780 });
       }
 
+      await mockCatalog(page);
       await gotoApp(page);
+      await waitForBoardingCard(page);
+      await packEdition(page);
 
       const tip = page.getByTestId("ios-install-tip-preflight");
       const pill = page.getByTestId("dismiss-ios-tip");
@@ -149,7 +171,13 @@ test.describe("iOS install tip", () => {
     test("never appears on Android, and nothing is written for it", async ({ page }) => {
       const errors = watchForErrors(page);
 
+      await mockCatalog(page);
       await gotoApp(page);
+      await waitForBoardingCard(page);
+      await expect(page.getByTestId("ios-install-tip-preflight")).toHaveCount(0);
+
+      // Even with a packed edition the Android browser gets no iOS advice.
+      await packEdition(page);
       await expect(page.getByTestId("ios-install-tip-preflight")).toHaveCount(0);
 
       await primaryNav(page).getByRole("button", { name: "Saved" }).click();
@@ -169,7 +197,10 @@ test.describe("iOS install tip", () => {
     test("stays quiet because the tip names Safari's Share sheet", async ({ page }) => {
       const errors = watchForErrors(page);
 
+      await mockCatalog(page);
       await gotoApp(page);
+      await waitForBoardingCard(page);
+      await packEdition(page);
       await expect(page.getByTestId("ios-install-tip-preflight")).toHaveCount(0);
 
       await expectNoHorizontalOverflow(page);
@@ -189,7 +220,13 @@ test.describe("iOS install tip", () => {
         Object.defineProperty(window.navigator, "standalone", { get: () => true });
       });
 
+      await mockCatalog(page);
       await gotoApp(page);
+      await waitForBoardingCard(page);
+      await expect(page.getByTestId("ios-install-tip-preflight")).toHaveCount(0);
+
+      // Even with a packed edition the Android browser gets no iOS advice.
+      await packEdition(page);
       await expect(page.getByTestId("ios-install-tip-preflight")).toHaveCount(0);
 
       await primaryNav(page).getByRole("button", { name: "Saved" }).click();

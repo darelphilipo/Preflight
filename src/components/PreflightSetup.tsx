@@ -84,11 +84,16 @@ const FEATURES = [
   },
 ];
 
-const STATS = [
-  { value: "45 MB", label: "storage cap" },
-  { value: "6 h", label: "max reading" },
-  { value: "0", label: "accounts" },
-];
+/**
+ * T17 — the first visit is one thumb, not a settings wall.
+ *
+ * The six primary topics are enough to state what the app offers; everything
+ * after them lives behind one `+ N more` chip so a phone at 390x844 can show
+ * hero → topics → flight length → Pack for flight without scrolling. Any topic
+ * already selected outside the first six stays visible, so a saved choice can
+ * never hide behind the toggle.
+ */
+const COMPACT_TOPIC_COUNT = 6;
 
 type PackState = "idle" | "packing" | "done" | "error";
 
@@ -277,6 +282,10 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // parks everything technical behind a single disclosure. It is deliberately
   // session-only: a reload should show the calm card again, not a settings wall.
   const [showOptions, setShowOptions] = useState(false);
+  // T17: the landing view shows six topics and folds the rest, so it fits one
+  // phone screen. Session-only, like the options disclosure: a reload returns
+  // to the calm first-visit view.
+  const [showAllTopics, setShowAllTopics] = useState(false);
   // T15b: the sticky dock is armed by an actual pack on this screen and stays
   // armed until the edition is cleared, so a reload that merely finds an older
   // edition on the device shows the calm card, not a floating "Open Edition".
@@ -300,12 +309,16 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         if (cancelled) return;
 
         const available = (index.topics ?? []).map((topic) => topic.id);
-        // An empty saved list means "everything" to the packer, so the card
-        // starts with every topic pill lit rather than nothing selected.
+        // T17: a first visit lights the six primary topics, not the whole
+        // catalog — the card must fit one phone screen, and `+ N more` is right
+        // there if the traveller wants the rest. A saved list is honoured
+        // verbatim, so returning choices are never dropped.
         const saved = prefs.selectedTopics.filter((id) => available.includes(id));
 
         setCatalog(index);
-        setSelectedTopics(saved.length > 0 ? saved : available);
+        setSelectedTopics(
+          saved.length > 0 ? saved : available.slice(0, COMPACT_TOPIC_COUNT)
+        );
         setFlightMinutes(prefs.flightMinutes);
         setImageMode(prefs.imageMode);
       })
@@ -400,6 +413,17 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   const handleRepack = useCallback(() => {
     setDirty(true);
   }, []);
+
+  // T17: the `+ N more` chip is a discovery aid, not a packing choice, so it
+  // emits its own receipt (how many topics there are — never which were shown).
+  const handleTopicsToggle = useCallback(() => {
+    const expanded = !showAllTopics;
+    setShowAllTopics(expanded);
+    void trackEvent("topic_list_toggled", {
+      expanded,
+      total: catalog?.topics.length ?? 0,
+    });
+  }, [showAllTopics, catalog]);
 
   // A confirm prompt must never outlive the card; cleanup also keeps a
   // navigation from firing a setState on an unmounted component.
@@ -577,6 +601,20 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       ? "Catalog unavailable — reconnect to pack."
       : "Reading the catalog…";
 
+  // T17: six primary topics, plus any selected topic outside them, so a saved
+  // choice is never hidden behind the fold. `+ N more` reveals the rest inline.
+  const topics = catalog?.topics ?? [];
+  const visibleTopics = useMemo(() => {
+    if (showAllTopics) return topics;
+
+    const primary = topics.slice(0, COMPACT_TOPIC_COUNT);
+    const pinned = topics.filter(
+      (topic) => !primary.includes(topic) && selectedTopics.includes(topic.id)
+    );
+    return [...primary, ...pinned];
+  }, [showAllTopics, topics, selectedTopics]);
+  const hiddenTopicCount = topics.length - visibleTopics.length;
+
   const isPacking = state === "packing";
   const usedBytes = progress?.totalBytes || result?.totalBytes || storedBytes;
   const storagePercent = Math.min(100, Math.round((usedBytes / MAX_PACK_BYTES) * 100));
@@ -592,25 +630,21 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   const showDock = dockArmed && (isPacking || showPacked);
 
   return (
-    <section aria-labelledby="preflight-heading" className="space-y-6">
+    <section aria-labelledby="preflight-heading" className="space-y-4">
       <div>
-        <p className="eyebrow">Step 01 · Pre-flight</p>
         <h1
           id="preflight-heading"
-          className="mt-2 font-serif text-[2rem] leading-[1.08] font-semibold tracking-tight text-balance"
+          className="font-serif text-[1.75rem] leading-[1.08] font-semibold tracking-tight text-balance"
         >
-          Pack a quiet corner of the internet.
+          Offline reading for your flight.
         </h1>
-        <p className="mt-3 text-[0.95rem] leading-relaxed text-muted">
-          Pick your topics and a flight length. Preflight compresses full articles and their images
-          into this device, then keeps working with the radios off.
+        <p className="mt-1.5 text-[0.9rem] leading-snug text-muted">
+          Pick topics, tap Pack once, and read full articles &amp; photos in airplane mode — free,
+          no login.
         </p>
       </div>
 
-      {/* T6b-c — only renders on iOS Safari outside standalone mode. */}
-      <IosInstallTip surface="preflight" />
-
-      <div className="rounded-card border border-line bg-surface p-5">
+      <div className="rounded-card border border-line bg-surface p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="font-serif text-lg font-semibold">Boarding card</h2>
@@ -626,10 +660,10 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           </span>
         </div>
 
-        <fieldset className="mt-5 min-w-0 border-0 p-0">
+        <fieldset className="mt-3 min-w-0 border-0 p-0">
           <legend className="eyebrow">Topics</legend>
           <div className="mt-2 flex flex-wrap gap-2" data-testid="topic-pills">
-            {catalog?.topics.map((topic) => {
+            {visibleTopics.map((topic) => {
               const active = selectedTopics.includes(topic.id);
 
               return (
@@ -639,7 +673,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                   aria-pressed={active}
                   data-testid={`topic-pill-${topic.id}`}
                   onClick={() => handleTopicToggle(topic.id)}
-                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-2 text-[0.8rem] font-medium transition-colors ${
+                  className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-3 text-[0.8rem] font-medium transition-colors ${
                     active
                       ? "border-accent/50 bg-accent/10 text-ink"
                       : "border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink"
@@ -656,6 +690,17 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                 </button>
               );
             })}
+            {topics.length > COMPACT_TOPIC_COUNT && (
+              <button
+                type="button"
+                data-testid="topics-toggle"
+                aria-expanded={showAllTopics}
+                onClick={handleTopicsToggle}
+                className="inline-flex min-h-11 items-center rounded-full border border-dashed border-line px-3 text-[0.8rem] font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                {showAllTopics ? "Fewer topics" : `+ ${hiddenTopicCount} more`}
+              </button>
+            )}
             {!catalog && (
               <p className="text-[0.82rem] leading-relaxed text-muted">
                 {catalogFailed
@@ -664,7 +709,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
               </p>
             )}
           </div>
-          <p className="mt-2 text-[0.75rem] leading-relaxed text-muted">
+          <p className="mt-1.5 text-[0.75rem] leading-relaxed text-muted">
             {selectedTopics.length === 0
               ? "Pick at least one topic to pack."
               : `${selectedTopics.length} of ${
@@ -673,7 +718,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           </p>
         </fieldset>
 
-        <fieldset className="mt-5 min-w-0 border-0 p-0">
+        <fieldset className="mt-3 min-w-0 border-0 p-0">
           <legend className="eyebrow">Flight length</legend>
           <div className="mt-2 grid grid-cols-3 gap-2">
             {FLIGHT_LENGTHS.map((option) => {
@@ -687,7 +732,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                   aria-pressed={active}
                   data-testid={`flight-length-${option.minutes}`}
                   onClick={() => handleFlightLength(option.minutes)}
-                  className={`rounded-xl border py-2.5 text-sm font-semibold transition-colors ${
+                  className={`min-h-11 rounded-xl border text-sm font-semibold transition-colors ${
                     active
                       ? "border-accent-solid bg-accent-solid text-accent-solid-ink shadow-sm"
                       : "border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink"
@@ -705,12 +750,12 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           <div
             data-testid="boarding-cta-skeleton"
             aria-hidden
-            className="mt-4 h-11 rounded-full bg-surface-2/70"
+            className="mt-3 h-11 rounded-full bg-surface-2/70"
           />
         ) : showPacked && packed ? (
           // T5e — the primary action flips in place: no scrolling below the fold
           // to find the way into the edition you just packed.
-          <div className="mt-4">
+          <div className="mt-3">
             <p
               data-testid="packed-summary"
               className="flex flex-wrap items-center gap-x-1.5 text-[0.8rem] font-medium leading-relaxed text-accent"
@@ -745,7 +790,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
             {!isPacking && estimate && estimate.stories > 0 && (
               <p
                 data-testid="pack-estimate"
-                className="mt-4 flex flex-wrap items-center gap-x-1.5 text-[0.8rem] leading-relaxed text-muted"
+                className="mt-3 flex flex-wrap items-center gap-x-1.5 text-[0.8rem] leading-relaxed text-muted"
               >
                 <HardDrive className="size-3.5 shrink-0" aria-hidden />
                 <span>
@@ -760,7 +805,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
               type="button"
               onClick={() => void handlePack()}
               disabled={isPacking || selectedTopics.length === 0 || !isOnline}
-              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-ink px-5 py-3 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+              className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isPacking ? (
                 <Loader2 className="size-4 animate-spin" aria-hidden />
@@ -841,7 +886,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           offline simulator are maintenance, not configuration, so they wait
           here until asked for.
         */}
-        <div className="mt-4 border-t border-line pt-3">
+        <div className="mt-3 border-t border-line pt-2">
           <button
             type="button"
             data-testid="more-options-toggle"
@@ -987,19 +1032,13 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         </div>
       </div>
 
-      <dl className="grid grid-cols-3 gap-2 text-center">
-        {STATS.map(({ value, label }) => (
-          <div key={label} className="rounded-2xl border border-line bg-surface px-2 py-3">
-            <dt className="sr-only">{label}</dt>
-            <dd>
-              <span className="block font-serif text-xl font-semibold">{value}</span>
-              <span className="mt-0.5 block text-[0.75rem] uppercase tracking-[0.12em] text-muted">
-                {label}
-              </span>
-            </dd>
-          </div>
-        ))}
-      </dl>
+      {/*
+        T17 — the iOS install tip waits until there is an edition worth losing.
+        On a first visit it used to sit above the boarding card and push the
+        Pack button past the fold; now it follows the card and only appears once
+        something is packed (it stays unconditional in the Saved tab).
+      */}
+      {packed && <IosInstallTip surface="preflight" />}
 
       {/*
         T15b — the sticky pack dock.

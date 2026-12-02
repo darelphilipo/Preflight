@@ -8,19 +8,9 @@
 
 ## In Progress
 
-_(none — **T13b-a** shipped this run; next up is **T13b-b**, the $0 collector blueprint)_
+_(none — **T17** shipped this run; next up is **T13b-b**, the $0 collector blueprint)_
 
 ## Queue
-
-- [ ] **T17 — Single-Screen Mobile-First Pre-Flight Landing (`src/components/PreflightSetup.tsx`, `src/components/IosInstallTip.tsx`)**
-  - **Goal:** Make `#preflight` fit cleanly on one `390x844` mobile screen with zero scrolling on first visit, communicating Preflight's exact purpose in 2 seconds and keeping focus squarely on **Topics → Flight length → Pack for flight**.
-  - **Scope:**
-    1. **Clear 2-second value prop:** Update the `#preflight` hero to literal, concise copy (e.g. `Offline reading for your flight.` + 1 short line: `Pick topics, tap Pack once, and read full articles & photos in airplane mode—free, no login.`) and remove decorative `45 MB` / `MAX READING` / `STORAGE CAP` stat tiles from the main landing view (keep the storage meter inside `More options & storage`).
-    2. **Compact topics (`6 core + "+ N more"`):** Show the first **6 primary topics** (plus any currently selected topic outside the top 6 so active choices are never hidden) with a `min-h-11` **`+ N more`** / **`Fewer topics`** toggle chip to reveal the rest inline.
-    3. **Defer iOS install tip on first visit:** On `#preflight`, show `IosInstallTip` only *after* an edition is packed (keep it in `#saved` as before), so first-time iPhone Safari visitors aren't pushed below the fold before trying the app.
-    4. **Single-viewport fit:** Keep the compact `1h | 3h | 6h+` bar, `Pack for flight` button, and 1-line `≈ N stories · X MB` estimate tight enough that on initial load at `390x844` the entire hero, 6 topics, flight length bar, and `Pack for flight` CTA sit **above the bottom nav with zero scrolling**.
-  - **Acceptance:** Update affected boarding-card/iOS-tip specs and add a targeted `mobile` (`390x844`) bounding-box assertion proving the hero, topic chips, flight length, and `Pack for flight` button all fit inside the initial viewport above the bottom nav, `+ N more` expands all topics, and `IosInstallTip` stays hidden until packed; `npm run build` + targeted Playwright specs pass; `CONTEXT.md` + `README.md` updated.
-
 
 - [ ] **T13b-b — Zero-Server Collector Blueprint (`scripts/analytics-worker.example.js`, `README.md`)**
   - **Goal:** Give the repo owner a ready-to-deploy, free Cloudflare Worker receiver for the anonymous batches `VITE_ANALYTICS_URL` already sends.
@@ -29,6 +19,8 @@ _(none — **T13b-a** shipped this run; next up is **T13b-b**, the $0 collector 
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **T17 — Single-screen pre-flight landing:** literal hero, six topics + `+ N more`, and **Pack for flight** above the tab bar on a 390x844 phone; the iOS tip now waits for a pack.
 
 - [x] **T13b-a — Reading Insights card:** the Saved tab now shows the measured pace, favourite chapter, stories finished, minutes read and offline minutes, all on-device.
 

@@ -934,3 +934,71 @@ export async function waitForVisualBoardingCard(page: Page): Promise<void> {
   await expect(page.getByTestId("topic-pill-visuals")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("topic-pill-breaks")).toHaveAttribute("aria-pressed", "true");
 }
+
+/* -------------------------------------------------------------------------- */
+/*  T17 — a nine-topic catalog, so the compact landing view is provable.      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Three chapters beyond the six primary ones. With nine topics the boarding
+ * card has to fold three behind `+ 3 more` on a phone, while any extra the
+ * traveller actually selects still stays on screen.
+ */
+export const LANDING_EXTRA_TOPICS = [
+  { id: "visuals", name: "Memes & Visuals" },
+  { id: "curiosity", name: "Curiosity Reads" },
+  { id: "sports", name: "Sport & the Outdoors" },
+] as const;
+
+export const LANDING_TOPICS = [...VIBE_TOPICS, ...LANDING_EXTRA_TOPICS];
+
+export const LANDING_CATALOG_INDEX: TestIndex = {
+  version: 2,
+  generatedAt: GENERATED_AT,
+  totalArticles: LANDING_TOPICS.length * 2,
+  totalImagesBytes: LANDING_TOPICS.length * 2 * IMAGE_BYTES.byteLength,
+  topics: LANDING_TOPICS.map((topic) => ({
+    id: topic.id,
+    name: topic.name,
+    articleCount: 2,
+    estimatedBytes: 24_000,
+    file: `./data/topics/${topic.id}.json`,
+  })),
+};
+
+export const LANDING_CATALOG_TOPICS: Record<string, TestTopicPayload> = Object.fromEntries(
+  LANDING_TOPICS.map((topic) => [
+    topic.id,
+    {
+      generatedAt: GENERATED_AT,
+      topic: { id: topic.id, name: topic.name },
+      articles: [makeArticle(1, topic.id), makeArticle(2, topic.id)],
+    },
+  ])
+);
+
+/** Serve the nine-topic catalog (index + every topic payload + tiny images). */
+export async function mockLandingCatalog(page: Page): Promise<void> {
+  await page.route("**/data/index.json", (route) =>
+    route.fulfill({ json: LANDING_CATALOG_INDEX })
+  );
+  await page.route("**/data/topics/*.json", (route) => {
+    const file = new URL(route.request().url()).pathname.split("/").pop() ?? "";
+    const id = file.replace(/\.json$/, "");
+    return route.fulfill({ json: LANDING_CATALOG_TOPICS[id] ?? LANDING_CATALOG_TOPICS.tech });
+  });
+  await page.route("**/data/images/**", (route) =>
+    route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES })
+  );
+}
+
+/** Wait for the nine-topic landing card, with the six primary chips lit. */
+export async function waitForLandingBoardingCard(page: Page): Promise<void> {
+  await expect(page.getByTestId("catalog-summary")).toContainText("18 stories");
+  for (const topic of VIBE_TOPICS) {
+    await expect(page.getByTestId(`topic-pill-${topic.id}`)).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+  }
+}
