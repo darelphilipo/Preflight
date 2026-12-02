@@ -468,12 +468,40 @@ export interface PackEstimate {
 }
 
 /**
- * T5d — what the boarding card can honestly promise before packing.
+ * T5d/T15c-b — the byte cost of one story in one chapter.
+ *
+ * The index carries a whole-chapter `estimatedBytes`, not a per-story figure, so
+ * a chapter's own cost is its bytes divided by its story count. That is what
+ * keeps a short, image-heavy visual/meme chapter from pulling the whole
+ * selection's average up: it is charged for the stories the flight really takes
+ * from it, not for its share of every story promised.
+ *
+ * A chapter that reports no bytes (an older build) falls back to the flat rate
+ * of the chapters that do, the only data-derived fallback available before the
+ * topic payloads arrive.
+ */
+function storyBytesForTopic(
+  topic: Pick<CatalogTopic, "articleCount" | "estimatedBytes">,
+  fallbackPerStory: number
+): number {
+  const count = Math.max(0, topic.articleCount || 0);
+  const bytes = Math.max(0, topic.estimatedBytes || 0);
+  if (count > 0 && bytes > 0) return bytes / count;
+  return fallbackPerStory;
+}
+
+/**
+ * T5d/T15c-b — what the boarding card can honestly promise before packing.
  *
  * Derived only from the catalog index (`articleCount` + `estimatedBytes`), the
  * same `WORDS_PER_FLIGHT_HOUR` budget `planPack()` sizes an edition with, and
  * the 45 MB ceiling. It is deliberately an estimate: the real article lengths
  * are not known until each topic payload arrives, so the card says "≈".
+ *
+ * Story slots are drawn round-robin across the selected chapters exactly the way
+ * `planPack()` fills an edition, and each slot is priced at its own chapter's
+ * bytes-per-story (T15c-b). A single selection-wide average would let a small
+ * chapter's size distort every story in the flight.
  *
  * `imageShare` is the build's own image fraction (measured from
  * `index.totalImagesBytes`), which is how an Image-lite flight can promise a
@@ -493,10 +521,6 @@ export function estimatePack(
     return { stories: 0, bytes: 0, available: 0, cappedByBytes: false };
   }
 
-  const totalBytes = topics.reduce(
-    (sum, topic) => sum + Math.max(0, topic.estimatedBytes || 0),
-    0
-  );
   const maxBytes = options.maxBytes ?? MAX_PACK_BYTES;
   const targetWords = Math.round((flightMinutes / 60) * WORDS_PER_FLIGHT_HOUR);
   const stories = Math.min(
@@ -504,15 +528,49 @@ export function estimatePack(
     Math.max(1, Math.floor(targetWords / ESTIMATE_WORDS_PER_STORY))
   );
 
+  const known = topics.reduce(
+    (sum, topic) => {
+      const count = Math.max(0, topic.articleCount || 0);
+      const bytes = Math.max(0, topic.estimatedBytes || 0);
+      if (count > 0 && bytes > 0) {
+        sum.bytes += bytes;
+        sum.stories += count;
+      }
+      return sum;
+    },
+    { bytes: 0, stories: 0 }
+  );
+  const fallbackPerStory = known.stories > 0 ? known.bytes / known.stories : 0;
+  const perStoryBytes = topics.map((topic) =>
+    storyBytesForTopic(topic, fallbackPerStory)
+  );
+  const remaining = topics.map((topic) => Math.max(0, topic.articleCount || 0));
+
+  // Same round-robin draw as planPack(): one story per chapter per pass, so a
+  // chapter that runs dry stops being charged instead of diluting the average.
+  let picked = 0;
+  let rawBytes = 0;
+  while (picked < stories) {
+    let progressed = false;
+    for (let index = 0; index < topics.length && picked < stories; index += 1) {
+      if (remaining[index] <= 0) continue;
+      remaining[index] -= 1;
+      picked += 1;
+      rawBytes += perStoryBytes[index];
+      progressed = true;
+    }
+    if (!progressed) break;
+  }
+
   const share =
     options.imageMode === "lite" ? Math.min(1, Math.max(0, options.imageShare ?? 0)) : 0;
-  const rawBytes = (totalBytes / available) * stories * (1 - share);
+  const discountedBytes = rawBytes * (1 - share);
 
   return {
-    stories,
-    bytes: Math.round(Math.min(maxBytes, rawBytes)),
+    stories: picked,
+    bytes: Math.round(Math.min(maxBytes, discountedBytes)),
     available,
-    cappedByBytes: rawBytes > maxBytes,
+    cappedByBytes: discountedBytes > maxBytes,
   };
 }
 

@@ -5,6 +5,7 @@ import {
   WORDS_PER_FLIGHT_HOUR,
   estimatePack,
 } from "../src/lib/flightPacker";
+import { formatBytes } from "../src/lib/format";
 import {
   expandMoreOptions,
   mockCatalog,
@@ -91,6 +92,82 @@ test.describe("pack estimate (pure)", () => {
     expect(lite.stories).toBe(full.stories);
     // Without a reported share the estimate stays an upper bound, never a lie.
     expect(estimatePack(normal, 60, { imageMode: "lite" }).bytes).toBe(40_000);
+  });
+
+  test("prices each chapter at its own bytes per story, not one global average", () => {
+    // A small, cheap chapter beside a large one. A selection-wide average would
+    // charge all seven promised stories at the blended cost, over-promising the
+    // long chapter's bytes because of a chapter the flight barely draws from.
+    const mixed = [topic(2, 10_000), topic(18, 900_000)];
+    const estimate = estimatePack(mixed, 60);
+
+    expect(estimate.stories).toBe(7);
+    // Round-robin takes both cheap stories, then five long ones.
+    expect(estimate.bytes).toBe(2 * 5_000 + 5 * 50_000);
+
+    const flatAverage = Math.round(((10_000 + 900_000) / 20) * 7);
+    expect(estimate.bytes).not.toBe(flatAverage);
+    expect(estimate.bytes).toBeLessThan(flatAverage);
+  });
+
+  test("falls back to the known flat rate when a chapter reports no bytes", () => {
+    // An older index can carry a count without an estimated size. The chapters
+    // that do report bytes set the rate for the one that does not.
+    const estimate = estimatePack([topic(2, 0), topic(2, 48_000)], 60);
+    expect(estimate.stories).toBe(4);
+    expect(estimate.bytes).toBe(4 * 24_000);
+  });
+});
+
+test.describe("pack estimate with mixed chapters", () => {
+  test("shows the per-chapter total, not the flat average", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    const mixedIndex = {
+      version: 2,
+      generatedAt: "2026-11-29T00:00:00.000Z",
+      totalArticles: 20,
+      totalImagesBytes: 0,
+      topics: [
+        {
+          id: "visuals",
+          name: "Memes & Visuals",
+          articleCount: 2,
+          estimatedBytes: 10_000,
+          file: "./data/topics/visuals.json",
+        },
+        {
+          id: "longreads",
+          name: "Deep Longreads",
+          articleCount: 18,
+          estimatedBytes: 900_000,
+          file: "./data/topics/longreads.json",
+        },
+      ],
+    };
+
+    await page.route("**/data/index.json", (route) =>
+      route.fulfill({ json: mixedIndex })
+    );
+    await gotoApp(page);
+    await expect(page.getByTestId("topic-pill-visuals")).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+
+    const expected = estimatePack(mixedIndex.topics, 60);
+    const flatAverage = Math.round(((10_000 + 900_000) / 20) * 7);
+    // The two prices really differ, or the assertion below proves nothing.
+    expect(expected.bytes).not.toBe(flatAverage);
+
+    const estimate = page.getByTestId("pack-estimate");
+    await expect(estimate).toContainText(
+      `≈ 7 stories · ${formatBytes(expected.bytes)}`
+    );
+    await expect(estimate).not.toContainText(formatBytes(flatAverage));
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
   });
 });
 
