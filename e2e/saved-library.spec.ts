@@ -266,6 +266,11 @@ test.describe("saved library", () => {
     await expect(page.getByTestId("stats-stories")).toHaveText("1");
     await expect(page.getByTestId("stats-days")).toHaveText("1");
 
+    // An opened-but-unfinished story teaches no pace, so the card says so
+    // instead of inventing a number (T13b-a).
+    await expect(page.getByTestId("stats-pace")).toHaveText("Measuring");
+    await expect(page.getByTestId("stats-finished")).toHaveText("0");
+
     const optOut = page.getByTestId("analytics-optout");
     await expect(optOut).toHaveAttribute("aria-checked", "true");
 

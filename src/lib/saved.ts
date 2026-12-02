@@ -6,6 +6,12 @@ import {
   type QueuedLinkRow,
 } from "../db/preflightDb";
 import { getLocalStats, type LocalReadingStats } from "./analytics";
+import {
+  emptyInsights,
+  getReadingInsights,
+  topicNamesOf,
+  type ReadingInsights,
+} from "./readingInsights";
 
 /**
  * T6a — The Saved library.
@@ -44,6 +50,8 @@ export interface SavedLibraryView {
   /** "Read After Landing" links, newest first. */
   links: QueuedLinkRow[];
   stats: LocalReadingStats;
+  /** T13b-a — the on-device reading record shown above the privacy switch. */
+  insights: ReadingInsights;
 }
 
 /** A calm, all-zero stats card for a device with nothing recorded (or blocked storage). */
@@ -74,14 +82,16 @@ export async function getSavedLibrary(): Promise<SavedLibraryView> {
   let bookmarks: SavedStory[] = [];
   let highlights: SavedHighlight[] = [];
   let links: QueuedLinkRow[] = [];
+  let contents: ArticleContentRow[] = [];
 
   try {
-    const [articles, contents, queued, keptPassages] = await Promise.all([
+    const [articles, loadedContents, queued, keptPassages] = await Promise.all([
       db.articles.toArray(),
       db.articleContent.toArray(),
       db.queuedLinks.orderBy("savedAt").reverse().toArray(),
       db.highlights.orderBy("createdAt").reverse().toArray(),
     ]);
+    contents = loadedContents;
 
     const contentById = new Map(contents.map((content) => [content.id, content]));
     const articleById = new Map(articles.map((article) => [article.id, article]));
@@ -113,7 +123,14 @@ export async function getSavedLibrary(): Promise<SavedLibraryView> {
     // Same rule: the stats card is a nicety, not a dependency.
   }
 
-  return { bookmarks, highlights, links, stats };
+  let insights = emptyInsights();
+  try {
+    insights = await getReadingInsights(topicNamesOf(contents));
+  } catch {
+    // A reading record that cannot be read must never block the library.
+  }
+
+  return { bookmarks, highlights, links, stats, insights };
 }
 
 /**

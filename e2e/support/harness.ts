@@ -191,6 +191,43 @@ export async function readTable<T>(page: Page, store: string): Promise<T[] | nul
   ) as Promise<T[] | null>;
 }
 
+/**
+ * Write rows straight into one Dexie store.
+ *
+ * Some specs need history the UI cannot produce quickly (weeks of reading, a
+ * calibrated pace). Seeding the store is honest: it is exactly the shape the app
+ * itself writes, and the assertions then prove the real read path.
+ */
+export async function seedTable(
+  page: Page,
+  store: string,
+  rows: Record<string, unknown>[]
+): Promise<void> {
+  await page.evaluate(
+    async ({ dbName, storeName, seedRows }) => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(dbName);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const transaction = db.transaction(storeName, "readwrite");
+          const objectStore = transaction.objectStore(storeName);
+          for (const row of seedRows) objectStore.put(row);
+          transaction.oncomplete = () => resolve();
+          transaction.onerror = () => reject(transaction.error);
+          transaction.onabort = () => reject(transaction.error);
+        });
+      } finally {
+        db.close();
+      }
+    },
+    { dbName: DB_NAME, storeName: store, seedRows: rows }
+  );
+}
+
 /** List the object stores of the Preflight database, or `null` if it is missing. */
 export async function readStoreNames(page: Page): Promise<string[] | null> {
   return page.evaluate(async (dbName) => {

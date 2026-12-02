@@ -8,17 +8,19 @@
 
 ## In Progress
 
-_(none — **T13a-c** shipped this run; next up is **T13b**, the personal Reading Insights card + zero-server collector blueprint)_
+_(none — **T13b-a** shipped this run; next up is **T13b-b**, the $0 collector blueprint)_
 
 ## Queue
 
-- [ ] **T13b — Personal Reading Insights Card & Zero-Server Collector Blueprint (`src/components/SavedLibrary.tsx`, `scripts/analytics-worker.example.js`)**
-  - **Goal:** Give users meaningful on-device reading stats and give the repo owner a ready-to-deploy $0 privacy-first Cloudflare Worker receiver for aggregate telemetry.
-  - **Scope:** (1) Upgrade the on-device **Reading Moments** card in `SavedLibrary.tsx` using local Dexie data to show personal reading pace (`X wpm`), favorite topic, stories finished, and total offline reading minutes. (2) Add a ~50-line `scripts/analytics-worker.example.js` Cloudflare Worker template (and concise setup steps in `README.md`) that receives batched POSTs from `VITE_ANALYTICS_URL`, explicitly discards `CF-Connecting-IP` and `User-Agent` headers, validates the zero-PII event schema, and logs aggregate counters.
-  - **Acceptance:** Mobile & desktop Playwright tests verify the upgraded Reading Moments card renders cleanly with zero overflow; `npm run build` and targeted Playwright specs pass; `CONTEXT.md` + `README.md` updated.
+- [ ] **T13b-b — Zero-Server Collector Blueprint (`scripts/analytics-worker.example.js`, `README.md`)**
+  - **Goal:** Give the repo owner a ready-to-deploy, free Cloudflare Worker receiver for the anonymous batches `VITE_ANALYTICS_URL` already sends.
+  - **Scope:** A ~50-line `scripts/analytics-worker.example.js` that accepts batched POSTs, **discards `CF-Connecting-IP` and `User-Agent`**, validates the zero-PII event schema (known event names, primitive props only, size caps), and keeps aggregate counters; plus concise "Point it at your own collector" setup steps in `README.md`.
+  - **Acceptance:** No app behaviour change (collector stays optional and off by default); `npm run build` passes; `CONTEXT.md` + `README.md` updated.
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **T13b-a — Reading Insights card:** the Saved tab now shows the measured pace, favourite chapter, stories finished, minutes read and offline minutes, all on-device.
 
 - [x] **T13a-c — Zero-PII analytics enrichment & an honest opt-out explainer:** Pack/open/bookmark/highlight/filter/text-size/link receipts now carry primitive counts and feed ids only, and the Saved tab names exactly what is and is never counted.
 

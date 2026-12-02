@@ -15,6 +15,7 @@ import type { EditionStory } from "../lib/edition";
 import { isAnalyticsOptOut, setAnalyticsOptOut, trackEvent } from "../lib/analytics";
 import { formatBytes } from "../lib/format";
 import { resetAllLocalData } from "../lib/localData";
+import { emptyInsights } from "../lib/readingInsights";
 import { consumeSavedHighlightsRequest } from "../lib/savedNavigation";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { useReaderHistory } from "../lib/useReaderHistory";
@@ -44,10 +45,29 @@ function formatMinutes(minutes: number): string {
   return minutes > 0 ? `${minutes} min read` : "Quick read";
 }
 
-function StatTile({ label, value, testId }: { label: string; value: string; testId: string }) {
+function StatTile({
+  label,
+  value,
+  testId,
+  lines = 1,
+}: {
+  label: string;
+  value: string;
+  testId: string;
+  /** 2 lets a chapter name wrap instead of being cut off on a phone. */
+  lines?: 1 | 2;
+}) {
   return (
-    <div className="rounded-2xl border border-line bg-surface px-3 py-3">
-      <p data-testid={testId} className="font-serif text-xl leading-none font-semibold">
+    <div className="min-w-0 rounded-2xl border border-line bg-surface px-3 py-3">
+      <p
+        data-testid={testId}
+        title={value}
+        className={
+          lines === 2
+            ? "line-clamp-2 font-serif text-base leading-snug font-semibold"
+            : "truncate font-serif text-xl leading-none font-semibold"
+        }
+      >
         {value}
       </p>
       <p className="mt-1.5 text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-muted">
@@ -235,6 +255,15 @@ export default function SavedLibrary() {
       links: view.links.length,
       highlights: view.highlights.length,
     });
+    // T13b-a — the insights card reports its own shape, never its content:
+    // counts, minutes and a calibrated flag, no chapter name and no pace number.
+    void trackEvent("reading_insights_viewed", {
+      storiesOpened: view.insights.storiesOpened,
+      storiesFinished: view.insights.storiesFinished,
+      readingMinutes: view.insights.readingMinutes,
+      offlineMinutes: view.insights.offlineMinutes,
+      calibrated: view.insights.calibrated,
+    });
   }, [view]);
 
   /**
@@ -383,6 +412,7 @@ export default function SavedLibrary() {
 
   const storiesOpened =
     view?.stats.eventCounts.find((entry) => entry.name === "article_opened")?.count ?? 0;
+  const insights = view?.insights ?? emptyInsights();
   const hasAnything =
     view !== null &&
     view.bookmarks.length + view.highlights.length + view.links.length > 0;
@@ -802,26 +832,54 @@ export default function SavedLibrary() {
               data-testid="reading-stats"
               className="rounded-card border border-line bg-surface p-4"
             >
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 items-stretch gap-2 sm:grid-cols-3">
                 <StatTile
                   label={storiesOpened === 1 ? "Story" : "Stories"}
                   value={String(storiesOpened)}
                   testId="stats-stories"
                 />
                 <StatTile
-                  label="Days active"
-                  value={String(view.stats.daysActive)}
-                  testId="stats-days"
+                  label="Finished"
+                  value={String(insights.storiesFinished)}
+                  testId="stats-finished"
                 />
                 <StatTile
-                  label="Offline"
-                  value={String(view.stats.offlineEvents)}
-                  testId="stats-offline"
+                  label="Your pace"
+                  value={insights.calibrated ? `${insights.personalWpm} wpm` : "Measuring"}
+                  testId="stats-pace"
+                />
+                <StatTile
+                  label="Minutes read"
+                  value={String(insights.readingMinutes)}
+                  testId="stats-minutes"
+                />
+                <StatTile
+                  label="Offline min"
+                  value={String(insights.offlineMinutes)}
+                  testId="stats-offline-minutes"
+                />
+                <StatTile
+                  label="Favourite topic"
+                  value={insights.favouriteTopicName ?? "—"}
+                  testId="stats-topic"
+                  lines={2}
                 />
               </div>
               <p className="mt-3 text-[0.75rem] leading-relaxed text-muted">
-                Counted on this device from anonymous events. Nothing is uploaded unless a
-                collector is configured.
+                <span data-testid="stats-days">{view.stats.daysActive}</span>
+                {view.stats.daysActive === 1 ? " day" : " days"} active ·{" "}
+                <span data-testid="stats-offline">{view.stats.offlineEvents}</span>{" "}
+                {view.stats.offlineEvents === 1 ? "receipt" : "receipts"} from the air. Counted
+                on this device from anonymous events; nothing is uploaded unless a collector is
+                configured.
+              </p>
+              <p
+                data-testid="stats-pace-hint"
+                className="mt-1.5 text-[0.75rem] leading-relaxed text-muted"
+              >
+                {insights.calibrated
+                  ? "Your pace is measured from the stories you finish here."
+                  : "Finish one full story and Preflight learns your pace."}
               </p>
             </div>
           </section>
