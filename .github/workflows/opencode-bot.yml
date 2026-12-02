@@ -59,6 +59,8 @@ jobs:
           ISSUE_BODY: ${{ github.event.issue.body }}
           COMMENT_BODY: ${{ github.event.comment.body }}
         run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           START_EPOCH=$(date +%s)
           BRANCH="opencode/issue-${{ github.event.issue.number }}"
           git checkout -B "$BRANCH"
@@ -92,7 +94,7 @@ jobs:
           RUN_TOKENS: ${{ steps.opencode.outputs.tokens }}
         run: |
           BRANCH="opencode/issue-${{ github.event.issue.number }}"
-          git config user.name "opencode-bot[bot]"
+          git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           BUILD_STATUS="skip"

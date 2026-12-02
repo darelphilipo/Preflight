@@ -66,6 +66,8 @@ jobs:
           OPENCODE_KEY: ${{ secrets.OPENCODE_KEY }}
           TASK_HINT: ${{ github.event.inputs.task_hint }}
         run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           START_EPOCH=$(date +%s)
           echo "start_epoch=$START_EPOCH" >> "$GITHUB_OUTPUT"
 
@@ -105,7 +107,7 @@ jobs:
           RUN_TOKENS: ${{ steps.opencode.outputs.tokens }}
           RUN_EXIT: ${{ steps.opencode.outputs.exit_code }}
         run: |
-          git config user.name "opencode-autopilot[bot]"
+          git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           # Always protect workflows from accidental edits
