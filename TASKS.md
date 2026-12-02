@@ -12,6 +12,20 @@ _(none — T13a-a is complete; next up is **T13a-b**, then T13a-c, then T13b)_
 
 ## Queue
 
+### T15c — Faster Parallel Image Packing, Excerpt Markdown Cleanup & Wind Down Edge Fix
+- **Goal:** Cut flight-packing time by parallelizing image verification, tighten pre-pack estimates, and fix two live visual glitches spotted in QA.
+- **Parallel Image Verification (`src/lib/flightPacker.ts`):**
+  - Replace sequential image verification with a bounded concurrency pool (**6 concurrent** image fetches) and a tight per-image timeout (**~5–6s**) so failed/slow images don't stall the whole pack.
+  - Keep **story hero/body images prioritized ahead of gallery photos**, strictly enforce the **45 MB** hard cap across concurrent completions (never overshoot), and update live progress cleanly as each image settles.
+- **Pre-Pack Estimate Accuracy (`estimatePack` in `src/lib/flightPacker.ts`):**
+  - Use per-topic average bytes/story from `index.json` when available (instead of over-relying on a flat 1,500-word assumption across short visual/meme topics) so the pre-pack `≈ N stories · X MB` estimate stays close to actual packed totals.
+- **Strip Raw Markdown Links in Excerpts (`scripts/feed-cleanup.mjs` / `scripts/build-feeds.mjs`):**
+  - Convert Markdown links like `[#TextureTuesday](https://...)` into plain label text (`#TextureTuesday`) and strip residual Markdown formatting (`**bold**`, `[...]`) from story excerpts.
+- **Wind Down Right-Edge Sliver (`src/components/WindDownMode.tsx`):**
+  - Ensure the full-screen dark Wind Down overlay spans the full viewport (`fixed inset-0 w-screen` / matching body scrollbar-lock background) so no thin light-mode strip peeks along the right scrollbar edge on desktop.
+- **Tests:** Add/update targeted Playwright tests on `mobile` (`390x844`) and `desktop` (`1280x800`) verifying: (1) concurrent image verification respects the byte cap and handles failing images cleanly without hanging, (2) Markdown link syntax is stripped from excerpts, and (3) Wind Down covers 100% of the viewport width in Light mode. Run `npm run build` and only the targeted specs you add or edit.
+
+
 ### T14b — Cabin Dim / OLED Accent Unification, WCAG AA Contrast & Gallery Caption Polish
 - **Goal:** Eliminate theme token drift in Cabin Dim / OLED, fix borderline micro-label contrast, and normalize Photo Gallery caption styling.
 - **Split:** `T14b-a` (selected-state accent token) and `T14b-b` (helper-text contrast sweep + photo-gallery caption decoration) are both **Done**.
