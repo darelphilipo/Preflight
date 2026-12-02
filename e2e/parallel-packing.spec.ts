@@ -1,0 +1,296 @@
+import { expect, test, type Page } from "@playwright/test";
+import {
+  IMAGE_CONCURRENCY,
+  IMAGE_TIMEOUT_MS,
+  createImageBudget,
+  runWithConcurrency,
+} from "../src/lib/flightPacker";
+import {
+  GENERATED_AT,
+  IMAGE_BYTES,
+  makeArticle,
+  type TestIndex,
+  type TestTopicPayload,
+} from "./support/catalogFixture";
+import {
+  expectNoErrors,
+  expectNoHorizontalOverflow,
+  gotoApp,
+  readTable,
+  waitForAnalyticsEvent,
+  watchForErrors,
+  type AnalyticsEventRow,
+} from "./support/harness";
+
+/**
+ * T15c-a — parallel image verification.
+ *
+ * Airport Wi-Fi is the reason this exists: a twenty-photo edition used to wait
+ * for one request after another, so a single slow CDN stretched a one-minute
+ * pack into several. Images now verify through a bounded pool of
+ * `IMAGE_CONCURRENCY` (6) requests, each with its own `IMAGE_TIMEOUT_MS`
+ * deadline, while one budget meter keeps the 45 MB ceiling exact — six
+ * simultaneous completions may never overshoot it.
+ *
+ * Two rules are proven in Node (fast, deterministic) and one against the real
+ * packer in Chromium (the behaviour that actually ships):
+ *
+ *  1. the pool never exceeds six in flight and processes every item in order;
+ *  2. reservations are serialised, so `used` can never pass the ceiling and a
+ *     refused reservation writes nothing;
+ *  3. a real pack opens up to six downloads at once, and one stalled image is
+ *     abandoned at the deadline instead of hanging the whole flight.
+ */
+
+test.use({ serviceWorkers: "block" });
+
+/** A one-topic catalog where every story is short, so all of them pack. */
+function batchIndex(count: number, name = "Batched"): TestIndex {
+  return {
+    version: 2,
+    generatedAt: GENERATED_AT,
+    totalArticles: count,
+    totalImagesBytes: count * IMAGE_BYTES.byteLength,
+    topics: [
+      {
+        id: "tech",
+        name,
+        articleCount: count,
+        estimatedBytes: count * 2_000,
+        file: "./data/topics/tech.json",
+      },
+    ],
+  };
+}
+
+function batchTopic(imageUrlsFor: (index: number) => string[]): TestTopicPayload {
+  const count = 8;
+
+  return {
+    generatedAt: GENERATED_AT,
+    topic: { id: "tech", name: "Batched" },
+    articles: Array.from({ length: count }, (_, position) => ({
+      ...makeArticle(position + 1, "tech"),
+      // Short stories so the 1-hour word budget keeps every card (and its photo).
+      wordCount: 1_000,
+      readMinutes: 4,
+      estimatedBytes: 2_000,
+      imageUrls: imageUrlsFor(position + 1),
+    })),
+  };
+}
+
+/** Serve a catalog whose images answer only after `delayMs`. */
+async function mockSlowImages(
+  page: Page,
+  payload: TestTopicPayload,
+  options: { delayMs: number; stalls?: Set<string> }
+): Promise<{ peakInFlight: () => number; requests: () => number }> {
+  let inFlight = 0;
+  let peak = 0;
+  let requests = 0;
+
+  await page.route("**/data/index.json", (route) =>
+    route.fulfill({ json: batchIndex(payload.articles.length) })
+  );
+  await page.route("**/data/topics/tech.json", (route) => route.fulfill({ json: payload }));
+  await page.route("**/data/images/**", async (route) => {
+    requests += 1;
+    inFlight += 1;
+    peak = Math.max(peak, inFlight);
+
+    try {
+      const path = new URL(route.request().url()).pathname;
+
+      if (options.stalls && [...options.stalls].some((name) => path.endsWith(name))) {
+        // Never answer: only the packer's own deadline can end this request.
+        await new Promise((resolve) => setTimeout(resolve, 30_000));
+        await route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES });
+        return;
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, options.delayMs));
+      await route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES });
+    } catch {
+      // The packer abandoned the request (deadline) or the page closed.
+    } finally {
+      inFlight -= 1;
+    }
+  });
+
+  return { peakInFlight: () => peak, requests: () => requests };
+}
+
+async function packFromBoardingCard(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Pack for flight" }).click();
+  await expect(page.getByTestId("pack-status")).toContainText("Edition saved", {
+    timeout: 40_000,
+  });
+}
+
+test.describe("parallel packing", () => {
+  test("the pool never exceeds six in flight and keeps array order", async () => {
+    const items = Array.from({ length: 20 }, (_, index) => index);
+    const order: number[] = [];
+    let inFlight = 0;
+    let peak = 0;
+
+    await runWithConcurrency(items, IMAGE_CONCURRENCY, async (item) => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      order.push(item);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      inFlight -= 1;
+    });
+
+    // Exactly six: twenty items keep every worker busy from the first tick.
+    expect(peak).toBe(IMAGE_CONCURRENCY);
+    expect(peak).toBeLessThanOrEqual(IMAGE_CONCURRENCY);
+    // Dispatch order is the queue order, which is what keeps story heroes ahead
+    // of the gallery photos that are appended after them.
+    expect(order).toEqual(items);
+  });
+
+  test("a short list and an empty list stay inside the pool", async () => {
+    let inFlight = 0;
+    let peak = 0;
+
+    await runWithConcurrency([1, 2], IMAGE_CONCURRENCY, async () => {
+      inFlight += 1;
+      peak = Math.max(peak, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      inFlight -= 1;
+    });
+
+    expect(peak).toBe(2);
+
+    let ran = 0;
+    await runWithConcurrency([], IMAGE_CONCURRENCY, async () => {
+      ran += 1;
+    });
+    expect(ran).toBe(0);
+  });
+
+  test("the byte ceiling holds when reservations land together", async () => {
+    const budget = createImageBudget(100);
+    const written: number[] = [];
+    const sizes = [20, 20, 20, 20, 20, 20, 20];
+
+    const results = await Promise.all(
+      sizes.map((size) =>
+        budget.commit(size, async () => {
+          // A real cache write, so the meter is reserving around real work.
+          await new Promise((resolve) => setTimeout(resolve, 1));
+          written.push(size);
+        })
+      )
+    );
+
+    // 100 / 20 = five photos; the remaining two are refused, not truncated.
+    expect(results.filter(Boolean)).toHaveLength(5);
+    expect(written).toHaveLength(5);
+    expect(budget.used).toBe(100);
+    expect(budget.used).toBeLessThanOrEqual(100);
+    expect(budget.used).toBe(written.reduce((sum, size) => sum + size, 0));
+  });
+
+  test("an oversized or failed reservation writes and counts nothing", async () => {
+    const budget = createImageBudget(50);
+    let wrote = false;
+
+    expect(
+      await budget.commit(51, async () => {
+        wrote = true;
+      })
+    ).toBe(false);
+    expect(wrote).toBe(false);
+    expect(budget.used).toBe(0);
+
+    expect(
+      await budget.commit(10, async () => {
+        throw new Error("cache refused the write");
+      })
+    ).toBe(false);
+    expect(budget.used).toBe(0);
+  });
+
+  test("a real pack verifies images in parallel, six at a time", async ({ page }) => {
+    const errors = watchForErrors(page);
+    const payload = batchTopic((index) => [`./data/images/batch-${index}.webp`]);
+    const tracker = await mockSlowImages(page, payload, { delayMs: 120 });
+
+    await gotoApp(page);
+    await packFromBoardingCard(page);
+
+    const peak = tracker.peakInFlight();
+    expect(peak).toBeGreaterThan(1); // really parallel, not a renamed sequence
+    expect(peak).toBeLessThanOrEqual(IMAGE_CONCURRENCY);
+    expect(tracker.requests()).toBe(8);
+
+    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready");
+    await expect(page.getByTestId("flight-ready")).toContainText("8 images verified offline");
+
+    const completed = await waitForAnalyticsEvent(page, "pack_completed");
+    expect(completed.props).toMatchObject({
+      status: "ready",
+      articleCount: 8,
+      verifiedImageCount: 8,
+      totalImages: 8,
+    });
+
+    const editions =
+      await readTable<{ status: string; verifiedImageCount: number; totalBytes: number }>(
+        page,
+        "editions"
+      );
+    expect(editions?.[0]).toMatchObject({ status: "ready", verifiedImageCount: 8 });
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("one stalled image is abandoned at the deadline, not waited on forever", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+    const payload = batchTopic((index) => [`./data/images/story-${index}.webp`]);
+    await mockSlowImages(page, payload, {
+      delayMs: 0,
+      stalls: new Set(["story-2.webp"]),
+    });
+
+    const startedAt = Date.now();
+    await gotoApp(page);
+    await packFromBoardingCard(page);
+    const elapsedMs = Date.now() - startedAt;
+
+    // The pack settles on its own: it never waits for the stalled response.
+    expect(elapsedMs).toBeLessThan(IMAGE_TIMEOUT_MS + 25_000);
+
+    // The other seven photos still made it, and the flight is honest about the
+    // one that did not (a missing story photo is `partial`, never `ready`).
+    await expect(page.getByTestId("flight-ready")).toContainText("Packed with 1 image missing");
+    await expect(page.getByTestId("flight-ready")).toContainText("7 images verified offline");
+
+    const editions =
+      await readTable<{ status: string; verifiedImageCount: number }>(page, "editions");
+    expect(editions?.[0]).toMatchObject({ status: "partial", verifiedImageCount: 7 });
+
+    const completed = await waitForAnalyticsEvent(page, "pack_completed");
+    expect(completed.props).toMatchObject({
+      status: "partial",
+      verifiedImageCount: 7,
+      totalImages: 8,
+    });
+
+    const queued = (await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? [];
+    expect(queued.some((row) => row.name === "pack_failed")).toBe(false);
+
+    await expectNoHorizontalOverflow(page);
+    // The aborted request is Chromium's own noise, not an app error.
+    expectNoErrors(errors, {
+      allowConsole: [/net::ERR_|Failed to load resource/i],
+    });
+  });
+});
+

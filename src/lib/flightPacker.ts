@@ -43,6 +43,22 @@ export const MAX_PACK_BYTES = 45 * 1024 * 1024;
 /** The product's reading-speed assumption for sizing an edition. */
 export const WORDS_PER_FLIGHT_HOUR = 11_000;
 const FALLBACK_WORDS_PER_MINUTE = 220;
+/**
+ * T15c-a: how many image downloads may be in flight at once.
+ *
+ * Sequential verification meant a 20-image edition waited for each airport-Wi-Fi
+ * request before starting the next one. Six parallel requests fill the phone's
+ * per-host connection budget without turning a slow CDN into a thundering herd.
+ */
+export const IMAGE_CONCURRENCY = 6;
+/**
+ * T15c-a: a single image may not hold the whole pack hostage.
+ *
+ * Airport Wi-Fi happily accepts a request and never answers. Eleven seconds
+ * keeps a stalled photo out of the edition (it is simply unverified) while
+ * staying inside the 10–12 s window the task calls for.
+ */
+export const IMAGE_TIMEOUT_MS = 11_000;
 const INDEX_PATH = "./data/index.json";
 /** T9a: the optional back-of-the-magazine photo gallery. */
 const GALLERY_PATH = "./data/gallery.json";
@@ -515,59 +531,170 @@ function isImageContentType(value: string | null | undefined): boolean {
 }
 
 /**
+ * T15c-a — run an async worker over `items` with at most `limit` in flight.
+ *
+ * Deliberately a plain counter rather than a semaphore library: dispatch order
+ * is the array order (which is what keeps story heroes ahead of gallery photos),
+ * and the pool is bounded by construction. A worker that throws rejects the
+ * whole call, because every caller here already isolates its own failures.
+ */
+export async function runWithConcurrency<T>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<void>
+): Promise<void> {
+  const size = Math.min(
+    items.length,
+    Math.max(1, Number.isFinite(limit) ? Math.floor(limit) : 1)
+  );
+  if (size === 0) return;
+
+  let next = 0;
+  const runners = Array.from({ length: size }, async () => {
+    while (true) {
+      const index = next;
+      next += 1;
+      if (index >= items.length) return;
+      await worker(items[index], index);
+    }
+  });
+
+  await Promise.all(runners);
+}
+
+/**
+ * T15c-a — the 45 MB ceiling, enforced across *concurrent* image completions.
+ *
+ * A sequential loop could just pass `remainingBytes` down; six downloads that
+ * all finish together would each see the same remaining budget and overshoot.
+ * Committing is therefore serialised through one promise chain: the bytes are
+ * checked and reserved in the same critical section that writes the cache entry,
+ * so the edition can never exceed the cap, however the network interleaves.
+ */
+export interface ImageBudget {
+  readonly used: number;
+  /** Reserve `bytes` and run `apply`; resolves `false` when it would not fit. */
+  commit(bytes: number, apply: () => Promise<void>): Promise<boolean>;
+}
+
+export function createImageBudget(limit: number): ImageBudget {
+  let used = 0;
+  let tail: Promise<void> = Promise.resolve();
+
+  return {
+    get used() {
+      return used;
+    },
+    async commit(bytes: number, apply: () => Promise<void>): Promise<boolean> {
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const previous = tail;
+      tail = gate;
+
+      await previous;
+
+      try {
+        if (!(bytes > 0) || used + bytes > limit) return false;
+        await apply();
+        used += bytes;
+        return true;
+      } catch {
+        return false;
+      } finally {
+        release();
+      }
+    },
+  };
+}
+
+/**
+ * Read the image bytes, giving up after `timeoutMs` (headers *and* body).
+ *
+ * An aborted request can never reach the commit step, so a half-downloaded
+ * answer cannot be mistaken for a verified photo.
+ */
+async function fetchImageBlob(
+  absolute: string,
+  timeoutMs: number
+): Promise<{ blob: Blob; contentType: string | null } | null> {
+  const controller = typeof AbortController === "undefined" ? null : new AbortController();
+  const timer = controller
+    ? setTimeout(() => controller.abort(), Math.max(1000, timeoutMs))
+    : null;
+
+  try {
+    const response = await fetch(absolute, controller ? { signal: controller.signal } : undefined);
+    if (!response.ok) return null;
+
+    // A portal that answers with `200 text/html` must never be cached as an image.
+    const contentType = response.headers.get("content-type");
+    if (!isImageContentType(contentType)) return null;
+
+    const blob = await response.blob();
+    if (blob.size === 0 || !isImageContentType(blob.type || contentType)) return null;
+
+    return { blob, contentType };
+  } catch {
+    return null;
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+  }
+}
+
+/**
  * Cache one image. Never throws: a broken image is simply `{ ok: false }`.
  *
- * `remainingBytes` enforces the 45 MB ceiling across the whole edition — on
- * cache *hits* too, so a previously cached image can never push a new edition
- * over budget. Anything that fails the content-type or size check is deleted
- * from the cache instead of being counted as verified.
+ * `budget` enforces the 45 MB ceiling across the whole edition — on cache *hits*
+ * too, so a previously cached image can never push a new edition over budget.
+ * Anything that fails the content-type or size check is deleted from the cache
+ * instead of being counted as verified.
  */
 async function verifyImage(
   url: string,
   cache: Cache,
-  remainingBytes: number
+  budget: ImageBudget,
+  timeoutMs: number = IMAGE_TIMEOUT_MS
 ): Promise<ImageVerdict> {
   const absolute = resolveUrl(url);
 
   try {
     const existing = await cache.match(absolute);
+
     if (existing) {
       const blob = await existing.clone().blob();
       const type = existing.headers.get("content-type") ?? blob.type;
 
-      if (!isImageContentType(type) || blob.size === 0 || blob.size > remainingBytes) {
-        // Captive-portal HTML, an empty body, or an image that no longer fits
-        // the budget: never verify it, and reclaim the space.
+      if (!isImageContentType(type) || blob.size === 0) {
+        // Captive-portal HTML or an empty body: never verify it, reclaim the space.
         await cache.delete(absolute).catch(() => false);
         return { ok: false, bytes: 0 };
       }
 
-      return { ok: true, bytes: blob.size };
+      // A cache hit still has to earn its bytes before it may be counted.
+      const accepted = await budget.commit(blob.size, async () => {});
+      return { ok: accepted, bytes: accepted ? blob.size : 0 };
     }
 
-    const response = await fetch(absolute);
-    if (!response.ok) return { ok: false, bytes: 0 };
+    const fetched = await fetchImageBlob(absolute, timeoutMs);
+    if (!fetched) return { ok: false, bytes: 0 };
 
-    // A portal that answers with `200 text/html` must never be cached as an image.
-    const contentType = response.headers.get("content-type");
-    if (!isImageContentType(contentType)) return { ok: false, bytes: 0 };
+    const { blob, contentType } = fetched;
 
-    const blob = await response.blob();
-    if (blob.size === 0) return { ok: false, bytes: 0 };
-    if (!isImageContentType(blob.type || contentType)) return { ok: false, bytes: 0 };
-    if (blob.size > remainingBytes) return { ok: false, bytes: 0 };
+    const accepted = await budget.commit(blob.size, async () => {
+      await cache.put(
+        absolute,
+        new Response(blob, {
+          headers: {
+            "content-type": contentType ?? blob.type ?? "image/webp",
+            "content-length": String(blob.size),
+          },
+        })
+      );
+    });
 
-    await cache.put(
-      absolute,
-      new Response(blob, {
-        headers: {
-          "content-type": contentType ?? blob.type ?? "image/webp",
-          "content-length": String(blob.size),
-        },
-      })
-    );
-
-    return { ok: true, bytes: blob.size };
+    return { ok: accepted, bytes: accepted ? blob.size : 0 };
   } catch {
     return { ok: false, bytes: 0 };
   }
@@ -683,6 +810,8 @@ export interface PackOptions {
   onProgress?: (progress: PackProgress) => void;
   /** Overridable for tests; never exposed in the UI. */
   maxBytes?: number;
+  /** T15c-a: per-image download deadline. Overridable for tests only. */
+  imageTimeoutMs?: number;
 }
 
 export interface PackResult {
@@ -808,50 +937,50 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     progress.phase = "images";
     // Article photos first: they are what the traveller came for, so the byte
     // budget can never be spent on gallery pictures ahead of a story's hero.
-    progress.imagesTotal = articleImageUrls.length + galleryUrls.length;
+    // Deduplicated because the same file can appear under two stories (and the
+    // gallery may reuse a story photo) — counting it twice would spend the
+    // budget twice for one set of bytes.
+    const imageQueue = [...new Set([...articleImageUrls, ...galleryUrls])];
+    progress.imagesTotal = imageQueue.length;
     report({ ...progress });
 
-    const imageCache =
-      articleImageUrls.length + galleryUrls.length > 0
-        ? await openCache(IMAGE_CACHE_NAME)
-        : null;
+    const imageCache = imageQueue.length > 0 ? await openCache(IMAGE_CACHE_NAME) : null;
+    const budget = createImageBudget(maxBytes - jsonBytes);
+    const articleImageSet = new Set(articleImageUrls);
     const verified = new Map<string, boolean>();
-    let imageBytes = 0;
+    const verifiedArticleImages = { count: 0 };
     let missingArticleImages = 0;
 
-    for (const url of articleImageUrls) {
+    // Six at a time: the ceiling is enforced by the budget meter, so concurrency
+    // can never overshoot it. Progress is reported as each image settles.
+    await runWithConcurrency(imageQueue, IMAGE_CONCURRENCY, async (url) => {
       const verdict = imageCache
-        ? await verifyImage(url, imageCache, maxBytes - jsonBytes - imageBytes)
+        ? await verifyImage(
+            url,
+            imageCache,
+            budget,
+            options.imageTimeoutMs ?? IMAGE_TIMEOUT_MS
+          )
         : { ok: false, bytes: 0 };
 
       verified.set(url, verdict.ok);
+
       if (verdict.ok) {
-        imageBytes += verdict.bytes;
-        progress.verifiedImageCount += 1;
-      } else {
+        if (articleImageSet.has(url)) verifiedArticleImages.count += 1;
+      } else if (articleImageSet.has(url)) {
         missingArticleImages += 1;
       }
 
       progress.imagesDone += 1;
-      progress.totalBytes = contentBytes + imageBytes;
+      progress.verifiedImageCount = verifiedArticleImages.count;
+      progress.totalBytes = contentBytes + budget.used;
       report({ ...progress });
-    }
+    });
 
-    for (const url of galleryUrls) {
-      const verdict = imageCache
-        ? await verifyImage(url, imageCache, maxBytes - jsonBytes - imageBytes)
-        : { ok: false, bytes: 0 };
-
-      verified.set(url, verdict.ok);
-      if (verdict.ok) imageBytes += verdict.bytes;
-
-      progress.imagesDone += 1;
-      progress.totalBytes = contentBytes + imageBytes;
-      report({ ...progress });
-    }
+    const imageBytes = budget.used;
 
     const verifiedGallery = galleryEntries.filter((entry) => verified.get(entry.src));
-    const verifiedImageCount = articleImageUrls.filter((url) => verified.get(url)).length;
+    const verifiedImageCount = verifiedArticleImages.count;
 
     // Exactly what the edition owns in Cache Storage: verified story photos
     // plus verified gallery photos. `pruneImageCache()` keeps this set only.
