@@ -2,7 +2,7 @@ name: OpenCode Autopilot
 
 on:
   schedule:
-    - cron: "30 */2 * * *"
+    - cron: "30 */8 * * *"
   workflow_dispatch:
     inputs:
       task_hint:
@@ -129,20 +129,24 @@ jobs:
           E2E_STATUS="skip"
           OUTCOME="no-op"
 
-          if [ -f vite.config.ts ] || [ -f vite.config.js ]; then
-            if npm run build; then
-              BUILD_STATUS="pass"
-            else
-              BUILD_STATUS="fail"
+          if [ "$PRE_CHANGED" -gt 0 ]; then
+            if [ -f vite.config.ts ] || [ -f vite.config.js ]; then
+              if npm run build; then
+                BUILD_STATUS="pass"
+              else
+                BUILD_STATUS="fail"
+              fi
             fi
-          fi
 
-          if [ "$BUILD_STATUS" = "pass" ] && { [ -f playwright.config.ts ] || [ -f playwright.config.js ]; }; then
-            if npm run test:e2e; then
-              E2E_STATUS="pass"
-            else
-              E2E_STATUS="fail"
+            if [ "$BUILD_STATUS" = "pass" ] && { [ -f playwright.config.ts ] || [ -f playwright.config.js ]; }; then
+              if npm run test:e2e; then
+                E2E_STATUS="pass"
+              else
+                E2E_STATUS="fail"
+              fi
             fi
+          else
+            echo "No file changes from OpenCode — skipping build and full E2E"
           fi
 
           NOW_UTC=$(date -u +"%Y-%m-%d %H:%M")

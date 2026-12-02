@@ -63,3 +63,7 @@ You are building **Preflight**, a mobile-first, 100% browser-only offline magazi
 ### Fast 2-Tier Testing Rule (Avoid 18m Timeouts)
 - **Inside your coding loop:** Run `npm run build` and **only** the targeted Playwright spec(s) you added or touched (for example, `npx playwright test e2e/<your-spec>.spec.ts`).
 - **Do NOT run the full `npm run test:e2e` suite** during the coding loop—CI's post-run Verify step automatically runs the full dual-viewport regression suite once before pushing to `main`.
+### Token & Context Discipline (Mandatory)
+- **Keep `TASKS.md` `## Done` entries to 1 short sentence** (<= 180 chars).
+- **Keep `CONTEXT.md` under 120 lines:** Make **at most 1 edit** to `CONTEXT.md` per run adding <= 3 concise bullets; never write multi-paragraph ADRs or duplicate `TASKS.md` summaries.
+- **Run ONLY the 1–2 Playwright specs you added or edited** inside the coding loop; do not re-run unrelated suites (CI's Verify step runs the full suite once).
