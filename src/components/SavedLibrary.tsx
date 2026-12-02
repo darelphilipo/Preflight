@@ -834,39 +834,61 @@ export default function SavedLibrary() {
             >
               Privacy
             </h2>
-            <div className="flex items-start gap-3 rounded-card border border-line bg-surface p-4">
-              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-2 text-accent">
-                <ShieldCheck className="size-4" aria-hidden />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold">Anonymous analytics</p>
-                <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
-                  A handful of zero-personal-data events (stories opened, themes changed) stay on
-                  this device. Turn this off and nothing new is recorded at all.
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={!optedOut}
-                aria-label="Anonymous analytics"
-                data-testid="analytics-optout"
-                onClick={() => void toggleOptOut()}
-                className="relative grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              >
-                <span
-                  aria-hidden
-                  className={`relative h-6 w-11 rounded-full transition-colors ${
-                    optedOut ? "bg-line" : "bg-accent"
-                  }`}
+            <div className="rounded-card border border-line bg-surface p-4">
+              <div className="flex items-start gap-3">
+                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-2 text-accent">
+                  <ShieldCheck className="size-4" aria-hidden />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold">Anonymous analytics</p>
+                  <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
+                    Off by choice, counted on this device, and never tied to you.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={!optedOut}
+                  aria-label="Anonymous analytics"
+                  data-testid="analytics-optout"
+                  onClick={() => void toggleOptOut()}
+                  className="relative grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   <span
-                    className={`absolute top-0.5 size-5 rounded-full bg-canvas transition-transform ${
-                      optedOut ? "left-0.5" : "left-[1.375rem]"
+                    aria-hidden
+                    className={`relative h-6 w-11 rounded-full transition-colors ${
+                      optedOut ? "bg-line" : "bg-accent"
                     }`}
-                  />
-                </span>
-              </button>
+                  >
+                    <span
+                      className={`absolute top-0.5 size-5 rounded-full bg-canvas transition-transform ${
+                        optedOut ? "left-0.5" : "left-[1.375rem]"
+                      }`}
+                    />
+                  </span>
+                </button>
+              </div>
+
+              <div className="mt-3 space-y-2 text-[0.78rem] leading-relaxed text-muted">
+                <div data-testid="analytics-sent">
+                  <p className="font-semibold text-ink">Counted, never quoted</p>
+                  <p>
+                    Chapters packed, stories opened, minutes read, images verified, and the
+                    text size or theme you chose — plain numbers and buckets.
+                  </p>
+                </div>
+                <div data-testid="analytics-never-sent">
+                  <p className="font-semibold text-ink">Never recorded</p>
+                  <p>
+                    Story titles and quotes, your highlights and notes, search words, story
+                    links, or anything that identifies you or this device.
+                  </p>
+                </div>
+                <p>
+                  Everything above stays on this device. Turn this off and nothing new is
+                  recorded at all.
+                </p>
+              </div>
             </div>
           </section>
 

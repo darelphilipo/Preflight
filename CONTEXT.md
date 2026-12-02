@@ -6,7 +6,7 @@
 - **Live App:** 100% browser-only offline magazine PWA on GitHub Pages (`vite-plugin-pwa`, Dexie.js, Cache Storage, 45 MB hard cap).
 - **Shipped Core:** Streamlined Boarding Card (no Flight Mood, technical options folded under `More options & storage`, sticky pack dock, per-chapter pre-pack estimate, 6-wide parallel image packing with 11s timeout), Edition cover/chapters/length filter/offline search/End of Edition colophon, vertical masonry Photo Gallery + lightbox, distraction-free Cabin Reader (themes, highlights, scroll resume, active reading-pace measurement `T13a-b-a`), Wind Down & Sleep Mode (0-MB synthesized WAV audio, full-viewport OLED lock), Saved Library + Markdown export, consistent Browser Back (`useOverlayHistory`), and programmatic a11y gate (`T14c`).
 - **Feature Flags (`src/lib/features.ts`):** `ENABLE_PUZZLES = false` (Puzzles UI tree-shaken out; engines & `puzzles` table retained).
-- **Next Up:** `T13a-c` (zero-PII analytics enrichment + honest opt-out copy), then `T13b`.
+- **Next Up:** **T13b** (on-device reading-insights card + $0 collector blueprint). **T13a-c shipped:** `pack_completed`/`pack_failed`/`article_opened`/`article_bookmarked`/`highlight_created` carry counts + stable feed `sourceId` only; `font_size_changed` (`{ fontSize }`), `filter_used` (`{ filter }`) and `offline_link_queued` (`{ host }`) replace the old names; the Saved tab names what is counted and what never is. `sourceId` persists on `articleContent` for editions packed after this run (old editions fall back to `"unknown"`).
 
 ## Key File Map
 - **Shell & Routing:** `src/App.tsx`, `src/index.css` (Light/Sepia/OLED tokens + `.winddown-screen`), `src/lib/historyRouting.ts`, `src/lib/useOverlayHistory.ts`, `src/lib/useOnlineStatus.ts`.

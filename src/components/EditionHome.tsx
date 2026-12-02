@@ -786,7 +786,7 @@ export default function EditionHome({
   /** T8b-a — the chosen bucket only, never the reading minutes of any story. */
   const selectLength = useCallback((filter: LengthFilter) => {
     setLengthFilter(filter);
-    void trackEvent("length_filter_changed", { filter });
+    void trackEvent("filter_used", { filter, surface: "length" });
   }, []);
 
   const openSearch = useCallback(() => {

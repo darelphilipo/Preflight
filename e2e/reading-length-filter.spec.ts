@@ -57,8 +57,8 @@ test.describe("reading-time filter", () => {
     await expect(page.getByTestId("length-quick")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("length-all")).toHaveAttribute("aria-pressed", "false");
 
-    const changed = await waitForAnalyticsEvent(page, "length_filter_changed");
-    expect(changed.props).toEqual({ filter: "quick" });
+    const changed = await waitForAnalyticsEvent(page, "filter_used");
+    expect(changed.props).toMatchObject({ filter: "quick" });
 
     await expect(page.getByTestId("cover-title")).toHaveText("science story 1");
     await expect(page.getByTestId("story-list").locator("li")).toHaveCount(2);

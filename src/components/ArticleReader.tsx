@@ -215,10 +215,18 @@ export default function ArticleReader({
     opened.current = articleId;
     void trackEvent("article_opened", {
       topicId,
+      sourceId: content.sourceId ?? "unknown",
+      hasHeroImage: Boolean(content.heroImage),
       readMinutes,
       resumed: story.article.scrollProgress > 0.02,
     });
-  }, [content, articleId, topicId, readMinutes, story.article.scrollProgress]);
+  }, [
+    content,
+    articleId,
+    topicId,
+    readMinutes,
+    story.article.scrollProgress,
+  ]);
 
   const persist = useCallback(
     (value: number) => {
@@ -337,10 +345,11 @@ export default function ArticleReader({
     // Length and presence of a note only — the quoted text never leaves the device.
     void trackEvent("highlight_created", {
       topicId,
+      sourceId: content?.sourceId ?? "unknown",
       textLength: saved.text.length,
       hasNote: Boolean(saved.note),
     });
-  }, [pendingHighlight, savingHighlight, articleId, note, showToast, topicId]);
+  }, [pendingHighlight, savingHighlight, articleId, note, showToast, topicId, content?.sourceId]);
 
   /**
    * P0 — lock the page behind the overlay.
@@ -615,18 +624,24 @@ export default function ArticleReader({
     setBookmarked(next);
     onStoryPatch(articleId, { isBookmarked: next });
     void setArticleBookmarked(articleId, next);
-    void trackEvent("article_bookmarked", { bookmarked: next, topicId });
-  }, [bookmarked, articleId, topicId, onStoryPatch]);
+    void trackEvent("article_bookmarked", {
+      bookmarked: next,
+      topicId,
+      sourceId: content?.sourceId ?? "unknown",
+    });
+  }, [bookmarked, articleId, topicId, onStoryPatch, content?.sourceId]);
 
   const changeFontSize = useCallback(
     (delta: number) => {
-      setFontSize((current) => {
-        const next = Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, current + delta));
-        if (next !== current) void setPreference("fontSize", next);
-        return next;
-      });
+      const next = Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, fontSize + delta));
+      if (next === fontSize) return;
+
+      setFontSize(next);
+      void setPreference("fontSize", next);
+      // The size bucket only — never the rendered text or the story it came from.
+      void trackEvent("font_size_changed", { fontSize: next });
     },
-    []
+    [fontSize]
   );
 
   const cycleTheme = useCallback(() => {
@@ -661,7 +676,7 @@ export default function ArticleReader({
             : "This device could not save that link."
         );
       });
-      void trackEvent("link_queued", { host: hostOf(href) });
+      void trackEvent("offline_link_queued", { host: hostOf(href) });
     },
     [articleId, showToast]
   );

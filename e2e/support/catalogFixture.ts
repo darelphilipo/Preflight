@@ -24,6 +24,7 @@ export const IMAGE_BYTES = Buffer.from(
 export type TestArticle = {
   id: string;
   topicId: string;
+  sourceId?: string;
   sourceName: string;
   title: string;
   publishedAt: string;
@@ -66,6 +67,7 @@ export function makeArticle(index: number, topicId: string): TestArticle {
   return {
     id: `${topicId}-${index}`,
     topicId,
+    sourceId: topicId === "tech" ? "ars-technica" : "quanta",
     sourceName: topicId === "tech" ? "Ars Technica" : "Quanta",
     title: `${topicId} story ${index}`,
     publishedAt: new Date(

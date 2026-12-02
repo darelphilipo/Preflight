@@ -223,7 +223,7 @@ test.describe("airplane mode", () => {
       })
       .toBe("https://example.com/report/tech/1");
 
-    const queued = await waitForAnalyticsEvent(page, "link_queued");
+    const queued = await waitForAnalyticsEvent(page, "offline_link_queued");
     expect(queued.props).toMatchObject({ host: "example.com" });
     expect(queued.isOffline).toBe(true);
 

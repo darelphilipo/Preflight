@@ -46,7 +46,7 @@ let networkProbePending = typeof navigator !== "undefined" && !navigator.onLine;
  * A cold load with no network does not fire an `offline` event, and the Edition
  * tab touches no network at all, so `networkProbePending` used to stay `true`
  * forever: a genuine airplane-mode launch never showed the banner and stamped
- * every later event (`offline_search`, `link_queued`) as online. Staying
+ * every later event (`offline_search`, `offline_link_queued`) as online. Staying
  * optimistic for a short grace period still avoids the false flash on VPNs —
  * where the first catalog response usually lands in a few hundred milliseconds —
  * but the flag gets the final word once that window closes.

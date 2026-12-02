@@ -842,6 +842,7 @@ function toContentRow(
     topicId: article.topicId,
     topicName,
     title: article.title,
+    sourceId: article.sourceId,
     sourceName: article.sourceName ?? "",
     byline: article.byline,
     publishedAt: article.publishedAt,
@@ -900,12 +901,20 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
   const maxBytes = options.maxBytes ?? MAX_PACK_BYTES;
   const report = options.onProgress ?? (() => {});
   const progress = emptyProgress();
+  // T13a-c: the failure receipt is written in `catch`, after these two locals
+  // would normally be out of scope. Remembering what the flight was configured
+  // for is what makes a failed pack diagnosable without leaking anything.
+  let failureContext: { flightMinutes: FlightMinutes | null; imageMode: ImageMode | null } = {
+    flightMinutes: null,
+    imageMode: null,
+  };
 
   try {
     const prefs = await getPreferences();
     const imageMode = options.imageMode ?? prefs.imageMode;
     const flightMinutes = options.flightMinutes ?? prefs.flightMinutes;
     const requested = options.topicIds ?? prefs.selectedTopics;
+    failureContext = { flightMinutes, imageMode };
 
     report({ ...progress });
 
@@ -1139,14 +1148,16 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     await trackEvent("pack_completed", {
       status,
       articleCount: articleRows.length,
+      topicCount: chosen.length,
       verifiedImageCount,
+      failedImagesCount: Math.max(0, articleImageUrls.length - verifiedImageCount),
       totalImages: articleImageUrls.length,
       galleryPhotos: verifiedGallery.length,
       totalBytes: edition.totalBytes,
       wordCount: plan.wordCount,
       flightMinutes,
       imageMode,
-      durationMs,
+      packDurationMs: durationMs,
       prunedImages,
     });
 
@@ -1168,8 +1179,14 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       durationMs,
     };
   } catch (error) {
+    // `reason` is the legacy alias kept so older receipts stay comparable;
+    // `errorCode` is the canonical name for new analysis.
     await trackEvent("pack_failed", {
+      errorCode: error instanceof PackError ? error.code : "unknown",
       reason: error instanceof PackError ? error.code : "unknown",
+      flightMinutes: failureContext.flightMinutes,
+      imageMode: failureContext.imageMode,
+      packDurationMs: Date.now() - startedAt,
     });
 
     if (error instanceof Error) throw error;

@@ -8,14 +8,9 @@
 
 ## In Progress
 
-_(none — **T13a-b-b** shipped this run; next up is **T13a-c**, which enriches the zero-PII analytics queue and rewrites the opt-out explainer)_
+_(none — **T13a-c** shipped this run; next up is **T13b**, the personal Reading Insights card + zero-server collector blueprint)_
 
 ## Queue
-
-- [ ] **T13a-c — Zero-PII analytics enrichment & an honest opt-out explainer (`src/lib/analytics.ts`, `src/components/SavedLibrary.tsx`)**
-  - **Goal:** Give the (still optional, still cookieless) queue enough signal to improve feeds and packing, and tell the traveller plainly what is and is never sent.
-  - **Scope:** (1) Enrich existing receipts: `pack_completed` (`topicCount`, `failedImagesCount`, `packDurationMs`), `pack_failed` (`errorCode`, `flightMinutes`, `imageMode`), `article_opened` (`sourceId`, `hasHeroImage`), `article_bookmarked` / `highlight_created` (`sourceId` counts only), plus `font_size_changed` (`{ fontSize }`), `filter_used` (`{ filter }`) and `offline_link_queued` (reuse `link_queued`'s `{ host }` rule). (2) Rewrite the Saved tab's **Anonymous analytics** helper copy so it names the categories that are sent (counts, buckets, ids of chapters) and the categories that never are (quotes, notes, search queries, story URLs, identifiers) — in plain traveller language.
-  - **Acceptance:** Playwright (both viewports) asserts every new prop is primitive and that no quoted text / query / external URL leaks, that opt-out still queues nothing, and that the Saved copy renders without overflow; `npm run build` + targeted specs green; `CONTEXT.md` + `README.md` updated.
 
 - [ ] **T13b — Personal Reading Insights Card & Zero-Server Collector Blueprint (`src/components/SavedLibrary.tsx`, `scripts/analytics-worker.example.js`)**
   - **Goal:** Give users meaningful on-device reading stats and give the repo owner a ready-to-deploy $0 privacy-first Cloudflare Worker receiver for aggregate telemetry.
@@ -24,6 +19,8 @@ _(none — **T13a-b-b** shipped this run; next up is **T13a-c**, which enriches 
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **T13a-c — Zero-PII analytics enrichment & an honest opt-out explainer:** Pack/open/bookmark/highlight/filter/text-size/link receipts now carry primitive counts and feed ids only, and the Saved tab names exactly what is and is never counted.
 
 - [x] **T13a-b-b — Price the edition at the measured pace (part 2/2 of T13a-b):** Masthead, cards, chapters and the Length filter now share one honest `readMinutes`, re-priced live on calibration.
 - [x] **T13a-b-a — Measure real reading time in the cabin reader (part 1/2 of T13a-b):** The reader now measures instead of assuming.

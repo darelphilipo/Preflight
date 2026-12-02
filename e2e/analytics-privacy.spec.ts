@@ -1,0 +1,240 @@
+import { expect, test, type Page } from "@playwright/test";
+import {
+  CATALOG_INDEX,
+  CATALOG_TOPICS,
+  IMAGE_BYTES,
+  expandMoreOptions,
+  mockCatalog,
+  packAndOpenMagazine,
+  waitForBoardingCard,
+  type TestTopicPayload,
+} from "./support/catalogFixture";
+import {
+  expectNoErrors,
+  expectNoHorizontalOverflow,
+  gotoApp,
+  primaryNav,
+  readTable,
+  waitForAnalyticsEvent,
+  watchForErrors,
+  type AnalyticsEventRow,
+} from "./support/harness";
+
+/**
+ * T13a-c — zero-PII receipts and an honest privacy explainer.
+ *
+ * Every test runs on BOTH viewports (`mobile` 390x844 and `desktop` 1280x800).
+ * The service worker is blocked so `page.route` can serve the mocked catalog.
+ *
+ * The fixture cover story is `tech story 1` (feed `ars-technica`) whose in-body
+ * link points at `example.com/report/tech/1`, so every assertion can prove the
+ * queue carries buckets and counts — never text, titles, queries or URLs.
+ */
+
+test.use({ serviceWorkers: "block" });
+
+/** The same two-topic fixture, but the cover story really has a hero image. */
+const HERO_TOPICS: Record<string, TestTopicPayload> = {
+  ...CATALOG_TOPICS,
+  tech: {
+    ...CATALOG_TOPICS.tech,
+    articles: CATALOG_TOPICS.tech.articles.map((article, index) =>
+      index === 0 ? { ...article, heroImage: article.imageUrls[0] } : article
+    ),
+  },
+};
+
+async function mockHeroCatalog(page: Page): Promise<void> {
+  await page.route("**/data/index.json", (route) => route.fulfill({ json: CATALOG_INDEX }));
+  await page.route("**/data/topics/*.json", (route) => {
+    const id = route.request().url().endsWith("/science.json") ? "science" : "tech";
+    return route.fulfill({ json: HERO_TOPICS[id] });
+  });
+  await page.route("**/data/images/**", (route) =>
+    route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES })
+  );
+}
+
+/** Select `characters` chars of the first body paragraph and return the text. */
+async function selectPassage(page: Page, characters: number): Promise<string> {
+  return page.getByTestId("reader-body").evaluate((body, length) => {
+    const paragraph = body.querySelector("p");
+    const node = paragraph?.firstChild;
+    if (!paragraph || !node) throw new Error("the fixture body has no first paragraph");
+
+    const range = document.createRange();
+    range.setStart(node, 0);
+    range.setEnd(node, Math.min(length as number, node.textContent?.length ?? 0));
+
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+
+    body.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    return selection?.toString() ?? "";
+  }, characters);
+}
+
+/** The bar auto-hides after a scroll; bring it back before tapping Back. */
+async function showReaderBar(page: Page): Promise<void> {
+  await page.getByTestId("reader-scroll").evaluate((element) => {
+    element.scrollTop = 0;
+    element.dispatchEvent(new Event("scroll"));
+  });
+  await expect(page.getByTestId("reader-bar")).toHaveAttribute("data-hidden", "false");
+}
+
+/** Every prop must be a primitive; no caller may smuggle an object in. */
+function expectPrimitiveProps(event: AnalyticsEventRow): void {
+  for (const [key, value] of Object.entries(event.props)) {
+    const type = typeof value;
+    expect(
+      value === null || ["string", "number", "boolean"].includes(type),
+      `${event.name}.${key} must be primitive, received ${type}`
+    ).toBe(true);
+  }
+}
+
+/** No receipt may carry quoted text, a story URL or a query string. */
+function expectNoPayloadLeak(events: AnalyticsEventRow[]): void {
+  const serialized = JSON.stringify(events.map((event) => event.props));
+  expect(serialized).not.toContain("tech story 1");
+  expect(serialized).not.toContain("word word");
+  expect(serialized).not.toContain("https://");
+  expect(serialized).not.toContain("/report/");
+  expect(serialized).not.toContain("Read the full report");
+}
+
+test.describe("zero-PII analytics receipts", () => {
+  test("every receipt is counts and buckets only, on both viewports", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await mockHeroCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    // Pack on Wi-Fi; the boarding card is the source of the pack receipt.
+    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+      timeout: 20_000,
+    });
+
+    const packed = await waitForAnalyticsEvent(page, "pack_completed");
+    expect(packed.props).toMatchObject({
+      topicCount: 2,
+      failedImagesCount: 0,
+      imageMode: "full",
+    });
+    expect(typeof packed.props.packDurationMs).toBe("number");
+    expect(packed.props.packDurationMs as number).toBeGreaterThanOrEqual(0);
+
+    // Fly: queues the external link instead of opening a browser error page.
+    await expandMoreOptions(page);
+    await page.getByRole("switch", { name: "Simulate offline" }).click();
+    await expect(page.getByTestId("offline-banner")).toBeVisible();
+    await page.getByTestId("open-edition").click();
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+
+    await page.getByTestId("open-cover-story").click();
+    await expect(page.getByTestId("article-reader")).toBeVisible();
+
+    const opened = await waitForAnalyticsEvent(page, "article_opened");
+    expect(opened.props).toMatchObject({
+      topicId: "tech",
+      sourceId: "ars-technica",
+      hasHeroImage: true,
+    });
+
+    // A-/A+ reports the size bucket, never the story it is rendered in.
+    await page.getByTestId("reader-font-up").click();
+    const resized = await waitForAnalyticsEvent(page, "font_size_changed");
+    expect(resized.props).toMatchObject({ fontSize: 19 });
+
+    // Saved stories and kept passages carry the feed id, never the passage.
+    await page.getByTestId("reader-bookmark").click();
+    const bookmarked = await waitForAnalyticsEvent(page, "article_bookmarked");
+    expect(bookmarked.props).toMatchObject({
+      bookmarked: true,
+      topicId: "tech",
+      sourceId: "ars-technica",
+    });
+
+    const selected = await selectPassage(page, 48);
+    expect(selected.trim().length).toBeGreaterThan(20);
+    await expect(page.getByTestId("highlight-pill")).toBeVisible();
+    await page.getByTestId("highlight-pill").click();
+    await page.getByTestId("highlight-note").fill("check the battery detail");
+    await page.getByTestId("confirm-highlight").click();
+    await expect(page.getByTestId("highlight-composer")).toHaveCount(0);
+
+    const highlighted = await waitForAnalyticsEvent(page, "highlight_created");
+    expect(highlighted.props).toMatchObject({
+      topicId: "tech",
+      sourceId: "ars-technica",
+      hasNote: true,
+    });
+    expect(typeof highlighted.props.textLength).toBe("number");
+
+    await page
+      .getByTestId("reader-body")
+      .getByRole("link", { name: "Read the full report" })
+      .click();
+    await expect(page.getByTestId("reader-toast")).toHaveText("Saved to Read After Landing");
+
+    const queued = await waitForAnalyticsEvent(page, "offline_link_queued");
+    expect(queued.props).toMatchObject({ host: "example.com" });
+    expect(queued.isOffline).toBe(true);
+
+    // The length filter still reports its bucket after landing.
+    await showReaderBar(page);
+    await page.getByTestId("reader-back").click();
+    await expect(page.getByTestId("article-reader")).toHaveCount(0);
+    await page.getByTestId("length-quick").click();
+    const filtered = await waitForAnalyticsEvent(page, "filter_used");
+    expect(filtered.props).toMatchObject({ filter: "quick" });
+
+    const receipts = [packed, opened, resized, bookmarked, highlighted, queued, filtered];
+    receipts.forEach(expectPrimitiveProps);
+    expectNoPayloadLeak(receipts);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("the Saved explainer names what is counted and what never is", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+    await packAndOpenMagazine(page);
+
+    await primaryNav(page).getByRole("button", { name: "Saved" }).click();
+    await expect(page.getByTestId("reading-stats")).toBeVisible();
+
+    await expect(page.getByTestId("analytics-sent")).toContainText("Counted, never quoted");
+    await expect(page.getByTestId("analytics-sent")).toContainText("Chapters packed");
+    await expect(page.getByTestId("analytics-never-sent")).toContainText("Never recorded");
+    await expect(page.getByTestId("analytics-never-sent")).toContainText("Story titles and quotes");
+    await expect(page.getByTestId("analytics-never-sent")).toContainText("search words");
+    await expect(page.getByTestId("analytics-never-sent")).toContainText("story links");
+
+    // Opting out still queues nothing at all.
+    const optOut = page.getByTestId("analytics-optout");
+    await expect(optOut).toHaveAttribute("aria-checked", "true");
+    await optOut.click();
+    await expect(optOut).toHaveAttribute("aria-checked", "false");
+
+    const before = ((await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? []).length;
+    await page
+      .getByRole("group", { name: "Reading theme" })
+      .getByRole("button", { name: "Sepia" })
+      .click();
+    await page.waitForTimeout(300);
+    const after = ((await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? []).length;
+    expect(after, "no events may be queued while opted out").toBe(before);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+});

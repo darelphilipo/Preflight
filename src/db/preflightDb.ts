@@ -134,6 +134,8 @@ export interface ArticleContentRow {
   topicId: string;
   topicName: string;
   title: string;
+  /** Stable feed slug (e.g. `wikipedia`). Never a URL or a reader identifier. */
+  sourceId?: string;
   sourceName: string;
   byline?: string;
   publishedAt: string;
