@@ -15,7 +15,7 @@ _(none — T13a-a is complete; next up is **T13a-b**, then T13a-c, then T13b)_
 ### T15c — Faster Parallel Image Packing, Excerpt Markdown Cleanup & Wind Down Edge Fix
 - **Goal:** Cut flight-packing time by parallelizing image verification, tighten pre-pack estimates, and fix two live visual glitches spotted in QA.
 - **Parallel Image Verification (`src/lib/flightPacker.ts`):**
-  - Replace sequential image verification with a bounded concurrency pool (**6 concurrent** image fetches) and a tight per-image timeout (**~5–6s**) so failed/slow images don't stall the whole pack.
+  - Replace sequential image verification with a bounded concurrency pool (**6 concurrent** image fetches) and a tight per-image timeout (**~10–12s**) so failed/slow images don't stall the whole pack.
   - Keep **story hero/body images prioritized ahead of gallery photos**, strictly enforce the **45 MB** hard cap across concurrent completions (never overshoot), and update live progress cleanly as each image settles.
 - **Pre-Pack Estimate Accuracy (`estimatePack` in `src/lib/flightPacker.ts`):**
   - Use per-topic average bytes/story from `index.json` when available (instead of over-relying on a flat 1,500-word assumption across short visual/meme topics) so the pre-pack `≈ N stories · X MB` estimate stays close to actual packed totals.
