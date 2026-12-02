@@ -8,13 +8,13 @@
 
 ## In Progress
 
-_(none — T15c-a is complete; next up is **T15c-b**, then T15c-c, T15c-d, then T13a-b)_
+_(none — T15c-d is complete; next up is **T15c-b**, then T15c-c, then T13a-b)_
 
 ## Queue
 
 ### T15c — Faster Parallel Image Packing, Excerpt Markdown Cleanup & Wind Down Edge Fix
 - **Goal:** Cut flight-packing time by parallelizing image verification, tighten pre-pack estimates, and fix two live visual glitches spotted in QA.
-- **Split (2026-12-02):** T15c-a (parallel verification) is **Done**. The remaining three bullets are tracked below as **T15c-b** (estimate accuracy), **T15c-c** (excerpt Markdown cleanup) and **T15c-d** (Wind Down right-edge sliver).
+- **Split (2026-12-02):** T15c-a (parallel verification) and T15c-d (Wind Down full-viewport coverage) are **Done**. The remaining two bullets are tracked below as **T15c-b** (estimate accuracy) and **T15c-c** (excerpt Markdown cleanup).
 - ~~**Parallel Image Verification (`src/lib/flightPacker.ts`):**~~ Shipped as T15c-a (6-wide pool, 11 s per-image deadline, strict 45 MB cap under concurrency, story photos still ahead of gallery photos).
 
 ### T15c-b — Pre-Pack Estimate Accuracy (per-topic bytes per story)
@@ -26,12 +26,6 @@ _(none — T15c-a is complete; next up is **T15c-b**, then T15c-c, T15c-d, then 
 - **Goal:** No card ever shows `[#TextureTuesday](https://…)` or `**bold**` markup.
 - **Scope:** `scripts/feed-cleanup.mjs` + `scripts/build-feeds.mjs`: convert `[label](url)` → `label`, drop residual `[...]`, `**bold**` / `*em*` markers and stray bare URLs from the card excerpt and subtitle.
 - **Acceptance:** pure helper assertions (in `e2e/live-bugs.spec.ts` or a new spec) proving a Markdown-heavy excerpt renders as plain text; `npm run build` + targeted specs green.
-
-### T15c-d — Wind Down Full-Viewport Coverage
-- **Goal:** No thin light strip along the right scrollbar edge of the black Wind Down overlay on desktop (Light theme).
-- **Scope:** `src/components/WindDownMode.tsx` — make the overlay cover the whole viewport (`fixed inset-0` plus the body scrollbar-lock compensation/background) so the cabin light cannot peek through.
-- **Acceptance:** Playwright measures the overlay's painted bounds against `innerWidth` in Light mode on desktop, plus the existing wind-down suite; `npm run build` + targeted specs green.
-
 
 ### T14b — Cabin Dim / OLED Accent Unification, WCAG AA Contrast & Gallery Caption Polish
 - **Goal:** Eliminate theme token drift in Cabin Dim / OLED, fix borderline micro-label contrast, and normalize Photo Gallery caption styling.
@@ -58,6 +52,8 @@ _(none — T15c-a is complete; next up is **T15c-b**, then T15c-c, T15c-d, then 
   - **Acceptance:** Mobile & desktop Playwright tests verify the upgraded Reading Moments card renders cleanly with zero overflow; `npm run build` and targeted Playwright specs pass; `CONTEXT.md` + `README.md` updated.
 
 ## Done
+
+- [x] **T15c-d — Wind Down Full-Viewport Coverage (part 3/4 of T15c):** The OLED night surface now really reaches every edge — no more cream strip down the right side on desktop in Light theme. Two causes, both fixed in `src/components/WindDownMode.tsx`: the scroll lock hid `body` overflow only, but the document scrollbar belongs to `html`, and because `html` carries `scrollbar-gutter: stable` (a `hidden` root is still a scroll container) the reserved 15px gutter survived the lock so `fixed inset-0` stopped short of the viewport edge; the effect now locks `html` overflow **and** resets `scrollbarGutter` to `auto`, keeping the existing `body` `padding-right` compensation so the magazine never jumps, and restores all four inline values on unmount. The overlay is also its own scroll container, so its scrollbar inherited `color-scheme: light` and Chromium painted a light thumb/track over the black surface — the new `.winddown-screen` class in `src/index.css` declares `color-scheme: dark` plus matching `scrollbar-color` / `::-webkit-scrollbar` track and thumb. `e2e/wind-down.spec.ts` grows a 5th test × 2 viewports that proves it geometrically: the overlay's box equals the viewport on all four edges, `documentElement.clientWidth === innerWidth` while open (nothing left for a root scrollbar), the computed `color-scheme` is `dark`, no horizontal overflow, and closing restores every inline style so the page still scrolls — the gate was verified honestly by running it against the pre-fix code, where it fails. 10/10 `wind-down` green, plus `puzzle-flag`, `a11y-structure` and `history-routing` re-run green (34/34), `npm run build` clean (main 466.70 kB, WindDown chunk 17.95 kB). No new analytics event: a paint-coverage correction is not a new interaction.
 
 - [x] **T15c-a — Parallel image verification (part 1/4 of T15c):** A 20-photo edition no longer waits for one airport-Wi-Fi request after another. `src/lib/flightPacker.ts` now verifies images through a bounded pool — `IMAGE_CONCURRENCY` (6) — with a per-image deadline of `IMAGE_TIMEOUT_MS` (11 s, applied to the headers *and* the body), so a stalled CDN photo is abandoned instead of hanging the whole flight. The pool is the plain exported `runWithConcurrency(items, limit, worker)` (array-order dispatch, which is what keeps story heroes ahead of the gallery photos appended behind them), and the gallery/article URLs are de-duplicated into one queue so one file can never spend the budget twice. The 45 MB ceiling could not survive naive concurrency — six simultaneous completions would each read the same `remainingBytes` — so `createImageBudget(limit)` serialises reservations through one promise chain: bytes are checked and reserved in the same critical section that writes the cache entry, `used` can never pass the limit, and a refused or failed reservation writes nothing (a cache-hit still has to earn its bytes before it counts). Progress (`imagesDone`, `verifiedImageCount`, `totalBytes`) is reported as each image settles, `PackOptions.imageTimeoutMs` exists only so tests can exercise the deadline quickly, and `status`/`missingArticleImages` semantics are unchanged (a timed-out story photo is `partial`, a gallery photo never downgrades a flight). Adds `e2e/parallel-packing.spec.ts` (6 tests × 2 viewports): the pool's peak is exactly 6 with order preserved (plus a short/empty list case), the budget accepts five 20-byte reservations out of seven when the ceiling is 100 and never counts a refused/throwaway write, a real pack opens >1 and ≤6 image requests at once with all 8 verified, and one never-answering image is abandoned at the deadline leaving an honest `partial` flight (7 verified, no `pack_failed`), both with zero horizontal overflow. 12/12 new green, plus `flight-packer`, `packer-hardening`, `gallery`, `airplane-mode` and `open-edition-cta` re-run green (38/38), `npm run build` clean (main 466.70 kB) and `npm run typecheck:e2e` clean. No new analytics event: `pack_completed` already reports the same counts, and a faster pack is not a new interaction.
 

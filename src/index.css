@@ -298,6 +298,31 @@
   will-change: transform, opacity;
 }
 
+/* T15c-d — the Wind Down surface is OLED black in every cabin light, so its own
+   scrollbar must be dark too. Without this it inherited the page's
+   `color-scheme: light` and Chromium painted a light-grey thumb + track down the
+   right edge of the overlay in Light/Sepia themes. `color-scheme: dark` is the
+   load-bearing half (it fixes the scrollbar Chromium paints); the explicit
+   `scrollbar-*` properties keep Firefox and the standard track/thumb in step. */
+.winddown-screen {
+  color-scheme: dark;
+  scrollbar-width: thin;
+  scrollbar-color: #2a2e35 #000000;
+}
+
+.winddown-screen::-webkit-scrollbar {
+  width: 10px;
+}
+
+.winddown-screen::-webkit-scrollbar-track {
+  background: #000000;
+}
+
+.winddown-screen::-webkit-scrollbar-thumb {
+  background: #2a2e35;
+  border-radius: 9999px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   /* T12b — the breathing halo has a static fallback: an unlayered animation rule
      would win over Tailwind's layered `motion-reduce:animate-none`, so the rule

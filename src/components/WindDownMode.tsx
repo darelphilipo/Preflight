@@ -198,16 +198,33 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
 
   // The overlay paints over a scrollable document, so lock the page behind it and
   // restore the *previous inline* values on unmount (ADR-017).
+  //
+  // T15c-d: locking only `body` left the **root** scrollbar painting beside the
+  // black surface — in Light theme that is a thin cream strip down the right edge
+  // on desktop. The root must be locked too (its scrollbar and its
+  // `scrollbar-gutter` both disappear, and the body padding below keeps the
+  // magazine from jumping sideways), so the overlay's `inset-0` really meets the
+  // viewport edge on every cabin light.
   useEffect(() => {
+    const root = document.documentElement;
     const body = document.body;
+    const previousRootOverflow = root.style.overflow;
+    const previousRootGutter = root.style.scrollbarGutter;
     const previousOverflow = body.style.overflow;
     const previousPadding = body.style.paddingRight;
-    const scrollbar = window.innerWidth - document.documentElement.clientWidth;
+    const scrollbar = window.innerWidth - root.clientWidth;
 
+    root.style.overflow = "hidden";
+    // `html` carries `scrollbar-gutter: stable`, and a `hidden` root is still a
+    // scroll container — without this reset the gutter would stay reserved and the
+    // fixed overlay would stop 15px short of the right edge.
+    root.style.scrollbarGutter = "auto";
     body.style.overflow = "hidden";
     if (scrollbar > 0) body.style.paddingRight = `${scrollbar}px`;
 
     return () => {
+      root.style.overflow = previousRootOverflow;
+      root.style.scrollbarGutter = previousRootGutter;
       body.style.overflow = previousOverflow;
       body.style.paddingRight = previousPadding;
     };
@@ -394,7 +411,7 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
       aria-labelledby="winddown-heading"
       data-testid="winddown-overlay"
       data-dim={dim ? "true" : "false"}
-      className="fixed inset-0 z-50 overflow-y-auto bg-black text-[#eceef1]"
+      className="winddown-screen fixed inset-0 z-50 overflow-y-auto bg-black text-[#eceef1]"
     >
       <audio ref={audioRef} loop preload="none" data-testid="winddown-audio" />
 

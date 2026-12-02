@@ -246,6 +246,94 @@ test.describe("wind down", () => {
   });
 });
 
+test.describe("wind down covers the whole viewport", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("the black surface reaches the right edge in Light theme, and gives the page back on close", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+    await mockCatalog(page);
+    await gotoApp(page);
+    await packAndOpenMagazine(page);
+
+    // The strip was reported in Light theme: on desktop the cream page scrollbar
+    // painted beside the OLED surface. Start from Light on purpose.
+    await page.evaluate(() => {
+      document.documentElement.dataset.theme = "light";
+    });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+
+    await page.getByTestId("open-winddown").click();
+    const overlay = page.getByTestId("winddown-overlay");
+    await expect(overlay).toBeVisible();
+
+    // 1. The painted box really is the viewport: no gap on any edge.
+    const geometry = await page.evaluate(() => {
+      const element = document.querySelector('[data-testid="winddown-overlay"]');
+      if (!element) return null;
+      const box = element.getBoundingClientRect();
+      const root = document.documentElement;
+      return {
+        x: box.x,
+        y: box.y,
+        width: box.width,
+        height: box.height,
+        innerWidth: window.innerWidth,
+        innerHeight: window.innerHeight,
+        rootClientWidth: root.clientWidth,
+        rootOverflow: getComputedStyle(root).overflow,
+        colorScheme: getComputedStyle(element).colorScheme,
+        backgroundColor: getComputedStyle(element).backgroundColor,
+      };
+    });
+
+    expect(geometry).not.toBeNull();
+    expect(geometry!.backgroundColor).toBe("rgb(0, 0, 0)");
+    expect(Math.abs(geometry!.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(geometry!.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(geometry!.width - geometry!.innerWidth)).toBeLessThanOrEqual(1);
+    expect(Math.abs(geometry!.height - geometry!.innerHeight)).toBeLessThanOrEqual(1);
+
+    // 2. Nothing is left for the root scrollbar to paint in: locking `html` (not
+    // just `body`) removes the scrollbar *and* its reserved gutter, so
+    // `clientWidth` is the full viewport width while the overlay is open.
+    expect(geometry!.rootOverflow).toBe("hidden");
+    expect(geometry!.rootClientWidth).toBe(geometry!.innerWidth);
+
+    // 3. The overlay's own scrollbar can never be painted light either — it is a
+    // dark surface in every cabin light, so it declares `color-scheme: dark`.
+    expect(geometry!.colorScheme).toBe("dark");
+
+    // No sideways overflow creeps in from the root lock.
+    await expectNoHorizontalOverflow(page);
+
+    // 4. Closing hands the page back exactly as it was.
+    await page.getByTestId("winddown-close").click();
+    await expect(overlay).toHaveCount(0);
+    await expect
+      .poll(() =>
+        page.evaluate(() => ({
+          rootOverflow: document.documentElement.style.overflow,
+          rootGutter: document.documentElement.style.scrollbarGutter,
+          bodyOverflow: document.body.style.overflow,
+          bodyPadding: document.body.style.paddingRight,
+        }))
+      )
+      .toEqual({ rootOverflow: "", rootGutter: "", bodyOverflow: "", bodyPadding: "" });
+
+    // The magazine still scrolls (a locked root would silently freeze the page).
+    const restored = await page.evaluate(() => ({
+      rootOverflow: getComputedStyle(document.documentElement).overflow,
+      scrollable: document.documentElement.scrollHeight >= document.documentElement.clientHeight,
+    }));
+    expect(restored.rootOverflow).not.toBe("hidden");
+    expect(restored.scrollable).toBe(true);
+
+    expectNoErrors(errors);
+  });
+});
+
 test.describe("wind down with reduced motion", () => {
   test.use({ serviceWorkers: "block", reducedMotion: "reduce" });
 
