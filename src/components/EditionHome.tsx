@@ -29,6 +29,8 @@ import {
   formatReadingTime,
   getEditionView,
   patchEditionStory,
+  readMinutesOf,
+  repriceEditionView,
   searchEdition,
   setArticleRead,
   type EditionStory,
@@ -78,7 +80,7 @@ const QUICK_MAX_MINUTES = 5;
 const DEEP_MIN_MINUTES = 10;
 
 function minutesOf(story: EditionStory): number {
-  return story.content?.readMinutes ?? story.article.readMinutes ?? 0;
+  return readMinutesOf(story);
 }
 
 function matchesLength(story: EditionStory, filter: LengthFilter): boolean {
@@ -341,7 +343,7 @@ function StoryCard({
       <div className="mt-2 flex w-full items-center justify-between gap-3">
         <p className="flex items-center gap-1.5 text-[0.75rem] font-medium text-muted">
           <Clock3 className="size-3.5" aria-hidden />
-          {content.readMinutes} min read
+          {minutesOf(story)} min read
         </p>
         <div className="relative z-20 flex shrink-0 items-center gap-1.5">
           {/* One way to clear a story: Mark read + Hide read. */}
@@ -443,7 +445,7 @@ function CoverStory({
                 hero ? "text-white/80" : "text-muted"
               }`}
             >
-              {content.sourceName} · {content.readMinutes} min read
+              {content.sourceName} · {minutesOf(story)} min read
             </p>
             <div className="flex items-center gap-1.5">
               <button
@@ -731,6 +733,11 @@ export default function EditionHome({
           : entry
       )
     );
+  }, []);
+
+  /** T13a-b-b — a finished story just calibrated the pace; re-price the edition. */
+  const handlePaceMeasured = useCallback((wpm: number) => {
+    setView((current) => (current ? repriceEditionView(current, wpm) : current));
   }, []);
 
   const openStory = useCallback((story: EditionStory) => {
@@ -1310,6 +1317,7 @@ export default function EditionHome({
           onClose={() => closeReader("control")}
           onNavigate={(next) => setReadingId(next.article.id)}
           onStoryPatch={patchStory}
+          onPaceMeasured={handlePaceMeasured}
         />
       )}
     </section>

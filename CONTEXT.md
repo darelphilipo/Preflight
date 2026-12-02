@@ -6,7 +6,7 @@
 - **Live App:** 100% browser-only offline magazine PWA on GitHub Pages (`vite-plugin-pwa`, Dexie.js, Cache Storage, 45 MB hard cap).
 - **Shipped Core:** Streamlined Boarding Card (no Flight Mood, technical options folded under `More options & storage`, sticky pack dock, per-chapter pre-pack estimate, 6-wide parallel image packing with 11s timeout), Edition cover/chapters/length filter/offline search/End of Edition colophon, vertical masonry Photo Gallery + lightbox, distraction-free Cabin Reader (themes, highlights, scroll resume, active reading-pace measurement `T13a-b-a`), Wind Down & Sleep Mode (0-MB synthesized WAV audio, full-viewport OLED lock), Saved Library + Markdown export, consistent Browser Back (`useOverlayHistory`), and programmatic a11y gate (`T14c`).
 - **Feature Flags (`src/lib/features.ts`):** `ENABLE_PUZZLES = false` (Puzzles UI tree-shaken out; engines & `puzzles` table retained).
-- **Next Up:** `T13a-b-b` (re-price masthead/Length filter with measured `personalWpm`), `T13a-c`, `T13b`.
+- **Next Up:** `T13a-c` (zero-PII analytics enrichment + honest opt-out copy), then `T13b`.
 
 ## Key File Map
 - **Shell & Routing:** `src/App.tsx`, `src/index.css` (Light/Sepia/OLED tokens + `.winddown-screen`), `src/lib/historyRouting.ts`, `src/lib/useOverlayHistory.ts`, `src/lib/useOnlineStatus.ts`.
@@ -20,4 +20,5 @@
 - **UI Floors:** 44x44px mobile touch targets (`min-h-11`), >= 12px micro-labels, WCAG AA (>= 4.5:1) across Light/Sepia/OLED.
 - **Workflow Protection:** Never edit `.github/workflows/`.
 - **Recent Notes:**
-  - `T13a-b-a` measures active reading time in `ArticleReader` and stores `personalWpm` median; masthead stays on `DEFAULT_WPM` until `T13a-b-b`.
+  - `T13a-b-a` measures active reading time in `ArticleReader` and stores `personalWpm` median; masthead pricing now follows it too.
+  - `T13a-b-b` prices every `EditionStory` once in `getEditionView()` (`personalWpm` via `readMinutesOf()`), re-prices live through `repriceEditionView()`/`onPaceMeasured`, and treats junk stored paces as uncalibrated.

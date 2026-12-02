@@ -1,9 +1,11 @@
 import {
   db,
+  getPreference,
   type ArticleContentRow,
   type ArticleRow,
   type EditionRow,
 } from "../db/preflightDb";
+import { normalizePersonalWpm, scaleReadMinutes } from "./readingSpeed";
 
 /**
  * T4 — Reading the packed edition.
@@ -20,6 +22,16 @@ import {
 export interface EditionStory {
   article: ArticleRow;
   content: ArticleContentRow | null;
+  /**
+   * T13a-b-b — this story's minutes at the traveller's own measured pace.
+   *
+   * Every view built by `getEditionView()` carries it, so the masthead, the
+   * chapter split and the Length filter all read one number. It stays optional
+   * because the Saved library can hand the reader a bare article/content pair
+   * that never went through an edition view; `readMinutesOf()` falls back to
+   * the packed estimate for those.
+   */
+  readMinutes?: number;
 }
 
 export interface EditionChapter {
@@ -41,6 +53,11 @@ export interface EditionView {
   remainingMinutes: number;
   readCount: number;
   /**
+   * T13a-b-b — the measured pace this view was priced with (`0` = the device
+   * has not been calibrated, so every minute is still the packed estimate).
+   */
+  personalWpm: number;
+  /**
    * False when the edition was packed by a build that did not store bodies yet
    * (a v1 database). The cover then asks for one repack instead of rendering
    * blank cards.
@@ -48,8 +65,20 @@ export interface EditionView {
   hasContent: boolean;
 }
 
-function minutesOf(story: EditionStory): number {
-  return story.content?.readMinutes ?? story.article.readMinutes ?? 0;
+/** The story's reading time: priced by the view when it knew the pace. */
+export function readMinutesOf(story: EditionStory): number {
+  return story.readMinutes ?? story.content?.readMinutes ?? story.article.readMinutes ?? 0;
+}
+
+/**
+ * Price one story at `personalWpm`. Uncalibrated (`0`) rounds the packed
+ * estimate and therefore leaves today's numbers byte-identical.
+ */
+function priceStory(story: EditionStory, personalWpm: number): EditionStory {
+  const base = story.content?.readMinutes ?? story.article.readMinutes ?? 0;
+  const readMinutes = scaleReadMinutes(base, personalWpm);
+
+  return story.readMinutes === readMinutes ? story : { ...story, readMinutes };
 }
 
 function publishedAtOf(story: EditionStory): number {
@@ -78,14 +107,21 @@ export async function getEditionView(): Promise<EditionView | null> {
     const edition = await db.editions.orderBy("packedAt").last();
     if (!edition) return null;
 
-    const [articles, contents] = await Promise.all([
+    const [articles, contents, storedWpm] = await Promise.all([
       db.articles.where("editionId").equals(edition.id).toArray(),
       db.articleContent.where("editionId").equals(edition.id).toArray(),
+      getPreference("personalWpm"),
     ]);
+
+    // A hand-edited row is a claim, not a measurement: junk reads as today's
+    // packing assumption instead of skewing the flight.
+    const personalWpm = normalizePersonalWpm(storedWpm);
 
     const contentById = new Map(contents.map((content) => [content.id, content]));
     const stories: EditionStory[] = articles
-      .map((article) => ({ article, content: contentById.get(article.id) ?? null }))
+      .map((article) =>
+        priceStory({ article, content: contentById.get(article.id) ?? null }, personalWpm)
+      )
       .sort(newestFirst);
 
     const chapters = new Map<string, EditionChapter>();
@@ -100,14 +136,14 @@ export async function getEditionView(): Promise<EditionView | null> {
       };
 
       chapter.count += 1;
-      chapter.readMinutes += minutesOf(story);
+      chapter.readMinutes += readMinutesOf(story);
       chapters.set(id, chapter);
     }
 
-    const totalReadMinutes = stories.reduce((sum, story) => sum + minutesOf(story), 0);
+    const totalReadMinutes = stories.reduce((sum, story) => sum + readMinutesOf(story), 0);
     const remainingMinutes = stories
       .filter((story) => !story.article.isRead)
-      .reduce((sum, story) => sum + minutesOf(story), 0);
+      .reduce((sum, story) => sum + readMinutesOf(story), 0);
 
     return {
       edition,
@@ -117,6 +153,7 @@ export async function getEditionView(): Promise<EditionView | null> {
       totalReadMinutes,
       remainingMinutes,
       readCount: stories.filter((story) => story.article.isRead).length,
+      personalWpm,
       hasContent: stories.some((story) => story.content !== null),
     };
   } catch {
@@ -181,20 +218,64 @@ export function patchEditionStory(
   articleId: string,
   patch: Partial<Pick<ArticleRow, "isRead" | "isBookmarked" | "scrollProgress">>
 ): EditionView {
-  const stories = view.stories.map((story) =>
-    story.article.id === articleId
-      ? { ...story, article: { ...story.article, ...patch } }
-      : story
-  );
+  const stories = view.stories.map((story) => {
+    const next =
+      story.article.id === articleId
+        ? { ...story, article: { ...story.article, ...patch } }
+        : story;
 
-  const readMinutesOf = (story: EditionStory) =>
-    story.content?.readMinutes ?? story.article.readMinutes ?? 0;
+    // Re-price with the same pace the view loaded, so a patched cover can never
+    // drift back to the packing estimate while the rest of the edition is priced.
+    return priceStory(next, view.personalWpm);
+  });
 
   return {
     ...view,
     stories,
     cover: stories.find((story) => story.content) ?? stories[0] ?? null,
     readCount: stories.filter((story) => story.article.isRead).length,
+    remainingMinutes: stories
+      .filter((story) => !story.article.isRead)
+      .reduce((sum, story) => sum + readMinutesOf(story), 0),
+  };
+}
+
+/**
+ * T13a-b-b — re-price an already-loaded edition at a freshly measured pace.
+ *
+ * Called by the reader the moment a finished story calibrates the device, so the
+ * masthead (hidden behind the reader) is already honest when the traveller closes
+ * it. Pure and synchronous: no second IndexedDB read, and an unchanged pace
+ * returns the very same view object.
+ */
+export function repriceEditionView(view: EditionView, personalWpm: number): EditionView {
+  const pace = normalizePersonalWpm(personalWpm);
+  if (pace === view.personalWpm) return view;
+
+  const stories = view.stories.map((story) => priceStory(story, pace));
+  const chapters = new Map<string, EditionChapter>();
+
+  for (const story of stories) {
+    const id = story.content?.topicId ?? story.article.topicId;
+    const chapter = chapters.get(id) ?? {
+      id,
+      name: story.content?.topicName ?? id,
+      count: 0,
+      readMinutes: 0,
+    };
+
+    chapter.count += 1;
+    chapter.readMinutes += readMinutesOf(story);
+    chapters.set(id, chapter);
+  }
+
+  return {
+    ...view,
+    stories,
+    chapters: [...chapters.values()].sort((a, b) => b.count - a.count),
+    cover: stories.find((story) => story.content) ?? stories[0] ?? null,
+    personalWpm: pace,
+    totalReadMinutes: stories.reduce((sum, story) => sum + readMinutesOf(story), 0),
     remainingMinutes: stories
       .filter((story) => !story.article.isRead)
       .reduce((sum, story) => sum + readMinutesOf(story), 0),

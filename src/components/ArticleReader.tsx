@@ -92,6 +92,11 @@ type ArticleReaderProps = {
   onClose: () => void;
   onNavigate: (story: EditionStory) => void;
   onStoryPatch: (articleId: string, patch: StoryPatch) => void;
+  /**
+   * T13a-b-b — reports the pace a finished story just calibrated, so the
+   * edition behind the reader can re-price itself without a second DB read.
+   */
+  onPaceMeasured?: (personalWpm: number) => void;
 };
 
 function hostOf(url: string): string {
@@ -145,6 +150,7 @@ export default function ArticleReader({
   onClose,
   onNavigate,
   onStoryPatch,
+  onPaceMeasured,
 }: ArticleReaderProps) {
   const content = story.content;
   const { theme, setTheme } = useTheme();
@@ -179,7 +185,10 @@ export default function ArticleReader({
 
   const articleId = story.article.id;
   const topicId = content?.topicId ?? story.article.topicId;
-  const readMinutes = content?.readMinutes ?? story.article.readMinutes;
+  // T13a-b-b — the edition prices this story at the traveller's measured pace;
+  // a bare Saved-library pair falls back to the packed estimate.
+  const readMinutes =
+    story.readMinutes ?? content?.readMinutes ?? story.article.readMinutes ?? 0;
 
   // The traveller's own type preference, read once per open.
   useEffect(() => {
@@ -515,6 +524,11 @@ export default function ArticleReader({
         activeMs,
       });
 
+      // T13a-b-b — the edition is already on screen behind the reader; re-price
+      // it now, so "42m left" becomes this traveller's real time when they close
+      // the story rather than after a reload.
+      if (pace) onPaceMeasured?.(pace.personalWpm);
+
       // Counts and a bucket only: the pace, the words and the title never reach
       // the analytics queue.
       await trackEvent("article_completed", {
@@ -524,7 +538,16 @@ export default function ArticleReader({
         ...(pace ? { wpmBucket: pace.bucket } : {}),
       });
     })();
-  }, [progress, articleId, topicId, readMinutes, onStoryPatch, story.article.isRead, content]);
+  }, [
+    progress,
+    articleId,
+    topicId,
+    readMinutes,
+    onStoryPatch,
+    onPaceMeasured,
+    story.article.isRead,
+    content,
+  ]);
 
   // Focus the dialog itself on open: screen readers announce it, and the first
   // Tab starts inside the story instead of on the page behind the overlay.
@@ -725,7 +748,7 @@ export default function ArticleReader({
           <p className="mt-2 flex flex-wrap items-center gap-x-2 text-[0.78rem] font-medium text-muted">
             {content.byline && <span>{content.byline}</span>}
             {content.byline && <span aria-hidden>·</span>}
-            <span>{content.readMinutes} min read</span>
+            <span>{readMinutes} min read</span>
             {story.article.isRead && (
               <>
                 <span aria-hidden>·</span>

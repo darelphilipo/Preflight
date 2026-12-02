@@ -8,7 +8,7 @@
 
 ## In Progress
 
-_(none — **T13a-b-a** shipped this run; next up is **T13a-b-b**, which prices the masthead with the measured pace)_
+_(none — **T13a-b-b** shipped this run; next up is **T13a-c**, which enriches the zero-PII analytics queue and rewrites the opt-out explainer)_
 
 ## Queue
 
@@ -28,11 +28,6 @@ _(none — **T13a-b-a** shipped this run; next up is **T13a-b-b**, which prices 
 - **Tests:** Add a targeted Playwright spec verifying computed WCAG AA contrast (`>= 4.5:1`) on OLED/Light/Sepia muted labels and uniform caption styling in Photo Gallery across `390x844` and `1280x800`.
 
 
-- [ ] **T13a-b-b — Re-price the masthead and Length filter with the measured pace (`src/lib/edition.ts`, `src/components/EditionHome.tsx`)**
-  - **Goal:** Make "42m left" reflect how this traveller actually reads, once a pace has been measured.
-  - **Scope:** `getEditionView()` reads `preferences.personalWpm` (through `normalizePersonalWpm()`), prices every story's `readMinutes` with `scaleReadMinutes(minutes, personalWpm)`, and `patchEditionStory()` re-prices the same way, so the masthead, chapter minutes and the **Length** filter all agree. An uncalibrated device (`personalWpm === 0`) shows exactly today's numbers.
-  - **Acceptance:** Playwright (both viewports) proves the masthead minutes move only once calibrated (a seeded `personalWpm` of 190 makes a 14-minute story 17), the Length filter follows the re-priced minutes, and an uncalibrated edition is byte-identical to today's view; `npm run build` + targeted specs green; `CONTEXT.md` + `README.md` updated (this is where the user-facing promise lands).
-
 - [ ] **T13a-c — Zero-PII analytics enrichment & an honest opt-out explainer (`src/lib/analytics.ts`, `src/components/SavedLibrary.tsx`)**
   - **Goal:** Give the (still optional, still cookieless) queue enough signal to improve feeds and packing, and tell the traveller plainly what is and is never sent.
   - **Scope:** (1) Enrich existing receipts: `pack_completed` (`topicCount`, `failedImagesCount`, `packDurationMs`), `pack_failed` (`errorCode`, `flightMinutes`, `imageMode`), `article_opened` (`sourceId`, `hasHeroImage`), `article_bookmarked` / `highlight_created` (`sourceId` counts only), plus `font_size_changed` (`{ fontSize }`), `filter_used` (`{ filter }`) and `offline_link_queued` (reuse `link_queued`'s `{ host }` rule). (2) Rewrite the Saved tab's **Anonymous analytics** helper copy so it names the categories that are sent (counts, buckets, ids of chapters) and the categories that never are (quotes, notes, search queries, story URLs, identifiers) — in plain traveller language.
@@ -46,6 +41,7 @@ _(none — **T13a-b-a** shipped this run; next up is **T13a-b-b**, which prices 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **T13a-b-b — Price the edition at the measured pace (part 2/2 of T13a-b):** Masthead, cards, chapters and the Length filter now share one honest `readMinutes`, re-priced live on calibration.
 - [x] **T13a-b-a — Measure real reading time in the cabin reader (part 1/2 of T13a-b):** The reader now measures instead of assuming.
 - [x] **T15c-c — Strip Raw Markdown Links from Excerpts (part 4/4 of T15c):** No card shows `[#TextureTuesday](https://…)` or `**bold**` any more.
 - [x] **T15c-b — Pre-Pack Estimate Accuracy (per-chapter bytes per story):** The boarding card's `≈ N stories · X MB` now prices each chapter at its own `estimatedBytes ÷ articleCount` instead of applying one selectio.
