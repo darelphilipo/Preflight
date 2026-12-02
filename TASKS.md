@@ -12,22 +12,6 @@ _(none — **T13a-b-b** shipped this run; next up is **T13a-c**, which enriches 
 
 ## Queue
 
-### T15c — Faster Parallel Image Packing, Excerpt Markdown Cleanup & Wind Down Edge Fix
-- **Goal:** Cut flight-packing time by parallelizing image verification, tighten pre-pack estimates, and fix two live visual glitches spotted in QA.
-- **Split (2026-12-02):** T15c-a (parallel verification), T15c-b (per-chapter estimate accuracy), T15c-c (excerpt Markdown cleanup) and T15c-d (Wind Down full-viewport coverage) are all **Done**.
-- ~~**Parallel Image Verification (`src/lib/flightPacker.ts`):**~~ Shipped as T15c-a (6-wide pool, 11 s per-image deadline, strict 45 MB cap under concurrency, story photos still ahead of gallery photos).
-- ~~**Pre-Pack Estimate Accuracy:**~~ Shipped as T15c-b (each chapter priced at its own bytes-per-story, drawn round-robin the way `planPack()` fills an edition).
-- ~~**Strip Raw Markdown Links from Excerpts:**~~ Shipped as T15c-c (one pure `stripMarkdown()` used by `stripExcerptChrome`, wired into the Lemmy body and the Curiosity summary).
-
-### T14b — Cabin Dim / OLED Accent Unification, WCAG AA Contrast & Gallery Caption Polish
-- **Goal:** Eliminate theme token drift in Cabin Dim / OLED, fix borderline micro-label contrast, and normalize Photo Gallery caption styling.
-- **Split:** `T14b-a` (selected-state accent token) and `T14b-b` (helper-text contrast sweep + photo-gallery caption decoration) are both **Done**.
-- **Unified OLED Accent:** Standardize active/selected states in Cabin Dim / OLED (top-right active theme pill, `Open Edition ->`, selected `6h+` flight-length segment, and active bottom nav tab) onto a single cohesive primary OLED accent token.
-- **WCAG AA Contrast (`>= 4.5:1`):** Brighten Cabin Dim / OLED secondary micro-labels and helper/disabled text on `#000000`/`#0E0E0E`, and verify Light/Sepia muted helper text (`Ready when you are.`, `N of M topics selected`) meets `>= 4.5:1` AA.
-- **Photo Gallery Captions:** Normalize text decoration on Photo Gallery card titles so captions never mix underlined and non-underlined styles.
-- **Tests:** Add a targeted Playwright spec verifying computed WCAG AA contrast (`>= 4.5:1`) on OLED/Light/Sepia muted labels and uniform caption styling in Photo Gallery across `390x844` and `1280x800`.
-
-
 - [ ] **T13a-c — Zero-PII analytics enrichment & an honest opt-out explainer (`src/lib/analytics.ts`, `src/components/SavedLibrary.tsx`)**
   - **Goal:** Give the (still optional, still cookieless) queue enough signal to improve feeds and packing, and tell the traveller plainly what is and is never sent.
   - **Scope:** (1) Enrich existing receipts: `pack_completed` (`topicCount`, `failedImagesCount`, `packDurationMs`), `pack_failed` (`errorCode`, `flightMinutes`, `imageMode`), `article_opened` (`sourceId`, `hasHeroImage`), `article_bookmarked` / `highlight_created` (`sourceId` counts only), plus `font_size_changed` (`{ fontSize }`), `filter_used` (`{ filter }`) and `offline_link_queued` (reuse `link_queued`'s `{ host }` rule). (2) Rewrite the Saved tab's **Anonymous analytics** helper copy so it names the categories that are sent (counts, buckets, ids of chapters) and the categories that never are (quotes, notes, search queries, story URLs, identifiers) — in plain traveller language.
