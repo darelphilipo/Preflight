@@ -175,10 +175,37 @@ function plural(count: number, one: string, many: string): string {
   return count === 1 ? one : many;
 }
 
-function formatFlightLength(minutes: FlightMinutes): string {
-  if (minutes >= 360) return "6+ hours";
-  if (minutes >= 180) return "3 hours";
-  return "1 hour";
+/**
+ * T17b — one short word per chapter chip.
+ *
+ * The editorial chapter titles (`Culture, Art & History`, `Travel & Light
+ * Breaks`) measure almost twice as wide as a chip needs to be, and at 390px
+ * that is a whole extra pill row between the hero and **Pack for flight**. The
+ * classification slug is stable, so one map keeps each chip to a thumb-friendly
+ * couple of words; the long title stays the chip's accessible name.
+ */
+const TOPIC_SHORT_NAMES: Record<string, string> = {
+  longreads: "Longreads",
+  world: "World",
+  business: "Business",
+  tech: "Tech",
+  science: "Science",
+  culture: "Culture",
+  sports: "Sports",
+  breaks: "Travel",
+  indie: "Indie",
+  visuals: "Visuals",
+  curiosity: "Curiosity",
+};
+
+function shortTopicName(topic: { id: string; name: string }): string {
+  const known = TOPIC_SHORT_NAMES[topic.id];
+  if (known) return known;
+
+  // An unknown chapter keeps its first clause when that still reads as a word,
+  // otherwise the full title: a chip must never become unreadable shorthand.
+  const firstClause = topic.name.split(/\s*(?:&|,)\s*/)[0].trim();
+  return firstClause.length >= 4 ? firstClause : topic.name;
 }
 
 /** A short human sentence for the live pack status region. */
@@ -630,58 +657,64 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   const showDock = dockArmed && (isPacking || showPacked);
 
   return (
-    <section aria-labelledby="preflight-heading" className="space-y-4">
+    <section aria-labelledby="preflight-heading" className="space-y-3">
       <div>
         <h1
           id="preflight-heading"
-          className="font-serif text-[1.75rem] leading-[1.08] font-semibold tracking-tight text-balance"
+          className="font-serif text-[1.65rem] leading-[1.08] font-semibold tracking-tight text-balance"
         >
           Offline reading for your flight.
         </h1>
-        <p className="mt-1.5 text-[0.9rem] leading-snug text-muted">
-          Pick topics, tap Pack once, and read full articles &amp; photos in airplane mode — free,
-          no login.
+        <p className="mt-1 text-[0.9rem] leading-snug text-muted">
+          Pick topics, tap Pack once, and read full articles &amp; photos in airplane mode.
         </p>
       </div>
 
-      <div className="rounded-card border border-line bg-surface p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h2 className="font-serif text-lg font-semibold">Boarding card</h2>
-            <p data-testid="catalog-summary" className="mt-1 text-sm leading-relaxed text-muted">
-              {catalogSummary}
-            </p>
-          </div>
-          <span
-            data-testid="flight-length-badge"
-            className="shrink-0 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted"
+      <div className="rounded-card border border-line bg-surface p-3.5">
+        {/*
+          T17b — the `3 HOURS` pill is gone: the `1h | 3h | 6h+` segment right
+          below already states the choice, so the header is one line of context
+          (and the card wins back the height).
+        */}
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+          <h2 className="font-serif text-[1.05rem] font-semibold">Boarding card</h2>
+          <p
+            data-testid="catalog-summary"
+            className="text-[0.78rem] leading-relaxed text-muted"
           >
-            {hydrated ? formatFlightLength(flightMinutes) : "—"}
-          </span>
+            {catalogSummary}
+          </p>
         </div>
 
-        <fieldset className="mt-3 min-w-0 border-0 p-0">
+        <fieldset className="mt-2.5 min-w-0 border-0 p-0">
           <legend className="eyebrow">Topics</legend>
-          <div className="mt-2 flex flex-wrap gap-2" data-testid="topic-pills">
+          <div className="mt-1.5 flex flex-wrap gap-1.5" data-testid="topic-pills">
             {visibleTopics.map((topic) => {
               const active = selectedTopics.includes(topic.id);
+              const shortName = shortTopicName(topic);
 
               return (
                 <button
                   key={topic.id}
                   type="button"
                   aria-pressed={active}
+                  aria-label={`${topic.name} — ${topic.articleCount} ${plural(
+                    topic.articleCount,
+                    "story",
+                    "stories"
+                  )}`}
                   data-testid={`topic-pill-${topic.id}`}
                   onClick={() => handleTopicToggle(topic.id)}
-                  className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-3 text-[0.8rem] font-medium transition-colors ${
+                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-2.5 text-[0.8rem] font-medium transition-colors ${
                     active
                       ? "border-accent/50 bg-accent/10 text-ink"
                       : "border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink"
                   }`}
                 >
-                  <span>{topic.name}</span>
+                  <span>{shortName}</span>
                   <span
-                    className={`rounded-full px-1.5 py-0.5 text-[0.75rem] font-semibold tabular-nums ${
+                    aria-hidden
+                    className={`rounded-full px-1 py-0.5 text-[0.75rem] font-semibold tabular-nums ${
                       active ? "bg-accent/15 text-accent" : "bg-surface-2 text-muted"
                     }`}
                   >
@@ -696,7 +729,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                 data-testid="topics-toggle"
                 aria-expanded={showAllTopics}
                 onClick={handleTopicsToggle}
-                className="inline-flex min-h-11 items-center rounded-full border border-dashed border-line px-3 text-[0.8rem] font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="inline-flex min-h-11 items-center rounded-full border border-dashed border-line px-2.5 text-[0.8rem] font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 {showAllTopics ? "Fewer topics" : `+ ${hiddenTopicCount} more`}
               </button>
@@ -709,7 +742,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
               </p>
             )}
           </div>
-          <p className="mt-1.5 text-[0.75rem] leading-relaxed text-muted">
+          <p className="mt-1 text-[0.75rem] leading-relaxed text-muted">
             {selectedTopics.length === 0
               ? "Pick at least one topic to pack."
               : `${selectedTopics.length} of ${
@@ -718,9 +751,9 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           </p>
         </fieldset>
 
-        <fieldset className="mt-3 min-w-0 border-0 p-0">
+        <fieldset className="mt-2.5 min-w-0 border-0 p-0">
           <legend className="eyebrow">Flight length</legend>
-          <div className="mt-2 grid grid-cols-3 gap-2">
+          <div className="mt-1.5 grid grid-cols-3 gap-2">
             {FLIGHT_LENGTHS.map((option) => {
               const active = flightMinutes === option.minutes;
 
@@ -750,12 +783,12 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           <div
             data-testid="boarding-cta-skeleton"
             aria-hidden
-            className="mt-3 h-11 rounded-full bg-surface-2/70"
+            className="mt-2.5 h-11 rounded-full bg-surface-2/70"
           />
         ) : showPacked && packed ? (
           // T5e — the primary action flips in place: no scrolling below the fold
           // to find the way into the edition you just packed.
-          <div className="mt-3">
+          <div className="mt-2.5">
             <p
               data-testid="packed-summary"
               className="flex flex-wrap items-center gap-x-1.5 text-[0.8rem] font-medium leading-relaxed text-accent"
@@ -790,7 +823,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
             {!isPacking && estimate && estimate.stories > 0 && (
               <p
                 data-testid="pack-estimate"
-                className="mt-3 flex flex-wrap items-center gap-x-1.5 text-[0.8rem] leading-relaxed text-muted"
+                className="mt-2.5 flex flex-wrap items-center gap-x-1.5 text-[0.8rem] leading-relaxed text-muted"
               >
                 <HardDrive className="size-3.5 shrink-0" aria-hidden />
                 <span>
@@ -805,7 +838,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
               type="button"
               onClick={() => void handlePack()}
               disabled={isPacking || selectedTopics.length === 0 || !isOnline}
-              className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+              className="mt-2.5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isPacking ? (
                 <Loader2 className="size-4 animate-spin" aria-hidden />

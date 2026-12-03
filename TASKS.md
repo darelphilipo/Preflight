@@ -8,17 +8,9 @@
 
 ## In Progress
 
-_(none — **T18a** shipped this run; next up is **T18b**, moving privacy and diagnostics into the ⚙ sheet)_
+_(none — **T17b** shipped this run; next up is **T18b**, moving privacy and diagnostics into the ⚙ sheet)_
 
 ## Queue
-
-- [ ] **T17b — Tighten Boarding Card for Real Mobile Browser Viewports (`390x720`) (`src/components/PreflightSetup.tsx`)**
-  - **Goal:** Pull the `Pack for flight` button completely above the bottom nav even on mobile browsers with a bottom address bar (such as Android Firefox and iOS Safari, ~700–740px usable height).
-  - **Scope:**
-    1. **Fit core topics into 3 compact rows:** Tighten topic pill horizontal padding/gap slightly (while keeping `min-h-11` 44px tap height) and use concise chip display labels on the boarding card where helpful (e.g. `Business`, `Science`, `Culture`) so the 6 core topics + `+ 5 more` pack cleanly into **3 rows** instead of 4 on a 390px phone.
-    2. **Trim redundant card chrome:** Remove the duplicate `3 HOURS` pill in the Boarding card header (the active `1h / 3h / 6h+` segment already shows it) and fold/tighten the `Boarding card` + `6 of 11 topics selected` vertical spacing + hero margins so ~100px of vertical height is reclaimed without losing legibility or 12px text floors.
-  - **Acceptance:** Update `e2e/landing-fold.spec.ts` to assert that at **`390x720`** (simulating real mobile browser chrome) the hero, core topics (≤3 rows), `1h/3h/6h+` bar, and the full **`Pack for flight`** CTA all fit above the bottom nav with zero scrolling and zero horizontal overflow; `npm run build` + targeted Playwright specs pass; `CONTEXT.md` updated.
-
 
 - [ ] **T18b — ⚙ Sheet Part 2: Compact Header + Privacy & Diagnostics Move (`src/App.tsx`, `src/components/SettingsModal.tsx`, `src/components/ThemeSwitcher.tsx`, `src/components/PreflightSetup.tsx`, `src/components/SavedLibrary.tsx`)**
   - **Goal:** Replace the header's 3-button theme strip with a 1-tap Theme Cycler (`Light → Sepia → Cabin Dim`), and move `Anonymous analytics` (from `#saved`) plus `Simulate offline` (from `#preflight`) into the shipped `⚙` sheet.
@@ -50,6 +42,8 @@ _(none — **T18a** shipped this run; next up is **T18b**, moving privacy and di
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **T17b — Fit the boarding card on a real mobile browser (`390x720`):** short chapter chips (3 rows), no duplicate length pill, and **Pack for flight** 63px above the tab bar.
 
 - [x] **T18a — Settings & About sheet (part 1/3 of T18):** a 44px `⚙` in the header opens a dialog with the 3-way reading theme and an About section, closing cleanly on Escape, backdrop, ✕ or Back.
 

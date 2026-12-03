@@ -513,13 +513,14 @@ test.describe("packer hardening", () => {
     // The boarding card still renders on documented defaults.
     await expect(page.getByTestId("catalog-summary")).toContainText("4 stories");
     await expect(page.getByTestId("topic-pill-tech")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByTestId("flight-length-badge")).toHaveText("1 hour");
+    // T17b: the length lives in the `1h | 3h | 6h+` segment only.
+    await expect(page.getByTestId("flight-length-60")).toHaveAttribute("aria-pressed", "true");
     await expandMoreOptions(page);
     await expect(page.getByTestId("storage-meter")).toContainText("of 45 MB");
 
     // Preferences are unreadable, yet a choice still applies to this session.
     await page.getByTestId("flight-length-180").click();
-    await expect(page.getByTestId("flight-length-badge")).toHaveText("3 hours");
+    await expect(page.getByTestId("flight-length-180")).toHaveAttribute("aria-pressed", "true");
 
     await expectNoHorizontalOverflow(page);
     // Dexie logs its own storage errors; the app itself must not throw.

@@ -261,7 +261,7 @@ export default function App() {
         )}
       </header>
 
-      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-2xl flex-1 px-5 pt-6 pb-40 md:px-8 md:pt-8">
+      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-2xl flex-1 px-5 pt-4 pb-40 md:px-8 md:pt-8">
         {activeTab === "preflight" ? (
           <PreflightSetup onOpenMagazine={openMagazine} />
         ) : activeTab === "edition" ? (

@@ -55,7 +55,9 @@ test.describe("boarding card", () => {
     // Tap 2 — a three-hour flight.
     await page.getByTestId("flight-length-180").click();
     await expect(page.getByTestId("flight-length-180")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByTestId("flight-length-badge")).toHaveText("3 hours");
+    // T17b: the header no longer repeats the length in a pill of its own; the
+    // segment is the single statement of the choice.
+    await expect(page.getByTestId("flight-length-60")).toHaveAttribute("aria-pressed", "false");
 
     // Tap 3 — pack.
     await page.getByRole("button", { name: "Pack for flight" }).click();
@@ -134,7 +136,7 @@ test.describe("boarding card", () => {
     await expect(page.getByTestId("topic-pill-tech")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("topic-pill-science")).toHaveAttribute("aria-pressed", "false");
     await expect(page.getByTestId("flight-length-360")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByTestId("flight-length-badge")).toHaveText("6+ hours");
+    await expect(page.getByTestId("flight-length-60")).toHaveAttribute("aria-pressed", "false");
     // The disclosure is session-only, so a reload starts collapsed again.
     await expandMoreOptions(page);
     await expect(page.getByRole("switch", { name: "Image-lite" })).toHaveAttribute(

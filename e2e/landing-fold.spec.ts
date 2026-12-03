@@ -85,6 +85,75 @@ test.describe("pre-flight landing", () => {
     expectNoErrors(errors);
   });
 
+  /**
+   * T17b — the honest mobile-browser case.
+   *
+   * `390x844` is the Pixel 7 *device* height; a real phone browser loses
+   * roughly a sixth of that to its address bar. At `390x720` the promise, the
+   * compact chapter chips, the length bar and **Pack for flight** still have to
+   * fit above the tab bar without scrolling — that is the fold a traveller
+   * actually stands in.
+   */
+  test("keeps the whole first screen above the tab bar at 390x720", async ({ page }) => {
+    test.skip(!onMobile(), "390x720 models mobile browser chrome; desktop has room to spare");
+
+    const errors = watchForErrors(page);
+    await page.setViewportSize({ width: 390, height: 720 });
+
+    // The nine-chapter catalog is the production shape: six chips + `+ 3 more`.
+    await mockLandingCatalog(page);
+    await gotoApp(page);
+    await waitForLandingBoardingCard(page);
+
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+    // Short chip labels keep six chapters (and the toggle) inside three rows.
+    await expect(page.getByTestId("topic-pill-culture")).toContainText("Culture");
+    await expect(page.getByTestId("topic-pill-culture")).not.toContainText("History");
+    await expect(page.getByTestId("topic-pill-breaks")).toContainText("Travel");
+    await expect(page.getByTestId("topics-toggle")).toContainText("+ 3 more");
+
+    const chipTops = await page
+      .getByTestId("topic-pills")
+      .locator("button")
+      .evaluateAll((buttons) =>
+        buttons.map((button) => Math.round(button.getBoundingClientRect().top))
+      );
+    const rows = new Set(chipTops).size;
+    expect(rows, `topic chips must wrap into at most 3 rows (measured ${rows})`).toBeLessThanOrEqual(
+      3
+    );
+
+    // Every chip is still a 44px thumb target, however tight the label is.
+    for (const box of await page.getByTestId("topic-pills").locator("button").evaluateAll(
+      (buttons) => buttons.map((button) => button.getBoundingClientRect().height)
+    )) {
+      expect(box).toBeGreaterThanOrEqual(43.5);
+    }
+
+    const navTop = (await primaryNav(page).boundingBox())!.y;
+    const cta = page.getByRole("button", { name: "Pack for flight" });
+
+    for (const [label, locator] of [
+      ["hero", page.getByRole("heading", { level: 1 })],
+      ["topic chips", page.getByTestId("topic-pills")],
+      ["flight length", page.getByTestId("flight-length-60")],
+      ["Pack for flight", cta],
+    ] as const) {
+      const bottom = await bottomOf(locator);
+      expect(
+        bottom,
+        `${label} must sit above the bottom tab bar at 390x720 (bottom ${bottom.toFixed(
+          1
+        )} > nav top ${navTop.toFixed(1)})`
+      ).toBeLessThanOrEqual(navTop + 0.5);
+    }
+
+    await expect(page.getByTestId("flight-length-badge")).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
   test("folds topics behind + N more and never hides a chosen chapter", async ({ page }) => {
     const errors = watchForErrors(page);
 
