@@ -1033,3 +1033,142 @@ export async function waitForLandingBoardingCard(page: Page): Promise<void> {
     );
   }
 }
+
+/* -------------------------------------------------------------------------- */
+/*  T19-p2 — a long, picture-carrying edition, so visual interludes are        */
+/*  provable: 14 short stories (cover + 13 cards) and four packed photos.      */
+/* -------------------------------------------------------------------------- */
+
+export const INTERLUDE_GALLERY_ENTRIES: TestGalleryEntry[] = [
+  {
+    id: "interlude-coast",
+    date: "2026-11-30",
+    title: "A long coastline at low tide",
+    caption: "Wide water, a single fishing boat.",
+    artist: "Jane Doe",
+    credit: "CC BY-SA 4.0",
+    filePage: "https://commons.wikimedia.org/wiki/File:Interlude_coast.jpg",
+    src: "./data/images/interlude-coast.webp",
+    width: 640,
+    height: 320,
+    bytes: 1024,
+  },
+  {
+    id: "interlude-lighthouse",
+    date: "2026-11-30",
+    title: "Lighthouse in the fog",
+    caption: "A keeper's tower on a cold morning.",
+    artist: "Sam Rivera",
+    credit: "CC BY 4.0",
+    filePage: "https://commons.wikimedia.org/wiki/File:Interlude_lighthouse.jpg",
+    src: "./data/images/interlude-lighthouse.webp",
+    width: 320,
+    height: 440,
+    bytes: 1024,
+  },
+  {
+    id: "interlude-window",
+    date: "2026-11-29",
+    title: "Square window, square light",
+    caption: "Noon in a quiet hallway.",
+    artist: "Jane Doe",
+    credit: "CC BY-SA 4.0",
+    filePage: "https://commons.wikimedia.org/wiki/File:Interlude_window.jpg",
+    src: "./data/images/interlude-window.webp",
+    width: 420,
+    height: 420,
+    bytes: 1024,
+  },
+  {
+    id: "interlude-runway",
+    date: "2026-11-29",
+    title: "Clouds over the runway",
+    caption: "The last light before boarding.",
+    artist: "Ana Vidal",
+    credit: "CC BY-SA 3.0",
+    filePage: "https://commons.wikimedia.org/wiki/File:Interlude_runway.jpg",
+    src: "./data/images/interlude-runway.webp",
+    width: 640,
+    height: 220,
+    bytes: 1024,
+  },
+];
+
+/** Two chapters × seven 700-word stories: all 14 fit the 1-hour word budget. */
+function interludeArticle(index: number, topicId: string): TestArticle {
+  return {
+    ...makeArticle(index, topicId),
+    wordCount: 700,
+    readMinutes: 2,
+    estimatedBytes: 6_000,
+  };
+}
+
+export const INTERLUDE_CATALOG_INDEX: TestIndex = {
+  version: 2,
+  generatedAt: GENERATED_AT,
+  totalArticles: 14,
+  totalImagesBytes: 14 * IMAGE_BYTES.byteLength,
+  topics: [
+    {
+      id: "tech",
+      name: "Tech & Engineering",
+      articleCount: 7,
+      estimatedBytes: 42_000,
+      file: "./data/topics/tech.json",
+    },
+    {
+      id: "science",
+      name: "Science & Space",
+      articleCount: 7,
+      estimatedBytes: 42_000,
+      file: "./data/topics/science.json",
+    },
+  ],
+};
+
+export const INTERLUDE_CATALOG_TOPICS: Record<string, TestTopicPayload> = {
+  tech: {
+    generatedAt: GENERATED_AT,
+    topic: { id: "tech", name: "Tech & Engineering" },
+    articles: Array.from({ length: 7 }, (_, i) => interludeArticle(i + 1, "tech")),
+  },
+  science: {
+    generatedAt: GENERATED_AT,
+    topic: { id: "science", name: "Science & Space" },
+    articles: Array.from({ length: 7 }, (_, i) => interludeArticle(i + 1, "science")),
+  },
+};
+
+/**
+ * Serve the 14-story catalog plus the four-photo Wikimedia gallery.
+ *
+ * Registered after `mockCatalog()` on purpose: Playwright checks the most
+ * recently added handler first, so this index (which advertises a gallery) is
+ * the one the app reads.
+ */
+export async function mockInterludeCatalog(page: Page): Promise<void> {
+  await mockCatalog(page);
+  await page.route("**/data/index.json", (route) =>
+    route.fulfill({
+      json: {
+        ...INTERLUDE_CATALOG_INDEX,
+        gallery: { file: "./data/gallery.json", count: INTERLUDE_GALLERY_ENTRIES.length },
+      },
+    })
+  );
+  await page.route("**/data/topics/*.json", (route) => {
+    const id = route.request().url().endsWith("/science.json") ? "science" : "tech";
+    return route.fulfill({ json: INTERLUDE_CATALOG_TOPICS[id] });
+  });
+  await page.route("**/data/gallery.json", (route) =>
+    route.fulfill({ json: galleryPayload(INTERLUDE_GALLERY_ENTRIES) })
+  );
+}
+
+/** Wait for the 14-story boarding card (both chapters lit by default). */
+export async function waitForInterludeBoardingCard(page: Page): Promise<void> {
+  await expect(page.getByTestId("catalog-summary")).toContainText("14 stories");
+  await expect(page.getByTestId("topic-pill-tech")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("topic-pill-science")).toHaveAttribute("aria-pressed", "true");
+}

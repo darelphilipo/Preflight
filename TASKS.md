@@ -8,14 +8,9 @@
 
 ## In Progress
 
-_(none — **T19-p1** shipped this run; next up is **T19-p2**, the visual interludes)_
+_(none — **T19-p2** shipped this run; next up is **T19b**, the news freshness caps)_
 
 ## Queue
-
-- [ ] **T19-p2 — Interleaved Visual Interludes (`src/components/EditionHome.tsx`, `src/components/PhotoGallery.tsx`)** *(part 2/2 of T19)*
-  - **Goal:** Keep long editions visually paced: photography should interrupt the story list, not wait for the back page.
-  - **Scope:** On `All stories` (when no search query, specific topic chapter, or length filter is active) and when gallery photos exist, weave a calm **2-photo Visual Interlude** after every **6 story cards** (natural aspect ratios, compact 2-line title + source, tapping opens the existing full-screen lightbox at that photo's exact index, plus a quiet `All N photos →` link that switches to the `Photos` chapter). Cycle cleanly through available gallery photos without duplicating the same pair back-to-back. Interludes disappear the moment a topic, length or search filter is active.
-  - **Acceptance:** Targeted Playwright E2E tests on `mobile` (`390x844`) and `desktop` (`1280x800`) verifying interludes appear every ~6 cards on `All stories`, disappear when filtering by topic/length/search, and open the lightbox at the matching photo index; `npm run build` + targeted specs pass; `CONTEXT.md` + `README.md` updated.
 
 - [ ] **T19b — News Freshness Caps (`maxAgeDays`) & Clean Date Labels (`feeds.json`, `scripts/build-feeds.mjs`, `src/components/EditionHome.tsx`, `src/components/PhotoGallery.tsx`)**
   - **Goal:** Keep breaking news, business, and sports genuinely fresh while letting evergreen essays and photography feel timeless.
@@ -31,6 +26,8 @@ _(none — **T19-p1** shipped this run; next up is **T19-p2**, the visual interl
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **T19-p2 — Visual interludes:** every sixth `All stories` card now yields to a two-photo pause (shared viewer at the exact index, `All N photos →`, hidden under topic/length/search).
 
 - [x] **T19-p1 — `Photos (N)` chapter pill:** the rail now opens the uncollapsed packed wall at the top of the edition in one tap (hidden on 0-photo/Image-lite flights).
 

@@ -54,6 +54,7 @@ export const KNOWN_EVENTS = new Set([
   "pack_failed",
   "pack_started",
   "photo_gallery_opened",
+  "photo_interlude_opened",
   "photo_viewed",
   "photos_chapter_opened",
   "puzzle_completed",

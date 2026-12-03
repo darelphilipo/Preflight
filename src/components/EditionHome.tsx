@@ -1,4 +1,5 @@
 import {
+  Fragment,
   Suspense,
   lazy,
   useCallback,
@@ -21,7 +22,7 @@ import {
   X,
 } from "lucide-react";
 import ArticleReader, { type StoryPatch } from "./ArticleReader";
-import PhotoGallery from "./PhotoGallery";
+import PhotoGallery, { GalleryViewer, PhotoInterlude } from "./PhotoGallery";
 
 // T12b — the sound engine (and its synthesis code) is only paid for when the
 // traveller actually asks to wind down. Workbox still precaches the chunk, so it
@@ -71,6 +72,15 @@ import { useSearchHistory } from "../lib/useSearchHistory";
  */
 
 const SEARCH_DEBOUNCE_MS = 140;
+
+/**
+ * T19-p2 — how many story cards sit between visual interludes.
+ *
+ * Six is one comfortable scroll on a phone: long enough that the pictures feel
+ * like a pause rather than a second feed, short enough that a two-hour list is
+ * never an unbroken column of headlines.
+ */
+const INTERLUDE_EVERY = 6;
 
 /**
  * T8b-a — Story length filter.
@@ -588,6 +598,12 @@ export default function EditionHome({
   // T12b: the Wind Down overlay (soundscapes + sleep timer) is its own full-screen
   // surface, reached from the back of the edition — never a fourth bottom tab.
   const [windDownOpen, setWindDownOpen] = useState(false);
+  // T19-p2: which gallery photo an interlude has open in the shared viewer
+  // (null = closed). The viewer is the same one the back-page spread uses.
+  const [interludeIndex, setInterludeIndex] = useState<number | null>(null);
+  const interludeTrigger = useRef<HTMLElement | null>(null);
+  // The photo to reopen if the browser navigates forward into the viewer entry.
+  const lastInterludeIndex = useRef(0);
   const searchInput = useRef<HTMLInputElement | null>(null);
   // The element that opened the reader, so closing it returns focus there.
   const readerTrigger = useRef<HTMLElement | null>(null);
@@ -896,6 +912,65 @@ export default function EditionHome({
     onClose: closeWindDown,
   });
 
+  /**
+   * T19-p2 — an interlude opens the *real* gallery viewer at that photo's
+   * absolute index. The pair is only a window: the arrows keep walking the
+   * whole packed gallery, exactly as the `Photos` chapter does. Counts and a
+   * position are reported; never a title, artist or Commons URL.
+   */
+  const openInterludePhoto = useCallback(
+    (index: number) => {
+      const active = document.activeElement;
+      interludeTrigger.current = active instanceof HTMLElement ? active : null;
+      lastInterludeIndex.current = index;
+      setInterludeIndex(index);
+
+      void trackEvent("photo_interlude_opened", {
+        photos: galleryPhotos.length,
+        index: index + 1,
+        total: galleryPhotos.length,
+      });
+      void trackEvent("photo_viewed", { index: index + 1, total: galleryPhotos.length });
+    },
+    [galleryPhotos.length]
+  );
+
+  const changeInterludePhoto = useCallback(
+    (next: number) => {
+      setInterludeIndex((current) => {
+        if (current === null) return current;
+        const bounded = Math.min(Math.max(next, 0), Math.max(galleryPhotos.length - 1, 0));
+        if (bounded === current) return current;
+        lastInterludeIndex.current = bounded;
+        void trackEvent("photo_viewed", { index: bounded + 1, total: galleryPhotos.length });
+        return bounded;
+      });
+    },
+    [galleryPhotos.length]
+  );
+
+  const closeInterlude = useCallback(() => {
+    setInterludeIndex(null);
+
+    const trigger = interludeTrigger.current;
+    interludeTrigger.current = null;
+    if (trigger) requestAnimationFrame(() => trigger.focus());
+  }, []);
+
+  const reopenInterlude = useCallback(() => {
+    setInterludeIndex(lastInterludeIndex.current);
+  }, []);
+
+  // A distinct history key from the spread's `preflightGallery`: both hooks are
+  // mounted on the edition page, and sharing one key would make an interlude
+  // tap reopen the back-page viewer underneath it.
+  useOverlayHistory({
+    open: interludeIndex !== null,
+    stateKey: "preflightInterlude",
+    onOpen: reopenInterlude,
+    onClose: closeInterlude,
+  });
+
   const searching = searchOpen && query.trim().length > 0;
 
   /** T19-p1 — the rail's two "not a topic" pages: All stories and Photos. */
@@ -1011,6 +1086,17 @@ export default function EditionHome({
         (activeTopic === null || topicIdOf(story) === activeTopic)
     );
   }, [view, searching, results, filteredPool, cover, activeTopic]);
+
+  /**
+   * T19-p2 — pictures only interrupt the calm, unfiltered front page.
+   *
+   * A search result, a topic chapter or a length bucket is a deliberate narrow
+   * view: the traveller asked for specific stories, so an interlude would just
+   * push them further down. Hide read keeps its interludes (it is still the
+   * same list, only shorter), and an Image-lite flight has no pictures at all.
+   */
+  const interludesActive =
+    galleryPhotos.length >= 2 && !searching && activeTopic === null && lengthFilter === "all";
 
   if (loadError) {
     return (
@@ -1337,11 +1423,31 @@ export default function EditionHome({
                   of a contradictory "No story…" line beside "Searching this device…". */}
               {searching && !searchSettled ? null : listStories.length > 0 ? (
                 <ol data-testid="story-list" className="divide-y divide-line">
-                  {listStories.map((story) => (
-                    <li key={story.article.id} className="py-5 first:pt-0 last:pb-0">
-                      <StoryCard story={story} onToggleRead={toggleRead} onOpen={openStory} />
-                    </li>
-                  ))}
+                  {listStories.map((story, index) => {
+                    // T19-p2 — a 2-photo interlude after every sixth card. The
+                    // pair advances by two each time, so consecutive interludes
+                    // never repeat the same two pictures.
+                    const showInterlude =
+                      interludesActive && (index + 1) % INTERLUDE_EVERY === 0;
+
+                    return (
+                      <Fragment key={story.article.id}>
+                        <li className="py-5 first:pt-0 last:pb-0">
+                          <StoryCard story={story} onToggleRead={toggleRead} onOpen={openStory} />
+                        </li>
+                        {showInterlude && (
+                          <li data-testid="story-interlude" className="py-5">
+                            <PhotoInterlude
+                              photos={galleryPhotos}
+                              start={((index + 1) / INTERLUDE_EVERY - 1) * 2}
+                              onOpen={openInterludePhoto}
+                              onShowAll={selectPhotos}
+                            />
+                          </li>
+                        )}
+                      </Fragment>
+                    );
+                  })}
                 </ol>
               ) : (
                 <p
@@ -1371,6 +1477,18 @@ export default function EditionHome({
         <div className="border-t border-line pt-6">
           <PhotoGallery photos={galleryPhotos} />
         </div>
+      )}
+
+      {/* T19-p2 — the interlude's viewer. The pair lives in the story list, so
+          the overlay is mounted here; it is the same `GalleryViewer` the
+          back-page spread uses, showing the whole packed gallery. */}
+      {interludeIndex !== null && (
+        <GalleryViewer
+          photos={galleryPhotos}
+          index={interludeIndex}
+          onChange={changeInterludePhoto}
+          onClose={closeInterlude}
+        />
       )}
 
       {/* T10a-b — the Puzzles spread closes the edition. A sibling of the

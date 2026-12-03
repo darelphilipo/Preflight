@@ -102,9 +102,6 @@ export default function PhotoGallery({
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const [expanded, setExpanded] = useState(false);
   const wide = useWideViewport();
-  const online = useOnlineStatus();
-  const viewerRef = useRef<HTMLDivElement | null>(null);
-  const closeRef = useRef<HTMLButtonElement | null>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
   // Which photo to reopen if the browser navigates forward into the viewer entry.
   const lastIndexRef = useRef(0);
@@ -173,14 +170,20 @@ export default function PhotoGallery({
     if (trigger) requestAnimationFrame(() => trigger.focus());
   }, []);
 
-  const step = useCallback(
-    (delta: number) => {
+  /**
+   * T19-p2 — one place to move between pictures, shared with the extracted
+   * `GalleryViewer` (the interlude weaves into the story list and reuses it).
+   * Bounds are clamped here, so a key held at either end never reports a photo
+   * the traveller did not actually reach.
+   */
+  const changePhoto = useCallback(
+    (next: number) => {
       setOpenIndex((current) => {
         if (current === null) return current;
-        const next = current + delta;
-        if (next < 0 || next >= photos.length) return current;
-        void trackEvent("photo_viewed", { index: next + 1, total: photos.length });
-        return next;
+        const bounded = Math.min(Math.max(next, 0), Math.max(photos.length - 1, 0));
+        if (bounded === current) return current;
+        void trackEvent("photo_viewed", { index: bounded + 1, total: photos.length });
+        return bounded;
       });
     },
     [photos.length]
@@ -201,50 +204,6 @@ export default function PhotoGallery({
     onOpen: reopenViewer,
     onClose: closeViewer,
   });
-
-  // Escape closes the viewer, arrows move between photos. Both are window-level
-  // so the controls work before the traveller has tabbed into the overlay.
-  useEffect(() => {
-    if (openIndex === null) return;
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeViewer();
-      } else if (event.key === "ArrowLeft") {
-        event.preventDefault();
-        step(-1);
-      } else if (event.key === "ArrowRight") {
-        event.preventDefault();
-        step(1);
-      }
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [openIndex, closeViewer, step]);
-
-  // The viewer is a full-screen layer over a scrollable document, so the page
-  // behind it must not scroll — and the restored values must be the previous
-  // inline ones, never "" (a host style would be lost).
-  useEffect(() => {
-    if (openIndex === null) return;
-
-    const body = document.body;
-    const previousOverflow = body.style.overflow;
-    const previousPadding = body.style.paddingRight;
-    const scrollbar = window.innerWidth - document.documentElement.clientWidth;
-
-    body.style.overflow = "hidden";
-    if (scrollbar > 0) body.style.paddingRight = `${scrollbar}px`;
-
-    closeRef.current?.focus();
-
-    return () => {
-      body.style.overflow = previousOverflow;
-      body.style.paddingRight = previousPadding;
-    };
-  }, [openIndex]);
 
   // T9d — an empty spread is not a section. Hiding it (instead of rendering a
   // "no photos" placeholder) keeps Image-lite flights from ending in a dead box.
@@ -334,111 +293,286 @@ export default function PhotoGallery({
       )}
 
       {preview && openIndex !== null && (
-        <div
-          ref={viewerRef}
-          role="dialog"
-          aria-modal="true"
-          // T14c: name the dialog after the picture on screen and describe it
-          // with the caption, instead of a generic "photo gallery viewer" that
-          // tells a screen reader nothing about what just opened.
-          aria-labelledby="gallery-viewer-title"
-          aria-describedby="gallery-viewer-caption"
-          data-testid="gallery-viewer"
-          className="fixed inset-0 z-50 flex flex-col bg-canvas"
+        <GalleryViewer
+          photos={photos}
+          index={openIndex}
+          onChange={changePhoto}
+          onClose={closeViewer}
+        />
+      )}
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*  T19-p2 — the shared full-screen viewer.                                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The one photo viewer, extracted from the back-of-the-magazine spread so the
+ * visual interludes woven into the story list open the *same* overlay at the
+ * same absolute index. It owns the dialog markup, Escape/arrow keys, the body
+ * scroll lock and focus on the close control; the caller owns which photo is
+ * open (and therefore the browser-history entry and the `photo_viewed` count).
+ */
+export function GalleryViewer({
+  photos,
+  index,
+  onChange,
+  onClose,
+}: {
+  photos: GalleryEntry[];
+  index: number;
+  onChange: (next: number) => void;
+  onClose: () => void;
+}) {
+  const closeRef = useRef<HTMLButtonElement | null>(null);
+  const online = useOnlineStatus();
+  const preview = photos[index] ?? null;
+
+  // Escape closes the viewer, arrows move between photos. Both are window-level
+  // so the controls work before the traveller has tabbed into the overlay.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        onChange(index - 1);
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        onChange(index + 1);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [index, onChange, onClose]);
+
+  // The viewer is a full-screen layer over a scrollable document, so the page
+  // behind it must not scroll — and the restored values must be the previous
+  // inline ones, never "" (a host style would be lost).
+  useEffect(() => {
+    const body = document.body;
+    const previousOverflow = body.style.overflow;
+    const previousPadding = body.style.paddingRight;
+    const scrollbar = window.innerWidth - document.documentElement.clientWidth;
+
+    body.style.overflow = "hidden";
+    if (scrollbar > 0) body.style.paddingRight = `${scrollbar}px`;
+
+    closeRef.current?.focus();
+
+    return () => {
+      body.style.overflow = previousOverflow;
+      body.style.paddingRight = previousPadding;
+    };
+  }, []);
+
+  if (!preview) return null;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      // T14c: name the dialog after the picture on screen and describe it
+      // with the caption, instead of a generic "photo gallery viewer" that
+      // tells a screen reader nothing about what just opened.
+      aria-labelledby="gallery-viewer-title"
+      aria-describedby="gallery-viewer-caption"
+      data-testid="gallery-viewer"
+      className="fixed inset-0 z-50 flex flex-col bg-canvas"
+    >
+      <div className="flex items-center justify-between gap-3 px-4 py-3">
+        <p className={GALLERY_META_CLASS}>
+          <Images className="mr-1.5 inline size-3.5 align-[-2px] text-accent" aria-hidden />
+          <span data-testid="gallery-position">
+            {index + 1} of {photos.length}
+          </span>
+        </p>
+        <button
+          ref={closeRef}
+          type="button"
+          data-testid="gallery-close"
+          aria-label="Close photo gallery"
+          onClick={onClose}
+          className="inline-flex size-11 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
-          <div className="flex items-center justify-between gap-3 px-4 py-3">
-            <p className={GALLERY_META_CLASS}>
-              <Images className="mr-1.5 inline size-3.5 align-[-2px] text-accent" aria-hidden />
-              <span data-testid="gallery-position">
-                {openIndex + 1} of {photos.length}
-              </span>
-            </p>
+          <X className="size-4" aria-hidden />
+        </button>
+      </div>
+
+      <div className="flex min-h-0 flex-1 items-center justify-center px-3">
+        <img
+          src={resolveCatalogUrl(preview.src)}
+          alt={preview.title}
+          data-testid="gallery-viewer-image"
+          decoding="async"
+          className="max-h-full max-w-full rounded-lg object-contain"
+        />
+      </div>
+
+      <div className="space-y-2 px-5 pt-3 pb-6">
+        <h2
+          id="gallery-viewer-title"
+          data-testid="gallery-viewer-title"
+          className={`text-[1.15rem] leading-tight text-balance ${GALLERY_TITLE_CLASS}`}
+        >
+          {preview.title}
+        </h2>
+        <p
+          id="gallery-viewer-caption"
+          data-testid="gallery-viewer-caption"
+          className="text-[0.85rem] leading-relaxed text-muted"
+        >
+          {galleryCaption(preview)}
+        </p>
+        <p data-testid="gallery-viewer-credit" className="text-[0.75rem] leading-relaxed text-muted">
+          {galleryCredit(preview)}
+          {preview.date ? ` · ${formatGalleryDate(preview.date)}` : ""}
+        </p>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex items-center gap-2">
             <button
-              ref={closeRef}
               type="button"
-              data-testid="gallery-close"
-              aria-label="Close photo gallery"
-              onClick={closeViewer}
-              className="inline-flex size-11 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              data-testid="gallery-prev"
+              aria-label="Previous photo"
+              onClick={() => onChange(index - 1)}
+              disabled={index === 0}
+              className="inline-flex size-11 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors enabled:hover:bg-surface-2 disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              <X className="size-4" aria-hidden />
+              <ChevronLeft className="size-4" aria-hidden />
+            </button>
+            <button
+              type="button"
+              data-testid="gallery-next"
+              aria-label="Next photo"
+              onClick={() => onChange(index + 1)}
+              disabled={index >= photos.length - 1}
+              className="inline-flex size-11 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors enabled:hover:bg-surface-2 disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <ChevronRight className="size-4" aria-hidden />
             </button>
           </div>
 
-          <div className="flex min-h-0 flex-1 items-center justify-center px-3">
-            <img
-              src={resolveCatalogUrl(preview.src)}
-              alt={preview.title}
-              data-testid="gallery-viewer-image"
-              decoding="async"
-              className="max-h-full max-w-full rounded-lg object-contain"
-            />
-          </div>
-
-          <div className="space-y-2 px-5 pt-3 pb-6">
-            <h2
-              id="gallery-viewer-title"
-              data-testid="gallery-viewer-title"
-              className={`text-[1.15rem] leading-tight text-balance ${GALLERY_TITLE_CLASS}`}
+          {/* Only offered where it can actually work: an offline tap would
+              otherwise leave the magazine for a browser error page. The label
+              names the real source, so a meme is never credited to Wikimedia
+              Commons. */}
+          {preview.filePage && online && (
+            <a
+              data-testid="gallery-source-link"
+              href={preview.filePage}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-2 text-[0.75rem] font-semibold text-ink transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              {preview.title}
-            </h2>
-            <p
-              id="gallery-viewer-caption"
-              data-testid="gallery-viewer-caption"
-              className="text-[0.85rem] leading-relaxed text-muted"
-            >
-              {galleryCaption(preview)}
-            </p>
-            <p data-testid="gallery-viewer-credit" className="text-[0.75rem] leading-relaxed text-muted">
-              {galleryCredit(preview)}
-              {preview.date ? ` · ${formatGalleryDate(preview.date)}` : ""}
-            </p>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  data-testid="gallery-prev"
-                  aria-label="Previous photo"
-                  onClick={() => step(-1)}
-                  disabled={openIndex === 0}
-                  className="inline-flex size-11 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors enabled:hover:bg-surface-2 disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                >
-                  <ChevronLeft className="size-4" aria-hidden />
-                </button>
-                <button
-                  type="button"
-                  data-testid="gallery-next"
-                  aria-label="Next photo"
-                  onClick={() => step(1)}
-                  disabled={openIndex >= photos.length - 1}
-                  className="inline-flex size-11 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors enabled:hover:bg-surface-2 disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                >
-                  <ChevronRight className="size-4" aria-hidden />
-                </button>
-              </div>
-
-              {/* Only offered where it can actually work: an offline tap would
-                  otherwise leave the magazine for a browser error page. The
-                  label names the real source, so a meme is never credited to
-                  Wikimedia Commons. */}
-              {preview.filePage && online && (
-                <a
-                  data-testid="gallery-source-link"
-                  href={preview.filePage}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-2 text-[0.75rem] font-semibold text-ink transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                >
-                  {preview.source?.trim() || "Wikimedia Commons"}
-                  <ExternalLink className="size-3.5" aria-hidden />
-                </a>
-              )}
-            </div>
-          </div>
+              {preview.source?.trim() || "Wikimedia Commons"}
+              <ExternalLink className="size-3.5" aria-hidden />
+            </a>
+          )}
         </div>
-      )}
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*  T19-p2 — visual interludes between story cards.                            */
+/* -------------------------------------------------------------------------- */
+
+/** The quiet source line under an interlude picture. */
+const INTERLUDE_META_CLASS =
+  "mt-1.5 block text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-muted";
+
+/**
+ * T19-p2 — two photographs that interrupt a long story list.
+ *
+ * A long flight should not read as an unbroken column of headlines, so every
+ * sixth card gives way to a calm pair of packed pictures at their natural
+ * aspect ratios. The pair is drawn from the same merged gallery the `Photos`
+ * chapter shows, and a tap opens that photo's exact index in the shared
+ * `GalleryViewer` — the interlude is a window onto the real gallery, never a
+ * second, disconnected set of images. A quiet **All N photos →** hands the
+ * traveller over to the chapter itself.
+ */
+export function PhotoInterlude({
+  photos,
+  start,
+  onOpen,
+  onShowAll,
+}: {
+  photos: GalleryEntry[];
+  /** Absolute gallery index of the first picture in this pair. */
+  start: number;
+  onOpen: (index: number) => void;
+  onShowAll: () => void;
+}) {
+  if (photos.length === 0) return null;
+
+  const firstIndex = ((start % photos.length) + photos.length) % photos.length;
+  const secondIndex = (firstIndex + 1) % photos.length;
+  const pair =
+    secondIndex === firstIndex ? [photos[firstIndex]] : [photos[firstIndex], photos[secondIndex]];
+
+  return (
+    <section
+      data-testid="photo-interlude"
+      data-interlude-start={firstIndex}
+      aria-label="A visual pause in the stories"
+      className="rounded-card border border-line bg-surface p-4"
+    >
+      <p className="eyebrow">Visual interlude</p>
+
+      <div className="mt-2 grid grid-cols-2 gap-3">
+        {pair.map((entry, offset) => {
+          const absolute = offset === 0 ? firstIndex : secondIndex;
+          return (
+            <button
+              key={entry.id}
+              type="button"
+              data-testid={`interlude-photo-${entry.id}`}
+              aria-label={`Open photo: ${entry.title}`}
+              onClick={() => onOpen(absolute)}
+              className="group block w-full text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+            >
+              <span className="block overflow-hidden rounded-lg border border-line bg-surface-2">
+                <img
+                  src={resolveCatalogUrl(entry.src)}
+                  alt=""
+                  data-testid={`interlude-thumb-${entry.id}`}
+                  // Same rule as the wall: the declared dimensions reserve the
+                  // frame, then the real ratio decides the shape (a tall strip
+                  // is only capped, never force-cropped into a landscape).
+                  width={entry.width}
+                  height={entry.height}
+                  decoding="async"
+                  loading="lazy"
+                  className="block h-auto max-h-[260px] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                />
+              </span>
+              <span className={INTERLUDE_META_CLASS}>
+                {entry.source?.trim() || "Wikimedia Commons"}
+              </span>
+              <span className="mt-0.5 line-clamp-2 block font-serif text-[0.85rem] leading-snug font-semibold tracking-tight">
+                {entry.title}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <button
+        type="button"
+        data-testid="interlude-show-all"
+        onClick={onShowAll}
+        className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-[0.78rem] font-semibold text-accent underline decoration-line underline-offset-4 transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        <Images className="size-3.5" aria-hidden />
+        All {photos.length} photos →
+      </button>
     </section>
   );
 }
