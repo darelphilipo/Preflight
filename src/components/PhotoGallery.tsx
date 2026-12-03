@@ -86,7 +86,19 @@ function useWideViewport(): boolean {
  * and which position the traveller was looking at (never a title, artist or
  * Commons URL).
  */
-export default function PhotoGallery({ photos }: { photos: GalleryEntry[] }) {
+export default function PhotoGallery({
+  photos,
+  variant = "spread",
+}: {
+  photos: GalleryEntry[];
+  /**
+   * T19-p1 — `spread` is the calm back-of-the-magazine wall (collapsed cap +
+   * **Show all N photos**); `chapter` is the `Photos (N)` chapter, which shows
+   * every packed picture at once because the traveller explicitly asked for
+   * photography rather than scrolling into it.
+   */
+  variant?: "spread" | "chapter";
+}) {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const [expanded, setExpanded] = useState(false);
   const wide = useWideViewport();
@@ -103,8 +115,9 @@ export default function PhotoGallery({ photos }: { photos: GalleryEntry[] }) {
   // A wide screen has one more column, so it can hold a couple more tiles before
   // the spread asks to be expanded.
   const collapsedCap = wide ? COLLAPSED_TILES_DESKTOP : COLLAPSED_TILES_MOBILE;
-  const needsExpand = photos.length > collapsedCap;
-  const visible = expanded || !needsExpand ? photos : photos.slice(0, collapsedCap);
+  const needsExpand = variant === "spread" && photos.length > collapsedCap;
+  const visible =
+    variant === "chapter" || expanded || !needsExpand ? photos : photos.slice(0, collapsedCap);
 
   // Counts only, so the event can say how much of the spread was editorial
   // photography versus the flight's memes/comics without naming a source.
@@ -238,10 +251,15 @@ export default function PhotoGallery({ photos }: { photos: GalleryEntry[] }) {
   if (photos.length === 0) return null;
 
   return (
-    <section aria-labelledby="gallery-heading" data-testid="photo-gallery" className="space-y-3">
+    <section
+      aria-labelledby="gallery-heading"
+      data-testid="photo-gallery"
+      data-variant={variant}
+      className="space-y-3"
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <p className="eyebrow">Back of the magazine</p>
+          <p className="eyebrow">{variant === "chapter" ? "Photos" : "Back of the magazine"}</p>
           <h2
             id="gallery-heading"
             className="mt-1.5 font-serif text-lg font-semibold tracking-tight"

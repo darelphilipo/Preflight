@@ -55,6 +55,7 @@ export const KNOWN_EVENTS = new Set([
   "pack_started",
   "photo_gallery_opened",
   "photo_viewed",
+  "photos_chapter_opened",
   "puzzle_completed",
   "puzzle_started",
   "queued_link_removed",

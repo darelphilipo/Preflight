@@ -8,17 +8,14 @@
 
 ## In Progress
 
-_(none — **T18c-b** shipped this run; next up is **T19**, the `Photos (N)` chapter pill)_
+_(none — **T19-p1** shipped this run; next up is **T19-p2**, the visual interludes)_
 
 ## Queue
 
-- [ ] **T19 — Magazine Pacing: `Photos (N)` Chapter Pill & Interleaved Visual Interludes (`src/components/EditionHome.tsx`, `src/components/PhotoGallery.tsx`)**
-  - **Goal:** Make packed photography, memes, and comics immediately discoverable on long 6h+ editions instead of burying them at the bottom after 40+ story cards.
-  - **Scope:**
-    1. **`Photos (N)` Chapter Pill (`EditionHome.tsx`):** When the edition has >= 1 verified gallery photo, add a `Photos` pill (with photo count badge, `min-h-11`) inside the top Chapters rail right after `All stories`. Selecting `Photos` renders the full vertical Pinterest-style masonry `PhotoGallery` right at the top of `#edition` (no scrolling required). Hide the pill on Image-lite / 0-photo editions.
-    2. **Interleaved Visual Interludes (`EditionHome.tsx`):** On `All stories` (when no search query, specific topic chapter, or length filter is active) and when gallery photos exist, weave a calm **2-photo Visual Interlude** after every **6 story cards** (natural aspect ratios, compact 2-line title + source, tapping opens the existing full-screen lightbox at that photo's exact index, plus a quiet `All N photos →` link that switches to the `Photos` chapter). Cycle cleanly through available gallery photos without duplicating the same pair back-to-back.
-    3. **Back-of-Magazine Polish:** Keep the full masonry gallery reachable via `Photos` (and keep `Wind Down` cleanly at the bottom of the Edition without forcing users to scroll past all stories to find photos).
-  - **Acceptance:** Update/add targeted Playwright E2E tests on `mobile` (`390x844`) and `desktop` (`1280x800`) verifying: (a) `Photos` pill appears in the chapter rail and shows the vertical masonry wall at the top when tapped (and hides on 0-photo/Image-lite packs), (b) Visual Interludes appear every ~6 cards on `All stories` and disappear when filtering by topic/length/search, and (c) tapping an interlude photo opens the full-screen lightbox at the matching photo index; `npm run build` + targeted specs pass; `CONTEXT.md` + `README.md` updated.
+- [ ] **T19-p2 — Interleaved Visual Interludes (`src/components/EditionHome.tsx`, `src/components/PhotoGallery.tsx`)** *(part 2/2 of T19)*
+  - **Goal:** Keep long editions visually paced: photography should interrupt the story list, not wait for the back page.
+  - **Scope:** On `All stories` (when no search query, specific topic chapter, or length filter is active) and when gallery photos exist, weave a calm **2-photo Visual Interlude** after every **6 story cards** (natural aspect ratios, compact 2-line title + source, tapping opens the existing full-screen lightbox at that photo's exact index, plus a quiet `All N photos →` link that switches to the `Photos` chapter). Cycle cleanly through available gallery photos without duplicating the same pair back-to-back. Interludes disappear the moment a topic, length or search filter is active.
+  - **Acceptance:** Targeted Playwright E2E tests on `mobile` (`390x844`) and `desktop` (`1280x800`) verifying interludes appear every ~6 cards on `All stories`, disappear when filtering by topic/length/search, and open the lightbox at the matching photo index; `npm run build` + targeted specs pass; `CONTEXT.md` + `README.md` updated.
 
 - [ ] **T19b — News Freshness Caps (`maxAgeDays`) & Clean Date Labels (`feeds.json`, `scripts/build-feeds.mjs`, `src/components/EditionHome.tsx`, `src/components/PhotoGallery.tsx`)**
   - **Goal:** Keep breaking news, business, and sports genuinely fresh while letting evergreen essays and photography feel timeless.
@@ -34,6 +31,8 @@ _(none — **T18c-b** shipped this run; next up is **T19**, the `Photos (N)` cha
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **T19-p1 — `Photos (N)` chapter pill:** the rail now opens the uncollapsed packed wall at the top of the edition in one tap (hidden on 0-photo/Image-lite flights).
 
 - [x] **Issue #23** — iPhone SE shell polish: single-line tab labels, full `OFFLINE EDITION` subtitle, inline `Flight ready` check, and a dock that yields to the card CTA.
 

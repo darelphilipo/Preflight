@@ -8,7 +8,18 @@ import {
   useRef,
   useState,
 } from "react";
-import { BookOpen, Check, Clock3, Coffee, ExternalLink, EyeOff, Highlighter, Search, X } from "lucide-react";
+import {
+  BookOpen,
+  Check,
+  Clock3,
+  Coffee,
+  ExternalLink,
+  EyeOff,
+  Highlighter,
+  Images,
+  Search,
+  X,
+} from "lucide-react";
 import ArticleReader, { type StoryPatch } from "./ArticleReader";
 import PhotoGallery from "./PhotoGallery";
 
@@ -562,6 +573,9 @@ export default function EditionHome({
   const [loadError, setLoadError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [activeTopic, setActiveTopic] = useState<string | null>(null);
+  // T19-p1: the photo chapter is a first-class page, not a filter — a long
+  // flight must be able to find its photography without scrolling past 40 cards.
+  const [photosOpen, setPhotosOpen] = useState(false);
   const [hideRead, setHideRead] = useState(false);
   // T8b-a: session-only, like the chapter filter — a fresh launch starts at "All".
   const [lengthFilter, setLengthFilter] = useState<LengthFilter>("all");
@@ -820,9 +834,26 @@ export default function EditionHome({
   }, []);
 
   const selectChapter = useCallback((topicId: string | null) => {
+    setPhotosOpen(false);
     setActiveTopic(topicId);
     void trackEvent("chapter_selected", { topicId: topicId ?? "all" });
   }, []);
+
+  /**
+   * T19-p1 — the `Photos (N)` chapter.
+   *
+   * Selecting it replaces the cover and the story list with the packed masonry
+   * wall, and returns to the top of the edition so the first pictures are on
+   * screen in the same tap. Counts only: how many photos the flight carried,
+   * never a title, artist or Commons URL.
+   */
+  const selectPhotos = useCallback(() => {
+    setPhotosOpen(true);
+    void trackEvent("photos_chapter_opened", { photos: galleryPhotos.length });
+    // The cover is about to leave the page, so a deep scroll position would
+    // otherwise land past the wall. Bring the edition's top into view.
+    requestAnimationFrame(() => window.scrollTo({ top: 0 }));
+  }, [galleryPhotos.length]);
 
   /** T8b-a — the chosen bucket only, never the reading minutes of any story. */
   const selectLength = useCallback((filter: LengthFilter) => {
@@ -866,6 +897,9 @@ export default function EditionHome({
   });
 
   const searching = searchOpen && query.trim().length > 0;
+
+  /** T19-p1 — the rail's two "not a topic" pages: All stories and Photos. */
+  const allStoriesActive = activeTopic === null && !photosOpen;
 
   const unread = useMemo(() => (view ? view.stories.filter((s) => !s.article.isRead) : []), [view]);
 
@@ -1103,7 +1137,7 @@ export default function EditionHome({
         </p>
       </header>
 
-      {hideRead && everythingRead ? (
+      {hideRead && everythingRead && !photosOpen ? (
         <EndOfEdition
           stories={view.readCount}
           minutes={minutesRead}
@@ -1115,7 +1149,9 @@ export default function EditionHome({
         />
       ) : (
         <>
-          {cover && (
+          {/* T19-p1 — the Photos chapter opens straight onto the wall, so the
+              cover steps aside rather than pushing the pictures down a screen. */}
+          {!photosOpen && cover && (
             <CoverStory story={cover} onToggleRead={toggleRead} onOpen={openStory} />
           )}
 
@@ -1135,11 +1171,11 @@ export default function EditionHome({
               >
                 <button
                   type="button"
-                  aria-pressed={activeTopic === null}
+                  aria-pressed={allStoriesActive}
                   data-testid="chapter-all"
                   onClick={() => selectChapter(null)}
                   className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-[0.78rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                    activeTopic === null
+                    allStoriesActive
                       ? "border-ink bg-ink text-canvas"
                       : "border-line bg-surface text-muted hover:text-ink"
                   }`}
@@ -1152,6 +1188,32 @@ export default function EditionHome({
                     {visibleStoryCount}
                   </span>
                 </button>
+
+                {/* T19-p1 — packed photography gets its own chapter pill, so a
+                    six-hour flight can reach the pictures in one tap instead of
+                    scrolling past every story card. Only rendered when the
+                    flight really carries verified photos (an Image-lite pack has
+                    none), so the rail never promises an empty page. */}
+                {galleryPhotos.length > 0 && (
+                  <button
+                    type="button"
+                    aria-pressed={photosOpen}
+                    data-testid="chapter-photos"
+                    data-photo-count={galleryPhotos.length}
+                    onClick={selectPhotos}
+                    className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-[0.78rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                      photosOpen
+                        ? "border-ink bg-ink text-canvas"
+                        : "border-line bg-surface text-muted hover:text-ink"
+                    }`}
+                  >
+                    <Images className="size-3.5" aria-hidden />
+                    Photos
+                    <span className="text-[0.75rem] font-semibold tabular-nums">
+                      {galleryPhotos.length}
+                    </span>
+                  </button>
+                )}
 
                 {view.chapters.map((chapter) => (
                   <button
@@ -1213,87 +1275,99 @@ export default function EditionHome({
             </div>
           </div>
 
-          <div data-testid="edition-search">
-            {searchOpen ? (
-              <div className="flex items-center gap-2 border-b border-line pb-2">
-                <Search className="size-4 shrink-0 text-muted" aria-hidden />
-                <input
-                  ref={searchInput}
-                  type="search"
-                  value={query}
-                  data-testid="search-input"
-                  aria-label="Search this edition"
-                  placeholder="Title, source or topic"
-                  onChange={(event) => setQuery(event.target.value)}
-                  className="w-full min-w-0 rounded-sm bg-transparent text-sm placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                />
-                <button
-                  type="button"
-                  aria-label="Close search"
-                  onClick={closeSearch}
-                  className="grid size-11 shrink-0 place-items-center rounded-full text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                >
-                  <X className="size-4" aria-hidden />
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                data-testid="search-toggle"
-                onClick={openSearch}
-                className="flex min-h-11 w-full items-center gap-2 border-b border-line pb-2 text-left text-sm text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              >
-                <Search className="size-4 shrink-0" aria-hidden />
-                Search this edition — works offline
-              </button>
-            )}
-
-            {searchOpen && (
-              <p
-                aria-live="polite"
-                data-testid="search-count"
-                className="mt-2 text-[0.75rem] leading-relaxed text-muted"
-              >
-                {searching
-                  ? searchSettled
-                    ? `${results.length} ${plural(results.length, "story", "stories")} found`
-                    : "Searching this device…"
-                  : "Every story on this device is searchable, even in airplane mode."}
-              </p>
-            )}
-          </div>
-
-          {/* While the debounced search is still in flight, show nothing instead
-              of a contradictory "No story…" line beside "Searching this device…". */}
-          {searching && !searchSettled ? null : listStories.length > 0 ? (
-            <ol data-testid="story-list" className="divide-y divide-line">
-              {listStories.map((story) => (
-                <li key={story.article.id} className="py-5 first:pt-0 last:pb-0">
-                  <StoryCard story={story} onToggleRead={toggleRead} onOpen={openStory} />
-                </li>
-              ))}
-            </ol>
+          {photosOpen ? (
+            /* T19-p1 — the photo chapter: the same verified masonry wall, shown
+               uncollapsed at the top of the edition instead of after every card. */
+            <div data-testid="photos-chapter" className="border-t border-line pt-6">
+              <PhotoGallery photos={galleryPhotos} variant="chapter" />
+            </div>
           ) : (
-            <p
-              data-testid="story-list-empty"
-              className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-[0.85rem] leading-relaxed text-muted"
-            >
-              {searching
-                ? `No story on this device mentions “${query.trim()}”.`
-                : lengthFilter !== "all"
-                  ? "No story of that length in this chapter. Try All."
-                  : hideRead
-                    ? "Every story here is read. Turn off Hide read to look back."
-                    : "This chapter is empty."}
-            </p>
+            <>
+              <div data-testid="edition-search">
+                {searchOpen ? (
+                  <div className="flex items-center gap-2 border-b border-line pb-2">
+                    <Search className="size-4 shrink-0 text-muted" aria-hidden />
+                    <input
+                      ref={searchInput}
+                      type="search"
+                      value={query}
+                      data-testid="search-input"
+                      aria-label="Search this edition"
+                      placeholder="Title, source or topic"
+                      onChange={(event) => setQuery(event.target.value)}
+                      className="w-full min-w-0 rounded-sm bg-transparent text-sm placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    />
+                    <button
+                      type="button"
+                      aria-label="Close search"
+                      onClick={closeSearch}
+                      className="grid size-11 shrink-0 place-items-center rounded-full text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >
+                      <X className="size-4" aria-hidden />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="search-toggle"
+                    onClick={openSearch}
+                    className="flex min-h-11 w-full items-center gap-2 border-b border-line pb-2 text-left text-sm text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    <Search className="size-4 shrink-0" aria-hidden />
+                    Search this edition — works offline
+                  </button>
+                )}
+
+                {searchOpen && (
+                  <p
+                    aria-live="polite"
+                    data-testid="search-count"
+                    className="mt-2 text-[0.75rem] leading-relaxed text-muted"
+                  >
+                    {searching
+                      ? searchSettled
+                        ? `${results.length} ${plural(results.length, "story", "stories")} found`
+                        : "Searching this device…"
+                      : "Every story on this device is searchable, even in airplane mode."}
+                  </p>
+                )}
+              </div>
+
+              {/* While the debounced search is still in flight, show nothing instead
+                  of a contradictory "No story…" line beside "Searching this device…". */}
+              {searching && !searchSettled ? null : listStories.length > 0 ? (
+                <ol data-testid="story-list" className="divide-y divide-line">
+                  {listStories.map((story) => (
+                    <li key={story.article.id} className="py-5 first:pt-0 last:pb-0">
+                      <StoryCard story={story} onToggleRead={toggleRead} onOpen={openStory} />
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p
+                  data-testid="story-list-empty"
+                  className="rounded-2xl border border-dashed border-line px-4 py-6 text-center text-[0.85rem] leading-relaxed text-muted"
+                >
+                  {searching
+                    ? `No story on this device mentions “${query.trim()}”.`
+                    : lengthFilter !== "all"
+                      ? "No story of that length in this chapter. Try All."
+                      : hideRead
+                        ? "Every story here is read. Turn off Hide read to look back."
+                        : "This chapter is empty."}
+                </p>
+              )}
+            </>
           )}
         </>
       )}
 
       {/* T9b/T9d — the back of the magazine: verified Wikimedia photos plus the
           flight's memes and comics. Deliberately outside the cover/list branch
-          (a finished edition keeps its spread) and hidden entirely when empty. */}
-      {galleryPhotos.length > 0 && (
+          (a finished edition keeps its spread) and hidden entirely when empty.
+          T19-p1: when the Photos chapter is open the wall already sits at the
+          top, so the back-of-magazine copy steps aside instead of repeating. */}
+      {galleryPhotos.length > 0 && !photosOpen && (
         <div className="border-t border-line pt-6">
           <PhotoGallery photos={galleryPhotos} />
         </div>
