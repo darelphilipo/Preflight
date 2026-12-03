@@ -44,6 +44,7 @@ async function captureProfile({ name, browserType, options }) {
   const browser = await browserType.launch();
   const context = await browser.newContext({ ...options, serviceWorkers: "block" });
   const page = await context.newPage();
+  page.setDefaultTimeout(6000);
 
   const snap = async (file, fullPage = false) => {
     await page.waitForTimeout(250);

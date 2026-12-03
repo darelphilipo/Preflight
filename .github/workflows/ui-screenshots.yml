@@ -35,6 +35,8 @@ jobs:
         run: npm run build
 
       - name: Capture 5-device screenshots
+        env:
+          VITE_BASE: /
         run: |
           npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
           SERVER_PID=$!
@@ -46,6 +48,7 @@ jobs:
           kill $SERVER_PID || true
 
       - name: Upload downloadable screenshots artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ui-screenshots
