@@ -14,6 +14,21 @@ _(none — **T19b-b** shipped this run; next up is **T19b-c**, timeless gallery 
 
 - [ ] **T19b-c — Timeless Photo Gallery tiles (part 3/3 of T19b) (`src/components/PhotoGallery.tsx`):** Show the source (`WIKIMEDIA COMMONS` / `LEMMY`) on masonry tiles instead of the POTD date, keeping the full date & credit in the lightbox.
 
+- [ ] **T16a — In-Reader "Minutes Left" Progress Pill (`src/components/ArticleReader.tsx`)**
+  - **Goal:** Let travelers see at a glance how much reading time remains in the current article (calibrated by `personalWpm`).
+  - **Scope:** Show a quiet, WCAG AA-legible pill in the reader bar (`~Xm left`, computed from `Math.max(1, Math.ceil((1 - scrollProgress) * readMinutes))`, showing `Done` at `>= 90%`). Tapping the pill (`min-h-11`, `aria-label`) toggles between `~Xm left` and `XX% read` (persisted in `preferences.readerProgressMode`). Keep the bar clean on `390x844` mobile with zero overflow.
+  - **Acceptance:** Targeted Playwright spec on `mobile` (`390x844`) and `desktop` (`1280x800`) verifies the pill updates as the reader scrolls, toggles `%` vs `min left` across reload, and has zero horizontal overflow; `npm run build`, `npm run typecheck:e2e`, and targeted spec green; `CONTEXT.md` + `README.md` updated.
+
+- [ ] **T16b — Tap-to-Zoom on In-Article Images & Comics (`src/components/ArticleReader.tsx`, `src/lib/useOverlayHistory.ts`)**
+  - **Goal:** Make science diagrams, charts, and webcomics (`xkcd`, SMBC) effortless to inspect on a 390px phone screen.
+  - **Scope:** Tapping any `<img>` inside `reader-body` opens a full-screen OLED dark image viewer (`role="dialog"`, `aria-modal="true"`, Escape + Browser Back via `useOverlayHistory`, `44x44px` close `X` button) displaying the full image cleanly scaled with its `alt`/caption text below and a 1-tap `1x / 2x` zoom toggle. Emit anonymous `article_image_zoomed` (`{ topicId }` only).
+  - **Acceptance:** Targeted Playwright spec on `mobile` (`390x844`) and `desktop` (`1280x800`) verifies tapping an article image opens the viewer with its alt/caption, `1x/2x` zoom works, and Escape + Browser Back close it without leaving the article; `npm run build`, `npm run typecheck:e2e`, and targeted spec green; `CONTEXT.md` + `README.md` updated.
+
+- [ ] **T16c — `Aa` Typography Popover: Font Size, Serif/Sans & Line Spacing (`src/components/ArticleReader.tsx`, `src/db/preflightDb.ts`)**
+  - **Goal:** Give readers Kindle/Readwise-grade typography comfort without cluttering the cabin reader bar.
+  - **Scope:** Consolidate the reader bar's font-size controls into a clean `Aa` button (`min-h-11`, `aria-expanded`) that opens a compact popover directly above the bar with three persisted controls (additive `preferences` keys, no Dexie version bump): (1) Font size (`-` / value / `+`), (2) Typeface (**Serif** / **Sans**), and (3) Line spacing (**Compact** / **Calm** / **Airy**). Apply immediately to `reader-body` via CSS variables/classes; Escape or outside tap dismisses the popover. Emit anonymous `typography_changed` (`{ typeface, spacing }` slugs only).
+  - **Acceptance:** Targeted Playwright spec on `mobile` (`390x844`) and `desktop` (`1280x800`) verifies all three controls update computed styles on `reader-body`, survive reload, meet 44px touch targets, and cause zero overflow; `npm run build`, `npm run typecheck:e2e`, and targeted spec green; `CONTEXT.md` + `README.md` updated.
+
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
