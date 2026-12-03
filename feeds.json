@@ -24,6 +24,12 @@
           "name": "The Guardian Long Read",
           "url": "https://www.theguardian.com/news/series/the-long-read/rss",
           "maxItems": 4
+        },
+        {
+          "id": "remains-of-the-day",
+          "name": "Remains of the Day",
+          "url": "https://www.eugenewei.com/blog?format=rss",
+          "maxItems": 2
         }
       ]
     },
@@ -114,6 +120,18 @@
           "name": "Simon Willison",
           "url": "https://simonwillison.net/atom/everything/",
           "maxItems": 4
+        },
+        {
+          "id": "the-markup",
+          "name": "The Markup",
+          "url": "https://themarkup.org/feeds/rss.xml",
+          "maxItems": 4
+        },
+        {
+          "id": "one-useful-thing",
+          "name": "One Useful Thing",
+          "url": "https://www.oneusefulthing.org/feed",
+          "maxItems": 3
         }
       ]
     },
@@ -170,6 +188,18 @@
           "name": "Open Culture",
           "url": "https://www.openculture.com/feed",
           "maxItems": 4
+        },
+        {
+          "id": "colossal",
+          "name": "Colossal",
+          "url": "https://www.thisiscolossal.com/feed/",
+          "maxItems": 4
+        },
+        {
+          "id": "uses-this",
+          "name": "Uses This",
+          "url": "https://usesthis.com/feed.atom",
+          "maxItems": 3
         }
       ]
     },
