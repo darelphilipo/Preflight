@@ -3,8 +3,10 @@ import {
   GALLERY_ENTRIES,
   mockCatalog,
   mockGalleryCatalog,
+  mockInterludeCatalog,
   packAndOpenMagazine,
   waitForBoardingCard,
+  waitForInterludeBoardingCard,
 } from "./support/catalogFixture";
 import {
   expectNoErrors,
@@ -328,6 +330,111 @@ test.describe("history routing", () => {
     await page.goBack();
     await expect(page).toHaveURL(/#preflight$/);
     await expect(page.getByTestId("catalog-summary")).toBeVisible();
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("Back returns from the Photos chapter to All stories", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    // A long edition really carries a visual interlude, so its `All N photos →`
+    // hand-off is the entry point the issue names.
+    await mockInterludeCatalog(page);
+    await gotoApp(page);
+    await waitForInterludeBoardingCard(page);
+    await packAndOpenMagazine(page);
+    await expect(page).toHaveURL(/#edition$/);
+
+    const showAll = page
+      .getByTestId("story-interlude")
+      .first()
+      .getByTestId("interlude-show-all");
+    await showAll.scrollIntoViewIfNeeded();
+    await showAll.click();
+
+    // Entering Photos is a real history entry, not just React state.
+    await expect(page.getByTestId("photos-chapter")).toBeVisible();
+    await expect(page).toHaveURL(/#edition\/photos$/);
+    await expect(page.getByTestId("chapter-photos")).toHaveAttribute("aria-pressed", "true");
+
+    // Back returns to All stories — the Edition tab is still the active tab.
+    await page.goBack();
+    await expect(page).toHaveURL(/#edition$/);
+    await expect(page.getByTestId("photos-chapter")).toHaveCount(0);
+    await expect(page.getByTestId("story-list")).toBeVisible();
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+    await expect(page.getByTestId("chapter-all")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("chapter-photos")).toHaveAttribute("aria-pressed", "false");
+    await expect(tab(page, "Edition")).toHaveAttribute("aria-current", "page");
+    await expect(nav(page).locator('[aria-current="page"]')).toHaveCount(1);
+
+    // A reload on the Photos entry restores the view (mirroring search).
+    await page.getByTestId("chapter-photos").click();
+    await expect(page).toHaveURL(/#edition\/photos$/);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("photos-chapter")).toBeVisible();
+    await expect(page.getByTestId("chapter-rail")).toBeVisible();
+    await expect(page).toHaveURL(/#edition\/photos$/);
+
+    await page.goBack();
+    await expect(page.getByTestId("story-list")).toBeVisible();
+    await expect(page).toHaveURL(/#edition$/);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("Photos → lightbox → Back walks back to Photos, then All stories", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await mockGalleryCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+    await packAndOpenMagazine(page);
+
+    // Pill → Photos chapter (one entry on top of #edition).
+    await page.getByTestId("chapter-photos").click();
+    await expect(page.getByTestId("photos-chapter")).toBeVisible();
+    await expect(page).toHaveURL(/#edition\/photos$/);
+
+    // Photo → lightbox (a second entry on top of the Photos one).
+    await page
+      .getByTestId(`gallery-photo-${GALLERY_ENTRIES[0].id}`)
+      .scrollIntoViewIfNeeded();
+    await page.getByTestId(`gallery-photo-${GALLERY_ENTRIES[0].id}`).click();
+    await expect(page.getByTestId("gallery-viewer")).toBeVisible();
+    await expect(page.getByTestId("gallery-position")).toHaveText("1 of 2");
+
+    // Back #1 closes only the lightbox: the Photos chapter is still underneath.
+    await page.goBack();
+    await expect(page.getByTestId("gallery-viewer")).toHaveCount(0);
+    await expect(page.getByTestId("photos-chapter")).toBeVisible();
+    await expect(page).toHaveURL(/#edition\/photos$/);
+    await expect(tab(page, "Edition")).toHaveAttribute("aria-current", "page");
+
+    // Back #2 closes the Photos chapter and returns to All stories.
+    await page.goBack();
+    await expect(page.getByTestId("photos-chapter")).toHaveCount(0);
+    await expect(page.getByTestId("story-list")).toBeVisible();
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+    await expect(page.getByTestId("chapter-all")).toHaveAttribute("aria-pressed", "true");
+    await expect(page).toHaveURL(/#edition$/);
+    await expect(tab(page, "Edition")).toHaveAttribute("aria-current", "page");
+
+    // Tapping `All stories` in-app consumes the Photos entry instead of leaving
+    // a double-Back loop behind.
+    await page.getByTestId("chapter-photos").click();
+    await expect(page).toHaveURL(/#edition\/photos$/);
+    await page.getByTestId("chapter-all").click();
+    await expect(page.getByTestId("photos-chapter")).toHaveCount(0);
+    await expect(page.getByTestId("story-list")).toBeVisible();
+    await expect.poll(() => page.url()).toMatch(/#edition$/);
+
+    await page.goBack();
+    await expect(page).toHaveURL(/#preflight$/);
+    await expect(page.getByTestId("catalog-summary")).toBeVisible();
+    await expect(tab(page, "Pre-Flight")).toHaveAttribute("aria-current", "page");
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
