@@ -305,6 +305,18 @@
           "name": "Existential Comics",
           "url": "https://existentialcomics.com/rss.xml",
           "maxItems": 6
+        },
+        {
+          "id": "war-and-peas",
+          "name": "War and Peas",
+          "url": "https://warandpeas.com/feed",
+          "maxItems": 6
+        },
+        {
+          "id": "loading-artist",
+          "name": "Loading Artist",
+          "url": "https://loadingartist.com/index.xml",
+          "maxItems": 6
         }
       ]
     },
@@ -354,6 +366,24 @@
           "instance": "https://lemmy.world",
           "community": "photography",
           "maxItems": 10
+        },
+        {
+          "id": "bored-panda",
+          "name": "Bored Panda",
+          "url": "https://www.boredpanda.com/feed",
+          "maxItems": 6
+        },
+        {
+          "id": "know-your-meme",
+          "name": "Know Your Meme",
+          "url": "https://knowyourmeme.com/newsfeed.rss",
+          "maxItems": 5
+        },
+        {
+          "id": "poorly-drawn-lines",
+          "name": "Poorly Drawn Lines",
+          "url": "https://poorlydrawnlines.com/feed",
+          "maxItems": 6
         }
       ]
     }
