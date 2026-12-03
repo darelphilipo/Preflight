@@ -1172,3 +1172,55 @@ export async function waitForInterludeBoardingCard(page: Page): Promise<void> {
   await expect(page.getByTestId("topic-pill-tech")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("topic-pill-science")).toHaveAttribute("aria-pressed", "true");
 }
+
+/* -------------------------------------------------------------------------- */
+/*  T19b-b — stories "published" at known distances from now, for date labels. */
+/* -------------------------------------------------------------------------- */
+
+const MINUTE_MS = 60_000;
+
+/**
+ * The shared three-story edition with honest publication times:
+ *
+ *  - `tech-1` (the cover) — 30 minutes old → `30m ago`
+ *  - `science-1`          — 3 hours old    → `3h ago`
+ *  - `tech-2`             — 9 days old     → a short calendar date (`24 NOV`)
+ *
+ * Times are measured back from the moment the page asks for the catalog, so the
+ * labels are deterministic without freezing the browser clock. `undated: true`
+ * blanks `tech-2`'s date to prove a card with no usable timestamp prints no
+ * guess at all.
+ */
+export async function mockFreshnessCatalog(
+  page: Page,
+  options: { undated?: boolean } = {}
+): Promise<void> {
+  const now = Date.now();
+  const publishedAgo: Record<string, string> = {
+    "tech-1": new Date(now - 30 * MINUTE_MS).toISOString(),
+    "science-1": new Date(now - 3 * 60 * MINUTE_MS).toISOString(),
+    "tech-2": options.undated ? "" : new Date(now - 9 * 24 * 60 * MINUTE_MS).toISOString(),
+  };
+
+  const topics = Object.fromEntries(
+    Object.entries(CATALOG_TOPICS).map(([id, payload]) => [
+      id,
+      {
+        ...payload,
+        articles: payload.articles.map((article) => ({
+          ...article,
+          publishedAt: publishedAgo[article.id] ?? article.publishedAt,
+        })),
+      },
+    ])
+  ) as Record<string, TestTopicPayload>;
+
+  await page.route("**/data/index.json", (route) => route.fulfill({ json: CATALOG_INDEX }));
+  await page.route("**/data/topics/*.json", (route) => {
+    const id = route.request().url().endsWith("/science.json") ? "science" : "tech";
+    return route.fulfill({ json: topics[id] });
+  });
+  await page.route("**/data/images/**", (route) =>
+    route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES })
+  );
+}

@@ -8,15 +8,16 @@
 
 ## In Progress
 
-_(none — **T19b-a** shipped this run; next up is **T19b-b**, story-card freshness labels)_
+_(none — **T19b-b** shipped this run; next up is **T19b-c**, timeless gallery tiles)_
 
 ## Queue
 
-- [ ] **T19b-b — Freshness timestamp on story cards (part 2/3 of T19b) (`src/components/EditionHome.tsx`):** Show a subtle honest date/age beside the source label (`BBC WORLD · 4h ago` / `2 DEC`), formatted offline, with a Playwright spec on both viewports.
 - [ ] **T19b-c — Timeless Photo Gallery tiles (part 3/3 of T19b) (`src/components/PhotoGallery.tsx`):** Show the source (`WIKIMEDIA COMMONS` / `LEMMY`) on masonry tiles instead of the POTD date, keeping the full date & credit in the lightbox.
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **T19b-b — Story-card freshness stamps:** each card and the cover now print an honest `4h ago` / `2 DEC` beside the source (full instant in `title`, nothing when undated), counted via `story_dates_shown`.
 
 - [x] **T19b-a — Feed freshness caps:** `world`/`sports`/`business` drop items >2 days (tech/visuals >7) before extraction, evergreen chapters stay uncapped; pure `e2e/freshness.spec.ts` gate.
 - [x] **T19-p2 — Visual interludes:** every sixth `All stories` card now yields to a two-photo pause (shared viewer at the exact index, `All N photos →`, hidden under topic/length/search).

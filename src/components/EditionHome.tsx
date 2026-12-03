@@ -50,6 +50,7 @@ import {
 } from "../lib/edition";
 import { resolveCatalogUrl } from "../lib/flightPacker";
 import { ENABLE_PUZZLES } from "../lib/features";
+import { formatStoryDate } from "../lib/format";
 import { useSupportLink } from "../lib/support";
 import { mergeGalleryEntries } from "../lib/gallery";
 import { countHighlights } from "../lib/saved";
@@ -352,6 +353,8 @@ function StoryCard({
 
   const isRead = story.article.isRead;
   const thumbnail = content.heroImage ? resolveCatalogUrl(content.heroImage) : null;
+  // T19b-b — how old the story really is; `null` (undated) prints nothing.
+  const stamp = formatStoryDate(content.publishedAt);
 
   return (
     <article
@@ -375,6 +378,20 @@ function StoryCard({
             <span>{content.topicName}</span>
             <span aria-hidden>·</span>
             <span className="normal-case tracking-normal">{content.sourceName}</span>
+            {stamp && (
+              <>
+                <span aria-hidden>·</span>
+                <time
+                  dateTime={stamp.iso}
+                  title={stamp.absolute}
+                  data-testid={`story-date-${story.article.id}`}
+                  data-relative={stamp.relative ? "true" : "false"}
+                  className="normal-case tracking-normal"
+                >
+                  {stamp.label}
+                </time>
+              </>
+            )}
           </p>
 
           <h3 className="mt-1.5 font-serif text-[1.15rem] leading-[1.2] font-semibold text-balance underline-offset-4 group-hover:underline">
@@ -447,6 +464,7 @@ function CoverStory({
 
   const hero = content.heroImage ? resolveCatalogUrl(content.heroImage) : null;
   const isRead = story.article.isRead;
+  const stamp = formatStoryDate(content.publishedAt);
 
   return (
     <article
@@ -507,7 +525,22 @@ function CoverStory({
                 hero ? "text-white/80" : "text-muted"
               }`}
             >
-              {content.sourceName} · {minutesOf(story)} min read
+              {content.sourceName}
+              {stamp && (
+                <>
+                  {" · "}
+                  <time
+                    dateTime={stamp.iso}
+                    title={stamp.absolute}
+                    data-testid={`story-date-${story.article.id}`}
+                    data-relative={stamp.relative ? "true" : "false"}
+                  >
+                    {stamp.label}
+                  </time>
+                </>
+              )}
+              {" · "}
+              {minutesOf(story)} min read
             </p>
             <div className="flex items-center gap-1.5">
               <button
@@ -640,6 +673,16 @@ export default function EditionHome({
         if (cancelled) return;
         setView(next);
         setHideRead(prefs);
+
+        // T19b-b — counts only: how many cards could honestly say their age.
+        if (next) {
+          const stamps = next.stories.map((story) => formatStoryDate(story.content?.publishedAt));
+          void trackEvent("story_dates_shown", {
+            relative: stamps.filter((stamp) => stamp?.relative).length,
+            dated: stamps.filter((stamp) => stamp && !stamp.relative).length,
+            undated: stamps.filter((stamp) => !stamp).length,
+          });
+        }
       } catch {
         if (!cancelled) setLoadError(true);
       } finally {
