@@ -15,7 +15,14 @@ import {
   waitForAnalyticsEvent,
   watchForErrors,
 } from "./support/harness";
-import { cleanArticleHtml, stripBoilerplateText, stripExcerptChrome, stripMarkdown, stripTags } from "../scripts/feed-cleanup.mjs";
+import {
+  cleanArticleHtml,
+  normalizeBylineText,
+  stripBoilerplateText,
+  stripExcerptChrome,
+  stripMarkdown,
+  stripTags,
+} from "../scripts/feed-cleanup.mjs";
 
 /**
  * P0 — live UI bug regression pack.
@@ -242,6 +249,40 @@ test.describe("feed scraper clean-up", () => {
     expect(stripBoilerplateText("Skip to main content… Real reporting starts here.")).toBe(
       "Real reporting starts here."
     );
+  });
+
+  /**
+   * Issue #27 — BBC copy-paste artefacts.
+   *
+   * BBC bylines arrive concatenated, captions can keep an orphaned
+   * "Figure caption," label, and the body can end with a related-links module
+   * full of dead bullets. None of it belongs in an offline magazine.
+   */
+  test("cleans BBC bylines, caption labels and trailing related-story chrome", () => {
+    expect(normalizeBylineText("ByDan JohnsonKyiv correspondent, BBC News")).toBe(
+      "By Dan Johnson Kyiv correspondent, BBC News"
+    );
+    // Ordinary bylines are untouched, including names with internal capitals.
+    expect(normalizeBylineText("By Ronald McDonald")).toBe("By Ronald McDonald");
+
+    const html = [
+      `<p>ByDan JohnsonKyiv correspondent, BBC News</p>`,
+      `<p>First real paragraph, long enough to be the opening line.</p>`,
+      `<figure><img src="x.jpg"><figcaption>Figure caption, A rocket on the launch pad.</figcaption></figure>`,
+      `<p>Closing paragraph.</p>`,
+      `<h2>More on this story</h2>`,
+      `<ul><li><a href="/other">Another headline</a></li><li> </li></ul>`,
+    ].join("");
+
+    const cleaned = cleanArticleHtml(html, "https://bbc.example/story");
+    const text = stripTags(cleaned);
+
+    expect(text).toContain("By Dan Johnson Kyiv correspondent, BBC News");
+    expect(text).toContain("A rocket on the launch pad.");
+    expect(text).not.toContain("Figure caption");
+    expect(text).not.toContain("More on this story");
+    expect(text).not.toContain("Another headline");
+    expect(cleaned).not.toMatch(/<li>\s*<\/li>/);
   });
 
   /**

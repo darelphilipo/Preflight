@@ -8,7 +8,7 @@
 
 ## In Progress
 
-_(none — **T19b-b** shipped this run; next up is **T19b-c**, timeless gallery tiles)_
+_(none — **Issue #27** shipped this run; next up is **T19b-c**, timeless gallery tiles)_
 
 ## Queue
 
@@ -45,6 +45,8 @@ _(none — **T19b-b** shipped this run; next up is **T19b-c**, timeless gallery 
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **Issue #27** — Overlay/Photos Back hardening, BBC byline/caption/related-list cleanup, interlude image fallback, singular Saved minutes and a reliable Settings offline toggle.
 
 - [x] **Issue #25** — Photos chapter Back: entering via the pill or **All N photos →** now owns `#edition/photos`, so Back returns to **All stories** (viewer → wall → stories) and **All stories** consumes the entry.
 

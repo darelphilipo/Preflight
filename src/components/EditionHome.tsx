@@ -58,7 +58,11 @@ import { requestSavedHighlights } from "../lib/savedNavigation";
 import { useTrailingScrollHint } from "../lib/scrollAffordance";
 import { useOverlayHistory } from "../lib/useOverlayHistory";
 import { useReaderHistory } from "../lib/useReaderHistory";
-import { usePhotosHistory, useSearchHistory } from "../lib/useSubviewHistory";
+import {
+  PHOTOS_HASH,
+  usePhotosHistory,
+  useSearchHistory,
+} from "../lib/useSubviewHistory";
 
 /**
  * T4 — Mode 2: the in-flight magazine cover.
@@ -348,11 +352,18 @@ function StoryCard({
   onToggleRead: (story: EditionStory) => void;
   onOpen: (story: EditionStory) => void;
 }) {
+  const [thumbnailFailed, setThumbnailFailed] = useState(false);
   const content = story.content;
   if (!content) return null;
 
   const isRead = story.article.isRead;
-  const thumbnail = content.heroImage ? resolveCatalogUrl(content.heroImage) : null;
+  // Issue #27 — the packer normally records `heroImage` only after verifying
+  // the bytes, but an older/partial pack can leave it empty while the image is
+  // still in Cache Storage. Fall back to the first packed image (the same one
+  // the gallery uses) and drop the frame if it really cannot load.
+  const thumbnailSource = content.heroImage || content.imageUrls?.[0] || null;
+  const thumbnail =
+    !thumbnailFailed && thumbnailSource ? resolveCatalogUrl(thumbnailSource) : null;
   // T19b-b — how old the story really is; `null` (undated) prints nothing.
   const stamp = formatStoryDate(content.publishedAt);
 
@@ -412,6 +423,7 @@ function StoryCard({
             data-testid={`thumb-${story.article.id}`}
             decoding="async"
             loading="lazy"
+            onError={() => setThumbnailFailed(true)}
             className="size-[76px] shrink-0 rounded-lg object-cover"
           />
         )}
@@ -459,10 +471,12 @@ function CoverStory({
   onToggleRead: (story: EditionStory) => void;
   onOpen: (story: EditionStory) => void;
 }) {
+  const [heroFailed, setHeroFailed] = useState(false);
   const content = story.content;
   if (!content) return null;
 
-  const hero = content.heroImage ? resolveCatalogUrl(content.heroImage) : null;
+  const heroSource = content.heroImage || content.imageUrls?.[0] || null;
+  const hero = !heroFailed && heroSource ? resolveCatalogUrl(heroSource) : null;
   const isRead = story.article.isRead;
   const stamp = formatStoryDate(content.publishedAt);
 
@@ -481,6 +495,7 @@ function CoverStory({
             alt=""
             data-testid="cover-image"
             decoding="async"
+            onError={() => setHeroFailed(true)}
             className="absolute inset-0 h-full w-full object-cover"
           />
         )}
@@ -948,6 +963,23 @@ export default function EditionHome({
   const reopenPhotos = useCallback(() => setPhotosOpen(true), []);
   const closePhotosFromHistory = useCallback(() => setPhotosOpen(false), []);
   usePhotosHistory(photosOpen, reopenPhotos, closePhotosFromHistory);
+
+  // Issue #27 — the pill must follow the route immediately. The history hook
+  // closes Photos on a real Back, and this listener is the belt-and-braces
+  // sync for browsers that emit `hashchange` with no usable `popstate` state:
+  // once the URL is no longer `#edition/photos`, `All stories` is the page.
+  useEffect(() => {
+    const syncPhotosPill = () => {
+      if (window.location.hash !== PHOTOS_HASH) setPhotosOpen(false);
+    };
+
+    window.addEventListener("popstate", syncPhotosPill);
+    window.addEventListener("hashchange", syncPhotosPill);
+    return () => {
+      window.removeEventListener("popstate", syncPhotosPill);
+      window.removeEventListener("hashchange", syncPhotosPill);
+    };
+  }, []);
 
   /**
    * Issue fix — Wind Down is an overlay too, so Android/browser Back must close

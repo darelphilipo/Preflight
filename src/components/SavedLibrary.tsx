@@ -799,7 +799,7 @@ export default function SavedLibrary() {
                   testId="stats-pace"
                 />
                 <StatTile
-                  label="Minutes read"
+                  label={insights.readingMinutes === 1 ? "Minute read" : "Minutes read"}
                   value={String(insights.readingMinutes)}
                   testId="stats-minutes"
                 />
@@ -829,7 +829,9 @@ export default function SavedLibrary() {
               >
                 {insights.calibrated
                   ? "Your pace is measured from the stories you finish here."
-                  : "Finish one full story and Preflight learns your pace."}
+                  : insights.storiesFinished > 0
+                    ? "Read one full story in the reader to calibrate your pace."
+                    : "Finish one full story and Preflight learns your pace."}
               </p>
             </div>
           </section>
