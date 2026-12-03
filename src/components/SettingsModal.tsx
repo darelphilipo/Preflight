@@ -1,12 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Coffee, ExternalLink, ShieldCheck, X } from "lucide-react";
 import { isAnalyticsOptOut, setAnalyticsOptOut, trackEvent } from "../lib/analytics";
-import { queueLink } from "../lib/edition";
-import {
-  setSimulatedOffline,
-  useOnlineStatus,
-  useSimulatedOffline,
-} from "../lib/useOnlineStatus";
+import { setSimulatedOffline, useSimulatedOffline } from "../lib/useOnlineStatus";
+import { useSupportLink } from "../lib/support";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import ToggleRow from "./ToggleRow";
 
@@ -22,32 +18,6 @@ import ToggleRow from "./ToggleRow";
  * Storage moves in next.
  */
 
-/**
- * Optional support link.
- *
- * Resolved at render time so a self-hosted build can bake in
- * `VITE_SUPPORT_URL`, while E2E can point a single page at a fixture URL
- * through `window.__PREFLIGHT_SUPPORT_URL__`. Anything that is not a plain
- * http(s) URL is ignored, so a malformed value can never become a `javascript:`
- * link on a page a traveller taps in a queue.
- */
-export function resolveSupportUrl(): string | null {
-  const runtime = (globalThis as Record<string, unknown>).__PREFLIGHT_SUPPORT_URL__;
-  const raw =
-    typeof runtime === "string" && runtime.trim()
-      ? runtime.trim()
-      : import.meta.env.VITE_SUPPORT_URL;
-
-  if (typeof raw !== "string" || !raw.trim()) return null;
-
-  try {
-    const parsed = new URL(raw.trim());
-    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : null;
-  } catch {
-    return null;
-  }
-}
-
 type SettingsModalProps = {
   onClose: () => void;
 };
@@ -56,13 +26,13 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef<HTMLElement | null>(null);
-  const isOnline = useOnlineStatus();
   const simulatedOffline = useSimulatedOffline();
-  const [supportMessage, setSupportMessage] = useState<string | null>(null);
   // T18b-b: the analytics switch moved here with its explainer, so the Saved
   // tab stays a library and privacy has one discoverable home.
   const [optedOut, setOptedOut] = useState(false);
-  const supportUrl = resolveSupportUrl();
+  // T18c-a: the support link logic is shared with the End of Edition footer.
+  const { supportUrl, message: supportMessage, onTap: handleSupportTap } =
+    useSupportLink("settings");
 
   useEffect(() => {
     let cancelled = false;
@@ -153,40 +123,6 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
       body.style.overflow = previousOverflow;
     };
   }, []);
-
-  /**
-   * A support tap in the air must not die as a broken link.
-   *
-   * Online the browser opens it in a new tab. Offline the URL joins Read After
-   * Landing, exactly like a story link tapped in the cabin reader — only the
-   * URL, a fixed label, and its host (counts only) leave this component.
-   */
-  const handleSupportTap = useCallback(
-    (event: MouseEvent<HTMLAnchorElement>) => {
-      if (!supportUrl) return;
-
-      void trackEvent("support_link_tapped", { online: isOnline });
-
-      if (isOnline) return;
-
-      event.preventDefault();
-      void queueLink({ url: supportUrl, title: "Support Preflight" }).then((saved) => {
-        setSupportMessage(
-          saved
-            ? "Saved to Read After Landing — it opens once you are back on Wi-Fi."
-            : "This browser blocked the save. Try again once you are back online."
-        );
-      });
-      let host = "unknown";
-      try {
-        host = new URL(supportUrl).host;
-      } catch {
-        // A malformed value was already filtered out above.
-      }
-      void trackEvent("offline_link_queued", { host });
-    },
-    [supportUrl, isOnline]
-  );
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">

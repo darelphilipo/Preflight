@@ -19,11 +19,17 @@ _(none — **T18b-c** shipped this run; next up is **T18c**, the storage control
 
 - [ ] **T18c — ⚙ Sheet Part 3: Storage Controls + Colophon Tip (`src/components/SettingsModal.tsx`, `src/components/PreflightSetup.tsx`, `src/components/SavedLibrary.tsx`, `src/components/EditionHome.tsx`)**
   - **Goal:** Move the `used / 45 MB` meter, two-tap `Clear cached edition` and two-tap `Reset all local data` into a Storage section of the sheet, and add one quiet End of Edition footer line when `VITE_SUPPORT_URL` is set.
+  - **Split:** **T18c-a** (colophon tip) shipped this run; **T18c-b** below covers the Storage move.
   - **Gotcha:** the same "open the sheet first" rule applies to `boarding-card`, `cache-clearing`, `ui-audit-bugs`, `sticky-pack-dock`, `packer-hardening` and the contrast specs.
   - **Acceptance:** the colophon support line queues to Read After Landing offline; build + targeted specs pass.
 
+- [ ] **T18c-b — ⚙ Sheet Storage Controls (`src/components/SettingsModal.tsx`, `src/components/PreflightSetup.tsx`, `src/components/SavedLibrary.tsx`, `src/lib/localData.ts`)**
+  - **Goal:** Move the `used / 45 MB` meter, two-tap `Clear cached edition` (from `#preflight`) and two-tap `Reset all local data` (from `#saved`) into a Storage section of the shipped ⚙ sheet.
+  - **Gotcha:** `PreflightSetup` reads the edition once on mount, so a clear from the sheet must refresh its packed/stored state (e.g. a storage revision prop or a shared event); update `cache-clearing`, `boarding-card`, `packer-hardening`, `sticky-pack-dock`, `ui-audit-bugs` and contrast specs to open the sheet first.
+  - **Acceptance:** both destructive actions still take two taps, the meter matches `clearCachedEdition()`, and mobile + desktop specs pass.
+
 - [ ] **T18 — Umbrella: Global Header `⚙` Settings & About Sheet + Consolidated Storage/Privacy Controls (`src/App.tsx`, `src/components/SettingsModal.tsx`, `src/components/PreflightSetup.tsx`, `src/components/SavedLibrary.tsx`, `src/components/EditionHome.tsx`)**
-  - **Remaining after T18a (shipped):** header compaction, Privacy, Diagnostics, Storage and the colophon tip — tracked as T18b + T18c above.
+  - **Remaining after T18a/T18b (shipped):** Storage (T18c-b); the header compaction, Privacy, Diagnostics and colophon tip are done.
   - **Goal:** Give Preflight one clean, discoverable home for Appearance, Privacy, Storage, Offline Simulation, About, and optional Support—without adding a 4th bottom tab or cluttering `#preflight` and `#saved`.
   - **Scope:**
     1. **Compact Header (`src/App.tsx`):** Replace the 3-button theme strip in the top-right header with two `44x44px` (`min-h-11 min-w-11`, `aria-label`) icon buttons: a **1-tap Theme Cycler** (`Light → Sepia → Cabin Dim`) and a **Settings & About (`⚙`)** trigger.
@@ -61,6 +67,10 @@ _(none — **T18b-c** shipped this run; next up is **T18c**, the storage control
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **T18c-a — End of Edition coffee line:** one quiet footer link (shared `useSupportLink` hook) queues to Read After Landing offline and hides when `VITE_SUPPORT_URL` is unset.
+
+- [x] **T18b — Full ⚙ sheet:** header cycler, Privacy and Diagnostics all live in the sheet; `#preflight`/`#saved` stay focused.
 
 - [x] **T18b-c — Diagnostics moves into the ⚙ sheet:** `Simulate offline` left the boarding card's disclosure; one `toggleSimulatedOffline` E2E helper fronts every spec.
 
