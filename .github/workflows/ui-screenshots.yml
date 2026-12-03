@@ -1,0 +1,53 @@
+name: UI Screenshot Sweep
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium & WebKit
+        run: npx playwright install --with-deps chromium webkit
+
+      - name: Sync live feeds for realistic screenshots
+        run: npm run sync:feeds
+
+      - name: Build production app
+        env:
+          VITE_BASE: /
+        run: npm run build
+
+      - name: Capture 5-device screenshots
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
+          SERVER_PID=$!
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:4173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          PREVIEW_URL="http://127.0.0.1:4173/" node scripts/capture-screenshots.mjs
+          kill $SERVER_PID || true
+
+      - name: Upload downloadable screenshots artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-screenshots
+          path: screenshots/
+          retention-days: 14
