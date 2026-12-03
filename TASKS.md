@@ -31,6 +31,12 @@ _(none — next up is **T20b** Flight-Path Track, then **T16a+c**, then **T16b+T
     2. **Timeless Photo Gallery Tiles (`PhotoGallery.tsx`):** Show the source (`WIKIMEDIA COMMONS` / `LEMMY`) on masonry tiles instead of the POTD date (`29 NOV 2026`), keeping the full date & credit inside the lightbox viewer.
   - **Acceptance:** Targeted Playwright specs on `mobile` (`390x844`) and `desktop` (`1280x800`) verify tapping an article image opens the zoom viewer with alt/caption, `1x/2x` zoom works, Escape + `page.goBack()` close it without leaving the article, and Photo Gallery tiles show source labels without stale date headers; `npm run build`, `npm run typecheck:e2e`, and targeted specs pass; `CONTEXT.md` + `README.md` updated.
 
+### T21: Generous Flight-Duration Variety Buffer (~1.75x)
+- **Goal:** Pack ~1.75x the selected flight duration in reading time (e.g. 1h -> ~105m, 3h -> ~315m, 6h -> ~630m) so travellers can skip stories that don't fit their mood without running out of material.
+- **Guardrails:**
+  - Keep the UI flight-length labels (`1h`, `3h`, `6h`, etc.) unchanged, and keep packing fast by capping per-pack cached images reasonably if needed (text articles are tiny and should pack freely up to the buffer target).
+  - Update any boarding-card estimate copy and existing E2E assertions that expect exact 1:1 packed reading-time bounds, plus add/update a targeted E2E check verifying the buffered pack exceeds the base flight duration.
+
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
