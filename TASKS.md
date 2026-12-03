@@ -8,25 +8,17 @@
 
 ## In Progress
 
-_(none — **T19-p2** shipped this run; next up is **T19b**, the news freshness caps)_
+_(none — **T19b-a** shipped this run; next up is **T19b-b**, story-card freshness labels)_
 
 ## Queue
 
-- [ ] **T19b — News Freshness Caps (`maxAgeDays`) & Clean Date Labels (`feeds.json`, `scripts/build-feeds.mjs`, `src/components/EditionHome.tsx`, `src/components/PhotoGallery.tsx`)**
-  - **Goal:** Keep breaking news, business, and sports genuinely fresh while letting evergreen essays and photography feel timeless.
-  - **Scope:**
-    1. **Per-topic `maxAgeDays` in `feeds.json` & `scripts/build-feeds.mjs`:** Add an optional `maxAgeDays` field per topic in `feeds.json` and filter out stale items during feed ingestion (dropping items older than `maxAgeDays` relative to build time):
-       - `world`, `sports`, `business`: **`maxAgeDays: 2`**
-       - `tech`, `visuals`: **`maxAgeDays: 7`**
-       - Evergreen (`longreads`, `science`, `culture`, `breaks`, `indie`, `curiosity`): **`maxAgeDays: 60`** (or unset).
-       - If an item has a missing/invalid date, handle safely without crashing (never let a 2-week-old dated news item slip into `world`/`sports`/`business`).
-    2. **Freshness timestamp on story cards (`EditionHome.tsx`):** Show a subtle, honest date/age beside the source label on story cards (e.g. `BBC WORLD · 4h ago` or `2 DEC`, formatted from `publishedAt` cleanly offline).
-    3. **Timeless Photo Gallery tiles (`PhotoGallery.tsx`):** Show the source (`WIKIMEDIA COMMONS` / `LEMMY`) on masonry tiles instead of the POTD date (`29 NOV 2026`), keeping the full date & credit inside the lightbox viewer.
-  - **Acceptance:** Add/update targeted Playwright/Node tests verifying `maxAgeDays` drops >2-day-old `world`/`sports`/`business` items while keeping evergreen longreads, story cards render clean relative/short dates, and Photo Gallery tiles show source without stale date headers on `390x844` and `1280x800`; `npm run build` + targeted specs pass; `CONTEXT.md` + `README.md` updated.
+- [ ] **T19b-b — Freshness timestamp on story cards (part 2/3 of T19b) (`src/components/EditionHome.tsx`):** Show a subtle honest date/age beside the source label (`BBC WORLD · 4h ago` / `2 DEC`), formatted offline, with a Playwright spec on both viewports.
+- [ ] **T19b-c — Timeless Photo Gallery tiles (part 3/3 of T19b) (`src/components/PhotoGallery.tsx`):** Show the source (`WIKIMEDIA COMMONS` / `LEMMY`) on masonry tiles instead of the POTD date, keeping the full date & credit in the lightbox.
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **T19b-a — Feed freshness caps:** `world`/`sports`/`business` drop items >2 days (tech/visuals >7) before extraction, evergreen chapters stay uncapped; pure `e2e/freshness.spec.ts` gate.
 - [x] **T19-p2 — Visual interludes:** every sixth `All stories` card now yields to a two-photo pause (shared viewer at the exact index, `All N photos →`, hidden under topic/length/search).
 
 - [x] **T19-p1 — `Photos (N)` chapter pill:** the rail now opens the uncollapsed packed wall at the top of the edition in one tap (hidden on 0-photo/Image-lite flights).

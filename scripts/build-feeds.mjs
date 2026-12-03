@@ -38,6 +38,7 @@ import {
 } from "./gallery.mjs";
 import { acceptHeaderForType, parseAdaptedFeed, resolveAdapterType } from "./adapters/index.mjs";
 import { isRemoteTarget } from "./adapters/static.mjs";
+import { isStaleArticle, resolveMaxAgeDays } from "./freshness.mjs";
 
 const ROOT = process.cwd();
 const FEEDS_FILE = path.join(ROOT, "feeds.json");
@@ -436,6 +437,11 @@ async function main() {
   for (const topic of config.topics) {
     const topicArticles = [];
     const minWords = topic.minWords ?? 120;
+    // T19b-a: news chapters declare a `maxAgeDays` cap so a quiet feed cannot
+    // fill tomorrow's flight with last week's headlines. Evergreen topics
+    // resolve to `null` and keep everything.
+    const maxAgeDays = resolveMaxAgeDays(topic);
+    let staleDropped = 0;
 
     for (const feed of topic.feeds) {
       console.log(`Fetching [${topic.id}] ${feed.name}...`);
@@ -449,6 +455,10 @@ async function main() {
             if (added >= (feed.maxItems || 6)) break;
             const post = entry?.post;
             if (!post || post.nsfw || entry?.community?.nsfw || post.deleted || post.removed) continue;
+            if (isStaleArticle(post.published, maxAgeDays, generatedAt)) {
+              staleDropped += 1;
+              continue;
+            }
             const imgUrl = post.url || post.thumbnail_url || "";
             if (!/\.(jpe?g|png|webp|gif)(\?.*)?$/i.test(imgUrl)) continue;
             const saved = await downloadAndCompressImage(imgUrl, config.maxImageWidthPx || 640, budgetState);
@@ -500,6 +510,11 @@ async function main() {
           const link = item.url;
           const title = item.title;
           if (!link || !title) continue;
+          // Checked before Readability/image work so a stale story costs nothing.
+          if (isStaleArticle(item.publishedAt, maxAgeDays, generatedAt)) {
+            staleDropped += 1;
+            continue;
+          }
 
           const fallbackHtml = item.html;
 
@@ -590,6 +605,10 @@ async function main() {
       } catch (err) {
         console.warn(`  [feed-skipped] ${feed.name}: ${err.message}`);
       }
+    }
+
+    if (staleDropped > 0) {
+      console.log(`  [stale] ${topic.id}: dropped ${staleDropped} item(s) older than ${maxAgeDays}d.`);
     }
 
     topicArticles.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));

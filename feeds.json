@@ -31,6 +31,7 @@
       "id": "world",
       "name": "World News",
       "minWords": 120,
+      "maxAgeDays": 2,
       "feeds": [
         {
           "id": "bbc-world",
@@ -74,6 +75,7 @@
       "id": "business",
       "name": "Business & Economy",
       "minWords": 120,
+      "maxAgeDays": 2,
       "feeds": [
         {
           "id": "bbc-business",
@@ -93,6 +95,7 @@
       "id": "tech",
       "name": "Tech & AI",
       "minWords": 150,
+      "maxAgeDays": 7,
       "feeds": [
         {
           "id": "rest-of-world",
@@ -174,6 +177,7 @@
       "id": "sports",
       "name": "Sports",
       "minWords": 120,
+      "maxAgeDays": 2,
       "feeds": [
         {
           "id": "espncricinfo",
@@ -255,6 +259,7 @@
       "id": "visuals",
       "name": "Memes & Visuals",
       "minWords": 0,
+      "maxAgeDays": 7,
       "feeds": [
         {
           "id": "lemmy-memes",
