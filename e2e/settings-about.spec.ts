@@ -1,0 +1,162 @@
+import { expect, test } from "@playwright/test";
+import {
+  expectNoErrors,
+  expectNoHorizontalOverflow,
+  gotoApp,
+  readTable,
+  waitForAnalyticsEvent,
+  watchForErrors,
+} from "./support/harness";
+import {
+  expandMoreOptions,
+  mockCatalog,
+  waitForBoardingCard,
+} from "./support/catalogFixture";
+
+/**
+ * T18a — the Settings & About sheet.
+ *
+ * The header gains one 44px ⚙ that opens a real dialog: Appearance (the same
+ * three-way reading theme) and About & Support. The sheet owns a history entry,
+ * so Escape, the X, a backdrop tap and Android Back all leave the app on the
+ * screen it was on. Runs on both the `mobile` (390x844) and `desktop`
+ * (1280x800) projects.
+ */
+
+const SUPPORT_URL = "https://example.com/preflight-support";
+
+async function openSettings(page: import("@playwright/test").Page) {
+  await page.getByTestId("open-settings").click();
+  const dialog = page.getByTestId("settings-modal");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute("aria-modal", "true");
+  return dialog;
+}
+
+test.describe("settings & about sheet", () => {
+  test("opens from a thumb-sized header control, and Escape / Back close it in place", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    const trigger = page.getByTestId("open-settings");
+    await expect(trigger).toHaveAttribute("aria-label", "Settings & About");
+    const box = await trigger.boundingBox();
+    expect(box!.width).toBeGreaterThanOrEqual(43.5);
+    expect(box!.height).toBeGreaterThanOrEqual(43.5);
+
+    const dialog = await openSettings(page);
+    await expect(dialog.getByRole("heading", { name: "Settings & About" })).toBeVisible();
+    await expect(dialog.getByTestId("settings-about-copy")).toContainText("radios off");
+
+    // The open was counted, once, with no content.
+    const opened = await waitForAnalyticsEvent(page, "settings_opened");
+    expect(opened.props).toEqual({});
+
+    // Escape closes it and hands focus back to the ⚙.
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("settings-modal")).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+
+    // Browser Back closes it too — and never leaves the app.
+    await openSettings(page);
+    await page.goBack();
+    await expect(page.getByTestId("settings-modal")).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
+    await expect(page.getByTestId("open-settings")).toBeVisible();
+
+    // Tapping the backdrop is the third way out.
+    await openSettings(page);
+    await page.getByTestId("settings-backdrop").click({ position: { x: 5, y: 5 } });
+    await expect(page.getByTestId("settings-modal")).toHaveCount(0);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("applies and persists the reading theme from inside the sheet", async ({ page }) => {
+    const errors = watchForErrors(page);
+    await gotoApp(page);
+
+    const html = page.locator("html");
+    await expect(html).toHaveAttribute("data-theme", "light");
+
+    let dialog = await openSettings(page);
+    await dialog.getByRole("button", { name: "Sepia theme" }).click();
+    await expect(html).toHaveAttribute("data-theme", "sepia");
+
+    // The sheet stays open so the traveller can see the change everywhere.
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Cabin dim theme" }).click();
+    await expect(html).toHaveAttribute("data-theme", "oled");
+
+    await page.keyboard.press("Escape");
+    await page.reload({ waitUntil: "domcontentloaded" });
+
+    await expect(html).toHaveAttribute("data-theme", "oled");
+    dialog = await openSettings(page);
+    await expect(dialog.getByRole("button", { name: "Cabin dim theme" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+
+    expectNoErrors(errors);
+  });
+
+  test("hides the support link when no support URL is configured", async ({ page }) => {
+    const errors = watchForErrors(page);
+    await gotoApp(page);
+
+    const dialog = await openSettings(page);
+    await expect(dialog.getByTestId("settings-support")).toHaveCount(0);
+    expectNoErrors(errors);
+  });
+
+  test("queues the optional support link to Read After Landing when offline", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    // The public build bakes `VITE_SUPPORT_URL` at build time; this runtime
+    // seam points a single page at a fixture instead.
+    await page.addInitScript((url) => {
+      window.__PREFLIGHT_SUPPORT_URL__ = url;
+    }, SUPPORT_URL);
+
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    const dialog = await openSettings(page);
+    const support = dialog.getByTestId("settings-support");
+    await expect(support).toHaveAttribute("href", SUPPORT_URL);
+    await expect(support).toHaveAttribute("target", "_blank");
+
+    // Fly first: the helper behind the boarding card's disclosure simulates a
+    // lost connection exactly like the radios going off.
+    await page.keyboard.press("Escape");
+    await expandMoreOptions(page);
+    await page.getByTestId("simulate-offline").click();
+    await expect(page.getByTestId("offline-banner")).toBeVisible();
+
+    await openSettings(page);
+    await page.getByTestId("settings-support").click();
+
+    // The tap answers instead of looking dead, and the URL really is queued.
+    await expect(page.getByTestId("settings-support-status")).toContainText(
+      "Read After Landing"
+    );
+    await expect
+      .poll(async () => ((await readTable<{ url: string }>(page, "queuedLinks")) ?? []).length)
+      .toBe(1);
+    const rows = (await readTable<{ url: string }>(page, "queuedLinks")) ?? [];
+    expect(rows[0].url).toBe(SUPPORT_URL);
+
+    const queued = await waitForAnalyticsEvent(page, "offline_link_queued");
+    expect(queued.props).toMatchObject({ host: "example.com" });
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+});

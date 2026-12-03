@@ -8,11 +8,23 @@
 
 ## In Progress
 
-_(none — **T13b-b** shipped this run; next up is **T18**, the `⚙` Settings & About sheet)_
+_(none — **T18a** shipped this run; next up is **T18b**, moving privacy and diagnostics into the ⚙ sheet)_
 
 ## Queue
 
-- [ ] **T18 — Global Header `⚙` Settings & About Sheet + Consolidated Storage/Privacy Controls (`src/App.tsx`, `src/components/SettingsModal.tsx`, `src/components/PreflightSetup.tsx`, `src/components/SavedLibrary.tsx`, `src/components/EditionHome.tsx`)**
+- [ ] **T18b — ⚙ Sheet Part 2: Compact Header + Privacy & Diagnostics Move (`src/App.tsx`, `src/components/SettingsModal.tsx`, `src/components/ThemeSwitcher.tsx`, `src/components/PreflightSetup.tsx`, `src/components/SavedLibrary.tsx`)**
+  - **Goal:** Replace the header's 3-button theme strip with a 1-tap Theme Cycler (`Light → Sepia → Cabin Dim`), and move `Anonymous analytics` (from `#saved`) plus `Simulate offline` (from `#preflight`) into the shipped `⚙` sheet.
+  - **Scope:** 44x44px cycler + gear only in the header; the full 3-way selector lives in the sheet's Appearance section; keep the analytics explainer ("Counted, never quoted" / "Never recorded") beside the toggle; `#preflight` keeps only Image-lite.
+  - **Gotcha:** specs that reach the theme group must open the sheet first *and close it before measuring painted contrast* (`regression`, `theme-accent`, `theme-contrast`, `helper-contrast`, `cache-clearing`, `saved-library`, `analytics-privacy`, `touch-targets`).
+  - **Acceptance:** `npm run build` + targeted specs pass; the sheet asserts the cycler order and both moved controls on mobile and desktop; `CONTEXT.md` + `README.md` updated.
+
+- [ ] **T18c — ⚙ Sheet Part 3: Storage Controls + Colophon Tip (`src/components/SettingsModal.tsx`, `src/components/PreflightSetup.tsx`, `src/components/SavedLibrary.tsx`, `src/components/EditionHome.tsx`)**
+  - **Goal:** Move the `used / 45 MB` meter, two-tap `Clear cached edition` and two-tap `Reset all local data` into a Storage section of the sheet, and add one quiet End of Edition footer line when `VITE_SUPPORT_URL` is set.
+  - **Gotcha:** the same "open the sheet first" rule applies to `boarding-card`, `cache-clearing`, `ui-audit-bugs`, `sticky-pack-dock`, `packer-hardening` and the contrast specs.
+  - **Acceptance:** the colophon support line queues to Read After Landing offline; build + targeted specs pass.
+
+- [ ] **T18 — Umbrella: Global Header `⚙` Settings & About Sheet + Consolidated Storage/Privacy Controls (`src/App.tsx`, `src/components/SettingsModal.tsx`, `src/components/PreflightSetup.tsx`, `src/components/SavedLibrary.tsx`, `src/components/EditionHome.tsx`)**
+  - **Remaining after T18a (shipped):** header compaction, Privacy, Diagnostics, Storage and the colophon tip — tracked as T18b + T18c above.
   - **Goal:** Give Preflight one clean, discoverable home for Appearance, Privacy, Storage, Offline Simulation, About, and optional Support—without adding a 4th bottom tab or cluttering `#preflight` and `#saved`.
   - **Scope:**
     1. **Compact Header (`src/App.tsx`):** Replace the 3-button theme strip in the top-right header with two `44x44px` (`min-h-11 min-w-11`, `aria-label`) icon buttons: a **1-tap Theme Cycler** (`Light → Sepia → Cabin Dim`) and a **Settings & About (`⚙`)** trigger.
@@ -30,6 +42,8 @@ _(none — **T13b-b** shipped this run; next up is **T18**, the `⚙` Settings &
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **T18a — Settings & About sheet (part 1/3 of T18):** a 44px `⚙` in the header opens a dialog with the 3-way reading theme and an About section, closing cleanly on Escape, backdrop, ✕ or Back.
 
 - [x] **T13b-b — Zero-server collector blueprint:** an optional free Worker that drops IP/UA, rejects unknown events/PII-shaped props, and keeps aggregate counts only.
 
