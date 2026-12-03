@@ -8,14 +8,9 @@
 
 ## In Progress
 
-_(none — **T18b-a** shipped this run; next up is **T18b-b**, moving the Privacy section into the ⚙ sheet)_
+_(none — **T18b-b** shipped this run; next up is **T18b-c**, moving `Simulate offline` into the ⚙ sheet)_
 
 ## Queue
-
-- [ ] **T18b-b — ⚙ Sheet Part 2b: Move Privacy into the sheet (`src/components/SettingsModal.tsx`, `src/components/SavedLibrary.tsx`, `e2e/saved-library.spec.ts`, `e2e/analytics-privacy.spec.ts`, `e2e/cache-clearing.spec.ts`, `e2e/touch-targets.spec.ts`)**
-  - **Goal:** Move the `Anonymous analytics` toggle + the "Counted, never quoted" / "Never recorded" explainer out of `#saved` into a Privacy section of the ⚙ sheet.
-  - **Gotcha:** `saved-library`, `analytics-privacy` and `cache-clearing` currently reach `analytics-optout` on the Saved tab; they must open the sheet first. The opt-out must still survive reload and queue nothing while off.
-  - **Acceptance:** build + those specs pass on both viewports; Saved tab keeps Bookmarks, Passages, Read After Landing, Reading Moments, iOS tip and Markdown export.
 
 - [ ] **T18b-c — ⚙ Sheet Part 2c: Move Diagnostics (`Simulate offline`) into the sheet (`src/components/SettingsModal.tsx`, `src/components/PreflightSetup.tsx`, 10 e2e specs)**
   - **Goal:** Move `Simulate offline` out of `#preflight`'s "More options & storage" into a Diagnostics section of the ⚙ sheet, leaving only Image-lite behind the disclosure.
@@ -71,6 +66,8 @@ _(none — **T18b-a** shipped this run; next up is **T18b-b**, moving the Privac
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **T18b-b — Privacy moves into the ⚙ sheet:** the analytics switch + counted/never-recorded explainer left `#saved`; also fixes reload-while-open re-opening the sheet.
 
 - [x] **T18b-a — Header 1-tap theme cycler:** the header's three theme lights became one 44px `Light → Sepia → Cabin Dim` cycler beside the ⚙, with the full selector still in the sheet.
 

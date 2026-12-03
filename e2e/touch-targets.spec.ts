@@ -163,8 +163,12 @@ test.describe("touch targets", () => {
       await expectTouchTarget(page.getByTestId("unbookmark-tech-1"), "unbookmark");
       await expectTouchTarget(page.getByTestId("export-markdown"), "Export file");
       await expectTouchTarget(page.getByTestId("copy-markdown"), "Copy");
-      await expectTouchTarget(page.getByTestId("analytics-optout"), "analytics switch");
       await expectTouchTarget(page.getByTestId("reset-all"), "Reset all local data");
+
+      // T18b-b: the analytics switch now lives in the ⚙ sheet.
+      await page.getByTestId("open-settings").click();
+      await expect(page.getByTestId("settings-modal")).toBeVisible();
+      await expectTouchTarget(page.getByTestId("analytics-optout"), "analytics switch");
     }
 
     await expectNoHorizontalOverflow(page);

@@ -42,6 +42,12 @@ async function openSavedTab(page: Page): Promise<void> {
   await expect(page.getByTestId("reading-stats")).toBeVisible();
 }
 
+/** T18b-b: privacy moved into the header's ⚙ sheet. */
+async function openSettingsSheet(page: Page): Promise<void> {
+  await page.getByTestId("open-settings").click();
+  await expect(page.getByTestId("settings-modal")).toBeVisible();
+}
+
 test.describe("saved library", () => {
   test("lists bookmarked stories, reopens one in the reader and forgets it", async ({ page }) => {
     const errors = watchForErrors(page);
@@ -271,7 +277,9 @@ test.describe("saved library", () => {
     await expect(page.getByTestId("stats-pace")).toHaveText("Measuring");
     await expect(page.getByTestId("stats-finished")).toHaveText("0");
 
-    const optOut = page.getByTestId("analytics-optout");
+    // T18b-b: the analytics switch and its explainer moved into the ⚙ sheet.
+    await openSettingsSheet(page);
+    const optOut = page.getByTestId("settings-modal").getByTestId("analytics-optout");
     await expect(optOut).toHaveAttribute("aria-checked", "true");
 
     // Turning tracking off is itself recorded, then nothing new is queued.
@@ -280,6 +288,9 @@ test.describe("saved library", () => {
 
     const changed = await waitForAnalyticsEvent(page, "analytics_optout_changed");
     expect(changed.props).toMatchObject({ optedOut: true });
+
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("settings-modal")).toHaveCount(0);
 
     const before = ((await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? []).length;
     await page.getByTestId("theme-cycle").click();
@@ -290,6 +301,7 @@ test.describe("saved library", () => {
     // The choice survives a reload — opt-out must never be a session-only thing.
     await page.reload({ waitUntil: "domcontentloaded" });
     await openSavedTab(page);
+    await openSettingsSheet(page);
     await expect(page.getByTestId("analytics-optout")).toHaveAttribute("aria-checked", "false");
 
     // And it can be turned back on.

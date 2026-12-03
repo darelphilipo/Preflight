@@ -230,11 +230,18 @@ test.describe("cache clearing", () => {
     await openPackedEdition(page);
     await primaryNav(page).getByRole("button", { name: "Saved" }).click();
 
-    // Opt out first: a reset is not consent to start recording again.
-    const optOut = page.getByTestId("analytics-optout");
+    // Opt out first: a reset is not consent to start recording again. The
+    // switch lives in the ⚙ sheet since T18b-b.
+    await page.getByTestId("open-settings").click();
+    const dialog = page.getByTestId("settings-modal");
+    await expect(dialog).toBeVisible();
+
+    const optOut = dialog.getByTestId("analytics-optout");
     await expect(optOut).toHaveAttribute("aria-checked", "true");
     await optOut.click();
     await expect(optOut).toHaveAttribute("aria-checked", "false");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
 
     await page.getByTestId("reset-all").click();
     await expect(page.getByTestId("reset-all")).toHaveText("Confirm reset?");
@@ -255,6 +262,8 @@ test.describe("cache clearing", () => {
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await primaryNav(page).getByRole("button", { name: "Saved" }).click();
+    await page.getByTestId("open-settings").click();
+    await expect(page.getByTestId("settings-modal")).toBeVisible();
     await expect(page.getByTestId("analytics-optout")).toHaveAttribute("aria-checked", "false");
 
     await expectNoHorizontalOverflow(page);

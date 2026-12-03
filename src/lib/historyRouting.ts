@@ -123,12 +123,12 @@ export function syncTabEntry(tab: TabId): void {
 /**
  * Overlay state keys that a reload does **not** restore.
  *
- * The reader, the photo viewer, Wind Down and the highlight sheet are all
- * transient: the boot entry must not claim one is open, or the next Back press
- * would land on an entry that looks like an overlay and reopen something the
- * traveller never asked for. `preflightSearch` is deliberately absent — the
- * Edition search bar *is* restored on reload, which is why its key has to
- * survive.
+ * The reader, the photo viewer, Wind Down, the highlight sheet and the Settings
+ * sheet are all transient: the boot entry must not claim one is open, or the
+ * next Back press would land on an entry that looks like an overlay and reopen
+ * something the traveller never asked for. `preflightSearch` is deliberately
+ * absent — the Edition search bar *is* restored on reload, which is why its key
+ * has to survive.
  */
 const EPHEMERAL_OVERLAY_KEYS = [
   "preflightReader",
@@ -136,6 +136,7 @@ const EPHEMERAL_OVERLAY_KEYS = [
   "preflightHighlight",
   "preflightGallery",
   "preflightWindDown",
+  "preflightSettings",
 ] as const;
 
 /**

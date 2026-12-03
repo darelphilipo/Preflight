@@ -201,7 +201,7 @@ test.describe("zero-PII analytics receipts", () => {
     expectNoErrors(errors);
   });
 
-  test("the Saved explainer names what is counted and what never is", async ({ page }) => {
+  test("the ⚙ sheet names what is counted and what never is", async ({ page }) => {
     const errors = watchForErrors(page);
 
     await mockCatalog(page);
@@ -212,18 +212,31 @@ test.describe("zero-PII analytics receipts", () => {
     await primaryNav(page).getByRole("button", { name: "Saved" }).click();
     await expect(page.getByTestId("reading-stats")).toBeVisible();
 
-    await expect(page.getByTestId("analytics-sent")).toContainText("Counted, never quoted");
-    await expect(page.getByTestId("analytics-sent")).toContainText("Chapters packed");
-    await expect(page.getByTestId("analytics-never-sent")).toContainText("Never recorded");
-    await expect(page.getByTestId("analytics-never-sent")).toContainText("Story titles and quotes");
-    await expect(page.getByTestId("analytics-never-sent")).toContainText("search words");
-    await expect(page.getByTestId("analytics-never-sent")).toContainText("story links");
+    // T18b-b: the privacy explainer now lives in the ⚙ sheet.
+    await page.getByTestId("open-settings").click();
+    const dialog = page.getByTestId("settings-modal");
+    await expect(dialog).toBeVisible();
+
+    await expect(dialog.getByTestId("analytics-sent")).toContainText("Counted, never quoted");
+    await expect(dialog.getByTestId("analytics-sent")).toContainText("Chapters packed");
+    await expect(dialog.getByTestId("analytics-never-sent")).toContainText("Never recorded");
+    await expect(dialog.getByTestId("analytics-never-sent")).toContainText(
+      "Story titles and quotes"
+    );
+    await expect(dialog.getByTestId("analytics-never-sent")).toContainText("search words");
+    await expect(dialog.getByTestId("analytics-never-sent")).toContainText("story links");
+
+    // The Saved tab no longer hosts the switch, only the library.
+    await expect(page.getByRole("main").getByTestId("analytics-optout")).toHaveCount(0);
 
     // Opting out still queues nothing at all.
-    const optOut = page.getByTestId("analytics-optout");
+    const optOut = dialog.getByTestId("analytics-optout");
     await expect(optOut).toHaveAttribute("aria-checked", "true");
     await optOut.click();
     await expect(optOut).toHaveAttribute("aria-checked", "false");
+
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("settings-modal")).toHaveCount(0);
 
     const before = ((await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? []).length;
     await page.getByTestId("theme-cycle").click();

@@ -117,6 +117,42 @@ test.describe("settings & about sheet", () => {
     expectNoErrors(errors);
   });
 
+  test("the Privacy section owns the analytics switch and its explainer", async ({ page }) => {
+    const errors = watchForErrors(page);
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    const dialog = await openSettings(page);
+    await expect(dialog.getByRole("heading", { name: "Privacy" })).toBeVisible();
+    await expect(dialog.getByTestId("analytics-sent")).toContainText("Counted, never quoted");
+    await expect(dialog.getByTestId("analytics-never-sent")).toContainText("Never recorded");
+
+    // The switch is on by default, 44px measured by the touch-target spec.
+    const optOut = dialog.getByTestId("analytics-optout");
+    await expect(optOut).toHaveAttribute("aria-checked", "true");
+    await optOut.click();
+    await expect(optOut).toHaveAttribute("aria-checked", "false");
+
+    // It survives a reload, and lives only in the sheet. (The service worker
+    // may serve the seeded catalog after a reload, so don't re-wait for the
+    // mocked boarding card — the ⚙ is always in the header.)
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const reopened = await openSettings(page);
+    await expect(reopened.getByTestId("analytics-optout")).toHaveAttribute(
+      "aria-checked",
+      "false"
+    );
+
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("settings-modal")).toHaveCount(0);
+    await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Saved" }).click();
+    await expect(page.getByRole("main").getByTestId("analytics-optout")).toHaveCount(0);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
   test("hides the support link when no support URL is configured", async ({ page }) => {
     const errors = watchForErrors(page);
     await gotoApp(page);
