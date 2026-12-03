@@ -48,6 +48,18 @@ _(none — **T17b** shipped this run; next up is **T18b**, moving privacy and di
     3. **Back-of-Magazine Polish:** Keep the full masonry gallery reachable via `Photos` (and keep `Wind Down` cleanly at the bottom of the Edition without forcing users to scroll past all stories to find photos).
   - **Acceptance:** Update/add targeted Playwright E2E tests on `mobile` (`390x844`) and `desktop` (`1280x800`) verifying: (a) `Photos` pill appears in the chapter rail and shows the vertical masonry wall at the top when tapped (and hides on 0-photo/Image-lite packs), (b) Visual Interludes appear every ~6 cards on `All stories` and disappear when filtering by topic/length/search, and (c) tapping an interlude photo opens the full-screen lightbox at the matching photo index; `npm run build` + targeted specs pass; `CONTEXT.md` + `README.md` updated.
 
+- [ ] **T19b — News Freshness Caps (`maxAgeDays`) & Clean Date Labels (`feeds.json`, `scripts/build-feeds.mjs`, `src/components/EditionHome.tsx`, `src/components/PhotoGallery.tsx`)**
+  - **Goal:** Keep breaking news, business, and sports genuinely fresh while letting evergreen essays and photography feel timeless.
+  - **Scope:**
+    1. **Per-topic `maxAgeDays` in `feeds.json` & `scripts/build-feeds.mjs`:** Add an optional `maxAgeDays` field per topic in `feeds.json` and filter out stale items during feed ingestion (dropping items older than `maxAgeDays` relative to build time):
+       - `world`, `sports`, `business`: **`maxAgeDays: 2`**
+       - `tech`, `visuals`: **`maxAgeDays: 7`**
+       - Evergreen (`longreads`, `science`, `culture`, `breaks`, `indie`, `curiosity`): **`maxAgeDays: 60`** (or unset).
+       - If an item has a missing/invalid date, handle safely without crashing (never let a 2-week-old dated news item slip into `world`/`sports`/`business`).
+    2. **Freshness timestamp on story cards (`EditionHome.tsx`):** Show a subtle, honest date/age beside the source label on story cards (e.g. `BBC WORLD · 4h ago` or `2 DEC`, formatted from `publishedAt` cleanly offline).
+    3. **Timeless Photo Gallery tiles (`PhotoGallery.tsx`):** Show the source (`WIKIMEDIA COMMONS` / `LEMMY`) on masonry tiles instead of the POTD date (`29 NOV 2026`), keeping the full date & credit inside the lightbox viewer.
+  - **Acceptance:** Add/update targeted Playwright/Node tests verifying `maxAgeDays` drops >2-day-old `world`/`sports`/`business` items while keeping evergreen longreads, story cards render clean relative/short dates, and Photo Gallery tiles show source without stale date headers on `390x844` and `1280x800`; `npm run build` + targeted specs pass; `CONTEXT.md` + `README.md` updated.
+
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
