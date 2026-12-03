@@ -62,9 +62,7 @@ async function scrollToBottom(page: Page): Promise<number> {
 }
 
 test.describe("sticky pack dock", () => {
-  test("reports the pack in a fixed dock, then yields to the card's own handoff", async ({
-    page,
-  }) => {
+  test("keeps one progress indicator while the card action stub is on screen", async ({ page }) => {
     const errors = watchForErrors(page);
 
     await mockSlowCatalog(page);
@@ -75,47 +73,27 @@ test.describe("sticky pack dock", () => {
     await expandMoreOptions(page);
 
     const dock = page.getByTestId("sticky-pack-dock");
-    const nav = page.getByRole("navigation", { name: "Primary" });
+    const progress = page.getByTestId("pack-progress");
 
     // Nothing floats over the card before a pack starts.
     await expect(dock).toHaveCount(0);
 
     await page.getByRole("button", { name: "Pack for flight" }).click();
 
-    // The traveller scrolls away while the download runs.
-    expect(await scrollToBottom(page), "the card must be tall enough to scroll").toBeGreaterThan(
-      0
-    );
-
-    await expect(dock).toBeVisible();
-    await expect(dock).toHaveAttribute("data-dock-state", "packing");
-    await expect(page.getByTestId("dock-packing-label")).toHaveText(
-      /Packing…|Verifying images|Saving your edition/
-    );
-
-    // Fixed above the tab bar: inside the viewport, never under the nav.
-    const packingBox = await dock.boundingBox();
-    const navBox = await nav.boundingBox();
-    const viewport = page.viewportSize();
-    expect(packingBox, "the dock must have a box").not.toBeNull();
-    expect(navBox, "the tab bar must have a box").not.toBeNull();
-    expect(viewport).not.toBeNull();
-
-    expect(packingBox!.y).toBeGreaterThanOrEqual(0);
-    expect(packingBox!.y + packingBox!.height).toBeLessThanOrEqual(viewport!.height);
-    expect(
-      packingBox!.y + packingBox!.height,
-      "the dock must clear the bottom tab bar"
-    ).toBeLessThanOrEqual(navBox!.y + 1);
-
-    // Issue #23 — once the edition is verified, the card's own handoff is on
-    // screen again, so the floating copy retires instead of duplicating it.
-    const cardCta = page.getByTestId("open-edition");
-    await expect(cardCta).toBeVisible({ timeout: 20_000 });
-    await expect(cardCta).toBeInViewport();
+    // T20: while the card's own action stub (CTA + progress track) is on
+    // screen, the card owns the only progress bar — the dock stays away.
+    await expect(progress).toBeVisible();
     await expect(dock).toHaveCount(0);
 
-    // The in-card handoff still opens the magazine.
+    // Scrolling as far as the page allows still leaves the stub in view, so
+    // the dock must not appear as a second bar.
+    await scrollToBottom(page);
+    await expect(progress).toBeInViewport();
+    await expect(dock).toHaveCount(0);
+
+    // When the edition lands, the card's own handoff is the one way in.
+    const cardCta = page.getByTestId("open-edition");
+    await expect(cardCta).toBeVisible({ timeout: 20_000 });
     await cardCta.click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
     await expect(primaryNav(page).getByRole("button", { name: "Edition" })).toHaveAttribute(

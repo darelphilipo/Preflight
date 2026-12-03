@@ -124,6 +124,39 @@
 }
 
 @layer components {
+  /*
+    T20 — the boarding pass tear-off.
+    A dashed perforation, full-bleed against the card's padding, with two
+    canvas-coloured circles centred on the edge so the card reads as a ticket
+    stub. Pure CSS: no image, no SVG, and each theme resolves the notch to its
+    own page colour because `--pf-canvas` follows the theme.
+  */
+  .boarding-tear {
+    position: relative;
+    height: 0;
+    margin-inline: -0.875rem;
+    border-top: 1px dashed var(--pf-line);
+  }
+
+  .boarding-tear::before,
+  .boarding-tear::after {
+    content: "";
+    position: absolute;
+    top: -0.5rem;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 9999px;
+    background: var(--pf-canvas);
+  }
+
+  .boarding-tear::before {
+    left: -0.5rem;
+  }
+
+  .boarding-tear::after {
+    right: -0.5rem;
+  }
+
   .eyebrow {
     /* T5c: 12px floor — 0.68rem (10.9px) was below the legibility line on a
        phone held in a cabin light. */

@@ -218,7 +218,10 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   const [flightMinutes, setFlightMinutes] = useState<FlightMinutes>(60);
   const [imageMode, setImageMode] = useState<ImageMode>("full");
   const [state, setState] = useState<PackState>("idle");
-  const [message, setMessage] = useState("Ready when you are.");
+  // T20 — the live region is reserved for packing and failures. An idle card
+  // says nothing ("Ready when you are." was filler), so `pack-status` is not
+  // painted at all until there is news.
+  const [message, setMessage] = useState("");
   const [progress, setProgress] = useState<PackProgress | null>(null);
   const [result, setResult] = useState<PackResult | null>(null);
   // T5e: the edition currently on the device, and whether the traveller has
@@ -243,12 +246,13 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // armed until the edition is cleared, so a reload that merely finds an older
   // edition on the device shows the calm card, not a floating "Open Edition".
   const [dockArmed, setDockArmed] = useState(false);
-  // Issue #23: the ready dock is a fallback for a handoff that scrolled away —
-  // it must never float beneath the card's own "Open Edition →" button. The
-  // observer reports whether that button is on screen; `null` means "not
-  // measured yet", which keeps the duplicate CTA from flashing on first paint.
-  const primaryCtaRef = useRef<HTMLButtonElement | null>(null);
-  const [primaryCtaInView, setPrimaryCtaInView] = useState<boolean | null>(null);
+  // Issue #23 / T20: the dock is a fallback for a handoff that scrolled away.
+  // It now watches the whole action stub — the primary CTA *and* the in-card
+  // progress track — so while packing there is only ever one progress bar on
+  // screen. `null` means "not measured yet", which keeps the dock quiet until
+  // the observer answers.
+  const cardActionRef = useRef<HTMLDivElement | null>(null);
+  const [cardActionInView, setCardActionInView] = useState<boolean | null>(null);
 
   /**
    * T18c-b — re-read what is actually on the device.
@@ -333,7 +337,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         setState("idle");
         setDirty(false);
         setDockArmed(false);
-        setMessage("Ready when you are.");
+        setMessage("");
         void refreshStoredEdition();
       }),
     [refreshStoredEdition]
@@ -534,30 +538,30 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   const showPacked = !isPacking && !dirty && packed !== null && catalogSettled;
   // T15b: while packing the dock is progress; once verified it is the handoff.
   // A choice change (dirty), a clear, or leaving for #edition retires it.
-  // Issue #23: the ready dock only takes over once the card's own "Open
-  // Edition →" button has actually left the viewport, so a 375px phone never
-  // shows the same CTA twice.
-  const showDock = dockArmed && (isPacking || (showPacked && primaryCtaInView === false));
+  // T20: the dock only takes over once the card's own action stub (CTA or
+  // progress track) has actually left the viewport, so a phone never shows two
+  // progress bars or the same CTA twice.
+  const showDock = dockArmed && cardActionInView === false;
 
   useEffect(() => {
-    if (!showPacked) {
-      setPrimaryCtaInView(null);
+    if (!dockArmed) {
+      setCardActionInView(null);
       return;
     }
 
-    const node = primaryCtaRef.current;
-    // Without IntersectionObserver there is no way to know the card CTA is
-    // hidden, so the dock stays away: the in-card handoff is always reachable.
+    const node = cardActionRef.current;
+    // Without IntersectionObserver there is no way to know the action stub is
+    // hidden, so the dock stays away: the in-card control is always reachable.
     if (!node || typeof IntersectionObserver === "undefined") return;
 
     const observer = new IntersectionObserver(
-      ([entry]) => setPrimaryCtaInView(entry?.isIntersecting ?? false),
+      ([entry]) => setCardActionInView(entry?.isIntersecting ?? false),
       { threshold: 0 }
     );
     observer.observe(node);
 
     return () => observer.disconnect();
-  }, [showPacked]);
+  }, [dockArmed]);
 
   return (
     <section aria-labelledby="preflight-heading" className="space-y-3">
@@ -575,15 +579,19 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
 
       <div className="rounded-card border border-line bg-surface p-3.5">
         {/*
-          T17b — the `3 HOURS` pill is gone: the `1h | 3h | 6h+` segment right
-          below already states the choice, so the header is one line of context
-          (and the card wins back the height).
+          T20 — the boarding-pass header. A slim ticket strip: the document
+          type on the left, the honest flight size on the right. The old serif
+          "Boarding card" heading and the separate 3 HOURS pill were two lines
+          saying what the card already is; this is one.
         */}
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-          <h2 className="font-serif text-[1.05rem] font-semibold">Boarding card</h2>
+        <div
+          data-testid="boarding-pass-header"
+          className="flex items-baseline justify-between gap-3"
+        >
+          <h2 className="eyebrow">Boarding pass</h2>
           <p
             data-testid="catalog-summary"
-            className="text-[0.78rem] leading-relaxed text-muted"
+            className="text-right text-[0.78rem] leading-relaxed text-muted"
           >
             {catalogSummary}
           </p>
@@ -681,148 +689,162 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           </div>
         </fieldset>
 
-        {!hydrated ? (
-          // Reserve the CTA's height so the card does not jump when Dexie answers.
-          <div
-            data-testid="boarding-cta-skeleton"
-            aria-hidden
-            className="mt-2.5 h-11 rounded-full bg-surface-2/70"
-          />
-        ) : showPacked && packed ? (
-          // T5e — the primary action flips in place: no scrolling below the fold
-          // to find the way into the edition you just packed.
-          <div className="mt-2.5">
-            {/* One clean status line above the handoff. `flight-ready` is kept
-                as the wrapper test id so existing coverage still finds it, but
-                the duplicate bordered box below the button is gone. */}
-            <div data-testid="flight-ready">
-              <p
-                data-testid="packed-summary"
-                role="status"
-                aria-live="polite"
-                aria-atomic="true"
-                className="flex items-start gap-1.5 text-[0.8rem] font-medium leading-relaxed text-accent"
-              >
-                {/* Issue #23 — no `flex-wrap`: at 375px the checkmark was
-                    wrapping onto a line of its own above the status text. The
-                    icon now always sits beside the first line. */}
-                <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />
-                <span>
-                  {result && result.status === "partial"
-                    ? `Packed with ${missingImages} ${plural(
-                        missingImages,
-                        "image",
-                        "images"
-                      )} missing`
-                    : packed.status === "partial"
-                      ? "Packed — some images missing"
-                      : "Flight ready"}{" "}
-                  · {packed.articleCount}{" "}
-                  {plural(packed.articleCount, "story", "stories")} ·{" "}
-                  {formatBytes(packed.totalBytes)} offline
-                  {result
-                    ? ` · ${result.verifiedImageCount} ${plural(
-                        result.verifiedImageCount,
-                        "image",
-                        "images"
-                      )} verified offline`
-                    : ""}
-                </span>
-              </p>
-            </div>
-            <button
-              ref={primaryCtaRef}
-              type="button"
-              data-testid="open-edition"
-              onClick={handleOpenEdition}
-              className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-full bg-accent-solid px-5 py-3 text-sm font-semibold text-accent-solid-ink transition-opacity hover:opacity-90"
-            >
-              Open Edition
-              <ArrowRight className="size-4" aria-hidden />
-            </button>
-            <button
-              type="button"
-              data-testid="repack"
-              onClick={handleRepack}
-              className="mt-1 inline-flex min-h-11 w-full items-center justify-center rounded-full px-5 py-2 text-[0.78rem] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-            >
-              Repack
-            </button>
-          </div>
-        ) : (
-          <>
-            {!isPacking && estimate && estimate.stories > 0 && (
-              <p
-                data-testid="pack-estimate"
-                className="mt-2.5 flex flex-wrap items-center gap-x-1.5 text-[0.8rem] leading-relaxed text-muted"
-              >
-                <HardDrive className="size-3.5 shrink-0" aria-hidden />
-                <span>
-                  ≈ {estimate.stories}{" "}
-                  {plural(estimate.stories, "story", "stories")} ·{" "}
-                  {formatBytes(estimate.bytes)}
-                  {estimate.cappedByBytes ? " · 45 MB cap" : ""}
-                </span>
-              </p>
-            )}
-            <button
-              type="button"
-              onClick={() => void handlePack()}
-              disabled={isPacking || selectedTopics.length === 0 || !isOnline}
-              className="mt-2.5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isPacking ? (
-                <Loader2 className="size-4 animate-spin" aria-hidden />
-              ) : (
-                <PlaneTakeoff className="size-4 -rotate-12" aria-hidden />
-              )}
-              {isPacking ? "Packing…" : "Pack for flight"}
-            </button>
+        {/* T20 — the perforated tear-off divider: the top stub states the
+            flight, the bottom stub is the one action. It is full-bleed inside
+            the card's padding so the two canvas-coloured notches read at the
+            card's real edges. */}
+        <div aria-hidden data-testid="boarding-tear" className="boarding-tear mt-3" />
 
-            {!isOnline && (
-              <p
-                data-testid="offline-pack-hint"
-                className="mt-2 flex items-start gap-1.5 text-[0.78rem] leading-relaxed text-muted"
-              >
-                <WifiOff className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden />
-                {simulatedOffline
-                  ? "Simulated airplane mode is on — turn it off to pack a new edition."
-                  : "You are offline — reconnect to pack a new edition."}
-              </p>
-            )}
-          </>
-        )}
-
-        {isPacking && progress && (
-          <div
-            role="progressbar"
-            aria-label="Packing progress"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={progressPercent(progress)}
-            data-testid="pack-progress"
-            className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-surface-2"
-          >
+        {/*
+          T20 — the action stub is one measured block: the in-card CTA, the
+          ready handoff, and the progress track. The sticky dock may only take
+          over once this whole block has left the viewport, which is what keeps
+          two progress bars (or two "Open Edition" buttons) off the screen.
+        */}
+        <div ref={cardActionRef} data-testid="boarding-action-stub">
+          {!hydrated ? (
+            // Reserve the CTA's height so the card does not jump when Dexie answers.
             <div
-              className="h-full rounded-full bg-accent transition-[width] duration-300"
-              style={{ width: `${progressPercent(progress)}%` }}
+              data-testid="boarding-cta-skeleton"
+              aria-hidden
+              className="mt-2.5 h-11 rounded-full bg-surface-2/70"
             />
-          </div>
-        )}
+          ) : showPacked && packed ? (
+            // T5e — the primary action flips in place: no scrolling below the fold
+            // to find the way into the edition you just packed.
+            <div className="mt-2.5">
+              {/* One clean status line above the handoff. `flight-ready` is kept
+                  as the wrapper test id so existing coverage still finds it, but
+                  the duplicate bordered box below the button is gone. */}
+              <div data-testid="flight-ready">
+                <p
+                  data-testid="packed-summary"
+                  role="status"
+                  aria-live="polite"
+                  aria-atomic="true"
+                  className="flex items-start gap-1.5 text-[0.8rem] font-medium leading-relaxed text-accent"
+                >
+                  {/* Issue #23 — no `flex-wrap`: at 375px the checkmark was
+                      wrapping onto a line of its own above the status text. The
+                      icon now always sits beside the first line. */}
+                  <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />
+                  <span>
+                    {result && result.status === "partial"
+                      ? `Packed with ${missingImages} ${plural(
+                          missingImages,
+                          "image",
+                          "images"
+                        )} missing`
+                      : packed.status === "partial"
+                        ? "Packed — some images missing"
+                        : "Flight ready"}{" "}
+                    · {packed.articleCount}{" "}
+                    {plural(packed.articleCount, "story", "stories")} ·{" "}
+                    {formatBytes(packed.totalBytes)} offline
+                    {result
+                      ? ` · ${result.verifiedImageCount} ${plural(
+                          result.verifiedImageCount,
+                          "image",
+                          "images"
+                        )} verified offline`
+                      : ""}
+                  </span>
+                </p>
+              </div>
+              <button
+                type="button"
+                data-testid="open-edition"
+                onClick={handleOpenEdition}
+                className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-full bg-accent-solid px-5 py-3 text-sm font-semibold text-accent-solid-ink transition-opacity hover:opacity-90"
+              >
+                Open Edition
+                <ArrowRight className="size-4" aria-hidden />
+              </button>
+              <button
+                type="button"
+                data-testid="repack"
+                onClick={handleRepack}
+                className="mt-1 inline-flex min-h-11 w-full items-center justify-center rounded-full px-5 py-2 text-[0.78rem] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                Repack
+              </button>
+            </div>
+          ) : (
+            <>
+              {!isPacking && estimate && estimate.stories > 0 && (
+                <p
+                  data-testid="pack-estimate"
+                  className="mt-2.5 flex flex-wrap items-center gap-x-1.5 text-[0.8rem] leading-relaxed text-muted"
+                >
+                  <HardDrive className="size-3.5 shrink-0" aria-hidden />
+                  <span>
+                    ≈ {estimate.stories}{" "}
+                    {plural(estimate.stories, "story", "stories")} ·{" "}
+                    {formatBytes(estimate.bytes)}
+                    {estimate.cappedByBytes ? " · 45 MB cap" : ""}
+                  </span>
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => void handlePack()}
+                disabled={isPacking || selectedTopics.length === 0 || !isOnline}
+                className="mt-2.5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isPacking ? (
+                  <Loader2 className="size-4 animate-spin" aria-hidden />
+                ) : (
+                  <PlaneTakeoff className="size-4 -rotate-12" aria-hidden />
+                )}
+                {isPacking ? "Packing…" : "Pack for flight"}
+              </button>
 
-        {/* While the edition is ready, the summary above the handoff is the one
-            status line; this live region only narrates packing and failures. */}
-        {!showPacked && (
-          <p
-            aria-live="polite"
-            data-testid="pack-status"
-            className={`mt-3 text-[0.82rem] leading-relaxed ${
-              state === "error" ? "text-accent" : "text-muted"
-            }`}
-          >
-            {message}
-          </p>
-        )}
+              {!isOnline && (
+                <p
+                  data-testid="offline-pack-hint"
+                  className="mt-2 flex items-start gap-1.5 text-[0.78rem] leading-relaxed text-muted"
+                >
+                  <WifiOff className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden />
+                  {simulatedOffline
+                    ? "Simulated airplane mode is on — turn it off to pack a new edition."
+                    : "You are offline — reconnect to pack a new edition."}
+                </p>
+              )}
+            </>
+          )}
+
+          {isPacking && progress && (
+            <div
+              role="progressbar"
+              aria-label="Packing progress"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progressPercent(progress)}
+              data-testid="pack-progress"
+              className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-surface-2"
+            >
+              <div
+                className="h-full rounded-full bg-accent transition-[width] duration-300"
+                style={{ width: `${progressPercent(progress)}%` }}
+              />
+            </div>
+          )}
+
+          {/* While the edition is ready, the summary above the handoff is the one
+              status line; this live region only narrates packing and failures.
+              T20: at idle there is nothing to say, so it is not painted at all. */}
+          {!showPacked && message && (
+            <p
+              aria-live="polite"
+              data-testid="pack-status"
+              className={`mt-3 text-[0.82rem] leading-relaxed ${
+                state === "error" ? "text-accent" : "text-muted"
+              }`}
+            >
+              {message}
+            </p>
+          )}
+        </div>
 
         {/*
           T15a-b — one disclosure, below the primary action.
