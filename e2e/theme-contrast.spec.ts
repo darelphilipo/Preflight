@@ -195,7 +195,9 @@ test.describe("painted contrast", () => {
     await expandMoreOptions(page);
 
     for (const theme of THEMES) {
-      await page.getByRole("button", { name: `${theme.label} theme` }).click();
+      for (let i = 0; i < 3 && (await page.locator("html").getAttribute("data-theme")) !== theme.id; i++) {
+      await page.locator("header").getByRole("button", { name: /theme/i }).click();
+    }
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme.id);
 
       const samples = await page.evaluate(() => {
