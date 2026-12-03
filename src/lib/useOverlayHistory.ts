@@ -47,18 +47,31 @@ export function isOverlayEntry(state: unknown, stateKey: string): boolean {
   );
 }
 
+function newOverlayToken(): string {
+  return `overlay-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 /**
  * Push one entry for an overlay, keeping the current URL and every key already
  * in `history.state` (`preflightTab` in particular, so Back out of the overlay
  * still knows which tab it is on).
+ *
+ * Issue #27 — the marker is a fresh token, never a bare `true`. A reload (or an
+ * interrupted close) can leave an old marker on the entry underneath; a token
+ * that only this open produced lets `popstate` tell "my entry" apart from a
+ * stale one instead of mistaking it for a forward navigation and refusing to
+ * close. The stale key is also stripped before pushing, so the new entry is
+ * clean even on browsers that restore a previous session's state.
  */
-export function pushOverlayEntry(stateKey: string): void {
+export function pushOverlayEntry(stateKey: string): string {
+  const token = newOverlayToken();
+  const state = stateObject(window.history.state);
+  delete state[stateKey];
+
   // No URL argument: the tab hash underneath is the route, and pushState's
   // third parameter would otherwise have to repeat it.
-  window.history.pushState(
-    { ...stateObject(window.history.state), [stateKey]: true },
-    ""
-  );
+  window.history.pushState({ ...state, [stateKey]: token }, "");
+  return token;
 }
 
 /**
@@ -80,11 +93,13 @@ export function useOverlayHistory({
 
   /** Whether this hook currently owns the overlay's history entry. */
   const ownsEntry = useRef(false);
+  /** The token this open pushed; an older entry's marker never matches it. */
+  const entryToken = useRef<string | null>(null);
 
   useEffect(() => {
     if (open) {
       if (ownsEntry.current) return;
-      pushOverlayEntry(stateKey);
+      entryToken.current = pushOverlayEntry(stateKey);
       ownsEntry.current = true;
       return;
     }
@@ -94,21 +109,30 @@ export function useOverlayHistory({
     // Closed from inside the app: drop the entry we pushed. After a genuine Back
     // press the current entry is already the one underneath, so this is a no-op.
     ownsEntry.current = false;
+    entryToken.current = null;
     if (isOverlayEntry(window.history.state, stateKey)) window.history.back();
   }, [open, stateKey]);
 
   useEffect(() => {
     const handlePopState = (event: PopStateEvent) => {
-      if (isOverlayEntry(event.state, stateKey)) {
-        // Forward into the overlay's entry (or Back out of something stacked
-        // above it, which is never the case today).
+      const state = event.state as Record<string, unknown> | null;
+      const token = state?.[stateKey];
+      const isOurs = Boolean(entryToken.current) && token === entryToken.current;
+
+      if (isOurs) {
+        // Forward into the entry this open pushed (or Back out of something
+        // stacked above it): keep the overlay on screen.
         if (ownsEntry.current) return;
         ownsEntry.current = true;
         openRef.current();
         return;
       }
 
-      // The browser already left the overlay's entry — just dismiss it.
+      // Issue #27 — anything else means the browser already left this overlay's
+      // entry. Close it even when the marker is stale (an old `true` from a
+      // previous session) or absent (`event.state === null`), which is exactly
+      // the case that used to reopen or refuse to dismiss the overlay.
+      entryToken.current = null;
       if (!ownsEntry.current) return;
       ownsEntry.current = false;
       closeRef.current();

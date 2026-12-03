@@ -258,6 +258,9 @@ export function visualGalleryEntries(stories: GalleryStory[]): GalleryEntry[] {
 /**
  * The combined spread: verified Wikimedia photos first, then the flight's memes
  * and comics, de-duplicated by image path and capped so the rail stays calm.
+ *
+ * Issue #27 — an entry without a real `src` (or a title to caption it) is not a
+ * picture and must never reserve an empty tile in the wall or an interlude.
  */
 export function mergeGalleryEntries(
   editionGallery: GalleryEntry[] | undefined,
@@ -267,6 +270,7 @@ export function mergeGalleryEntries(
   const merged: GalleryEntry[] = [];
 
   for (const entry of [...galleryFromEdition(editionGallery), ...visualGalleryEntries(stories)]) {
+    if (!asString(entry.id) || !asString(entry.src) || !asString(entry.title)) continue;
     if (seen.has(entry.src)) continue;
     seen.add(entry.src);
     merged.push(entry);

@@ -90,6 +90,20 @@ const WORDPRESS_SUFFIX = /[\s.]*the post\b.*?\bappeared first on\b.*$/i;
 const READ_MORE_SUFFIX =
   /[\s…:–—-]*(?:continue reading|read more|read the full (?:story|article|post))\b[\s.:…–—-]*$/i;
 
+/* BBC (and a few syndication partners) emit concatenated bylines such as
+ * "ByDan JohnsonKyiv correspondent". Repair the two missing spaces without
+ * touching ordinary names: the split only fires after a 3+ letter lowercase
+ * run, so "McDonald" and "iPhone" stay intact. */
+const BYLINE_START = /^By(?=[A-Z])/;
+const BYLINE_CAMEL_BOUNDARY = /([a-z]{3,})([A-Z][a-z]{2,})/g;
+
+/* Captions sometimes lead with an orphaned label ("Figure caption, A rocket…"). */
+const FIGURE_CAPTION_PREFIX = /^\s*figure\s+caption\s*[,:;–—-]\s*/i;
+
+/* BBC closes the body with a "More on this story" related-links module. It is
+ * navigation chrome, never the article, and its empty items leave dead bullets. */
+const MORE_ON_THIS_STORY = /^more on this story\b/i;
+
 /* A drop cap is sometimes emitted as two tokens ("A s a student"), because the
  * publisher split the first letter into its own element. Re-join only the
  * unambiguous shape: one capital, then a single lower-case letter. "I am" is
@@ -174,6 +188,21 @@ export function stripExcerptChrome(value) {
 }
 
 /**
+ * Repair publisher byline artefacts.
+ *
+ * BBC hands over "ByDan JohnsonKyiv correspondent, BBC News" as one text run.
+ * The fix is deliberately narrow: insert a space after a leading `By` and at a
+ * concatenated capitalised word boundary. Ordinary bylines are left untouched.
+ */
+export function normalizeBylineText(value) {
+  return String(value ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(BYLINE_START, "By ")
+    .replace(BYLINE_CAMEL_BOUNDARY, "$1 $2");
+}
+
+/**
  * Remove publisher chrome that leads a text run.
  *
  * Applied repeatedly so "Skip to main content Skip to main content…" (which
@@ -243,6 +272,51 @@ export function cleanArticleHtml(html, baseUrl, dek = "") {
     if (text.length <= 320 && /^the post\b.*\bappeared first on\b/.test(text)) node.remove();
   }
 
+  // 2d. Issue #27 — BBC bylines arrive concatenated. Repair short byline
+  // containers only, so a normal paragraph is never re-spaced.
+  for (const node of Array.from(doc.querySelectorAll("p, span, strong, em"))) {
+    if (node.querySelector("p, div, section, figure, ul, ol, h1, h2, h3, h4, h5, h6")) continue;
+    const text = (node.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (!/^By[A-Z]/.test(text) || text.length > 180) continue;
+    const normalized = normalizeBylineText(text);
+    if (normalized !== text) node.textContent = normalized;
+  }
+
+  // 2e. Issue #27 — orphaned "Figure caption," labels and empty bullets. The
+  // label is removed from the start of its text node (structure and any image
+  // stay intact) before the empty-shell sweep below.
+  const walker = doc.createTreeWalker(doc.body, dom.window.NodeFilter.SHOW_TEXT);
+  for (let textNode = walker.nextNode(); textNode; textNode = walker.nextNode()) {
+    if (FIGURE_CAPTION_PREFIX.test(textNode.data)) {
+      textNode.data = textNode.data.replace(FIGURE_CAPTION_PREFIX, "").trimStart();
+    }
+  }
+
+  // 2f. Issue #27 — BBC's trailing "More on this story" related-links module is
+  // navigation chrome, not the article. Remove the heading with its list.
+  for (const node of Array.from(
+    doc.querySelectorAll("h1, h2, h3, h4, h5, h6, p, div, section, span, strong, a")
+  )) {
+    const text = (node.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (text.length > 40 || !MORE_ON_THIS_STORY.test(text)) continue;
+
+    const list = node.closest("ul, ol");
+    if (list && (list.textContent ?? "").trim().length <= 200) {
+      list.remove();
+      continue;
+    }
+
+    const next = node.nextElementSibling;
+    node.remove();
+    if (next && (next.tagName === "UL" || next.tagName === "OL")) next.remove();
+  }
+
+  for (const item of Array.from(doc.querySelectorAll("li"))) {
+    if (!item.querySelector("img, picture") && stripTags(item.innerHTML).length === 0) {
+      item.remove();
+    }
+  }
+
   // 3. A leading paragraph that repeats the subtitle or the next paragraph.
   const paragraphs = Array.from(doc.querySelectorAll("p"));
   const first = paragraphs[0];
@@ -263,7 +337,9 @@ export function cleanArticleHtml(html, baseUrl, dek = "") {
   }
 
   // 4. Empty shells left behind by the removals above.
-  for (const node of Array.from(doc.body.querySelectorAll("p, div, section, aside, figure"))) {
+  for (const node of Array.from(
+    doc.body.querySelectorAll("p, div, section, aside, figure, ul, ol, li, h1, h2, h3, h4, h5, h6")
+  )) {
     if (!node.querySelector("img, picture") && stripTags(node.innerHTML).length === 0) {
       node.remove();
     }

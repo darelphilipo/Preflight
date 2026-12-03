@@ -8,6 +8,7 @@ import sharp from "sharp";
 import {
   cleanArticleHtml,
   decodeEntities,
+  normalizeBylineText,
   stripBoilerplateText,
   stripExcerptChrome,
   stripTags,
@@ -152,7 +153,7 @@ async function extractFullArticle(url, fallbackHtml, skipFullFetch) {
     const reader = new Readability(dom.window.document);
     const parsed = reader.parse();
     if (parsed?.content && stripTags(parsed.content).length > stripTags(fallbackHtml || "").length) {
-      return { html: parsed.content, byline: parsed.byline || "" };
+      return { html: parsed.content, byline: normalizeBylineText(parsed.byline || "") };
     }
   } catch (err) {
     console.warn(`  [readability-fallback] ${url}: ${err.message}`);
@@ -589,7 +590,7 @@ async function main() {
             sourceId: feed.id,
             sourceName: feed.name,
             title,
-            byline: byline || item.byline || "",
+            byline: normalizeBylineText(byline || item.byline || ""),
             publishedAt,
             url: link,
             excerpt:

@@ -5,7 +5,11 @@ import { db } from "../db/preflightDb";
 import { formatBytes } from "../lib/format";
 import { isPackInFlight, MAX_PACK_BYTES } from "../lib/flightPacker";
 import { clearCachedEdition, resetAllLocalData, subscribeStorageCleared } from "../lib/localData";
-import { setSimulatedOffline, useSimulatedOffline } from "../lib/useOnlineStatus";
+import {
+  isSimulatedOffline,
+  setSimulatedOffline,
+  useSimulatedOffline,
+} from "../lib/useOnlineStatus";
 import { useSupportLink } from "../lib/support";
 import { useTheme } from "../lib/useTheme";
 import { ThemeSwitcher } from "./ThemeSwitcher";
@@ -39,7 +43,9 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
   const [optedOut, setOptedOut] = useState(false);
   // T18c-b: the storage meter and both destructive actions live here now, so
   // the boarding card and the Saved tab stay focused on reading.
-  const [usedBytes, setUsedBytes] = useState(0);
+  // Issue #27 — `null` means "not read yet", so the sheet can never flash a
+  // false `0 MB` while the first IndexedDB read is still in flight.
+  const [usedBytes, setUsedBytes] = useState<number | null>(null);
   const [clearing, setClearing] = useState(false);
   const [clearMessage, setClearMessage] = useState<string | null>(null);
   const [confirmingClear, setConfirmingClear] = useState(false);
@@ -111,10 +117,12 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
    * exactly how the app records real airplane-mode usage.
    */
   const handleSimulateOffline = useCallback(() => {
-    const next = !simulatedOffline;
+    // Read the live override instead of the render closure, so a rapid second
+    // tap always flips what is actually on screen (Issue #27).
+    const next = !isSimulatedOffline();
     setSimulatedOffline(next);
     void trackEvent("offline_simulated", { enabled: next });
-  }, [simulatedOffline]);
+  }, []);
 
   const disarmClear = useCallback(() => {
     if (clearTimer.current) window.clearTimeout(clearTimer.current);
@@ -339,7 +347,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold">Anonymous analytics</p>
                 <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
-                  Off by choice, counted on this device, and never tied to you.
+                  Opt out anytime, counted on this device, and never tied to you.
                 </p>
               </div>
               <button
@@ -407,15 +415,24 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
                 <HardDrive className="size-3.5" aria-hidden />
                 Offline storage
               </p>
-              <p className="text-[0.75rem] font-medium tabular-nums text-muted">
-                {formatBytes(usedBytes)} of {formatBytes(MAX_PACK_BYTES)}
+              <p
+                data-testid="storage-meter-value"
+                data-loading={usedBytes === null ? "true" : "false"}
+                className="text-[0.75rem] font-medium tabular-nums text-muted"
+              >
+                {usedBytes === null
+                  ? "Checking this device…"
+                  : `${formatBytes(usedBytes)} of ${formatBytes(MAX_PACK_BYTES)}`}
               </p>
             </div>
             <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface" aria-hidden>
               <div
                 className="h-full rounded-full bg-ink/60 transition-[width] duration-300"
                 style={{
-                  width: `${Math.min(100, Math.round((usedBytes / MAX_PACK_BYTES) * 100))}%`,
+                  width: `${Math.min(
+                    100,
+                    Math.round(((usedBytes ?? 0) / MAX_PACK_BYTES) * 100)
+                  )}%`,
                 }}
               />
             </div>

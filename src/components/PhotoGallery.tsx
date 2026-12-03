@@ -510,12 +510,27 @@ export function PhotoInterlude({
   onOpen: (index: number) => void;
   onShowAll: () => void;
 }) {
+  // Issue #27 — a picture whose bytes are missing must never leave an empty tan
+  // frame. Track it and render the remaining tile (or nothing) instead.
+  const [failed, setFailed] = useState<Set<string>>(() => new Set());
+
   if (photos.length === 0) return null;
 
   const firstIndex = ((start % photos.length) + photos.length) % photos.length;
   const secondIndex = (firstIndex + 1) % photos.length;
   const pair =
-    secondIndex === firstIndex ? [photos[firstIndex]] : [photos[firstIndex], photos[secondIndex]];
+    secondIndex === firstIndex
+      ? [{ entry: photos[firstIndex], absolute: firstIndex }]
+      : [
+          { entry: photos[firstIndex], absolute: firstIndex },
+          { entry: photos[secondIndex], absolute: secondIndex },
+        ];
+  const visiblePair = pair.filter(
+    ({ entry }) => Boolean(entry?.src?.trim()) && !failed.has(entry.id)
+  );
+
+  // Nothing legible left to show: hide the whole pause rather than a dead box.
+  if (visiblePair.length === 0) return null;
 
   return (
     <section
@@ -526,9 +541,12 @@ export function PhotoInterlude({
     >
       <p className="eyebrow">Visual interlude</p>
 
-      <div className="mt-2 grid grid-cols-2 gap-3">
-        {pair.map((entry, offset) => {
-          const absolute = offset === 0 ? firstIndex : secondIndex;
+      <div
+        className={`mt-2 grid gap-3 ${
+          visiblePair.length === 1 ? "grid-cols-1" : "grid-cols-2"
+        }`}
+      >
+        {visiblePair.map(({ entry, absolute }) => {
           return (
             <button
               key={entry.id}
@@ -550,6 +568,14 @@ export function PhotoInterlude({
                   height={entry.height}
                   decoding="async"
                   loading="lazy"
+                  onError={() =>
+                    setFailed((current) => {
+                      if (current.has(entry.id)) return current;
+                      const next = new Set(current);
+                      next.add(entry.id);
+                      return next;
+                    })
+                  }
                   className="block h-auto max-h-[260px] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                 />
               </span>

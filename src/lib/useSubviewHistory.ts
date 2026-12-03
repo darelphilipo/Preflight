@@ -61,16 +61,21 @@ export function useSubviewHistory({
 
   /** Whether this hook currently owns the sub-view's history entry. */
   const entryOpen = useRef(false);
+  /** The token this open pushed; an old entry's marker never matches it. */
+  const entryToken = useRef<string | null>(null);
 
   useEffect(() => {
     if (open) {
       if (entryOpen.current) return;
 
-      window.history.pushState(
-        { ...stateObject(window.history.state), [stateKey]: true },
-        "",
-        hash
-      );
+      // Issue #27 — a fresh token (never a bare `true`) plus a cleaned state
+      // means a page restored with an old marker cannot be mistaken for this
+      // open, and Back always has a clean sub-view entry to leave.
+      const token = `subview-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      const state = stateObject(window.history.state);
+      delete state[stateKey];
+      window.history.pushState({ ...state, [stateKey]: token }, "", hash);
+      entryToken.current = token;
       entryOpen.current = true;
       return;
     }
@@ -80,26 +85,47 @@ export function useSubviewHistory({
     // Closed from inside the app: drop the entry we pushed. After a genuine Back
     // press the current entry is already the Edition one, so this is a no-op.
     entryOpen.current = false;
+    entryToken.current = null;
     if (isSubviewEntry(window.history.state, stateKey)) window.history.back();
   }, [open, stateKey, hash]);
 
   useEffect(() => {
     const handlePopState = (event: PopStateEvent) => {
-      if (isSubviewEntry(event.state, stateKey)) {
-        // Forward into the sub-view entry (or Back across another overlay).
+      const state = event.state as Record<string, unknown> | null;
+      const token = state?.[stateKey];
+      const isOurs = Boolean(entryToken.current) && token === entryToken.current;
+
+      if (isOurs) {
+        // Forward into this open's entry: bring the sub-view back.
         if (entryOpen.current) return;
         entryOpen.current = true;
         openRef.current();
         return;
       }
 
-      // The browser already left the sub-view entry — just dismiss it.
+      // Issue #27 — the browser left the sub-view entry. Close it even when the
+      // marker is stale/absent, so the Photos pill cannot stay lit on #edition.
+      entryToken.current = null;
+      if (!entryOpen.current) return;
+      entryOpen.current = false;
+      closeRef.current();
+    };
+
+    /**
+     * The hash is the route a Back press updates. If it no longer names this
+     * sub-view, close in the same tick — the pill follows the URL even when a
+     * browser emits `hashchange` without a usable `popstate` state.
+     */
+    const handleHashChange = () => {
+      if (window.location.hash === hash) return;
+      entryToken.current = null;
       if (!entryOpen.current) return;
       entryOpen.current = false;
       closeRef.current();
     };
 
     window.addEventListener("popstate", handlePopState);
+    window.addEventListener("hashchange", handleHashChange);
 
     // Reload (or a tab remount) on the sub-view hash: bring the view back instead
     // of leaving the address bar claiming it is open when it is not.
@@ -108,7 +134,10 @@ export function useSubviewHistory({
       openRef.current();
     }
 
-    return () => window.removeEventListener("popstate", handlePopState);
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+      window.removeEventListener("hashchange", handleHashChange);
+    };
   }, [stateKey, hash]);
 }
 
