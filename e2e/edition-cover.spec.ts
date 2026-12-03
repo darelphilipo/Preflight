@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 import {
-  expandMoreOptions,
   mockCatalog,
   packAndOpenMagazine,
+  toggleSimulatedOffline,
   waitForBoardingCard,
 } from "./support/catalogFixture";
 import {
@@ -130,9 +130,8 @@ test.describe("edition cover", () => {
     });
 
     // Simulated airplane mode: no network is touched, but the app is offline.
-    // T15a-b: the simulator is one quiet row behind the technical disclosure.
-    await expandMoreOptions(page);
-    await page.getByRole("switch", { name: "Simulate offline" }).click();
+    // T18b-c: the simulator now lives in the ⚙ sheet's Diagnostics section.
+    await toggleSimulatedOffline(page);
     await expect(page.getByTestId("offline-banner")).toBeVisible();
 
     await page.getByTestId("open-edition").click();

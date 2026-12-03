@@ -3,9 +3,9 @@ import {
   CATALOG_INDEX,
   CATALOG_TOPICS,
   IMAGE_BYTES,
-  expandMoreOptions,
   mockCatalog,
   packAndOpenMagazine,
+  toggleSimulatedOffline,
   waitForBoardingCard,
   type TestTopicPayload,
 } from "./support/catalogFixture";
@@ -129,8 +129,7 @@ test.describe("zero-PII analytics receipts", () => {
     expect(packed.props.packDurationMs as number).toBeGreaterThanOrEqual(0);
 
     // Fly: queues the external link instead of opening a browser error page.
-    await expandMoreOptions(page);
-    await page.getByRole("switch", { name: "Simulate offline" }).click();
+    await toggleSimulatedOffline(page);
     await expect(page.getByTestId("offline-banner")).toBeVisible();
     await page.getByTestId("open-edition").click();
     await expect(page.getByTestId("cover-story")).toBeVisible();

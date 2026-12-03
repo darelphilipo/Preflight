@@ -2,8 +2,13 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react
 import { Coffee, ExternalLink, ShieldCheck, X } from "lucide-react";
 import { isAnalyticsOptOut, setAnalyticsOptOut, trackEvent } from "../lib/analytics";
 import { queueLink } from "../lib/edition";
-import { useOnlineStatus } from "../lib/useOnlineStatus";
+import {
+  setSimulatedOffline,
+  useOnlineStatus,
+  useSimulatedOffline,
+} from "../lib/useOnlineStatus";
 import { ThemeSwitcher } from "./ThemeSwitcher";
+import ToggleRow from "./ToggleRow";
 
 /**
  * T18a — one quiet home for appearance and "what is this app?".
@@ -11,9 +16,10 @@ import { ThemeSwitcher } from "./ThemeSwitcher";
  * The header used to answer every settings question with three theme buttons
  * and nothing else, while the mission statement lived in the README. This sheet
  * is the home for T18: Appearance (the full three-way selector), Privacy (the
- * analytics switch and its explainer, moved out of `#saved`), and About &
- * Support — so `#preflight` and `#saved` keep their focus without adding a
- * fourth bottom tab. Storage and diagnostics move in next.
+ * analytics switch and its explainer, moved out of `#saved`), Diagnostics (the
+ * offline simulator, moved out of the boarding card), and About & Support — so
+ * `#preflight` and `#saved` keep their focus without adding a fourth bottom tab.
+ * Storage moves in next.
  */
 
 /**
@@ -51,6 +57,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef<HTMLElement | null>(null);
   const isOnline = useOnlineStatus();
+  const simulatedOffline = useSimulatedOffline();
   const [supportMessage, setSupportMessage] = useState<string | null>(null);
   // T18b-b: the analytics switch moved here with its explainer, so the Saved
   // tab stays a library and privacy has one discoverable home.
@@ -80,6 +87,19 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
 
     setOptedOut(next);
   }, [optedOut]);
+
+  /**
+   * T18b-c — the simulator moved here from the boarding card.
+   *
+   * The override is still in memory only (`src/lib/useOnlineStatus.ts`), and the
+   * event is queued after the switch flips so it is itself marked offline —
+   * exactly how the app records real airplane-mode usage.
+   */
+  const handleSimulateOffline = useCallback(() => {
+    const next = !simulatedOffline;
+    setSimulatedOffline(next);
+    void trackEvent("offline_simulated", { enabled: next });
+  }, [simulatedOffline]);
 
   // Focus enters the sheet and comes home to the ⚙ that opened it, so a
   // keyboard traveller is never dropped at the top of the document.
@@ -290,6 +310,32 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
               </p>
             </div>
           </div>
+        </section>
+
+        {/* Diagnostics ---------------------------------------------------- */}
+        <section aria-labelledby="settings-diagnostics-heading" className="mt-5">
+          <h3
+            id="settings-diagnostics-heading"
+            className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-muted"
+          >
+            Diagnostics
+          </h3>
+          <div className="mt-2" data-testid="settings-diagnostics">
+            <ToggleRow
+              checked={simulatedOffline}
+              label="Simulate offline"
+              title="Simulate offline"
+              description="Prove this edition works with the radios off — before you fly."
+              rowTestId="simulate-offline-row"
+              testId="simulate-offline"
+              className="rounded-2xl border border-dashed border-line bg-surface"
+              onChange={handleSimulateOffline}
+            />
+          </div>
+          <p className="mt-2 text-[0.78rem] leading-relaxed text-muted">
+            In-memory only: it resets on reload, so you can never get stuck in airplane
+            mode.
+          </p>
         </section>
 
         {/* About --------------------------------------------------------- */}

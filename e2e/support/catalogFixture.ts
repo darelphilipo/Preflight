@@ -190,10 +190,11 @@ export async function waitForBoardingCard(page: Page): Promise<void> {
 /**
  * T15a-b — open the boarding card's **More options & storage** disclosure.
  *
- * Image-lite, the storage meter (and its clear control) and the offline
- * simulator live behind one collapsed region below the primary action, so any
- * spec that touches them has to ask for it first. Idempotent: calling it when
- * the region is already open is a no-op.
+ * Image-lite and the storage meter (and its clear control) live behind one
+ * collapsed region below the primary action, so any spec that touches them has
+ * to ask for it first. Idempotent: calling it when the region is already open is
+ * a no-op. (T18b-c moved the offline simulator into the ⚙ sheet — use
+ * `toggleSimulatedOffline()` for that.)
  */
 export async function expandMoreOptions(page: Page): Promise<void> {
   const toggle = page.getByTestId("more-options-toggle");
@@ -203,6 +204,36 @@ export async function expandMoreOptions(page: Page): Promise<void> {
   }
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByTestId("more-options-region")).toBeVisible();
+}
+
+/**
+ * T18b-c — open the ⚙ sheet (Diagnostics owns the offline simulator now).
+ *
+ * Kept as one helper so a future move of the sheet's trigger touches one place.
+ */
+export async function openSettingsSheet(page: Page): Promise<void> {
+  await page.getByTestId("open-settings").click();
+  await expect(page.getByTestId("settings-modal")).toBeVisible();
+}
+
+/** Close the ⚙ sheet through its own X (Escape/Back are covered separately). */
+export async function closeSettingsSheet(page: Page): Promise<void> {
+  await page.getByTestId("settings-close").click();
+  await expect(page.getByTestId("settings-modal")).toHaveCount(0);
+}
+
+/**
+ * T18b-c — flip the simulator from the ⚙ sheet, then return to the page.
+ *
+ * The switch moved out of the boarding card's disclosure into Settings →
+ * Diagnostics, and the sheet is a modal overlay, so every spec that used to
+ * expand the card now opens the sheet, taps the same switch, and closes it
+ * again before interacting with the page behind.
+ */
+export async function toggleSimulatedOffline(page: Page): Promise<void> {
+  await openSettingsSheet(page);
+  await page.getByTestId("simulate-offline").click();
+  await closeSettingsSheet(page);
 }
 
 export async function packAndOpenMagazine(page: Page): Promise<void> {

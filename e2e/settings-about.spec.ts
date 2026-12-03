@@ -153,6 +153,51 @@ test.describe("settings & about sheet", () => {
     expectNoErrors(errors);
   });
 
+  test("the Diagnostics section owns the offline simulator", async ({ page }) => {
+    const errors = watchForErrors(page);
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    // T18b-c: the boarding card keeps only Image-lite behind its disclosure.
+    await expandMoreOptions(page);
+    await expect(page.getByRole("switch", { name: "Simulate offline" })).toHaveCount(0);
+
+    const dialog = await openSettings(page);
+    await expect(dialog.getByRole("heading", { name: "Diagnostics" })).toBeVisible();
+    const toggle = dialog.getByTestId("simulate-offline");
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+    const simulated = await waitForAnalyticsEvent(page, "offline_simulated");
+    expect(simulated.props).toEqual({ enabled: true });
+
+    // Closing the sheet leaves the in-memory simulation running, and the app
+    // really behaves as if the radios were off.
+    await page.getByTestId("settings-close").click();
+    await expect(page.getByTestId("settings-modal")).toHaveCount(0);
+    await expect(page.getByTestId("offline-banner")).toContainText("Airplane mode");
+    await expect(page.getByRole("button", { name: "Pack for flight" })).toBeDisabled();
+    await expect(page.getByTestId("offline-pack-hint")).toContainText(
+      "Simulated airplane mode"
+    );
+
+    // In-memory only: a reload must never trap the traveller in airplane mode.
+    // (A registered service worker may bypass the mocked catalog after a reload,
+    // so prove the switch reset rather than re-waiting for the boarding card.)
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("offline-banner")).toHaveCount(0);
+    const reopened = await openSettings(page);
+    await expect(reopened.getByTestId("simulate-offline")).toHaveAttribute(
+      "aria-checked",
+      "false"
+    );
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
   test("hides the support link when no support URL is configured", async ({ page }) => {
     const errors = watchForErrors(page);
     await gotoApp(page);
@@ -180,14 +225,11 @@ test.describe("settings & about sheet", () => {
     await expect(support).toHaveAttribute("href", SUPPORT_URL);
     await expect(support).toHaveAttribute("target", "_blank");
 
-    // Fly first: the helper behind the boarding card's disclosure simulates a
-    // lost connection exactly like the radios going off.
-    await page.keyboard.press("Escape");
-    await expandMoreOptions(page);
+    // Fly first: Diagnostics sits in this same sheet, so the simulator is one
+    // tap away without closing and hunting through the boarding card (T18b-c).
     await page.getByTestId("simulate-offline").click();
     await expect(page.getByTestId("offline-banner")).toBeVisible();
 
-    await openSettings(page);
     await page.getByTestId("settings-support").click();
 
     // The tap answers instead of looking dead, and the URL really is queued.

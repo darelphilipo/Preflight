@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
-  expandMoreOptions,
   mockCatalog,
   packAndOpenMagazine,
+  toggleSimulatedOffline,
   waitForBoardingCard,
 } from "./support/catalogFixture";
 import {
@@ -104,9 +104,8 @@ test.describe("saved library", () => {
     await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
       timeout: 20_000,
     });
-    // T15a-b: the simulator is one quiet row behind the technical disclosure.
-    await expandMoreOptions(page);
-    await page.getByRole("switch", { name: "Simulate offline" }).click();
+    // T18b-c: the simulator now lives in the ⚙ sheet's Diagnostics section.
+    await toggleSimulatedOffline(page);
     await expect(page.getByTestId("offline-banner")).toBeVisible();
     await page.getByTestId("open-edition").click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
@@ -186,9 +185,8 @@ test.describe("saved library", () => {
     await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
       timeout: 20_000,
     });
-    // T15a-b: the simulator is one quiet row behind the technical disclosure.
-    await expandMoreOptions(page);
-    await page.getByRole("switch", { name: "Simulate offline" }).click();
+    // T18b-c: the simulator now lives in the ⚙ sheet's Diagnostics section.
+    await toggleSimulatedOffline(page);
     await expect(page.getByTestId("offline-banner")).toBeVisible();
     await page.getByTestId("open-edition").click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
@@ -230,9 +228,8 @@ test.describe("saved library", () => {
 
     // Land: switch the simulation off, and the polite line goes away by itself.
     await primaryNav(page).getByRole("button", { name: "Pre-Flight" }).click();
-    // T15a-b: back on the boarding card, the simulator needs the disclosure open.
-    await expandMoreOptions(page);
-    await page.getByRole("switch", { name: "Simulate offline" }).click();
+    // T18b-c: back on the boarding card, the ⚙ sheet still owns the simulator.
+    await toggleSimulatedOffline(page);
     await expect(page.getByTestId("offline-banner")).toHaveCount(0);
 
     // The destination is stubbed: this proves navigation, not the network.

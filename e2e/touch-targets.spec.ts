@@ -7,9 +7,11 @@ import {
   watchForErrors,
 } from "./support/harness";
 import {
+  closeSettingsSheet,
   expandMoreOptions,
   mockCatalog,
   mockGalleryCatalog,
+  openSettingsSheet,
   packAndOpenMagazine,
   waitForBoardingCard,
 } from "./support/catalogFixture";
@@ -183,7 +185,8 @@ test.describe("touch targets", () => {
 
     // The two quiet switches are compact tracks, but the row around them is the
     // real thumb target — a 24px track on its own is a miss in a boarding queue.
-    // T15a-b: they (and the trigger itself) live behind the disclosure.
+    // T15a-b: Image-lite lives behind the disclosure; T18b-c moved the offline
+    // simulator into the ⚙ sheet, so each row is measured where it now lives.
     if (onMobile()) {
       await expectTouchTarget(page.getByTestId("more-options-toggle"), "More options toggle");
     }
@@ -191,6 +194,10 @@ test.describe("touch targets", () => {
 
     if (onMobile()) {
       await expectTouchTarget(page.getByTestId("image-lite-row"), "Image-lite row");
+    }
+
+    await openSettingsSheet(page);
+    if (onMobile()) {
       await expectTouchTarget(page.getByTestId("simulate-offline-row"), "Simulate offline row");
     }
 
@@ -201,6 +208,7 @@ test.describe("touch targets", () => {
     await expect(offlineSwitch).toHaveAttribute("aria-checked", "true");
     await page.getByTestId("simulate-offline-row").click();
     await expect(offlineSwitch).toHaveAttribute("aria-checked", "false");
+    await closeSettingsSheet(page);
 
     // Pack so the quiet Repack link appears beside the Open Edition handoff.
     await page.getByRole("button", { name: "Pack for flight" }).click();

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { expandMoreOptions, mockCatalog, packAndOpenMagazine, waitForBoardingCard } from "./support/catalogFixture";
+import { expandMoreOptions, mockCatalog, packAndOpenMagazine, toggleSimulatedOffline, waitForBoardingCard } from "./support/catalogFixture";
 import {
   expectNoErrors,
   expectNoHorizontalOverflow,
@@ -67,8 +67,7 @@ test.describe("cache clearing", () => {
 
     // Keep one story and one link while the radios are "off". The simulation is
     // switched on BEFORE the handoff, because Open Magazine unmounts this card.
-    await expandMoreOptions(page);
-    await page.getByRole("switch", { name: "Simulate offline" }).click();
+    await toggleSimulatedOffline(page);
     await expect(page.getByTestId("offline-banner")).toBeVisible();
     await page.getByTestId("open-edition").click();
     await expect(page.getByTestId("cover-story")).toBeVisible();

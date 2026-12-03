@@ -265,7 +265,8 @@ test.describe("boarding card", () => {
     await expect(page.getByTestId("storage-meter")).toContainText("of 45 MB");
     await expect(page.getByTestId("clear-edition")).toBeVisible();
     await expect(page.getByRole("switch", { name: "Image-lite" })).toBeVisible();
-    await expect(page.getByRole("switch", { name: "Simulate offline" })).toBeVisible();
+    // T18b-c: the offline simulator moved to the ⚙ sheet's Diagnostics section.
+    await expect(page.getByRole("switch", { name: "Simulate offline" })).toHaveCount(0);
     await expect(page.getByText("How packing works")).toBeVisible();
 
     // Everything still works when expanded: Image-lite writes through as before.

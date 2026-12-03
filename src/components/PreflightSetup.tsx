@@ -31,12 +31,9 @@ import {
   type PackProgress,
   type PackResult,
 } from "../lib/flightPacker";
-import {
-  setSimulatedOffline,
-  useOnlineStatus,
-  useSimulatedOffline,
-} from "../lib/useOnlineStatus";
+import { useOnlineStatus, useSimulatedOffline } from "../lib/useOnlineStatus";
 import IosInstallTip from "./IosInstallTip";
+import ToggleRow from "./ToggleRow";
 
 /**
  * T3a — Mode 1: the calm boarding card.
@@ -108,68 +105,6 @@ type PreflightSetupProps = {
   /** T3b: hand the packed edition to Mode 2 (the Edition tab). */
   onOpenMagazine?: () => void;
 };
-
-/**
- * A quiet switch whose whole row is the thumb target (T14a).
- *
- * The visual track stays compact (44 x 24), but a 24px-tall control alone is a
- * miss in a boarding queue, so the row itself is the button: the title and its
- * one-line explanation are both inside the tap target, and the switch keeps its
- * accessible name and state.
- */
-function ToggleRow({
-  checked,
-  label,
-  title,
-  description,
-  rowTestId,
-  testId,
-  className,
-  onChange,
-}: {
-  checked: boolean;
-  /** The accessible name of the switch itself. */
-  label: string;
-  title: string;
-  description: string;
-  rowTestId: string;
-  testId?: string;
-  className: string;
-  onChange: () => void;
-}) {
-  return (
-    <div data-testid={rowTestId}>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        data-testid={testId}
-        onClick={onChange}
-        className={`flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:bg-surface-2 ${className}`}
-      >
-        <span className="min-w-0">
-          <span className="block text-sm font-semibold">{title}</span>
-          <span className="mt-0.5 block text-[0.78rem] leading-relaxed text-muted">
-            {description}
-          </span>
-        </span>
-        <span
-          aria-hidden
-          className={`relative h-6 w-11 shrink-0 rounded-full border transition-colors ${
-            checked ? "border-accent/60 bg-accent/80" : "border-line bg-surface-2"
-          }`}
-        >
-          <span
-            className={`absolute top-0.5 size-4.5 rounded-full bg-canvas shadow-sm transition-[left] ${
-              checked ? "left-[1.45rem]" : "left-0.5"
-            }`}
-          />
-        </span>
-      </button>
-    </div>
-  );
-}
 
 function plural(count: number, one: string, many: string): string {
   return count === 1 ? one : many;
@@ -415,14 +350,6 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     void setPreference("imageMode", next).catch(() => {});
     void trackEvent("image_mode_changed", { imageMode: next });
   }, [imageMode]);
-
-  const handleSimulateOffline = useCallback(() => {
-    const next = !simulatedOffline;
-    setSimulatedOffline(next);
-    // Queued after the switch flips, so the event itself is marked offline —
-    // exactly how the app records real airplane-mode usage.
-    void trackEvent("offline_simulated", { enabled: next });
-  }, [simulatedOffline]);
 
   // T5e: one CTA for both paths — a fresh pack and an edition already on the
   // device — so the traveller never hunts below the fold for "Open".
@@ -915,9 +842,10 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         {/*
           T15a-b — one disclosure, below the primary action.
           The traveller's path stays Topics → Flight length → Pack for flight;
-          Image-lite, the storage meter (with its clear control) and the
-          offline simulator are maintenance, not configuration, so they wait
-          here until asked for.
+          Image-lite and the storage meter (with its clear control) are
+          maintenance, not configuration, so they wait here until asked for.
+          T18b-c: the offline simulator now lives in the ⚙ sheet's Diagnostics
+          section, so the boarding card keeps only the packing controls.
         */}
         <div className="mt-3 border-t border-line pt-2">
           <button
@@ -1032,17 +960,6 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                   </p>
                 )}
               </div>
-
-              <ToggleRow
-                checked={simulatedOffline}
-                label="Simulate offline"
-                title="Simulate offline"
-                description="Prove this edition works with the radios off — before you fly."
-                rowTestId="simulate-offline-row"
-                testId="simulate-offline"
-                className="rounded-2xl border border-dashed border-line"
-                onChange={handleSimulateOffline}
-              />
 
               <div className="rounded-2xl border border-line bg-surface-2/40 p-4">
                 <h3 className="font-serif text-base font-semibold">How packing works</h3>

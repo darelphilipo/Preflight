@@ -8,14 +8,9 @@
 
 ## In Progress
 
-_(none — **T18b-b** shipped this run; next up is **T18b-c**, moving `Simulate offline` into the ⚙ sheet)_
+_(none — **T18b-c** shipped this run; next up is **T18c**, the storage controls + colophon tip)_
 
 ## Queue
-
-- [ ] **T18b-c — ⚙ Sheet Part 2c: Move Diagnostics (`Simulate offline`) into the sheet (`src/components/SettingsModal.tsx`, `src/components/PreflightSetup.tsx`, 10 e2e specs)**
-  - **Goal:** Move `Simulate offline` out of `#preflight`'s "More options & storage" into a Diagnostics section of the ⚙ sheet, leaving only Image-lite behind the disclosure.
-  - **Gotcha:** 12 call sites across `offline-simulation`, `boarding-card`, `reader`, `edition-cover`, `a11y-resilience`, `saved-library`, `saved-highlights`, `analytics-privacy`, `cache-clearing`, `touch-targets` must open the sheet first and close it before packing.
-  - **Acceptance:** the switch stays in-memory only, emits `offline_simulated`, and the airplane banner still appears; build + those specs pass.
 
 - [ ] **T18b — ⚙ Sheet Part 2: Compact Header + Privacy & Diagnostics Move (`src/App.tsx`, `src/components/SettingsModal.tsx`, `src/components/ThemeSwitcher.tsx`, `src/components/PreflightSetup.tsx`, `src/components/SavedLibrary.tsx`)**
   - **Goal:** Umbrella for the header cycler (**T18b-a**) plus moving `Anonymous analytics` (**T18b-b**) and `Simulate offline` (**T18b-c**) into the shipped `⚙` sheet.
@@ -66,6 +61,8 @@ _(none — **T18b-b** shipped this run; next up is **T18b-c**, moving `Simulate 
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **T18b-c — Diagnostics moves into the ⚙ sheet:** `Simulate offline` left the boarding card's disclosure; one `toggleSimulatedOffline` E2E helper fronts every spec.
 
 - [x] **T18b-b — Privacy moves into the ⚙ sheet:** the analytics switch + counted/never-recorded explainer left `#saved`; also fixes reload-while-open re-opening the sheet.
 
