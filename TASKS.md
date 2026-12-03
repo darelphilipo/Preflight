@@ -8,40 +8,31 @@
 
 ## In Progress
 
-_(none — **Issue #29** shipped this run; next up is **T19b-c**, timeless gallery tiles)_
+_(none — next up is **T20** Boarding Pass, then **T16a+c**, then **T16b+T19b-c**)_
 
 ## Queue
-
-- [ ] **T19b-c — Timeless Photo Gallery tiles (part 3/3 of T19b) (`src/components/PhotoGallery.tsx`):** Show the source (`WIKIMEDIA COMMONS` / `LEMMY`) on masonry tiles instead of the POTD date, keeping the full date & credit in the lightbox.
-
-- [ ] **T16a — In-Reader "Minutes Left" Progress Pill (`src/components/ArticleReader.tsx`)**
-  - **Goal:** Let travelers see at a glance how much reading time remains in the current article (calibrated by `personalWpm`).
-  - **Scope:** Show a quiet, WCAG AA-legible pill in the reader bar (`~Xm left`, computed from `Math.max(1, Math.ceil((1 - scrollProgress) * readMinutes))`, showing `Done` at `>= 90%`). Tapping the pill (`min-h-11`, `aria-label`) toggles between `~Xm left` and `XX% read` (persisted in `preferences.readerProgressMode`). Keep the bar clean on `390x844` mobile with zero overflow.
-  - **Acceptance:** Targeted Playwright spec on `mobile` (`390x844`) and `desktop` (`1280x800`) verifies the pill updates as the reader scrolls, toggles `%` vs `min left` across reload, and has zero horizontal overflow; `npm run build`, `npm run typecheck:e2e`, and targeted spec green; `CONTEXT.md` + `README.md` updated.
-
-- [ ] **T16b — Tap-to-Zoom on In-Article Images & Comics (`src/components/ArticleReader.tsx`, `src/lib/useOverlayHistory.ts`)**
-  - **Goal:** Make science diagrams, charts, and webcomics (`xkcd`, SMBC) effortless to inspect on a 390px phone screen.
-  - **Scope:** Tapping any `<img>` inside `reader-body` opens a full-screen OLED dark image viewer (`role="dialog"`, `aria-modal="true"`, Escape + Browser Back via `useOverlayHistory`, `44x44px` close `X` button) displaying the full image cleanly scaled with its `alt`/caption text below and a 1-tap `1x / 2x` zoom toggle. Emit anonymous `article_image_zoomed` (`{ topicId }` only).
-  - **Acceptance:** Targeted Playwright spec on `mobile` (`390x844`) and `desktop` (`1280x800`) verifies tapping an article image opens the viewer with its alt/caption, `1x/2x` zoom works, and Escape + Browser Back close it without leaving the article; `npm run build`, `npm run typecheck:e2e`, and targeted spec green; `CONTEXT.md` + `README.md` updated.
-
-- [ ] **T16c — `Aa` Typography Popover: Font Size, Serif/Sans & Line Spacing (`src/components/ArticleReader.tsx`, `src/db/preflightDb.ts`)**
-  - **Goal:** Give readers Kindle/Readwise-grade typography comfort without cluttering the cabin reader bar.
-  - **Scope:** Consolidate the reader bar's font-size controls into a clean `Aa` button (`min-h-11`, `aria-expanded`) that opens a compact popover directly above the bar with three persisted controls (additive `preferences` keys, no Dexie version bump): (1) Font size (`-` / value / `+`), (2) Typeface (**Serif** / **Sans**), and (3) Line spacing (**Compact** / **Calm** / **Airy**). Apply immediately to `reader-body` via CSS variables/classes; Escape or outside tap dismisses the popover. Emit anonymous `typography_changed` (`{ typeface, spacing }` slugs only).
-  - **Acceptance:** Targeted Playwright spec on `mobile` (`390x844`) and `desktop` (`1280x800`) verifies all three controls update computed styles on `reader-body`, survive reload, meet 44px touch targets, and cause zero overflow; `npm run build`, `npm run typecheck:e2e`, and targeted spec green; `CONTEXT.md` + `README.md` updated.
 
 - [ ] **T20 — Pure-CSS Boarding Pass Card, Flight-Path Packing Animation & Single Progress Bar (`src/components/PreflightSetup.tsx`, `src/index.css`)**
   - **Goal:** Give the Boarding Card an unmistakable, calm Apple-Wallet-style boarding-pass silhouette in pure CSS (zero images), remove duplicate packing progress and filler copy, and add a subtle flight-themed packing animation—while preserving the single-screen `390x720` mobile fit.
   - **Scope:**
-    1. **Remove Clutter & Duplicate Progress:**
-       - Remove the `"Ready when you are."` filler line completely.
-       - Never show two packing progress bars simultaneously: show the in-card flight-path progress track while packing, and only show the floating `sticky-pack-dock` when the Boarding Card's primary CTA / progress area is scrolled out of view.
-    2. **Pure-CSS Boarding Pass Silhouette (zero images, Light/Sepia/OLED safe):**
-       - Add a slim ticket-header strip at the top of the card (`BOARDING PASS` left · compact topic/story count right, ≥ 12px, WCAG AA).
-       - Add a horizontal **perforated tear-off divider** (`border-t border-dashed`) with two semicircular side notches (`::before`/`::after` circles colored with `--pf-canvas` on the left and right edges) separating the top stub (Topics + Flight Length) from the bottom action stub (`Pack for flight` / `Open Edition →`).
-       - Keep it minimal and editorial—no fake airport codes, seat numbers, or tall barcodes that would push the CTA below the fold.
-    3. **Flight-Path Packing Track (`ONLINE ··· ✈ ··· OFFLINE`):**
-       - While packing, render a compact dotted flight path between `ONLINE` and `OFFLINE` where a small inline SVG airplane icon glides smoothly from `0%` to `100%` as topics download and images verify (respecting `prefers-reduced-motion: reduce` with no motion/instant position update), keeping the accessible `pack-status` live narration.
-  - **Acceptance:** Targeted Playwright tests on `mobile` (`390x720` / `390x844`) and `desktop` (`1280x800`) verify: (a) `"Ready when you are."` is gone, (b) `Pack for flight` still fits above the bottom nav at `390x720`, (c) the perforated tear-off divider and flight-path packing track render cleanly with zero horizontal overflow across Light/Sepia/OLED, and (d) only one progress indicator is visible at a time when the card CTA is in view; `npm run build`, `npm run typecheck:e2e`, and targeted specs pass; `CONTEXT.md` + `README.md` updated.
+    1. **Remove Clutter & Duplicate Progress:** Remove `"Ready when you are."` completely. Never show two packing progress bars simultaneously: show the in-card flight-path progress track while packing, and only show the floating `sticky-pack-dock` when the Boarding Card's primary CTA / progress area is scrolled out of view.
+    2. **Pure-CSS Boarding Pass Silhouette (Light/Sepia/OLED safe):** Add a slim ticket-header strip (`BOARDING PASS` left · compact topic/story count right, ≥ 12px, WCAG AA) and a horizontal **perforated tear-off divider** (`border-t border-dashed`) with two semicircular side notches (`::before`/`::after` circles colored with `--pf-canvas`) separating the top stub (Topics + Flight Length) from the bottom action stub (`Pack for flight` / `Open Edition →`). No fake airport codes, seat numbers, or tall barcodes.
+    3. **Flight-Path Packing Track (`ONLINE ··· ✈ ··· OFFLINE`):** While packing, render a compact dotted flight path between `ONLINE` and `OFFLINE` where a small inline SVG airplane glides from `0%` to `100%` as topics download and images verify (respecting `prefers-reduced-motion: reduce`), keeping `pack-status` accessible narration.
+  - **Acceptance:** Targeted Playwright tests on `mobile` (`390x720` / `390x844`) and `desktop` (`1280x800`) verify `"Ready when you are."` is gone, `Pack for flight` fits above the bottom nav at `390x720`, the tear-off divider and flight-path track render cleanly with zero overflow across themes, and only one progress indicator is visible when the card CTA is in view; `npm run build`, `npm run typecheck:e2e`, and targeted specs pass; `CONTEXT.md` + `README.md` updated.
+
+- [ ] **T16a+c — Unified Cabin Reader Bar: `Aa` Typography Popover & Live `~Xm left` / `%` Pill (`src/components/ArticleReader.tsx`, `src/db/preflightDb.ts`)**
+  - **Goal:** Redesign the reader bottom bar once cleanly—combining Kindle/Readwise typography controls with live calibrated reading-time remaining, with zero crowding on `375px` phones.
+  - **Scope:**
+    1. **`Aa` Typography Popover:** Replace the inline `- 20 +` controls with a clean `Aa` button (`min-h-11`, `aria-expanded`) opening a compact popover directly above the bar (Escape, outside tap, and Browser Back via `useOverlayHistory` dismiss it cleanly) with 3 persisted controls (additive `preferences` keys, no Dexie bump): **Font size** (`-` / value / `+`), **Typeface** (`Serif` / `Sans`), and **Line spacing** (`Compact` / `Calm` / `Airy`). Apply immediately to `reader-body`; emit anonymous `typography_changed` (`{ typeface, spacing }` slugs only).
+    2. **Live `~Xm left` / `%` Pill:** In the freed reader-bar space, show a quiet WCAG AA-legible pill (`~Xm left` computed from `Math.max(1, Math.ceil((1 - scrollProgress) * readMinutes))`, showing `Done` at `>= 90%`). Tapping the pill (`min-h-11`, `aria-label`) toggles between `~Xm left` and `XX% read` (persisted in `preferences.readerProgressMode`).
+  - **Acceptance:** Targeted Playwright spec on `mobile` (`375x667` / `390x844`) and `desktop` (`1280x800`) verifies all 3 typography controls update computed styles and survive reload, Escape + `page.goBack()` dismiss the `Aa` popover without leaving the article, the progress pill updates on scroll and toggles `%` vs `min left` across reload, and all controls meet 44px touch targets with zero overflow; `npm run build`, `npm run typecheck:e2e`, and targeted specs pass; `CONTEXT.md` + `README.md` updated.
+
+- [ ] **T16b+T19b-c — In-Article Tap-to-Zoom Image Viewer & Timeless Photo Gallery Tiles (`src/components/ArticleReader.tsx`, `src/components/PhotoGallery.tsx`, `src/lib/useOverlayHistory.ts`)**
+  - **Goal:** Make science diagrams and webcomics (`xkcd`, SMBC) effortless to inspect on phones, and finish the timeless Photo Gallery tile labels in the same photo-focused pass.
+  - **Scope:**
+    1. **Tap-to-Zoom on Article Images (`ArticleReader.tsx`):** Tapping any `<img>` inside `reader-body` opens a full-screen OLED dark image viewer (`role="dialog"`, `aria-modal="true"`, Escape + Browser Back via `useOverlayHistory`, `44x44px` close `X` button) displaying the full image with its `alt`/caption text below and a 1-tap `1x / 2x` zoom toggle. Emit anonymous `article_image_zoomed` (`{ topicId }` only).
+    2. **Timeless Photo Gallery Tiles (`PhotoGallery.tsx`):** Show the source (`WIKIMEDIA COMMONS` / `LEMMY`) on masonry tiles instead of the POTD date (`29 NOV 2026`), keeping the full date & credit inside the lightbox viewer.
+  - **Acceptance:** Targeted Playwright specs on `mobile` (`390x844`) and `desktop` (`1280x800`) verify tapping an article image opens the zoom viewer with alt/caption, `1x/2x` zoom works, Escape + `page.goBack()` close it without leaving the article, and Photo Gallery tiles show source labels without stale date headers; `npm run build`, `npm run typecheck:e2e`, and targeted specs pass; `CONTEXT.md` + `README.md` updated.
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
