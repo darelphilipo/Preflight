@@ -29,6 +29,20 @@ _(none — **T19b-b** shipped this run; next up is **T19b-c**, timeless gallery 
   - **Scope:** Consolidate the reader bar's font-size controls into a clean `Aa` button (`min-h-11`, `aria-expanded`) that opens a compact popover directly above the bar with three persisted controls (additive `preferences` keys, no Dexie version bump): (1) Font size (`-` / value / `+`), (2) Typeface (**Serif** / **Sans**), and (3) Line spacing (**Compact** / **Calm** / **Airy**). Apply immediately to `reader-body` via CSS variables/classes; Escape or outside tap dismisses the popover. Emit anonymous `typography_changed` (`{ typeface, spacing }` slugs only).
   - **Acceptance:** Targeted Playwright spec on `mobile` (`390x844`) and `desktop` (`1280x800`) verifies all three controls update computed styles on `reader-body`, survive reload, meet 44px touch targets, and cause zero overflow; `npm run build`, `npm run typecheck:e2e`, and targeted spec green; `CONTEXT.md` + `README.md` updated.
 
+- [ ] **T20 — Pure-CSS Boarding Pass Card, Flight-Path Packing Animation & Single Progress Bar (`src/components/PreflightSetup.tsx`, `src/index.css`)**
+  - **Goal:** Give the Boarding Card an unmistakable, calm Apple-Wallet-style boarding-pass silhouette in pure CSS (zero images), remove duplicate packing progress and filler copy, and add a subtle flight-themed packing animation—while preserving the single-screen `390x720` mobile fit.
+  - **Scope:**
+    1. **Remove Clutter & Duplicate Progress:**
+       - Remove the `"Ready when you are."` filler line completely.
+       - Never show two packing progress bars simultaneously: show the in-card flight-path progress track while packing, and only show the floating `sticky-pack-dock` when the Boarding Card's primary CTA / progress area is scrolled out of view.
+    2. **Pure-CSS Boarding Pass Silhouette (zero images, Light/Sepia/OLED safe):**
+       - Add a slim ticket-header strip at the top of the card (`BOARDING PASS` left · compact topic/story count right, ≥ 12px, WCAG AA).
+       - Add a horizontal **perforated tear-off divider** (`border-t border-dashed`) with two semicircular side notches (`::before`/`::after` circles colored with `--pf-canvas` on the left and right edges) separating the top stub (Topics + Flight Length) from the bottom action stub (`Pack for flight` / `Open Edition →`).
+       - Keep it minimal and editorial—no fake airport codes, seat numbers, or tall barcodes that would push the CTA below the fold.
+    3. **Flight-Path Packing Track (`ONLINE ··· ✈ ··· OFFLINE`):**
+       - While packing, render a compact dotted flight path between `ONLINE` and `OFFLINE` where a small inline SVG airplane icon glides smoothly from `0%` to `100%` as topics download and images verify (respecting `prefers-reduced-motion: reduce` with no motion/instant position update), keeping the accessible `pack-status` live narration.
+  - **Acceptance:** Targeted Playwright tests on `mobile` (`390x720` / `390x844`) and `desktop` (`1280x800`) verify: (a) `"Ready when you are."` is gone, (b) `Pack for flight` still fits above the bottom nav at `390x720`, (c) the perforated tear-off divider and flight-path packing track render cleanly with zero horizontal overflow across Light/Sepia/OLED, and (d) only one progress indicator is visible at a time when the card CTA is in view; `npm run build`, `npm run typecheck:e2e`, and targeted specs pass; `CONTEXT.md` + `README.md` updated.
+
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
