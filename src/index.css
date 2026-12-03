@@ -157,6 +157,34 @@
     right: -0.5rem;
   }
 
+  /*
+    T20b — the flight-path packing track.
+    A dotted route with a small plane parked at the current progress, set
+    inline as a percentage by the packing component. The labels and route are
+    decorative; the wrapper keeps the `progressbar` semantics. The plane only
+    animates its `left`, so `prefers-reduced-motion` can freeze it cleanly.
+  */
+  .flight-path {
+    position: relative;
+    height: 1.25rem;
+  }
+
+  .flight-path-line {
+    position: absolute;
+    top: 50%;
+    right: 0;
+    left: 0;
+    border-top: 2px dotted var(--pf-line);
+  }
+
+  .flight-path-plane {
+    position: absolute;
+    top: 50%;
+    color: var(--pf-ink);
+    transform: translate(-50%, -50%);
+    transition: left 420ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  }
+
   .eyebrow {
     /* T5c: 12px floor — 0.68rem (10.9px) was below the legibility line on a
        phone held in a cabin light. */
@@ -363,6 +391,11 @@
   .winddown-halo {
     animation: none;
     opacity: 0.45;
+  }
+
+  /* T20b — the packing plane parks on the current step instead of gliding. */
+  .flight-path-plane {
+    transition: none;
   }
 
   *,
