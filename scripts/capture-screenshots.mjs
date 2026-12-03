@@ -106,7 +106,7 @@ async function captureProfile({ name, browserType, options }) {
   });
 
   await safe("article-reader", async () => {
-    const openStory = page.locator('[data-testid^="open-"]').first();
+    const openStory = page.getByTestId("open-cover-story").or(page.locator('main [data-testid^="open-"]')).first();
     await openStory.click();
     await page.waitForTimeout(500);
 
