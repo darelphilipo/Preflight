@@ -35,7 +35,7 @@ You are building **Preflight**, a mobile-first, 100% browser-only offline magazi
 1. Implement the scoped chunk cleanly, reusing existing hooks and components (`src/lib/useOnlineStatus.ts`, `src/components/SavedLibrary.tsx`, etc.).
 2. Instrument key interactions with `trackEvent(...)` from `src/lib/analytics.ts` (once `T2b` is built).
 3. Add or update Playwright E2E regression tests in `e2e/` for **both** mobile (`390x844`) and desktop (`1280x800`).
-4. Run `npm run build` and **only** the targeted Playwright spec(s) you added or touched (`npx playwright test e2e/<spec>.spec.ts`). Do not run the full `npm run test:e2e` suite inside the coding loop; CI runs it once after you finish.
+4. Run `npm run build`, `npm run typecheck:e2e`, and **only** the targeted Playwright spec(s) you added or touched (`npx playwright test e2e/<spec>.spec.ts`). Do not run the full `npm run test:e2e` suite inside the coding loop; CI runs it once after you finish.
 
 ### Step 3 — Graceful Time-Cap Handoff
 - If you are approaching the run time limit or hit an unresolved blocker:
@@ -61,7 +61,7 @@ You are building **Preflight**, a mobile-first, 100% browser-only offline magazi
 
 8. **Log GitHub Issue fixes in `TASKS.md`:** Whenever fixing a GitHub Issue via `/opencode`, append a concise 1-line `- [x] **Issue #<N>** ...` entry under `## Done` in `TASKS.md` so future Autopilot runs have full visibility.
 ### Fast 2-Tier Testing Rule (Avoid 18m Timeouts)
-- **Inside your coding loop:** Run `npm run build` and **only** the targeted Playwright spec(s) you added or touched (for example, `npx playwright test e2e/<your-spec>.spec.ts`).
+- **Inside your coding loop:** Run `npm run build`, `npm run typecheck:e2e`, and **only** the targeted Playwright spec(s) you added or touched (for example, `npx playwright test e2e/<your-spec>.spec.ts`).
 - **Do NOT run the full `npm run test:e2e` suite** during the coding loop—CI's post-run Verify step automatically runs the full dual-viewport regression suite once before pushing to `main`.
 ### Token & Context Discipline (Mandatory)
 - **Keep `TASKS.md` `## Done` entries to 1 short sentence** (<= 180 chars).
