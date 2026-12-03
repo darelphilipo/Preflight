@@ -144,12 +144,11 @@ test.describe("cache clearing", () => {
     await openPackedEdition(page);
 
     // A non-default theme proves the reset reaches localStorage, not just Dexie.
-    const themeGroup = page.getByRole("group", { name: "Reading theme" });
-    await themeGroup.getByRole("button", { name: "Sepia" }).click();
-    await expect(themeGroup.getByRole("button", { name: "Sepia" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    // T18b: one tap on the header cycler takes Light -> Sepia.
+    const cycler = page.getByTestId("theme-cycle");
+    await cycler.click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "sepia");
+    await expect(cycler).toHaveAttribute("data-theme-state", "sepia");
 
     await page.getByTestId("open-cover-story").click();
     await expect(page.getByTestId("article-reader")).toBeVisible();
@@ -207,17 +206,11 @@ test.describe("cache clearing", () => {
     // localStorage followed: the seeded Sepia key is gone and the screen is
     // already Light, so the receipt describes what the traveller can see.
     expect(await page.evaluate(() => localStorage.getItem("preflight:theme"))).not.toBe("sepia");
-    await expect(themeGroup.getByRole("button", { name: "Light" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    await expect(page.getByTestId("theme-cycle")).toHaveAttribute("data-theme-state", "light");
 
     // Nothing comes back on a reload: no edition, still Light.
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(themeGroup.getByRole("button", { name: "Light" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    await expect(page.getByTestId("theme-cycle")).toHaveAttribute("data-theme-state", "light");
     await primaryNav(page).getByRole("button", { name: "Edition" }).click();
     await expect(page.getByRole("heading", { name: "Your magazine lands here." })).toBeVisible();
 

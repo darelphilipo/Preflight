@@ -8,15 +8,24 @@
 
 ## In Progress
 
-_(none — **T17b** shipped this run; next up is **T18b**, moving privacy and diagnostics into the ⚙ sheet)_
+_(none — **T18b-a** shipped this run; next up is **T18b-b**, moving the Privacy section into the ⚙ sheet)_
 
 ## Queue
 
+- [ ] **T18b-b — ⚙ Sheet Part 2b: Move Privacy into the sheet (`src/components/SettingsModal.tsx`, `src/components/SavedLibrary.tsx`, `e2e/saved-library.spec.ts`, `e2e/analytics-privacy.spec.ts`, `e2e/cache-clearing.spec.ts`, `e2e/touch-targets.spec.ts`)**
+  - **Goal:** Move the `Anonymous analytics` toggle + the "Counted, never quoted" / "Never recorded" explainer out of `#saved` into a Privacy section of the ⚙ sheet.
+  - **Gotcha:** `saved-library`, `analytics-privacy` and `cache-clearing` currently reach `analytics-optout` on the Saved tab; they must open the sheet first. The opt-out must still survive reload and queue nothing while off.
+  - **Acceptance:** build + those specs pass on both viewports; Saved tab keeps Bookmarks, Passages, Read After Landing, Reading Moments, iOS tip and Markdown export.
+
+- [ ] **T18b-c — ⚙ Sheet Part 2c: Move Diagnostics (`Simulate offline`) into the sheet (`src/components/SettingsModal.tsx`, `src/components/PreflightSetup.tsx`, 10 e2e specs)**
+  - **Goal:** Move `Simulate offline` out of `#preflight`'s "More options & storage" into a Diagnostics section of the ⚙ sheet, leaving only Image-lite behind the disclosure.
+  - **Gotcha:** 12 call sites across `offline-simulation`, `boarding-card`, `reader`, `edition-cover`, `a11y-resilience`, `saved-library`, `saved-highlights`, `analytics-privacy`, `cache-clearing`, `touch-targets` must open the sheet first and close it before packing.
+  - **Acceptance:** the switch stays in-memory only, emits `offline_simulated`, and the airplane banner still appears; build + those specs pass.
+
 - [ ] **T18b — ⚙ Sheet Part 2: Compact Header + Privacy & Diagnostics Move (`src/App.tsx`, `src/components/SettingsModal.tsx`, `src/components/ThemeSwitcher.tsx`, `src/components/PreflightSetup.tsx`, `src/components/SavedLibrary.tsx`)**
-  - **Goal:** Replace the header's 3-button theme strip with a 1-tap Theme Cycler (`Light → Sepia → Cabin Dim`), and move `Anonymous analytics` (from `#saved`) plus `Simulate offline` (from `#preflight`) into the shipped `⚙` sheet.
-  - **Scope:** 44x44px cycler + gear only in the header; the full 3-way selector lives in the sheet's Appearance section; keep the analytics explainer ("Counted, never quoted" / "Never recorded") beside the toggle; `#preflight` keeps only Image-lite.
-  - **Gotcha:** specs that reach the theme group must open the sheet first *and close it before measuring painted contrast* (`regression`, `theme-accent`, `theme-contrast`, `helper-contrast`, `cache-clearing`, `saved-library`, `analytics-privacy`, `touch-targets`).
-  - **Acceptance:** `npm run build` + targeted specs pass; the sheet asserts the cycler order and both moved controls on mobile and desktop; `CONTEXT.md` + `README.md` updated.
+  - **Goal:** Umbrella for the header cycler (**T18b-a**) plus moving `Anonymous analytics` (**T18b-b**) and `Simulate offline` (**T18b-c**) into the shipped `⚙` sheet.
+  - **Scope:** 44x44px cycler + gear only in the header; the full 3-way selector lives in the sheet's Appearance section; keep the analytics explainer beside the toggle; `#preflight` keeps only Image-lite.
+  - **Acceptance:** the sheet asserts the cycler order and both moved controls on mobile and desktop; `CONTEXT.md` + `README.md` updated.
 
 - [ ] **T18c — ⚙ Sheet Part 3: Storage Controls + Colophon Tip (`src/components/SettingsModal.tsx`, `src/components/PreflightSetup.tsx`, `src/components/SavedLibrary.tsx`, `src/components/EditionHome.tsx`)**
   - **Goal:** Move the `used / 45 MB` meter, two-tap `Clear cached edition` and two-tap `Reset all local data` into a Storage section of the sheet, and add one quiet End of Edition footer line when `VITE_SUPPORT_URL` is set.
@@ -62,6 +71,8 @@ _(none — **T17b** shipped this run; next up is **T18b**, moving privacy and di
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **T18b-a — Header 1-tap theme cycler:** the header's three theme lights became one 44px `Light → Sepia → Cabin Dim` cycler beside the ⚙, with the full selector still in the sheet.
 
 - [x] **T17b — Fit the boarding card on a real mobile browser (`390x720`):** short chapter chips (3 rows), no duplicate length pill, and **Pack for flight** 63px above the tab bar.
 

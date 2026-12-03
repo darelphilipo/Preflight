@@ -85,7 +85,10 @@ test.describe("selected-state accent tokens", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    await page.getByRole("button", { name: "Cabin dim theme" }).click();
+    // T18b: the header cycles Light -> Sepia -> Cabin dim in one control.
+    const cycler = page.getByTestId("theme-cycle");
+    await cycler.click();
+    await cycler.click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "oled");
 
     // Six hours is the segment the issue named, and it is still selectable
@@ -122,7 +125,7 @@ test.describe("selected-state accent tokens", () => {
           return {
             solid,
             solidInk,
-            themePill: pick('[role="group"][aria-label="Reading theme"] button[aria-pressed="true"]'),
+            themePill: pick('[data-testid="theme-cycle"]'),
             segment: pick('[data-testid="flight-length-360"][aria-pressed="true"]'),
           };
         }

@@ -46,10 +46,14 @@ test.describe("app shell", () => {
       "page"
     );
 
-    // Theme controls are reachable on every viewport.
-    const themeGroup = page.getByRole("group", { name: "Reading theme" });
-    await expect(themeGroup).toBeVisible();
-    await expect(themeGroup.getByRole("button")).toHaveCount(THEMES.length);
+    // Theme control is reachable on every viewport — T18b replaced the
+    // three-button strip with one cycler; the full selector lives in ⚙.
+    const themeCycler = page.getByTestId("theme-cycle");
+    await expect(themeCycler).toBeVisible();
+    await expect(themeCycler).toHaveAttribute(
+      "aria-label",
+      "Reading theme: Light. Switch to Sepia"
+    );
 
     expectNoErrors(errors);
   });
@@ -68,29 +72,31 @@ test.describe("app shell", () => {
 });
 
 test.describe("reading theme", () => {
-  test("switches Light -> Sepia -> Cabin dim and persists across reload", async ({ page }) => {
+  test("cycles Light -> Sepia -> Cabin dim from the header and persists across reload", async ({
+    page,
+  }) => {
     const errors = watchForErrors(page);
     await gotoApp(page);
 
     const html = page.locator("html");
     const themeColor = page.locator('meta[name="theme-color"]');
-    // Scoped to the switcher: the boarding card's topic pills are toggle
-    // buttons too, so a page-wide `pressed` count would be ambiguous.
-    const themeGroup = page.getByRole("group", { name: "Reading theme" });
+    const cycler = page.getByTestId("theme-cycle");
 
-    // Default.
+    // Default: the cycler states the current theme and the next tap.
     await expect(html).toHaveAttribute("data-theme", "light");
+    await expect(cycler).toHaveAttribute("data-theme-state", "light");
+    await expect(cycler).toHaveAttribute(
+      "aria-label",
+      "Reading theme: Light. Switch to Sepia"
+    );
 
-    for (const theme of THEMES) {
-      const button = page.getByRole("button", { name: `${theme.label} theme` });
-
-      await button.click();
+    // One tap per theme: Light -> Sepia -> Cabin dim.
+    for (const theme of THEMES.slice(1)) {
+      await cycler.click();
 
       await expect(html).toHaveAttribute("data-theme", theme.id);
-      await expect(button).toHaveAttribute("aria-pressed", "true");
-
-      // Exactly one theme stays pressed at a time.
-      await expect(themeGroup.getByRole("button", { pressed: true })).toHaveCount(1);
+      await expect(cycler).toHaveAttribute("data-theme-state", theme.id);
+      await expect(cycler).toHaveAttribute("aria-label", new RegExp(`Reading theme: ${theme.label}`));
 
       // The browser chrome colour tracks the reading surface.
       await expect(themeColor).not.toHaveAttribute("content", "");
@@ -100,13 +106,28 @@ test.describe("reading theme", () => {
     await expect(html).toHaveAttribute("data-theme", "oled");
     await expect(html).toHaveCSS("color-scheme", "dark");
 
-    // Selection survives a full reload (localStorage, not just React state).
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(html).toHaveAttribute("data-theme", "oled");
-    await expect(page.getByRole("button", { name: "Cabin dim theme" })).toHaveAttribute(
+    // The ⚙ sheet keeps the full three-way selector in step with the cycler.
+    await page.getByTestId("open-settings").click();
+    const dialog = page.getByTestId("settings-modal");
+    await expect(dialog.getByRole("group", { name: "Reading theme" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Cabin dim theme" })).toHaveAttribute(
       "aria-pressed",
       "true"
     );
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+
+    // The cycle wraps back to Light, then continues to Cabin dim again.
+    await cycler.click();
+    await expect(html).toHaveAttribute("data-theme", "light");
+    await cycler.click();
+    await cycler.click();
+    await expect(html).toHaveAttribute("data-theme", "oled");
+
+    // Selection survives a full reload (localStorage, not just React state).
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(html).toHaveAttribute("data-theme", "oled");
+    await expect(page.getByTestId("theme-cycle")).toHaveAttribute("data-theme-state", "oled");
 
     expectNoErrors(errors);
   });
@@ -205,7 +226,7 @@ test.describe("offline persistence", () => {
     await context.setOffline(true);
     await expect(page.getByRole("status")).toContainText("Airplane mode");
 
-    await page.getByRole("button", { name: "Sepia theme" }).click();
+    await page.getByTestId("theme-cycle").click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "sepia");
 
     const changed = await waitForAnalyticsEvent(page, "theme_changed");

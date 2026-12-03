@@ -53,29 +53,29 @@ async function expectTouchTarget(locator: Locator, label: string): Promise<{ wid
 }
 
 test.describe("touch targets", () => {
-  test("the header theme switcher and the bottom tab bar are thumb-sized", async ({ page }) => {
+  test("the header theme cycler and the bottom tab bar are thumb-sized", async ({ page }) => {
     const errors = watchForErrors(page);
     await gotoApp(page);
 
-    const themeButtons = page.getByRole("group", { name: "Reading theme" }).getByRole("button");
-    await expect(themeButtons).toHaveCount(3);
-
+    // T18b: one cycler instead of a three-button strip. It must clear 44px and
+    // keep clear air from the ⚙ beside it, or a thumb hits the wrong control.
+    const cycler = page.getByTestId("theme-cycle");
     if (onMobile()) {
-      const boxes: { x: number; width: number }[] = [];
-      for (let index = 0; index < 3; index += 1) {
-        const button = themeButtons.nth(index);
-        const box = await expectTouchTarget(button, `theme button ${index + 1}`);
-        const origin = await button.boundingBox();
-        boxes.push({ x: (origin as { x: number }).x, width: box.width });
-      }
-      // Neighbouring theme buttons need 4px of air, or a thumb hits two lights.
-      for (let index = 1; index < boxes.length; index += 1) {
-        const gap = boxes[index].x - (boxes[index - 1].x + boxes[index - 1].width);
-        expect(gap, `gap between theme button ${index} and ${index + 1}`).toBeGreaterThanOrEqual(
-          4 - TOLERANCE
-        );
-      }
+      const box = await expectTouchTarget(cycler, "theme cycler");
+      const gear = await page.getByTestId("open-settings").boundingBox();
+      const origin = await cycler.boundingBox();
+      const gap = (gear as { x: number }).x - ((origin as { x: number }).x + box.width);
+      expect(gap, "gap between the theme cycler and ⚙").toBeGreaterThanOrEqual(4 - TOLERANCE);
     }
+
+    // One tap walks the whole cycle and wraps back to Light.
+    await expect(cycler).toHaveAttribute("data-theme-state", "light");
+    await cycler.click();
+    await expect(cycler).toHaveAttribute("data-theme-state", "sepia");
+    await cycler.click();
+    await expect(cycler).toHaveAttribute("data-theme-state", "oled");
+    await cycler.click();
+    await expect(cycler).toHaveAttribute("data-theme-state", "light");
 
     const tabs = primaryNav(page).getByRole("button");
     await expect(tabs).toHaveCount(3);

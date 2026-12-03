@@ -226,10 +226,7 @@ test.describe("zero-PII analytics receipts", () => {
     await expect(optOut).toHaveAttribute("aria-checked", "false");
 
     const before = ((await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? []).length;
-    await page
-      .getByRole("group", { name: "Reading theme" })
-      .getByRole("button", { name: "Sepia" })
-      .click();
+    await page.getByTestId("theme-cycle").click();
     await page.waitForTimeout(300);
     const after = ((await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? []).length;
     expect(after, "no events may be queued while opted out").toBe(before);
