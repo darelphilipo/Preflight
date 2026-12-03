@@ -218,8 +218,8 @@ export default function App() {
       </a>
 
       <header className="sticky top-0 z-30 border-b border-line bg-canvas/85 backdrop-blur-xl">
-        <div className="mx-auto flex w-full max-w-2xl items-center gap-3 px-5 pt-[calc(env(safe-area-inset-top,0px)+0.85rem)] pb-3 md:px-8">
-          <div className="flex min-w-0 items-center gap-2.5">
+        <div className="mx-auto flex w-full max-w-2xl items-center gap-3 px-5 pt-[calc(env(safe-area-inset-top,0px)+0.85rem)] pb-3 max-[380px]:gap-2 md:px-8">
+          <div className="flex min-w-0 items-center gap-2.5 max-[380px]:gap-2">
             <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-ink text-canvas">
               <PlaneTakeoff className="size-4 -rotate-12" strokeWidth={2} aria-hidden />
             </span>
@@ -227,7 +227,13 @@ export default function App() {
               <p className="font-serif text-[1.05rem] leading-none font-semibold tracking-tight">
                 Preflight
               </p>
-              <p className="mt-1 truncate text-[0.75rem] uppercase tracking-[0.2em] text-muted">
+              {/* Issue #23 — at 375px the 0.2em tracking pushed this line into
+                  the `truncate` ellipsis. Tighter tracking and gaps below 380px
+                  keep the full "Offline edition" subtitle on one line. */}
+              <p
+                data-testid="header-subtitle"
+                className="mt-1 truncate text-[0.75rem] uppercase tracking-[0.2em] text-muted max-[380px]:tracking-[0.1em]"
+              >
                 Offline edition
               </p>
             </div>
@@ -281,7 +287,7 @@ export default function App() {
         aria-label="Primary"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-canvas/90 backdrop-blur-xl"
       >
-        <div className="mx-auto flex w-full max-w-2xl items-stretch gap-1 px-3 pt-1.5 pb-[calc(env(safe-area-inset-bottom,0px)+0.4rem)]">
+        <div className="mx-auto flex w-full max-w-2xl items-stretch gap-1 px-3 pt-1.5 pb-[calc(env(safe-area-inset-bottom,0px)+0.4rem)] max-[380px]:px-2">
           {TABS.map(({ id, label, icon: Icon }) => {
             const isActive = activeTab === id;
             return (
@@ -290,14 +296,20 @@ export default function App() {
                 type="button"
                 onClick={() => selectTab(id)}
                 aria-current={isActive ? "page" : undefined}
-                className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-2 py-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-2 py-2 transition-colors max-[380px]:px-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   isActive
                     ? "bg-accent-solid/10 text-accent-solid"
                     : "text-muted hover:bg-surface-2 hover:text-ink"
                 }`}
               >
                 <Icon className="size-5" strokeWidth={isActive ? 2.3 : 1.9} aria-hidden />
-                <span className="text-[0.75rem] font-semibold uppercase tracking-[0.12em]">
+                {/* Issue #23 — `PRE-FLIGHT` used to break at its hyphen on a
+                    375px iPhone, leaving the active pill one line taller than
+                    its neighbours. Every label is now a single unbroken line. */}
+                <span
+                  data-testid={`nav-label-${id}`}
+                  className="text-[0.75rem] font-semibold uppercase tracking-[0.12em] whitespace-nowrap max-[380px]:tracking-[0.08em]"
+                >
                   {label}
                 </span>
               </button>

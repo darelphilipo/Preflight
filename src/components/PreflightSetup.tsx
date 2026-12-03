@@ -243,6 +243,12 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // armed until the edition is cleared, so a reload that merely finds an older
   // edition on the device shows the calm card, not a floating "Open Edition".
   const [dockArmed, setDockArmed] = useState(false);
+  // Issue #23: the ready dock is a fallback for a handoff that scrolled away —
+  // it must never float beneath the card's own "Open Edition →" button. The
+  // observer reports whether that button is on screen; `null` means "not
+  // measured yet", which keeps the duplicate CTA from flashing on first paint.
+  const primaryCtaRef = useRef<HTMLButtonElement | null>(null);
+  const [primaryCtaInView, setPrimaryCtaInView] = useState<boolean | null>(null);
 
   /**
    * T18c-b — re-read what is actually on the device.
@@ -531,7 +537,30 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   const showPacked = !isPacking && !dirty && packed !== null && catalogSettled;
   // T15b: while packing the dock is progress; once verified it is the handoff.
   // A choice change (dirty), a clear, or leaving for #edition retires it.
-  const showDock = dockArmed && (isPacking || showPacked);
+  // Issue #23: the ready dock only takes over once the card's own "Open
+  // Edition →" button has actually left the viewport, so a 375px phone never
+  // shows the same CTA twice.
+  const showDock = dockArmed && (isPacking || (showPacked && primaryCtaInView === false));
+
+  useEffect(() => {
+    if (!showPacked) {
+      setPrimaryCtaInView(null);
+      return;
+    }
+
+    const node = primaryCtaRef.current;
+    // Without IntersectionObserver there is no way to know the card CTA is
+    // hidden, so the dock stays away: the in-card handoff is always reachable.
+    if (!node || typeof IntersectionObserver === "undefined") return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => setPrimaryCtaInView(entry?.isIntersecting ?? false),
+      { threshold: 0 }
+    );
+    observer.observe(node);
+
+    return () => observer.disconnect();
+  }, [showPacked]);
 
   return (
     <section aria-labelledby="preflight-heading" className="space-y-3">
@@ -668,9 +697,12 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           <div className="mt-2.5">
             <p
               data-testid="packed-summary"
-              className="flex flex-wrap items-center gap-x-1.5 text-[0.8rem] font-medium leading-relaxed text-accent"
+              className="flex items-start gap-1.5 text-[0.8rem] font-medium leading-relaxed text-accent"
             >
-              <CheckCircle2 className="size-4 shrink-0" aria-hidden />
+              {/* Issue #23 — no `flex-wrap`: at 375px the checkmark was wrapping
+                  onto a line of its own above the status text. The icon now
+                  always sits beside the first line. */}
+              <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />
               <span>
                 Flight ready · {packed.articleCount}{" "}
                 {plural(packed.articleCount, "story", "stories")} ·{" "}
@@ -678,6 +710,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
               </span>
             </p>
             <button
+              ref={primaryCtaRef}
               type="button"
               data-testid="open-edition"
               onClick={handleOpenEdition}
