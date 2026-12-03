@@ -62,7 +62,7 @@ async function scrollToBottom(page: Page): Promise<number> {
 }
 
 test.describe("sticky pack dock", () => {
-  test("reports the pack in a fixed dock, flips to the handoff and opens the edition", async ({
+  test("reports the pack in a fixed dock, then yields to the card's own handoff", async ({
     page,
   }) => {
     const errors = watchForErrors(page);
@@ -71,9 +71,7 @@ test.describe("sticky pack dock", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    // Expand the technical disclosure: it makes the card tall enough that the
-    // primary action can leave the viewport, which is the case the dock exists
-    // for.
+    // Expand the technical disclosure so the card can really scroll.
     await expandMoreOptions(page);
 
     const dock = page.getByTestId("sticky-pack-dock");
@@ -110,28 +108,15 @@ test.describe("sticky pack dock", () => {
       "the dock must clear the bottom tab bar"
     ).toBeLessThanOrEqual(navBox!.y + 1);
 
-    // It flips in place once the edition is verified offline.
-    await expect(dock).toHaveAttribute("data-dock-state", "ready", { timeout: 20_000 });
-    const ready = page.getByTestId("dock-ready");
-    await expect(ready).toBeVisible();
-    await expect(ready).toContainText("3 stories offline");
+    // Issue #23 — once the edition is verified, the card's own handoff is on
+    // screen again, so the floating copy retires instead of duplicating it.
+    const cardCta = page.getByTestId("open-edition");
+    await expect(cardCta).toBeVisible({ timeout: 20_000 });
+    await expect(cardCta).toBeInViewport();
+    await expect(dock).toHaveCount(0);
 
-    const dockCta = page.getByTestId("dock-open-edition");
-    await expect(dockCta).toContainText("Open Edition");
-    await expect(dockCta).toBeInViewport();
-
-    // The handoff is a real thumb target, and it still sits above the nav.
-    const ctaBox = await dockCta.boundingBox();
-    expect(ctaBox).not.toBeNull();
-    expect(ctaBox!.height).toBeGreaterThanOrEqual(44);
-    expect(ctaBox!.y + ctaBox!.height).toBeLessThanOrEqual(navBox!.y + 1);
-
-    // The ready dock is a polite live region (the packing line is deliberately
-    // out of the accessibility tree — the card's own status narrates it).
-    await expect(ready).toHaveAttribute("aria-live", "polite");
-
-    // Tapping it opens the magazine from wherever the traveller had scrolled.
-    await dockCta.click();
+    // The in-card handoff still opens the magazine.
+    await cardCta.click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
     await expect(primaryNav(page).getByRole("button", { name: "Edition" })).toHaveAttribute(
       "aria-current",
@@ -144,35 +129,112 @@ test.describe("sticky pack dock", () => {
     expectNoErrors(errors);
   });
 
+  test("the ready dock takes over once the card handoff scrolls away (375x667)", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+
+    // The iPhone SE viewport is short enough for the card CTA to leave the
+    // screen; the 390x844 / 1280x800 passes above prove the no-duplicate case.
+    await page.setViewportSize({ width: 375, height: 667 });
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+    await expandMoreOptions(page);
+
+    const dock = page.getByTestId("sticky-pack-dock");
+    const nav = page.getByRole("navigation", { name: "Primary" });
+    const cardCta = page.getByTestId("open-edition");
+
+    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await expect(cardCta).toBeVisible({ timeout: 20_000 });
+    await expect(cardCta).toBeInViewport();
+
+    // The card already shows the handoff, so no duplicate floats over it.
+    await expect(dock).toHaveCount(0);
+
+    // Scrolling the card CTA away hands the job to the dock.
+    expect(await scrollToBottom(page), "the card must be tall enough to scroll").toBeGreaterThan(
+      0
+    );
+    await expect(dock).toBeVisible();
+    await expect(dock).toHaveAttribute("data-dock-state", "ready");
+    await expect(cardCta).not.toBeInViewport();
+
+    const ready = page.getByTestId("dock-ready");
+    await expect(ready).toBeVisible();
+    await expect(ready).toContainText("3 stories offline");
+    await expect(ready).toHaveAttribute("aria-live", "polite");
+
+    const dockCta = page.getByTestId("dock-open-edition");
+    await expect(dockCta).toContainText("Open Edition");
+    await expect(dockCta).toBeInViewport();
+
+    // The handoff is a real thumb target, and it still sits above the nav.
+    const ctaBox = await dockCta.boundingBox();
+    const navBox = await nav.boundingBox();
+    expect(ctaBox).not.toBeNull();
+    expect(navBox).not.toBeNull();
+    expect(ctaBox!.height).toBeGreaterThanOrEqual(44);
+    expect(ctaBox!.y + ctaBox!.height).toBeLessThanOrEqual(navBox!.y + 1);
+
+    // Coming back to the card retires the floating copy again.
+    await cardCta.scrollIntoViewIfNeeded();
+    await expect(cardCta).toBeInViewport();
+    await expect(dock).toHaveCount(0);
+
+    // Scrolled away once more, the dock's handoff opens the edition.
+    expect(await scrollToBottom(page)).toBeGreaterThan(0);
+    await expect(dockCta).toBeVisible();
+    await dockCta.click();
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
   test("retires itself when a choice changes, on Repack, and when the edition is cleared", async ({
     page,
   }) => {
     const errors = watchForErrors(page);
 
+    // A short phone viewport is where the ready dock can legitimately appear.
+    await page.setViewportSize({ width: 375, height: 667 });
     await mockCatalog(page);
     await gotoApp(page);
     await waitForBoardingCard(page);
+    await expandMoreOptions(page);
 
     const dock = page.getByTestId("sticky-pack-dock");
 
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("dock-ready")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
+
+    // Scroll the card's handoff out of view: the dock is the one on screen.
+    expect(await scrollToBottom(page)).toBeGreaterThan(0);
+    await expect(page.getByTestId("dock-ready")).toBeVisible();
 
     // A new topic choice invalidates the pack, so the handoff must not linger.
+    await page.getByTestId("topic-pill-science").scrollIntoViewIfNeeded();
     await page.getByTestId("topic-pill-science").click();
     await expect(page.getByTestId("topic-pill-science")).toHaveAttribute("aria-pressed", "false");
     await expect(dock).toHaveCount(0);
 
     // Packing again re-arms it, and Repack retires it once more.
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("dock-ready")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
+    expect(await scrollToBottom(page)).toBeGreaterThan(0);
+    await expect(page.getByTestId("dock-ready")).toBeVisible();
+    await page.getByTestId("repack").scrollIntoViewIfNeeded();
     await page.getByTestId("repack").click();
     await expect(dock).toHaveCount(0);
     await expect(page.getByTestId("open-edition")).toHaveCount(0);
 
     // Clearing the cached edition leaves nothing to open, so the dock stays away.
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("dock-ready")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
+    expect(await scrollToBottom(page)).toBeGreaterThan(0);
+    await expect(page.getByTestId("dock-ready")).toBeVisible();
     // T18c-b: the clear control lives in the ⚙ sheet's Storage section.
     await openSettingsSheet(page);
     await page.getByTestId("clear-edition").click();
