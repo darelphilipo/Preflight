@@ -58,7 +58,7 @@ import { requestSavedHighlights } from "../lib/savedNavigation";
 import { useTrailingScrollHint } from "../lib/scrollAffordance";
 import { useOverlayHistory } from "../lib/useOverlayHistory";
 import { useReaderHistory } from "../lib/useReaderHistory";
-import { useSearchHistory } from "../lib/useSearchHistory";
+import { usePhotosHistory, useSearchHistory } from "../lib/useSubviewHistory";
 
 /**
  * T4 — Mode 2: the in-flight magazine cover.
@@ -938,6 +938,16 @@ export default function EditionHome({
    * it into `searchOpen`, exactly like the reader's history contract.
    */
   useSearchHistory(searchOpen, openSearch, closeSearch);
+
+  /**
+   * Issue fix — the `Photos` chapter is a view inside the Edition, not a tab.
+   * Entering it (the pill or an interlude's **All N photos →**) pushes
+   * `#edition/photos`, so Browser/Android Back returns to `All stories` instead
+   * of leaving the Edition; the `All stories` pill consumes that entry.
+   */
+  const reopenPhotos = useCallback(() => setPhotosOpen(true), []);
+  const closePhotosFromHistory = useCallback(() => setPhotosOpen(false), []);
+  usePhotosHistory(photosOpen, reopenPhotos, closePhotosFromHistory);
 
   /**
    * Issue fix — Wind Down is an overlay too, so Android/browser Back must close

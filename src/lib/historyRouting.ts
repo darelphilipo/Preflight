@@ -6,6 +6,7 @@
  * own `#article/<id>` entry). This module gives each tab a real history entry:
  *
  *  - `#preflight`, `#edition` and `#saved` are the three tab hashes;
+ *    `#edition/search` and `#edition/photos` are sub-views stacked on Edition;
  *  - the active tab is mirrored into `history.state` (`preflightTab`) so an
  *    unrelated hash — a reader's `#article/<id>`, a stale share link — can never
  *    be mistaken for a tab;
@@ -126,9 +127,9 @@ export function syncTabEntry(tab: TabId): void {
  * The reader, the photo viewer, Wind Down, the highlight sheet and the Settings
  * sheet are all transient: the boot entry must not claim one is open, or the
  * next Back press would land on an entry that looks like an overlay and reopen
- * something the traveller never asked for. `preflightSearch` is deliberately
- * absent — the Edition search bar *is* restored on reload, which is why its key
- * has to survive.
+ * something the traveller never asked for. `preflightSearch` and
+ * `preflightPhotos` are deliberately absent — those Edition sub-views *are*
+ * restored on reload, which is why their keys have to survive.
  */
 const EPHEMERAL_OVERLAY_KEYS = [
   "preflightReader",
