@@ -48,19 +48,19 @@ async function captureProfile({ name, browserType, options }) {
 
   const snap = async (file, fullPage = false) => {
     await page.waitForTimeout(250);
-    await page.screenshot({ path: join(dir, file), fullPage });
+    await page.screenshot({ path: join(dir, file), fullPage, type: "jpeg", quality: 82 });
     console.log(`  saved ${name}/${file}`);
   };
 
   await page.goto(BASE_URL + "#preflight", { waitUntil: "networkidle" });
   await page.waitForTimeout(600);
-  await snap("01-preflight-unpacked.png", false);
+  await snap("01-preflight-unpacked.jpg", false);
 
   await safe("more-options", async () => {
     const more = page.getByRole("button", { name: /more options/i }).first();
     if (await more.isVisible()) {
       await more.click();
-      await snap("02-preflight-more-options.png", true);
+      await snap("02-preflight-more-options.jpg", true);
       await more.click();
     }
   });
@@ -69,14 +69,14 @@ async function captureProfile({ name, browserType, options }) {
     const packBtn = page.getByRole("button", { name: /pack for flight/i }).first();
     await packBtn.click();
     await page.getByRole("button", { name: /open edition/i }).first().waitFor({ timeout: 30000 });
-    await snap("03-preflight-packed.png", false);
+    await snap("03-preflight-packed.jpg", false);
   });
 
   await safe("open-edition", async () => {
     await page.getByRole("button", { name: /open edition/i }).first().click();
     await page.waitForTimeout(600);
-    await snap("04-edition-top.png", false);
-    await snap("05-edition-full.png", true);
+    await snap("04-edition-top.jpg", false);
+    await snap("05-edition-full.jpg", true);
   });
 
   await safe("photo-gallery", async () => {
@@ -89,12 +89,12 @@ async function captureProfile({ name, browserType, options }) {
       await heading.scrollIntoViewIfNeeded();
       await page.waitForTimeout(400);
     }
-    await snap("06-photo-gallery.png", false);
+    await snap("06-photo-gallery.jpg", false);
 
     const firstPhoto = page.locator("img").first();
     await firstPhoto.click();
     await page.waitForTimeout(400);
-    await snap("07-photo-lightbox.png", false);
+    await snap("07-photo-lightbox.jpg", false);
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
 
@@ -117,11 +117,11 @@ async function captureProfile({ name, browserType, options }) {
     }
 
     await setTheme(page, "light");
-    await snap("08-article-light.png", false);
+    await snap("08-article-light.jpg", false);
     await setTheme(page, "sepia");
-    await snap("09-article-sepia.png", false);
+    await snap("09-article-sepia.jpg", false);
     await setTheme(page, "oled");
-    await snap("10-article-oled.png", false);
+    await snap("10-article-oled.jpg", false);
     await setTheme(page, "light");
 
     await page.keyboard.press("Escape");
@@ -133,7 +133,7 @@ async function captureProfile({ name, browserType, options }) {
     await windDownBtn.scrollIntoViewIfNeeded();
     await windDownBtn.click();
     await page.waitForTimeout(600);
-    await snap("11-wind-down.png", false);
+    await snap("11-wind-down.jpg", false);
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
   });
@@ -142,7 +142,7 @@ async function captureProfile({ name, browserType, options }) {
     const settingsBtn = page.locator("header").getByRole("button", { name: /settings|about/i }).first();
     await settingsBtn.click();
     await page.waitForTimeout(400);
-    await snap("12-settings-modal.png", false);
+    await snap("12-settings-modal.jpg", false);
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
   });
@@ -150,7 +150,7 @@ async function captureProfile({ name, browserType, options }) {
   await safe("saved-tab", async () => {
     await page.getByRole("button", { name: /saved/i }).first().click();
     await page.waitForTimeout(500);
-    await snap("13-saved.png", true);
+    await snap("13-saved.jpg", true);
   });
 
   await browser.close();
