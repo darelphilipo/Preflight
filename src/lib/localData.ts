@@ -36,6 +36,38 @@ export interface ResetResult extends ClearResult {
   clearedKeys: string[];
 }
 
+/**
+ * T18c-b — the ⚙ sheet now owns both destructive actions.
+ *
+ * The boarding card reads the edition once on mount and the Saved tab caches
+ * its library view, so a clear or reset that happens in an overlay has to tell
+ * those screens to re-read the device. One tiny in-process bus keeps the sheet
+ * from needing to know which tabs exist (and which are mounted).
+ */
+export type StorageClearedScope = "edition" | "all";
+
+type StorageClearedListener = (scope: StorageClearedScope) => void;
+
+const storageClearedListeners = new Set<StorageClearedListener>();
+
+/** Subscribe to device wipes; returns the unsubscribe function. */
+export function subscribeStorageCleared(listener: StorageClearedListener): () => void {
+  storageClearedListeners.add(listener);
+  return () => {
+    storageClearedListeners.delete(listener);
+  };
+}
+
+function notifyStorageCleared(scope: StorageClearedScope): void {
+  for (const listener of storageClearedListeners) {
+    try {
+      listener(scope);
+    } catch {
+      // A screen that fails to refresh must not stop the others.
+    }
+  }
+}
+
 const CACHE_NAMES = [IMAGE_CACHE_NAME, CATALOG_CACHE_NAME] as const;
 
 /** Every key this app writes to `localStorage` starts with this prefix. */
@@ -165,6 +197,7 @@ export async function clearCachedEdition(): Promise<ClearResult> {
   }
 
   await deleteCaches();
+  notifyStorageCleared("edition");
 
   return { freedBytes, keptBookmarks };
 }
@@ -229,6 +262,7 @@ export async function resetAllLocalData(): Promise<ResetResult> {
 
   await deleteCaches();
   const clearedKeys = clearLocalStorageKeys();
+  notifyStorageCleared("all");
 
   return { freedBytes, keptBookmarks: 0, clearedKeys };
 }

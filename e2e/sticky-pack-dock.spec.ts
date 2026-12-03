@@ -3,8 +3,10 @@ import {
   CATALOG_INDEX,
   CATALOG_TOPICS,
   IMAGE_BYTES,
+  closeSettingsSheet,
   expandMoreOptions,
   mockCatalog,
+  openSettingsSheet,
   waitForBoardingCard,
 } from "./support/catalogFixture";
 import {
@@ -171,16 +173,13 @@ test.describe("sticky pack dock", () => {
     // Clearing the cached edition leaves nothing to open, so the dock stays away.
     await page.getByRole("button", { name: "Pack for flight" }).click();
     await expect(page.getByTestId("dock-ready")).toBeVisible({ timeout: 20_000 });
-    await expandMoreOptions(page);
-    // Centre the destructive control so the floating dock's own button cannot
-    // sit between the pointer and the tap it is aiming at.
-    await page
-      .getByTestId("clear-edition")
-      .evaluate((element) => element.scrollIntoView({ block: "center" }));
+    // T18c-b: the clear control lives in the ⚙ sheet's Storage section.
+    await openSettingsSheet(page);
     await page.getByTestId("clear-edition").click();
     await expect(page.getByTestId("clear-edition")).toHaveText("Confirm clear?");
     await page.getByTestId("clear-edition").click();
     await expect(page.getByTestId("clear-edition-status")).toContainText("Freed");
+    await closeSettingsSheet(page);
     await expect(dock).toHaveCount(0);
     await expect(page.getByTestId("open-edition")).toHaveCount(0);
 

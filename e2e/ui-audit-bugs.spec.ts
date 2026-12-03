@@ -3,8 +3,9 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import {
   CATALOG_INDEX,
-  expandMoreOptions,
+  closeSettingsSheet,
   mockCatalog,
+  openSettingsSheet,
   packAndOpenMagazine,
   waitForBoardingCard,
 } from "./support/catalogFixture";
@@ -55,7 +56,8 @@ async function packEdition(page: Page): Promise<void> {
 
 /** First tap arms the confirm; the second tap really clears. */
 async function confirmClear(page: Page): Promise<void> {
-  await expandMoreOptions(page);
+  // T18c-b: both destructive actions live in the ⚙ sheet's Storage section.
+  await openSettingsSheet(page);
   await page.getByTestId("clear-edition").click();
   await expect(page.getByTestId("clear-edition")).toHaveText("Confirm clear?");
   await page.getByTestId("clear-edition").click();
@@ -107,10 +109,13 @@ test.describe("live UI audit", () => {
 
     await confirmClear(page);
     await expect(page.getByTestId("clear-edition-status")).toBeVisible();
+    await closeSettingsSheet(page);
 
     // A new download starts: the old receipt no longer describes the device.
     await packEdition(page);
+    await openSettingsSheet(page);
     await expect(page.getByTestId("clear-edition-status")).toHaveCount(0);
+    await closeSettingsSheet(page);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
@@ -135,7 +140,7 @@ test.describe("live UI audit", () => {
     expect(shownSize, "the packed summary shows an offline size").toBeTruthy();
 
     // First tap only arms the confirm.
-    await expandMoreOptions(page);
+    await openSettingsSheet(page);
     await page.getByTestId("clear-edition").click();
     await expect(page.getByTestId("clear-edition")).toHaveText("Confirm clear?");
     expect(((await readTable(page, "editions")) ?? []).length).toBe(1);
@@ -146,10 +151,13 @@ test.describe("live UI audit", () => {
     expect(((await readTable(page, "editions")) ?? []).length).toBe(1);
 
     // Confirm for real.
-    await confirmClear(page);
+    await page.getByTestId("clear-edition").click();
+    await expect(page.getByTestId("clear-edition")).toHaveText("Confirm clear?");
+    await page.getByTestId("clear-edition").click();
     const status = await page.getByTestId("clear-edition-status").innerText();
     const freedSize = status.match(/Freed (\d+(?:\.\d+)?\s(?:KB|MB))/)?.[1];
     expect(freedSize).toBe(shownSize);
+    await closeSettingsSheet(page);
 
     const event = await waitForAnalyticsEvent(page, "cache_cleared");
     expect(Number(event.props.freedBytes)).toBe(totalBytes);
@@ -197,21 +205,18 @@ test.describe("live UI audit", () => {
     await packAndOpenMagazine(page);
 
     await primaryNav(page).getByRole("button", { name: "Saved" }).click();
-    await expect(page.getByTestId("reset-all")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Reading moments" })).toBeVisible();
 
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await expect(page.getByTestId("reset-all")).toBeInViewport();
 
     const navBox = await page.locator('nav[aria-label="Primary"]').boundingBox();
-    const lastSection = await page
-      .locator('section[aria-labelledby="device-heading"]')
-      .boundingBox();
+    const lastSection = await page.locator("#main section").last().boundingBox();
 
     expect(navBox).not.toBeNull();
     expect(lastSection).not.toBeNull();
     if (!navBox || !lastSection) throw new Error("missing layout boxes");
 
-    // At least 24 px of calm between the Reset card and the navigation bar.
+    // At least 24 px of calm between the last Saved section and the nav bar.
     expect(lastSection.y + lastSection.height).toBeLessThanOrEqual(navBox.y - 24);
 
     await expectNoHorizontalOverflow(page);

@@ -8,42 +8,9 @@
 
 ## In Progress
 
-_(none — **T18b-c** shipped this run; next up is **T18c**, the storage controls + colophon tip)_
+_(none — **T18c-b** shipped this run; next up is **T19**, the `Photos (N)` chapter pill)_
 
 ## Queue
-
-- [ ] **T18b — ⚙ Sheet Part 2: Compact Header + Privacy & Diagnostics Move (`src/App.tsx`, `src/components/SettingsModal.tsx`, `src/components/ThemeSwitcher.tsx`, `src/components/PreflightSetup.tsx`, `src/components/SavedLibrary.tsx`)**
-  - **Goal:** Umbrella for the header cycler (**T18b-a**) plus moving `Anonymous analytics` (**T18b-b**) and `Simulate offline` (**T18b-c**) into the shipped `⚙` sheet.
-  - **Scope:** 44x44px cycler + gear only in the header; the full 3-way selector lives in the sheet's Appearance section; keep the analytics explainer beside the toggle; `#preflight` keeps only Image-lite.
-  - **Acceptance:** the sheet asserts the cycler order and both moved controls on mobile and desktop; `CONTEXT.md` + `README.md` updated.
-
-- [ ] **T18c — ⚙ Sheet Part 3: Storage Controls + Colophon Tip (`src/components/SettingsModal.tsx`, `src/components/PreflightSetup.tsx`, `src/components/SavedLibrary.tsx`, `src/components/EditionHome.tsx`)**
-  - **Goal:** Move the `used / 45 MB` meter, two-tap `Clear cached edition` and two-tap `Reset all local data` into a Storage section of the sheet, and add one quiet End of Edition footer line when `VITE_SUPPORT_URL` is set.
-  - **Split:** **T18c-a** (colophon tip) shipped this run; **T18c-b** below covers the Storage move.
-  - **Gotcha:** the same "open the sheet first" rule applies to `boarding-card`, `cache-clearing`, `ui-audit-bugs`, `sticky-pack-dock`, `packer-hardening` and the contrast specs.
-  - **Acceptance:** the colophon support line queues to Read After Landing offline; build + targeted specs pass.
-
-- [ ] **T18c-b — ⚙ Sheet Storage Controls (`src/components/SettingsModal.tsx`, `src/components/PreflightSetup.tsx`, `src/components/SavedLibrary.tsx`, `src/lib/localData.ts`)**
-  - **Goal:** Move the `used / 45 MB` meter, two-tap `Clear cached edition` (from `#preflight`) and two-tap `Reset all local data` (from `#saved`) into a Storage section of the shipped ⚙ sheet.
-  - **Gotcha:** `PreflightSetup` reads the edition once on mount, so a clear from the sheet must refresh its packed/stored state (e.g. a storage revision prop or a shared event); update `cache-clearing`, `boarding-card`, `packer-hardening`, `sticky-pack-dock`, `ui-audit-bugs` and contrast specs to open the sheet first.
-  - **Acceptance:** both destructive actions still take two taps, the meter matches `clearCachedEdition()`, and mobile + desktop specs pass.
-
-- [ ] **T18 — Umbrella: Global Header `⚙` Settings & About Sheet + Consolidated Storage/Privacy Controls (`src/App.tsx`, `src/components/SettingsModal.tsx`, `src/components/PreflightSetup.tsx`, `src/components/SavedLibrary.tsx`, `src/components/EditionHome.tsx`)**
-  - **Remaining after T18a/T18b (shipped):** Storage (T18c-b); the header compaction, Privacy, Diagnostics and colophon tip are done.
-  - **Goal:** Give Preflight one clean, discoverable home for Appearance, Privacy, Storage, Offline Simulation, About, and optional Support—without adding a 4th bottom tab or cluttering `#preflight` and `#saved`.
-  - **Scope:**
-    1. **Compact Header (`src/App.tsx`):** Replace the 3-button theme strip in the top-right header with two `44x44px` (`min-h-11 min-w-11`, `aria-label`) icon buttons: a **1-tap Theme Cycler** (`Light → Sepia → Cabin Dim`) and a **Settings & About (`⚙`)** trigger.
-    2. **Settings & About Sheet (`src/components/SettingsModal.tsx`):** Accessible `role="dialog"` + `aria-modal="true"` sheet wired to `useOverlayHistory` (Escape + Browser Back close it cleanly) consolidating:
-       - **Appearance:** Full 3-way Light / Sepia / Cabin Dim selector.
-       - **Privacy:** `Anonymous analytics` toggle + plain-language explainer (moved from `#saved`).
-       - **Storage:** `used / 45 MB` meter + two-tap `Clear cached edition` (moved from `#preflight`) + two-tap `Reset all local data` (moved from `#saved`).
-       - **Diagnostics:** `Simulate offline` toggle (moved from `#preflight`).
-       - **About & Support:** Concise 2-line mission ("100% free, ad-free, browser-only offline magazine for flights") + optional Support link driven by `import.meta.env.VITE_SUPPORT_URL` (hidden when unset; queues to **Read After Landing** if tapped offline).
-    3. **Keep `#preflight` & `#saved` Focused:**
-       - `#preflight`: Keep only the quiet `Image-lite` toggle (remove storage meter, `Clear cached edition`, and `Simulate offline` now that they live in `⚙`).
-       - `#saved`: Keep Bookmarks, Kept Passages, Read After Landing, Reading Moments, iOS install tip, and **Markdown Export (`Export file` / `Copy`)**.
-    4. **End of Edition Colophon Tip (`src/components/EditionHome.tsx`):** When `VITE_SUPPORT_URL` is set, show one quiet footer line (*"Enjoyed the flight? Buy me an airport coffee ↗"*) that queues to Read After Landing if tapped offline.
-  - **Acceptance:** Update affected E2E selectors (header theme cycler, opening `⚙` for storage/reset/analytics/offline-simulation) and add a targeted Playwright spec on `mobile` (`390x844`) and `desktop` (`1280x800`) verifying the header buttons (≥44px), Settings modal open/Escape/Browser Back, consolidated storage/privacy controls, and optional `VITE_SUPPORT_URL` online/offline behavior; `npm run build` + targeted Playwright specs pass; `CONTEXT.md` + `README.md` updated.
 
 - [ ] **T19 — Magazine Pacing: `Photos (N)` Chapter Pill & Interleaved Visual Interludes (`src/components/EditionHome.tsx`, `src/components/PhotoGallery.tsx`)**
   - **Goal:** Make packed photography, memes, and comics immediately discoverable on long 6h+ editions instead of burying them at the bottom after 40+ story cards.
@@ -67,6 +34,10 @@ _(none — **T18b-c** shipped this run; next up is **T18c**, the storage control
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **T18c-b — Storage moves into the ⚙ sheet:** meter + two-tap Clear/Reset live in one Storage section, and a `subscribeStorageCleared()` bus refreshes the card and Saved tab behind it.
+
+- [x] **T18 — ⚙ Settings & About umbrella:** Appearance, Privacy, Storage, Diagnostics, About and the optional coffee link now live in one header sheet.
 
 - [x] **T18c-a — End of Edition coffee line:** one quiet footer link (shared `useSupportLink` hook) queues to Read After Landing offline and hides when `VITE_SUPPORT_URL` is unset.
 

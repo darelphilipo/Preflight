@@ -9,7 +9,6 @@ import {
   Loader2,
   PlaneTakeoff,
   ShieldCheck,
-  Trash2,
   WifiOff,
 } from "lucide-react";
 import {
@@ -21,9 +20,8 @@ import {
 } from "../db/preflightDb";
 import { trackEvent } from "../lib/analytics";
 import { formatBytes } from "../lib/format";
-import { clearCachedEdition } from "../lib/localData";
+import { subscribeStorageCleared } from "../lib/localData";
 import {
-  MAX_PACK_BYTES,
   estimatePack,
   fetchCatalogIndex,
   packEdition,
@@ -228,18 +226,11 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // primary action reads "Open Edition →" or "Pack for flight".
   const [packed, setPacked] = useState<PackedEdition | null>(null);
   const [dirty, setDirty] = useState(false);
-  const [storedBytes, setStoredBytes] = useState(0);
   // Issue fix: the card used to paint `1h` / **Pack for flight** from its
   // defaults for a frame before Dexie answered, even when a saved 3h choice and
   // a packed edition were already on the device. Nothing that depends on stored
   // state renders until both reads settle.
   const [hydrated, setHydrated] = useState(false);
-  const [clearing, setClearing] = useState(false);
-  const [clearMessage, setClearMessage] = useState<string | null>(null);
-  // Clearing a packed edition is destructive, so it takes a second tap. The
-  // timer disarms the confirm if the traveller walks away mid-thought.
-  const [confirmingClear, setConfirmingClear] = useState(false);
-  const clearConfirmTimer = useRef<number | null>(null);
   // T15a-b: the card keeps the one path (Topics → Flight length → Pack) and
   // parks everything technical behind a single disclosure. It is deliberately
   // session-only: a reload should show the calm card again, not a settings wall.
@@ -252,6 +243,32 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // armed until the edition is cleared, so a reload that merely finds an older
   // edition on the device shows the calm card, not a floating "Open Edition".
   const [dockArmed, setDockArmed] = useState(false);
+
+  /**
+   * T18c-b — re-read what is actually on the device.
+   *
+   * Called once on mount and again whenever the ⚙ sheet clears or resets the
+   * device, so the primary action never offers an edition that has just left.
+   */
+  const refreshStoredEdition = useCallback(async () => {
+    try {
+      const edition = await db.editions.orderBy("packedAt").last();
+
+      // A returning traveller who never changes a choice gets "Open Edition →"
+      // straight away instead of being asked to pack the same flight again.
+      if (edition && (edition.status === "ready" || edition.status === "partial")) {
+        setPacked({
+          articleCount: edition.articleCount,
+          totalBytes: edition.totalBytes,
+          status: edition.status,
+        });
+      } else {
+        setPacked(null);
+      }
+    } catch {
+      // A missing database simply means there is nothing to open.
+    }
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -290,32 +307,31 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       .finally(settle);
 
     // The meter must reflect the edition already on the device before any pack.
-    db.editions
-      .orderBy("packedAt")
-      .last()
-      .then((edition) => {
-        if (cancelled) return;
-        setStoredBytes(edition?.totalBytes ?? 0);
-
-        // A returning traveller who never changes a choice gets "Open Edition →"
-        // straight away instead of being asked to pack the same flight again.
-        if (edition && (edition.status === "ready" || edition.status === "partial")) {
-          setPacked({
-            articleCount: edition.articleCount,
-            totalBytes: edition.totalBytes,
-            status: edition.status,
-          });
-        }
-      })
-      .catch(() => {
-        // A missing database just means the meter starts at zero.
-      })
-      .finally(settle);
+    void refreshStoredEdition().finally(settle);
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [refreshStoredEdition]);
+
+  /**
+   * T18c-b: clearing or resetting now happens in the ⚙ sheet, which leaves this
+   * card mounted behind it. Follow the device rather than the state read at
+   * mount, or the card would keep offering an edition that no longer exists.
+   */
+  useEffect(
+    () =>
+      subscribeStorageCleared(() => {
+        setResult(null);
+        setProgress(null);
+        setState("idle");
+        setDirty(false);
+        setDockArmed(false);
+        setMessage("Ready when you are.");
+        void refreshStoredEdition();
+      }),
+    [refreshStoredEdition]
+  );
 
   const handleTopicToggle = useCallback(
     (topicId: string) => {
@@ -379,65 +395,6 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     });
   }, [showAllTopics, catalog]);
 
-  // A confirm prompt must never outlive the card; cleanup also keeps a
-  // navigation from firing a setState on an unmounted component.
-  useEffect(() => {
-    return () => {
-      if (clearConfirmTimer.current) window.clearTimeout(clearConfirmTimer.current);
-    };
-  }, []);
-
-  const disarmClearEdition = useCallback(() => {
-    if (clearConfirmTimer.current) window.clearTimeout(clearConfirmTimer.current);
-    clearConfirmTimer.current = null;
-    setConfirmingClear(false);
-  }, []);
-
-  const armClearEdition = useCallback(() => {
-    setConfirmingClear(true);
-    if (clearConfirmTimer.current) window.clearTimeout(clearConfirmTimer.current);
-    clearConfirmTimer.current = window.setTimeout(() => setConfirmingClear(false), 5_000);
-  }, []);
-
-  const handleClearEdition = useCallback(async () => {
-    if (clearing) return;
-    disarmClearEdition();
-    setClearing(true);
-
-    try {
-      const { freedBytes, keptBookmarks } = await clearCachedEdition();
-
-      setStoredBytes(0);
-      setResult(null);
-      setPacked(null);
-      setDirty(false);
-      setProgress(null);
-      setState("idle");
-      // T15b: nothing is on the device any more, so the dock has nothing to offer.
-      setDockArmed(false);
-      setMessage("Ready when you are.");
-      setClearMessage(
-        freedBytes > 0
-          ? `Freed ${formatBytes(freedBytes)} — ${
-              keptBookmarks > 0
-                ? `${keptBookmarks} ${plural(keptBookmarks, "bookmark", "bookmarks")} and your saved links kept.`
-                : "your saved links are untouched."
-            }`
-          : "Nothing cached to clear."
-      );
-
-      void trackEvent("cache_cleared", {
-        scope: "edition",
-        freedBytes,
-        keptBookmarks,
-      });
-    } catch {
-      setClearMessage("Could not clear the cached edition on this device.");
-    } finally {
-      setClearing(false);
-    }
-  }, [clearing, disarmClearEdition]);
-
   const handlePack = useCallback(async () => {
     if (state === "packing" || selectedTopics.length === 0) return;
     if (!isOnline) {
@@ -451,10 +408,6 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     // T15b: a pack the traveller started on this screen earns the sticky dock,
     // so the finished handoff is reachable from wherever they scrolled to.
     setDockArmed(true);
-    // Any "Freed …" receipt belongs to the last clear, not this pack. Remove it
-    // the moment a new download starts so two status lines never compete.
-    setClearMessage(null);
-    disarmClearEdition();
     setMessage("Preparing your edition…");
 
     try {
@@ -470,7 +423,6 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       });
 
       setResult(outcome);
-      setStoredBytes(outcome.totalBytes);
 
       // T5e: a readable edition flips the primary CTA in place. A failed pack
       // keeps "Pack for flight" so the traveller can simply try again.
@@ -501,7 +453,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       setState("error");
       setMessage(error instanceof Error ? error.message : "Could not pack this edition.");
     }
-  }, [state, selectedTopics, flightMinutes, imageMode, isOnline, disarmClearEdition]);
+  }, [state, selectedTopics, flightMinutes, imageMode, isOnline]);
 
   /**
    * T5d — the pre-pack estimate.
@@ -570,8 +522,6 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   const hiddenTopicCount = topics.length - visibleTopics.length;
 
   const isPacking = state === "packing";
-  const usedBytes = progress?.totalBytes || result?.totalBytes || storedBytes;
-  const storagePercent = Math.min(100, Math.round((usedBytes / MAX_PACK_BYTES) * 100));
   const missingImages = result ? result.totalImages - result.verifiedImageCount : 0;
   // A choice change (or Repack) retires the CTA until the next verified pack.
   // Wait until the catalog read has settled too: otherwise a returning traveller
@@ -842,10 +792,9 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         {/*
           T15a-b — one disclosure, below the primary action.
           The traveller's path stays Topics → Flight length → Pack for flight;
-          Image-lite and the storage meter (with its clear control) are
-          maintenance, not configuration, so they wait here until asked for.
-          T18b-c: the offline simulator now lives in the ⚙ sheet's Diagnostics
-          section, so the boarding card keeps only the packing controls.
+          Image-lite is maintenance, not configuration, so it waits here until
+          asked for. T18c-b: the storage meter and its clear control moved into
+          the ⚙ sheet's Storage section, so `#preflight` stays a packing card.
         */}
         <div className="mt-3 border-t border-line pt-2">
           <button
@@ -856,7 +805,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
             onClick={() => setShowOptions((open) => !open)}
             className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-1 text-left text-[0.82rem] font-semibold text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
-            <span>More options &amp; storage</span>
+            <span>More options</span>
             <ChevronDown
               aria-hidden
               className={`size-4 shrink-0 transition-transform ${showOptions ? "rotate-180" : ""}`}
@@ -878,88 +827,6 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                 className="rounded-2xl border border-line bg-surface-2/60"
                 onChange={handleImageMode}
               />
-
-              <div
-                className="rounded-2xl border border-line bg-surface-2 px-3 py-3 pb-2"
-                data-testid="storage-meter"
-              >
-                <div className="flex items-baseline justify-between gap-3">
-                  <p className="flex items-center gap-1.5 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
-                    <HardDrive className="size-3.5" aria-hidden />
-                    Offline storage
-                  </p>
-                  <p className="text-[0.75rem] font-medium tabular-nums text-muted">
-                    {formatBytes(usedBytes)} of {formatBytes(MAX_PACK_BYTES)}
-                  </p>
-                </div>
-                <div
-                  className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-2"
-                  aria-hidden
-                >
-                  <div
-                    className="h-full rounded-full bg-ink/60 transition-[width] duration-300"
-                    style={{ width: `${storagePercent}%` }}
-                  />
-                </div>
-
-                <div className="mt-3 flex items-center justify-between gap-3">
-                  <p className="text-[0.75rem] leading-relaxed text-muted">
-                    Bookmarked stories stay on the device when you clear the edition.
-                  </p>
-                  {confirmingClear ? (
-                    <span className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        data-testid="clear-edition"
-                        onClick={() => void handleClearEdition()}
-                        disabled={clearing || isPacking}
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-accent bg-accent px-3 py-2 text-[0.75rem] font-semibold text-accent-ink transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-                      >
-                        {clearing ? (
-                          <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                        ) : (
-                          <Trash2 className="size-3.5" aria-hidden />
-                        )}
-                        {clearing ? "Clearing…" : "Confirm clear?"}
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="clear-edition-cancel"
-                        onClick={disarmClearEdition}
-                        className="inline-flex min-h-11 items-center rounded-full px-3 py-2 text-[0.75rem] font-semibold text-muted underline decoration-line underline-offset-4 transition-colors hover:text-ink"
-                      >
-                        Cancel
-                      </button>
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      data-testid="clear-edition"
-                      onClick={armClearEdition}
-                      disabled={clearing || isPacking}
-                      className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-2 text-[0.75rem] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      {clearing ? (
-                        <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                      ) : (
-                        <Trash2 className="size-3.5" aria-hidden />
-                      )}
-                      {clearing ? "Clearing…" : "Clear cached edition"}
-                    </button>
-                  )}
-                </div>
-
-                {clearMessage && (
-                  <p
-                    role="status"
-                    aria-live="polite"
-                    data-testid="clear-edition-status"
-                    className="mt-2 text-[0.78rem] leading-relaxed text-accent"
-                  >
-                    {clearMessage}
-                  </p>
-                )}
-              </div>
 
               <div className="rounded-2xl border border-line bg-surface-2/40 p-4">
                 <h3 className="font-serif text-base font-semibold">How packing works</h3>

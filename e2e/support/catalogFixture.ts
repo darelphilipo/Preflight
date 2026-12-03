@@ -188,13 +188,13 @@ export async function waitForBoardingCard(page: Page): Promise<void> {
  * `tech story 1` is always the cover and the list always has two cards.
  */
 /**
- * T15a-b — open the boarding card's **More options & storage** disclosure.
+ * T15a-b — open the boarding card's **More options** disclosure.
  *
- * Image-lite and the storage meter (and its clear control) live behind one
- * collapsed region below the primary action, so any spec that touches them has
- * to ask for it first. Idempotent: calling it when the region is already open is
- * a no-op. (T18b-c moved the offline simulator into the ⚙ sheet — use
- * `toggleSimulatedOffline()` for that.)
+ * Image-lite and the packing explainer live behind one collapsed region below
+ * the primary action, so any spec that touches them has to ask for it first.
+ * Idempotent: calling it when the region is already open is a no-op. (T18b-c
+ * moved the offline simulator into the ⚙ sheet — use `toggleSimulatedOffline()`;
+ * T18c-b moved the storage meter and both destructive actions there too.)
  */
 export async function expandMoreOptions(page: Page): Promise<void> {
   const toggle = page.getByTestId("more-options-toggle");

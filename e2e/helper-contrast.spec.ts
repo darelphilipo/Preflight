@@ -14,9 +14,10 @@ import {
 } from "./support/harness";
 import {
   GALLERY_ENTRIES,
-  expandMoreOptions,
+  closeSettingsSheet,
   mockCatalog,
   mockGalleryCatalog,
+  openSettingsSheet,
   packAndOpenMagazine,
   waitForBoardingCard,
 } from "./support/catalogFixture";
@@ -114,7 +115,13 @@ function expectLegible(samples: Sample[], themeLabel: string) {
 
 async function applyTheme(page: Page, theme: (typeof THEMES)[number]) {
   for (let i = 0; i < 3 && (await page.locator("html").getAttribute("data-theme")) !== theme.id; i++) {
-      await page.locator("header").getByRole("button", { name: /theme/i }).click();
+      // T18c-b: when the ⚙ sheet is open it covers the header, so use its own
+      // three-way selector instead of the cycler behind the backdrop.
+      if (await page.getByTestId("settings-modal").count()) {
+        await page.getByRole("button", { name: `${theme.label} theme`, exact: true }).click();
+      } else {
+        await page.locator("header").getByRole("button", { name: /theme/i }).click();
+      }
     }
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme.id);
 
@@ -154,8 +161,9 @@ test.describe("T14b-b helper text contrast", () => {
 
     // The densest screen of quiet type: the storage receipt, the live status
     // line, the catalog summary and every uppercase eyebrow (Topics, Flight
-    // length). T15a-b: the storage receipt is behind the disclosure now.
-    await expandMoreOptions(page);
+    // length). T18c-b: the storage receipt lives in the ⚙ sheet, which can sit
+    // open over the card without changing its computed styles.
+    await openSettingsSheet(page);
 
     const BOARDING_LABELS = [
       '[data-testid="storage-meter"] p',
@@ -176,6 +184,8 @@ test.describe("T14b-b helper text contrast", () => {
 
       await expectNoHorizontalOverflow(page);
     }
+
+    await closeSettingsSheet(page);
 
     // Pack once, then grade the edition's quiet rows: the summary line, the
     // chapter count badges (previously muted at 70% opacity), the Length

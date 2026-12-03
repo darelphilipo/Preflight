@@ -198,6 +198,47 @@ test.describe("settings & about sheet", () => {
     expectNoErrors(errors);
   });
 
+  test("the Storage section owns the meter and both destructive actions", async ({ page }) => {
+    const errors = watchForErrors(page);
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    const dialog = await openSettings(page);
+    await expect(dialog.getByRole("heading", { name: "Storage" })).toBeVisible();
+    await expect(dialog.getByTestId("storage-meter")).toContainText("of 45 MB");
+
+    // Both destructive actions take two taps: the first only arms the confirm.
+    const reset = dialog.getByTestId("reset-all");
+    await reset.click();
+    await expect(reset).toHaveText("Confirm reset?");
+    await dialog.getByTestId("reset-all-cancel").click();
+    await expect(reset).toHaveText("Reset all local data");
+
+    const clear = dialog.getByTestId("clear-edition");
+    await clear.click();
+    await expect(clear).toHaveText("Confirm clear?");
+    await dialog.getByTestId("clear-edition-cancel").click();
+    await expect(clear).toHaveText("Clear cached edition");
+
+    // With nothing packed, clearing is honest rather than pretending to free.
+    await clear.click();
+    await expect(clear).toHaveText("Confirm clear?");
+    await clear.click();
+    await expect(dialog.getByTestId("clear-edition-status")).toContainText(
+      "Nothing cached to clear."
+    );
+
+    // The boarding card behind the sheet keeps only Image-lite (T18c-b).
+    await page.getByTestId("settings-close").click();
+    await expandMoreOptions(page);
+    await expect(page.getByTestId("storage-meter")).toHaveCount(0);
+    await expect(page.getByTestId("clear-edition")).toHaveCount(0);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
   test("hides the support link when no support URL is configured", async ({ page }) => {
     const errors = watchForErrors(page);
     await gotoApp(page);

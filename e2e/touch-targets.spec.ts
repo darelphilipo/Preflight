@@ -165,12 +165,13 @@ test.describe("touch targets", () => {
       await expectTouchTarget(page.getByTestId("unbookmark-tech-1"), "unbookmark");
       await expectTouchTarget(page.getByTestId("export-markdown"), "Export file");
       await expectTouchTarget(page.getByTestId("copy-markdown"), "Copy");
-      await expectTouchTarget(page.getByTestId("reset-all"), "Reset all local data");
 
-      // T18b-b: the analytics switch now lives in the ⚙ sheet.
+      // T18b-b / T18c-b: the analytics switch and both destructive storage
+      // actions now live in the ⚙ sheet.
       await page.getByTestId("open-settings").click();
       await expect(page.getByTestId("settings-modal")).toBeVisible();
       await expectTouchTarget(page.getByTestId("analytics-optout"), "analytics switch");
+      await expectTouchTarget(page.getByTestId("reset-all"), "Reset all local data");
     }
 
     await expectNoHorizontalOverflow(page);
@@ -233,8 +234,9 @@ test.describe("touch targets", () => {
     await waitForBoardingCard(page);
 
     if (onMobile()) {
-      // The quiet storage escape hatch, and the confirm/cancel pair it arms.
-      await expandMoreOptions(page);
+      // The quiet storage escape hatch, and the confirm/cancel pair it arms,
+      // now live in the ⚙ sheet (T18c-b).
+      await openSettingsSheet(page);
       await expectTouchTarget(page.getByTestId("clear-edition"), "Clear cached edition");
       await page.getByTestId("clear-edition").click();
       await expect(page.getByTestId("clear-edition-cancel")).toBeVisible();
@@ -242,6 +244,7 @@ test.describe("touch targets", () => {
       await expectTouchTarget(page.getByTestId("clear-edition-cancel"), "clear Cancel");
       await page.getByTestId("clear-edition-cancel").click();
       await expect(page.getByTestId("clear-edition-cancel")).toHaveCount(0);
+      await closeSettingsSheet(page);
     }
 
     await packAndOpenMagazine(page);

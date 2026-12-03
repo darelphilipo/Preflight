@@ -4,9 +4,10 @@ import { expect, test, type Page } from "@playwright/test";
 import { stripExcerptChrome } from "../scripts/feed-cleanup.mjs";
 import { ENABLE_PUZZLES } from "../src/lib/features";
 import {
-  expandMoreOptions,
+  closeSettingsSheet,
   mockCatalog,
   mockDuplicateCatalog,
+  openSettingsSheet,
   packAndOpenMagazine,
   waitForBoardingCard,
 } from "./support/catalogFixture";
@@ -237,7 +238,8 @@ test.describe("live regression fixes", () => {
     await expectNoHorizontalOverflow(page);
   });
 
-  test("keeps Clear cached edition clear of the bottom navigation", async ({ page }) => {
+  test("keeps the Storage controls reachable on a phone", async ({ page }) => {
+    const errors = watchForErrors(page);
     await mockCatalog(page);
     await gotoApp(page);
     await waitForBoardingCard(page);
@@ -247,24 +249,22 @@ test.describe("live regression fixes", () => {
       timeout: 20_000,
     });
 
-    // The progress card has collapsed by now; the clearance is structural.
-    // T15a-b: the meter and its clear control live behind the disclosure, so
-    // open it and prove the whole expanded region clears the fixed bottom nav.
-    await expandMoreOptions(page);
-    await scrollToBottom(page);
+    // T18c-b: the meter and both destructive actions moved into the ⚙ sheet.
+    // The sheet is capped at 88dvh and scrolls, so the last control must still
+    // be reachable without the fixed tab bar stealing the tap.
+    await openSettingsSheet(page);
+    await expect(page.getByTestId("storage-meter")).toBeVisible();
 
-    const gap = await page.evaluate(() => {
-      const region = document.querySelector('[data-testid="more-options-region"]');
-      const nav = document.querySelector('nav[aria-label="Primary"]');
-      if (!region || !nav) return null;
-      return {
-        clearance: nav.getBoundingClientRect().top - region.getBoundingClientRect().bottom,
-        height: region.getBoundingClientRect().height,
-      };
-    });
+    const reset = page.getByTestId("reset-all");
+    await reset.scrollIntoViewIfNeeded();
+    await expect(reset).toBeInViewport();
 
-    expect(gap).not.toBeNull();
-    expect(gap!.height).toBeGreaterThan(0);
-    expect(gap!.clearance).toBeGreaterThanOrEqual(16);
+    const dialog = await page.getByTestId("settings-modal").boundingBox();
+    expect(dialog).not.toBeNull();
+    expect(dialog!.y + dialog!.height).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
+
+    await closeSettingsSheet(page);
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
   });
 });

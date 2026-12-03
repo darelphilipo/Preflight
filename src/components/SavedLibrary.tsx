@@ -12,13 +12,11 @@ import ArticleReader, { type StoryPatch } from "./ArticleReader";
 import IosInstallTip from "./IosInstallTip";
 import type { EditionStory } from "../lib/edition";
 import { trackEvent } from "../lib/analytics";
-import { formatBytes } from "../lib/format";
-import { resetAllLocalData } from "../lib/localData";
+import { subscribeStorageCleared } from "../lib/localData";
 import { emptyInsights } from "../lib/readingInsights";
 import { consumeSavedHighlightsRequest } from "../lib/savedNavigation";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { useReaderHistory } from "../lib/useReaderHistory";
-import { useTheme } from "../lib/useTheme";
 import {
   buildSavedMarkdown,
   clearQueuedLinks,
@@ -84,17 +82,13 @@ export default function SavedLibrary() {
   const [reloadKey, setReloadKey] = useState(0);
   // "Clear all" is destructive and un-undoable, so it takes a second tap.
   const [confirmingClear, setConfirmingClear] = useState(false);
-  const [confirmingReset, setConfirmingReset] = useState(false);
-  const [resetMessage, setResetMessage] = useState<string | null>(null);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [passageMessage, setPassageMessage] = useState<string | null>(null);
   // A saved link tapped in the air must answer instead of looking dead.
   const [linkMessage, setLinkMessage] = useState<string | null>(null);
   const isOnline = useOnlineStatus();
-  const { setTheme } = useTheme();
   const openedTracked = useRef(false);
   const confirmTimer = useRef<number | null>(null);
-  const resetTimer = useRef<number | null>(null);
   // A transient "Copied…" receipt should not sit there for the rest of the visit.
   const exportTimer = useRef<number | null>(null);
   // The button that opened the reader, so focus can come home on close.
@@ -135,7 +129,6 @@ export default function SavedLibrary() {
   useEffect(() => {
     return () => {
       if (confirmTimer.current) window.clearTimeout(confirmTimer.current);
-      if (resetTimer.current) window.clearTimeout(resetTimer.current);
       if (exportTimer.current) window.clearTimeout(exportTimer.current);
     };
   }, []);
@@ -170,45 +163,19 @@ export default function SavedLibrary() {
     confirmTimer.current = window.setTimeout(() => setConfirmingClear(false), 5_000);
   }, []);
 
-  const disarmReset = useCallback(() => {
-    if (resetTimer.current) window.clearTimeout(resetTimer.current);
-    resetTimer.current = null;
-    setConfirmingReset(false);
-  }, []);
-
-  const armReset = useCallback(() => {
-    setConfirmingReset(true);
-    if (resetTimer.current) window.clearTimeout(resetTimer.current);
-    resetTimer.current = window.setTimeout(() => setConfirmingReset(false), 5_000);
-  }, []);
-
   /**
-   * Erase the device. Two taps, because it is the one action that also removes
-   * bookmarks, highlights and the Read After Landing queue.
-   *
-   * The reset also drops the saved preferences and the app's `localStorage`
-   * keys, so the screen has to follow it immediately: the theme returns to
-   * Light in place, or the receipt would describe a device state the traveller
-   * can still see was not reset.
+   * T18c-b — the destructive reset moved into the ⚙ sheet, but this tab stays
+   * mounted behind it, so follow the device instead of a cached library view.
    */
-  const resetAll = useCallback(async () => {
-    disarmReset();
-    setReading(null);
-    setLinkMessage(null);
-
-    const { freedBytes } = await resetAllLocalData();
-
-    setTheme("light");
-    await refresh();
-    setResetMessage(
-      freedBytes > 0
-        ? `Erased ${formatBytes(freedBytes)} from this device. The edition, bookmarks, passages, saved links and settings are gone.`
-        : "Nothing was stored on this device to erase."
-    );
-
-    // Emitted after the wipe so the event itself is not deleted with the queue.
-    void trackEvent("cache_cleared", { scope: "all", freedBytes, keptBookmarks: 0 });
-  }, [disarmReset, refresh, setTheme]);
+  useEffect(
+    () =>
+      subscribeStorageCleared(() => {
+        setReading(null);
+        setLinkMessage(null);
+        void refresh();
+      }),
+    [refresh]
+  );
 
   const openSavedStory = useCallback((story: EditionStory) => {
     const active = document.activeElement;
@@ -867,66 +834,7 @@ export default function SavedLibrary() {
             </div>
           </section>
 
-          {/* Privacy lives in the ⚙ sheet (T18b-b) ----------------------- */}
-
-          {/* Device storage ------------------------------------------------ */}
-          <section aria-labelledby="device-heading" className="space-y-2">
-            <h2
-              id="device-heading"
-              className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-muted"
-            >
-              Device storage
-            </h2>
-            <div className="rounded-card border border-line bg-surface p-4">
-              <p className="text-sm font-semibold">Reset all local data</p>
-              <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
-                Erase the packed edition, bookmarks, highlights, saved links and reading moments
-                from this device. Your theme and settings stay as they are.
-              </p>
-
-              {confirmingReset ? (
-                <div className="mt-3 flex items-center gap-3">
-                  <button
-                    type="button"
-                    data-testid="reset-all"
-                    onClick={() => void resetAll()}
-                    className="inline-flex min-h-11 items-center rounded-full border border-accent bg-accent px-4 text-[0.78rem] font-semibold text-accent-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                  >
-                    Confirm reset?
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="reset-all-cancel"
-                    onClick={disarmReset}
-                    className="inline-flex min-h-11 items-center text-[0.78rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  data-testid="reset-all"
-                  onClick={armReset}
-                  className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-[0.78rem] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                >
-                  <Trash2 className="size-3.5" aria-hidden />
-                  Reset all local data
-                </button>
-              )}
-
-              {resetMessage && (
-                <p
-                  role="status"
-                  aria-live="polite"
-                  data-testid="reset-all-status"
-                  className="mt-2 text-[0.78rem] leading-relaxed text-accent"
-                >
-                  {resetMessage}
-                </p>
-              )}
-            </div>
-          </section>
+          {/* Privacy and device storage live in the ⚙ sheet (T18b-b / T18c-b) */}
         </>
       )}
 

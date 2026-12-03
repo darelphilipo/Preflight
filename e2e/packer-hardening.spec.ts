@@ -4,7 +4,9 @@ import {
   CATALOG_TOPICS,
   GENERATED_AT,
   IMAGE_BYTES,
+  closeSettingsSheet,
   expandMoreOptions,
+  openSettingsSheet,
   type TestTopicPayload,
 } from "./support/catalogFixture";
 import {
@@ -515,8 +517,10 @@ test.describe("packer hardening", () => {
     await expect(page.getByTestId("topic-pill-tech")).toHaveAttribute("aria-pressed", "true");
     // T17b: the length lives in the `1h | 3h | 6h+` segment only.
     await expect(page.getByTestId("flight-length-60")).toHaveAttribute("aria-pressed", "true");
-    await expandMoreOptions(page);
+    // T18c-b: the meter lives in the ⚙ sheet's Storage section.
+    await openSettingsSheet(page);
     await expect(page.getByTestId("storage-meter")).toContainText("of 45 MB");
+    await closeSettingsSheet(page);
 
     // Preferences are unreadable, yet a choice still applies to this session.
     await page.getByTestId("flight-length-180").click();

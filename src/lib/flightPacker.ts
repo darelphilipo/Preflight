@@ -59,6 +59,14 @@ export const IMAGE_CONCURRENCY = 6;
  * staying inside the 10–12 s window the task calls for.
  */
 export const IMAGE_TIMEOUT_MS = 11_000;
+
+/** T18c-b: true while `packEdition()` is writing to the device. */
+let packInFlight = false;
+
+export function isPackInFlight(): boolean {
+  return packInFlight;
+}
+
 const INDEX_PATH = "./data/index.json";
 /** T9a: the optional back-of-the-magazine photo gallery. */
 const GALLERY_PATH = "./data/gallery.json";
@@ -901,6 +909,9 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
   const maxBytes = options.maxBytes ?? MAX_PACK_BYTES;
   const report = options.onProgress ?? (() => {});
   const progress = emptyProgress();
+  // T18c-b: the ⚙ sheet can clear the edition while the card is still packing.
+  // A module flag lets the sheet disable its destructive controls honestly.
+  packInFlight = true;
   // T13a-c: the failure receipt is written in `catch`, after these two locals
   // would normally be out of scope. Remembering what the flight was configured
   // for is what makes a failed pack diagnosable without leaking anything.
@@ -1191,6 +1202,8 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
 
     if (error instanceof Error) throw error;
     throw new PackError("network", "Packing failed for an unknown reason.");
+  } finally {
+    packInFlight = false;
   }
 }
 

@@ -20,8 +20,10 @@ import {
   watchForErrors,
 } from "./support/harness";
 import {
+  closeSettingsSheet,
   expandMoreOptions,
   mockCatalog,
+  openSettingsSheet,
   packAndOpenMagazine,
   waitForBoardingCard,
 } from "./support/catalogFixture";
@@ -190,14 +192,12 @@ test.describe("painted contrast", () => {
     // The boarding card is the densest screen of small type in the app.
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
-    // T15a-b: the storage meter (and its labels) live behind the disclosure, so
-    // the audit opens it — the quiet type there is still quiet type.
-    await expandMoreOptions(page);
+    // T18c-b: the storage meter (and its labels) live in the ⚙ sheet, which
+    // also owns the three-way theme selector — the audit reads both there.
+    await openSettingsSheet(page);
 
     for (const theme of THEMES) {
-      for (let i = 0; i < 3 && (await page.locator("html").getAttribute("data-theme")) !== theme.id; i++) {
-      await page.locator("header").getByRole("button", { name: /theme/i }).click();
-    }
+      await page.getByRole("button", { name: `${theme.label} theme`, exact: true }).click();
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme.id);
 
       const samples = await page.evaluate(() => {
@@ -258,6 +258,7 @@ test.describe("painted contrast", () => {
       await expectNoHorizontalOverflow(page);
     }
 
+    await closeSettingsSheet(page);
     expectNoErrors(errors);
   });
 });

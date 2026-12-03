@@ -1,5 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { expandMoreOptions, mockCatalog, packAndOpenMagazine, toggleSimulatedOffline, waitForBoardingCard } from "./support/catalogFixture";
+import {
+  closeSettingsSheet,
+  mockCatalog,
+  openSettingsSheet,
+  packAndOpenMagazine,
+  toggleSimulatedOffline,
+  waitForBoardingCard,
+} from "./support/catalogFixture";
 import {
   expectNoErrors,
   expectNoHorizontalOverflow,
@@ -37,15 +44,18 @@ async function openPackedEdition(page: Page): Promise<void> {
 }
 
 async function clearEdition(page: Page): Promise<void> {
-  await primaryNav(page).getByRole("button", { name: "Pre-Flight" }).click();
-  // T15a-b: the meter (and its clear control) sit behind the disclosure.
-  await expandMoreOptions(page);
+  // T18c-b: the meter and its clear control live in the ⚙ sheet's Storage
+  // section now, so open it from wherever the traveller happens to be.
+  await openSettingsSheet(page);
   await expect(page.getByTestId("storage-meter")).toBeVisible();
   // Clearing is destructive: the first tap only arms the confirm.
   await page.getByTestId("clear-edition").click();
   await expect(page.getByTestId("clear-edition")).toHaveText("Confirm clear?");
   await page.getByTestId("clear-edition").click();
   await expect(page.getByTestId("clear-edition-status")).toContainText("Freed");
+  await expect(page.getByTestId("storage-meter")).toContainText("0 MB of");
+  await expect(page.getByTestId("clear-edition-status")).toContainText("kept");
+  await closeSettingsSheet(page);
 }
 
 test.describe("cache clearing", () => {
@@ -90,11 +100,9 @@ test.describe("cache clearing", () => {
     await page.getByTestId("reader-back").click();
     await expect(page.getByTestId("article-reader")).toHaveCount(0);
 
-    // Clear the edition from the boarding card. This works offline: it is a
-    // purely local operation.
+    // Clear the edition from the ⚙ sheet. This works offline: it is a purely
+    // local operation.
     await clearEdition(page);
-    await expect(page.getByTestId("storage-meter")).toContainText("0 MB of");
-    await expect(page.getByTestId("clear-edition-status")).toContainText("kept");
 
     // The edition row and both Cache Storage buckets are gone.
     await expect
@@ -112,6 +120,12 @@ test.describe("cache clearing", () => {
 
     const contents = (await readTable<ContentRecord>(page, "articleContent")) ?? [];
     expect(contents.map((content) => content.id)).toEqual(["tech-1"]);
+
+    // T18c-b: the boarding card behind the sheet followed the clear, so it no
+    // longer offers an edition that is gone.
+    await primaryNav(page).getByRole("button", { name: "Pre-Flight" }).click();
+    await expect(page.getByTestId("open-edition")).toHaveCount(0);
+    await expect(page.getByTestId("pack-status")).toContainText("Ready when you are.");
 
     // The Saved tab still has the bookmark and the Read After Landing link.
     await primaryNav(page).getByRole("button", { name: "Saved" }).click();
@@ -158,6 +172,9 @@ test.describe("cache clearing", () => {
     await primaryNav(page).getByRole("button", { name: "Saved" }).click();
     await expect(page.getByTestId("saved-story-tech-1")).toBeVisible();
 
+    // T18c-b: the reset moved into the ⚙ sheet's Storage section.
+    await openSettingsSheet(page);
+
     // First tap only arms the confirm — nothing is erased yet.
     const reset = page.getByTestId("reset-all");
     await reset.click();
@@ -175,6 +192,7 @@ test.describe("cache clearing", () => {
     await page.getByTestId("reset-all").click();
 
     await expect(page.getByTestId("reset-all-status")).toContainText("Erased");
+    await closeSettingsSheet(page);
     await expect(page.getByTestId("saved-bookmarks-empty")).toBeVisible();
     await expect(page.getByTestId("saved-highlights-empty")).toBeVisible();
     await expect(page.getByTestId("queued-links-empty")).toBeVisible();
@@ -242,11 +260,14 @@ test.describe("cache clearing", () => {
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
 
+    // The reset lives in the same sheet's Storage section.
+    await openSettingsSheet(page);
     await page.getByTestId("reset-all").click();
     await expect(page.getByTestId("reset-all")).toHaveText("Confirm reset?");
     await page.getByTestId("reset-all").click();
 
     await expect(page.getByTestId("reset-all-status")).toContainText("Erased");
+    await closeSettingsSheet(page);
     await expect(page.getByTestId("saved-bookmarks-empty")).toBeVisible();
 
     // The only preference that survives is the one the traveller chose for privacy.

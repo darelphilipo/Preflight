@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Coffee, ExternalLink, ShieldCheck, X } from "lucide-react";
+import { Coffee, ExternalLink, HardDrive, Loader2, ShieldCheck, Trash2, X } from "lucide-react";
 import { isAnalyticsOptOut, setAnalyticsOptOut, trackEvent } from "../lib/analytics";
+import { db } from "../db/preflightDb";
+import { formatBytes } from "../lib/format";
+import { isPackInFlight, MAX_PACK_BYTES } from "../lib/flightPacker";
+import { clearCachedEdition, resetAllLocalData, subscribeStorageCleared } from "../lib/localData";
 import { setSimulatedOffline, useSimulatedOffline } from "../lib/useOnlineStatus";
 import { useSupportLink } from "../lib/support";
+import { useTheme } from "../lib/useTheme";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 import ToggleRow from "./ToggleRow";
 
@@ -13,9 +18,10 @@ import ToggleRow from "./ToggleRow";
  * and nothing else, while the mission statement lived in the README. This sheet
  * is the home for T18: Appearance (the full three-way selector), Privacy (the
  * analytics switch and its explainer, moved out of `#saved`), Diagnostics (the
- * offline simulator, moved out of the boarding card), and About & Support — so
- * `#preflight` and `#saved` keep their focus without adding a fourth bottom tab.
- * Storage moves in next.
+ * offline simulator, moved out of the boarding card), Storage (the meter plus
+ * the two two-tap destructive actions, moved out of `#preflight` and `#saved`),
+ * and About & Support — so `#preflight` and `#saved` keep their focus without
+ * adding a fourth bottom tab.
  */
 
 type SettingsModalProps = {
@@ -27,12 +33,51 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef<HTMLElement | null>(null);
   const simulatedOffline = useSimulatedOffline();
+  const { setTheme } = useTheme();
   // T18b-b: the analytics switch moved here with its explainer, so the Saved
   // tab stays a library and privacy has one discoverable home.
   const [optedOut, setOptedOut] = useState(false);
+  // T18c-b: the storage meter and both destructive actions live here now, so
+  // the boarding card and the Saved tab stay focused on reading.
+  const [usedBytes, setUsedBytes] = useState(0);
+  const [clearing, setClearing] = useState(false);
+  const [clearMessage, setClearMessage] = useState<string | null>(null);
+  const [confirmingClear, setConfirmingClear] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [resetMessage, setResetMessage] = useState<string | null>(null);
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const clearTimer = useRef<number | null>(null);
+  const resetTimer = useRef<number | null>(null);
+  // A pack that was already running when the sheet opened must not have the
+  // edition pulled out from under it; read once per render (the sheet is modal).
+  const packing = isPackInFlight();
   // T18c-a: the support link logic is shared with the End of Edition footer.
   const { supportUrl, message: supportMessage, onTap: handleSupportTap } =
     useSupportLink("settings");
+
+  const refreshStorage = useCallback(async () => {
+    try {
+      const edition = await db.editions.orderBy("packedAt").last();
+      setUsedBytes(edition?.totalBytes ?? 0);
+    } catch {
+      setUsedBytes(0);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshStorage();
+  }, [refreshStorage]);
+
+  // A clear or reset from this sheet is already reflected in the local state,
+  // but another surface (or a later pack) may change the device while it is
+  // open; following the bus keeps the meter honest.
+  useEffect(
+    () =>
+      subscribeStorageCleared(() => {
+        void refreshStorage();
+      }),
+    [refreshStorage]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -70,6 +115,102 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
     setSimulatedOffline(next);
     void trackEvent("offline_simulated", { enabled: next });
   }, [simulatedOffline]);
+
+  const disarmClear = useCallback(() => {
+    if (clearTimer.current) window.clearTimeout(clearTimer.current);
+    clearTimer.current = null;
+    setConfirmingClear(false);
+  }, []);
+
+  const armClear = useCallback(() => {
+    setConfirmingClear(true);
+    if (clearTimer.current) window.clearTimeout(clearTimer.current);
+    clearTimer.current = window.setTimeout(() => setConfirmingClear(false), 5_000);
+  }, []);
+
+  const disarmReset = useCallback(() => {
+    if (resetTimer.current) window.clearTimeout(resetTimer.current);
+    resetTimer.current = null;
+    setConfirmingReset(false);
+  }, []);
+
+  const armReset = useCallback(() => {
+    setConfirmingReset(true);
+    if (resetTimer.current) window.clearTimeout(resetTimer.current);
+    resetTimer.current = window.setTimeout(() => setConfirmingReset(false), 5_000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (clearTimer.current) window.clearTimeout(clearTimer.current);
+      if (resetTimer.current) window.clearTimeout(resetTimer.current);
+    };
+  }, []);
+
+  /** Free the packed edition, keeping bookmarks, highlights and saved links. */
+  const handleClearEdition = useCallback(async () => {
+    if (clearing || resetting) return;
+    disarmClear();
+    setClearing(true);
+    setResetMessage(null);
+
+    try {
+      const { freedBytes, keptBookmarks } = await clearCachedEdition();
+
+      setClearMessage(
+        freedBytes > 0
+          ? `Freed ${formatBytes(freedBytes)} — ${
+              keptBookmarks > 0
+                ? `${keptBookmarks} ${keptBookmarks === 1 ? "bookmark" : "bookmarks"} and your saved links kept.`
+                : "your saved links are untouched."
+            }`
+          : "Nothing cached to clear."
+      );
+      await refreshStorage();
+
+      void trackEvent("cache_cleared", {
+        scope: "edition",
+        freedBytes,
+        keptBookmarks,
+      });
+    } catch {
+      setClearMessage("Could not clear the cached edition on this device.");
+    } finally {
+      setClearing(false);
+    }
+  }, [clearing, disarmClear, refreshStorage, resetting]);
+
+  /**
+   * Erase the device. Two taps, because it also removes bookmarks, highlights
+   * and the Read After Landing queue — and it drops the saved theme, so the
+   * screen returns to Light in place instead of describing a reset that the
+   * traveller can still see did not happen.
+   */
+  const handleResetAll = useCallback(async () => {
+    if (resetting || clearing) return;
+    disarmReset();
+    setResetting(true);
+    setClearMessage(null);
+
+    try {
+      const { freedBytes } = await resetAllLocalData();
+
+      setTheme("light");
+      setResetMessage(
+        freedBytes > 0
+          ? `Erased ${formatBytes(freedBytes)} from this device. The edition, bookmarks, passages, saved links and settings are gone.`
+          : "Nothing was stored on this device to erase."
+      );
+      await refreshStorage();
+
+      // Emitted after the wipe so the event itself is not deleted with the queue.
+      void trackEvent("cache_cleared", { scope: "all", freedBytes, keptBookmarks: 0 });
+    } catch {
+      setResetMessage("Could not reset this device.");
+    } finally {
+      setResetting(false);
+    }
+  }, [clearing, disarmReset, refreshStorage, resetting, setTheme]);
 
   // Focus enters the sheet and comes home to the ⚙ that opened it, so a
   // keyboard traveller is never dropped at the top of the document.
@@ -245,6 +386,148 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
                 recorded at all.
               </p>
             </div>
+          </div>
+        </section>
+
+        {/* Storage -------------------------------------------------------- */}
+        <section aria-labelledby="settings-storage-heading" className="mt-5">
+          <h3
+            id="settings-storage-heading"
+            className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-muted"
+          >
+            Storage
+          </h3>
+
+          <div
+            className="mt-2 rounded-2xl border border-line bg-surface-2 px-3 py-3"
+            data-testid="storage-meter"
+          >
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="flex items-center gap-1.5 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
+                <HardDrive className="size-3.5" aria-hidden />
+                Offline storage
+              </p>
+              <p className="text-[0.75rem] font-medium tabular-nums text-muted">
+                {formatBytes(usedBytes)} of {formatBytes(MAX_PACK_BYTES)}
+              </p>
+            </div>
+            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface" aria-hidden>
+              <div
+                className="h-full rounded-full bg-ink/60 transition-[width] duration-300"
+                style={{
+                  width: `${Math.min(100, Math.round((usedBytes / MAX_PACK_BYTES) * 100))}%`,
+                }}
+              />
+            </div>
+          </div>
+
+          <div className="mt-2 rounded-2xl border border-line bg-surface p-4">
+            <p className="text-sm font-semibold">Clear cached edition</p>
+            <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
+              Frees the packed stories and images. Bookmarked stories and your saved links
+              stay on the device.
+            </p>
+
+            {confirmingClear ? (
+              <span className="mt-3 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  data-testid="clear-edition"
+                  onClick={() => void handleClearEdition()}
+                  disabled={clearing || packing}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-accent bg-accent px-4 text-[0.78rem] font-semibold text-accent-ink transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  {clearing ? (
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                  ) : (
+                    <Trash2 className="size-3.5" aria-hidden />
+                  )}
+                  {clearing ? "Clearing…" : "Confirm clear?"}
+                </button>
+                <button
+                  type="button"
+                  data-testid="clear-edition-cancel"
+                  onClick={disarmClear}
+                  className="inline-flex min-h-11 items-center text-[0.78rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  Cancel
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                data-testid="clear-edition"
+                onClick={armClear}
+                disabled={clearing || packing}
+                className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-[0.78rem] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                <Trash2 className="size-3.5" aria-hidden />
+                Clear cached edition
+              </button>
+            )}
+
+            {clearMessage && (
+              <p
+                role="status"
+                aria-live="polite"
+                data-testid="clear-edition-status"
+                className="mt-2 text-[0.78rem] leading-relaxed text-accent"
+              >
+                {clearMessage}
+              </p>
+            )}
+          </div>
+
+          <div className="mt-2 rounded-2xl border border-dashed border-line bg-surface p-4">
+            <p className="text-sm font-semibold">Reset all local data</p>
+            <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
+              Erase the packed edition, bookmarks, highlights, saved links and reading moments
+              from this device. Your anonymous-analytics choice is kept.
+            </p>
+
+            {confirmingReset ? (
+              <span className="mt-3 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  data-testid="reset-all"
+                  onClick={() => void handleResetAll()}
+                  disabled={resetting || packing}
+                  className="inline-flex min-h-11 items-center rounded-full border border-accent bg-accent px-4 text-[0.78rem] font-semibold text-accent-ink transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  Confirm reset?
+                </button>
+                <button
+                  type="button"
+                  data-testid="reset-all-cancel"
+                  onClick={disarmReset}
+                  className="inline-flex min-h-11 items-center text-[0.78rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  Cancel
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                data-testid="reset-all"
+                onClick={armReset}
+                disabled={resetting || packing}
+                className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-[0.78rem] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                <Trash2 className="size-3.5" aria-hidden />
+                Reset all local data
+              </button>
+            )}
+
+            {resetMessage && (
+              <p
+                role="status"
+                aria-live="polite"
+                data-testid="reset-all-status"
+                className="mt-2 text-[0.78rem] leading-relaxed text-accent"
+              >
+                {resetMessage}
+              </p>
+            )}
           </div>
         </section>
 

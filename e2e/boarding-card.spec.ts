@@ -1,8 +1,10 @@
 import { expect, test } from "@playwright/test";
 import {
+  closeSettingsSheet,
   expandMoreOptions,
   mockCatalog,
   mockVibeCatalog,
+  openSettingsSheet,
   waitForBoardingCard,
   waitForSixTopicBoardingCard,
 } from "./support/catalogFixture";
@@ -67,10 +69,11 @@ test.describe("boarding card", () => {
     await expect(ready).toContainText("2 stories");
     await expect(ready).toContainText("2 images verified offline");
 
-    // The storage meter always states the ceiling in plain megabytes. T15a-b
-    // parks it behind **More options & storage**, so ask for it first.
-    await expandMoreOptions(page);
+    // The storage meter always states the ceiling in plain megabytes. T18c-b
+    // moved it into the ⚙ sheet's Storage section.
+    await openSettingsSheet(page);
     await expect(page.getByTestId("storage-meter")).toContainText("of 45 MB");
+    await closeSettingsSheet(page);
 
     // Only the chosen chapter was downloaded.
     expect(requested.some((path) => path.endsWith("/data/topics/tech.json"))).toBe(true);
@@ -226,7 +229,7 @@ test.describe("boarding card", () => {
     const toggle = page.getByTestId("more-options-toggle");
     await expect(toggle).toBeVisible();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(toggle).toContainText("More options & storage");
+    await expect(toggle).toContainText("More options");
 
     // The one path is on screen: topics, flight length and the primary action.
     await expect(page.getByTestId("topic-pills")).toBeVisible();
@@ -262,8 +265,10 @@ test.describe("boarding card", () => {
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(page.getByTestId("more-options-region")).toBeVisible();
-    await expect(page.getByTestId("storage-meter")).toContainText("of 45 MB");
-    await expect(page.getByTestId("clear-edition")).toBeVisible();
+    // T18c-b: the storage meter and its clear control moved to the ⚙ sheet, so
+    // the boarding card's disclosure is Image-lite and the packing explainer.
+    await expect(page.getByTestId("storage-meter")).toHaveCount(0);
+    await expect(page.getByTestId("clear-edition")).toHaveCount(0);
     await expect(page.getByRole("switch", { name: "Image-lite" })).toBeVisible();
     // T18b-c: the offline simulator moved to the ⚙ sheet's Diagnostics section.
     await expect(page.getByRole("switch", { name: "Simulate offline" })).toHaveCount(0);
