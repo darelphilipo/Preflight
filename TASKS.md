@@ -8,17 +8,14 @@
 
 ## In Progress
 
-_(none — next up is **T20** Boarding Pass, then **T16a+c**, then **T16b+T19b-c**)_
+_(none — next up is **T20b** Flight-Path Track, then **T16a+c**, then **T16b+T19b-c**)_
 
 ## Queue
 
-- [ ] **T20 — Pure-CSS Boarding Pass Card, Flight-Path Packing Animation & Single Progress Bar (`src/components/PreflightSetup.tsx`, `src/index.css`)**
-  - **Goal:** Give the Boarding Card an unmistakable, calm Apple-Wallet-style boarding-pass silhouette in pure CSS (zero images), remove duplicate packing progress and filler copy, and add a subtle flight-themed packing animation—while preserving the single-screen `390x720` mobile fit.
-  - **Scope:**
-    1. **Remove Clutter & Duplicate Progress:** Remove `"Ready when you are."` completely. Never show two packing progress bars simultaneously: show the in-card flight-path progress track while packing, and only show the floating `sticky-pack-dock` when the Boarding Card's primary CTA / progress area is scrolled out of view.
-    2. **Pure-CSS Boarding Pass Silhouette (Light/Sepia/OLED safe):** Add a slim ticket-header strip (`BOARDING PASS` left · compact topic/story count right, ≥ 12px, WCAG AA) and a horizontal **perforated tear-off divider** (`border-t border-dashed`) with two semicircular side notches (`::before`/`::after` circles colored with `--pf-canvas`) separating the top stub (Topics + Flight Length) from the bottom action stub (`Pack for flight` / `Open Edition →`). No fake airport codes, seat numbers, or tall barcodes.
-    3. **Flight-Path Packing Track (`ONLINE ··· ✈ ··· OFFLINE`):** While packing, render a compact dotted flight path between `ONLINE` and `OFFLINE` where a small inline SVG airplane glides from `0%` to `100%` as topics download and images verify (respecting `prefers-reduced-motion: reduce`), keeping `pack-status` accessible narration.
-  - **Acceptance:** Targeted Playwright tests on `mobile` (`390x720` / `390x844`) and `desktop` (`1280x800`) verify `"Ready when you are."` is gone, `Pack for flight` fits above the bottom nav at `390x720`, the tear-off divider and flight-path track render cleanly with zero overflow across themes, and only one progress indicator is visible when the card CTA is in view; `npm run build`, `npm run typecheck:e2e`, and targeted specs pass; `CONTEXT.md` + `README.md` updated.
+- [ ] **T20b — Flight-Path Packing Track (`ONLINE ··· ✈ ··· OFFLINE`) (`src/components/PreflightSetup.tsx`, `src/index.css`)**
+  - **Goal:** Give the in-card progress track a calm flight metaphor without crowding the 390x720 fold.
+  - **Scope:** While packing, render a compact dotted path between `ONLINE` and `OFFLINE` (≥ 12px labels, WCAG AA) where a small inline SVG airplane glides from `0%` to `100%` as topics download and images verify; honour `prefers-reduced-motion: reduce`; keep `pack-status` as the single announced narration. Keep only one progress indicator (the dock still takes over only when the action stub scrolls away, per T20a).
+  - **Acceptance:** Targeted Playwright spec on `mobile` (390x720 / 390x844) and `desktop` (1280x800) verifies the track renders with the plane positioned by progress, no overflow across Light/Sepia/Cabin Dim, reduced-motion leaves the plane static, and the dock/single-progress rule still holds; `npm run build`, `npm run typecheck:e2e`, target specs pass; `CONTEXT.md` + `README.md` updated.
 
 - [ ] **T16a+c — Unified Cabin Reader Bar: `Aa` Typography Popover & Live `~Xm left` / `%` Pill (`src/components/ArticleReader.tsx`, `src/db/preflightDb.ts`)**
   - **Goal:** Redesign the reader bottom bar once cleanly—combining Kindle/Readwise typography controls with live calibrated reading-time remaining, with zero crowding on `375px` phones.
@@ -36,6 +33,8 @@ _(none — next up is **T20** Boarding Pass, then **T16a+c**, then **T16b+T19b-c
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **T20a — Boarding-pass silhouette:** one `BOARDING PASS` header strip, a pure-CSS dashed tear-off with canvas notches, no filler status line, and one progress bar at a time.
 
 - [x] **Issue #29** — Reader/feed chrome cleanup (duplicate H1, BBC image labels), Photos hides Length/Hide read, Back restores the All stories scroll offset, and one Flight ready summary.
 

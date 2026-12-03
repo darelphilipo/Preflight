@@ -125,7 +125,10 @@ test.describe("cache clearing", () => {
     // longer offers an edition that is gone.
     await primaryNav(page).getByRole("button", { name: "Pre-Flight" }).click();
     await expect(page.getByTestId("open-edition")).toHaveCount(0);
-    await expect(page.getByTestId("pack-status")).toContainText("Ready when you are.");
+    // T20: an idle boarding card says nothing at all — the filler "Ready when
+    // you are." line is gone, so there is no status paragraph to read.
+    await expect(page.getByTestId("pack-status")).toHaveCount(0);
+    await expect(page.getByText("Ready when you are.")).toHaveCount(0);
 
     // The Saved tab still has the bookmark and the Read After Landing link.
     await primaryNav(page).getByRole("button", { name: "Saved" }).click();
