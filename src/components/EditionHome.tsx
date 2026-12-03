@@ -361,7 +361,7 @@ function StoryCard({
   // the bytes, but an older/partial pack can leave it empty while the image is
   // still in Cache Storage. Fall back to the first packed image (the same one
   // the gallery uses) and drop the frame if it really cannot load.
-  const thumbnailSource = content.heroImage || content.imageUrls?.[0] || null;
+  const thumbnailSource = content.heroImage || null;
   const thumbnail =
     !thumbnailFailed && thumbnailSource ? resolveCatalogUrl(thumbnailSource) : null;
   // T19b-b — how old the story really is; `null` (undated) prints nothing.
