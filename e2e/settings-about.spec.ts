@@ -121,7 +121,7 @@ test.describe("settings & about sheet", () => {
     // The public build bakes `VITE_SUPPORT_URL` at build time; this runtime
     // seam points a single page at a fixture instead.
     await page.addInitScript((url) => {
-      window.__PREFLIGHT_SUPPORT_URL__ = url;
+      (window as unknown as { __PREFLIGHT_SUPPORT_URL__?: string }).__PREFLIGHT_SUPPORT_URL__ = url;
     }, SUPPORT_URL);
 
     await mockCatalog(page);
