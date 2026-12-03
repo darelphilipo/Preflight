@@ -7,7 +7,7 @@ import {
   WifiOff,
   type LucideIcon,
 } from "lucide-react";
-import { ThemeSwitcher } from "./components/ThemeSwitcher";
+import { ThemeCycler } from "./components/ThemeSwitcher";
 import SettingsModal from "./components/SettingsModal";
 import PreflightSetup from "./components/PreflightSetup";
 import EditionHome, { resetEditionScroll } from "./components/EditionHome";
@@ -233,7 +233,9 @@ export default function App() {
             </div>
           </div>
           <div className="ml-auto flex items-center gap-2">
-            <ThemeSwitcher />
+            {/* T18b: one 44px cycler, not a three-button strip — the header
+                keeps its air on a 390px phone. */}
+            <ThemeCycler />
             <button
               type="button"
               data-testid="open-settings"

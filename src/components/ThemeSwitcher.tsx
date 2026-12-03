@@ -9,6 +9,40 @@ const OPTIONS: { id: Theme; label: string; icon: LucideIcon }[] = [
   { id: "oled", label: "Cabin dim", icon: MoonStar },
 ];
 
+/**
+ * T18b — the header's one-tap theme cycler.
+ *
+ * Three 44px buttons ate most of the header's width on a 390px phone, so the
+ * top bar now carries a single control that walks `Light → Sepia → Cabin Dim`
+ * and wraps. The icon and the accessible name both state the *current* theme
+ * and what the next tap will do, so the cycle is discoverable without a legend.
+ * The full three-way selector still lives in the ⚙ sheet for a direct pick.
+ */
+export function ThemeCycler() {
+  const { theme, setTheme } = useTheme();
+  const index = OPTIONS.findIndex((option) => option.id === theme);
+  const current = OPTIONS[index >= 0 ? index : 0];
+  const next = OPTIONS[(Math.max(index, 0) + 1) % OPTIONS.length];
+  const Icon = current.icon;
+
+  return (
+    <button
+      type="button"
+      data-testid="theme-cycle"
+      data-theme-state={theme}
+      aria-label={`Reading theme: ${current.label}. Switch to ${next.label}`}
+      title={`Reading theme: ${current.label} — tap for ${next.label}`}
+      onClick={() => {
+        setTheme(next.id);
+        void trackEvent("theme_changed", { theme: next.id, previousTheme: theme });
+      }}
+      className="grid size-11 place-items-center rounded-full bg-accent-solid text-accent-solid-ink shadow-sm transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+    >
+      <Icon className="size-4" strokeWidth={2.2} aria-hidden />
+    </button>
+  );
+}
+
 export function ThemeSwitcher() {
   const { theme, setTheme } = useTheme();
 

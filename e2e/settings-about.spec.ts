@@ -52,6 +52,17 @@ test.describe("settings & about sheet", () => {
     await expect(dialog.getByRole("heading", { name: "Settings & About" })).toBeVisible();
     await expect(dialog.getByTestId("settings-about-copy")).toContainText("radios off");
 
+    // T18b: the header carries a cycler + ⚙ only; the three-way selector lives
+    // in the sheet, and a direct pick there is reflected back in the cycler.
+    const banner = page.getByRole("banner");
+    await expect(banner.getByRole("group", { name: "Reading theme" })).toHaveCount(0);
+    await expect(page.getByTestId("theme-cycle")).toBeVisible();
+    const themeGroup = dialog.getByRole("group", { name: "Reading theme" });
+    await expect(themeGroup.getByRole("button")).toHaveCount(3);
+    await dialog.getByRole("button", { name: "Sepia theme" }).click();
+    await expect(page.getByTestId("theme-cycle")).toHaveAttribute("data-theme-state", "sepia");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "sepia");
+
     // The open was counted, once, with no content.
     const opened = await waitForAnalyticsEvent(page, "settings_opened");
     expect(opened.props).toEqual({});
