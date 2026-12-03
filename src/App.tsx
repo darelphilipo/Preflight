@@ -1,10 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bookmark, BookOpen, PlaneTakeoff, WifiOff, type LucideIcon } from "lucide-react";
+import {
+  Bookmark,
+  BookOpen,
+  PlaneTakeoff,
+  Settings,
+  WifiOff,
+  type LucideIcon,
+} from "lucide-react";
 import { ThemeSwitcher } from "./components/ThemeSwitcher";
+import SettingsModal from "./components/SettingsModal";
 import PreflightSetup from "./components/PreflightSetup";
 import EditionHome, { resetEditionScroll } from "./components/EditionHome";
 import SavedLibrary from "./components/SavedLibrary";
 import { useOnlineStatus } from "./lib/useOnlineStatus";
+import { useOverlayHistory } from "./lib/useOverlayHistory";
 import { flushAnalytics, isStandalone, trackEvent } from "./lib/analytics";
 import { readStoredTheme } from "./lib/theme";
 import {
@@ -68,8 +77,27 @@ export default function App() {
   const [deepLinkArticleId, setDeepLinkArticleId] = useState<string | null>(bootArticleId);
   const isOnline = useOnlineStatus();
   const bootTracked = useRef(false);
+  // T18a: one sheet for appearance and "what is this app?", opened from the
+  // header. It owns one history entry (via `useOverlayHistory`) so Escape, the
+  // X and Android Back all close it without leaving the site.
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
+
+  const openSettings = useCallback(() => {
+    setSettingsOpen(true);
+    // Only the fact that the sheet opened — never which tab or what it showed.
+    void trackEvent("settings_opened");
+  }, []);
+
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
+
+  useOverlayHistory({
+    open: settingsOpen,
+    stateKey: "preflightSettings",
+    onOpen: () => setSettingsOpen(true),
+    onClose: closeSettings,
+  });
 
   // The entry we booted on has to know which tab it is, or a later Back press
   // would land on it with nothing to resolve. This normalises in place (no extra
@@ -204,8 +232,18 @@ export default function App() {
               </p>
             </div>
           </div>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-2">
             <ThemeSwitcher />
+            <button
+              type="button"
+              data-testid="open-settings"
+              aria-label="Settings & About"
+              title="Settings & About"
+              onClick={openSettings}
+              className="grid size-11 place-items-center rounded-full border border-line bg-surface text-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <Settings className="size-4" strokeWidth={2} aria-hidden />
+            </button>
           </div>
         </div>
 
@@ -265,6 +303,8 @@ export default function App() {
           })}
         </div>
       </nav>
+
+      {settingsOpen && <SettingsModal onClose={closeSettings} />}
     </div>
   );
 }
