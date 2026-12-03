@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { BookOpen, Check, Clock3, EyeOff, Highlighter, Search, X } from "lucide-react";
+import { BookOpen, Check, Clock3, Coffee, ExternalLink, EyeOff, Highlighter, Search, X } from "lucide-react";
 import ArticleReader, { type StoryPatch } from "./ArticleReader";
 import PhotoGallery from "./PhotoGallery";
 
@@ -38,6 +38,7 @@ import {
 } from "../lib/edition";
 import { resolveCatalogUrl } from "../lib/flightPacker";
 import { ENABLE_PUZZLES } from "../lib/features";
+import { useSupportLink } from "../lib/support";
 import { mergeGalleryEntries } from "../lib/gallery";
 import { countHighlights } from "../lib/saved";
 import { requestSavedHighlights } from "../lib/savedNavigation";
@@ -253,6 +254,46 @@ function EndOfEdition({
         <HideReadSwitch hidden={hideRead} onToggle={onToggleHideRead} />
       </div>
     </div>
+  );
+}
+
+/**
+ * T18c-a — the quiet back-page line.
+ *
+ * Only ever rendered when a support URL is configured, so the public build
+ * stays a magazine and nothing else. Offline the tap is queued to Read After
+ * Landing by the shared `useSupportLink` hook (the ⚙ sheet's About card uses
+ * the exact same behaviour).
+ */
+function SupportFooter() {
+  const { supportUrl, message, onTap } = useSupportLink("colophon");
+  if (!supportUrl) return null;
+
+  return (
+    <footer data-testid="edition-support" className="border-t border-line pt-5">
+      <a
+        href={supportUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-testid="edition-support-link"
+        onClick={onTap}
+        className="inline-flex min-h-11 items-center gap-1.5 text-[0.78rem] font-medium text-muted underline decoration-line underline-offset-4 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        <Coffee className="size-3.5 text-accent" aria-hidden />
+        Enjoyed the flight? Buy me an airport coffee
+        <ExternalLink className="size-3" aria-hidden />
+      </a>
+      {message && (
+        <p
+          role="status"
+          aria-live="polite"
+          data-testid="edition-support-status"
+          className="mt-1 text-[0.75rem] leading-relaxed text-accent"
+        >
+          {message}
+        </p>
+      )}
+    </footer>
   );
 }
 
@@ -1296,6 +1337,9 @@ export default function EditionHome({
           </button>
         </section>
       </div>
+
+      {/* T18c-a — the last line of the magazine, and only when configured. */}
+      <SupportFooter />
 
       {windDownOpen && (
         <Suspense

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mockCatalog, packAndOpenMagazine, waitForBoardingCard } from "./support/catalogFixture";
+import { mockCatalog, packAndOpenMagazine, toggleSimulatedOffline, waitForBoardingCard } from "./support/catalogFixture";
 import {
   expectNoErrors,
   expectNoHorizontalOverflow,
@@ -102,6 +102,63 @@ test.describe("end of edition colophon", () => {
     await expect(page.getByTestId("edition-all-read")).toHaveCount(0);
     await expect(page.getByTestId("cover-story")).toBeVisible();
     await expect(page.getByTestId("hide-read")).toHaveAttribute("aria-checked", "false");
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("keeps the support line off the page when no URL is configured", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await openPackedEdition(page);
+    await expect(page.getByTestId("edition-support")).toHaveCount(0);
+
+    expectNoErrors(errors);
+  });
+
+  test("queues the quiet back-page coffee link to Read After Landing when offline", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+    const supportUrl = "https://example.com/preflight-support";
+
+    // The public build bakes `VITE_SUPPORT_URL` at build time; this runtime
+    // seam points a single page at a fixture instead.
+    await page.addInitScript((url) => {
+      (window as unknown as { __PREFLIGHT_SUPPORT_URL__?: string }).__PREFLIGHT_SUPPORT_URL__ = url;
+    }, supportUrl);
+
+    await openPackedEdition(page);
+
+    const footer = page.getByTestId("edition-support");
+    await footer.scrollIntoViewIfNeeded();
+    const link = page.getByTestId("edition-support-link");
+    await expect(link).toBeVisible();
+    await expect(link).toHaveAttribute("href", supportUrl);
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveText(/airport coffee/);
+
+    // Fly first: the ⚙ sheet owns the simulator, one tap away.
+    await toggleSimulatedOffline(page);
+    await expect(page.getByTestId("offline-banner")).toBeVisible();
+
+    await link.click();
+
+    // The tap answers instead of looking dead, and only the URL is queued.
+    await expect(page.getByTestId("edition-support-status")).toContainText(
+      "Read After Landing"
+    );
+    await expect
+      .poll(async () => ((await readTable<{ url: string }>(page, "queuedLinks")) ?? []).length)
+      .toBe(1);
+    const rows = (await readTable<{ url: string }>(page, "queuedLinks")) ?? [];
+    expect(rows[0].url).toBe(supportUrl);
+
+    // Counts only: a fixed surface label and the host, never page content.
+    const tapped = await waitForAnalyticsEvent(page, "support_link_tapped");
+    expect(tapped.props).toMatchObject({ online: false, surface: "colophon" });
+    const queued = await waitForAnalyticsEvent(page, "offline_link_queued");
+    expect(queued.props).toMatchObject({ host: "example.com" });
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
