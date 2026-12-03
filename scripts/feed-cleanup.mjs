@@ -100,6 +100,12 @@ const BYLINE_CAMEL_BOUNDARY = /([a-z]{3,})([A-Z][a-z]{2,})/g;
 /* Captions sometimes lead with an orphaned label ("Figure caption, A rocket…"). */
 const FIGURE_CAPTION_PREFIX = /^\s*figure\s+caption\s*[,:;–—-]\s*/i;
 
+/* BBC prints a screen-reader credit line above/below every image ("Image
+ * source, Getty Images") and labels its captions ("Image caption, A rocket…").
+ * The source line is pure boilerplate; the caption label is chrome, not copy. */
+const IMAGE_SOURCE_LINE = /^\s*image\s+source\b/i;
+const IMAGE_CAPTION_PREFIX = /^\s*image\s+caption\s*[,:;–—-]\s*/i;
+
 /* BBC closes the body with a "More on this story" related-links module. It is
  * navigation chrome, never the article, and its empty items leave dead bullets. */
 const MORE_ON_THIS_STORY = /^more on this story\b/i;
@@ -235,9 +241,10 @@ function normalizeText(html) {
  * @param {string} html Raw Readability (or feed) HTML.
  * @param {string} baseUrl The article URL, used to resolve relative links.
  * @param {string} [dek] The feed subtitle/excerpt, used to drop a duplicated lead.
+ * @param {string} [title] The article headline, used to drop a repeated H1/H2.
  * @returns {string} Cleaned HTML, still to be sanitized by DOMPurify.
  */
-export function cleanArticleHtml(html, baseUrl, dek = "") {
+export function cleanArticleHtml(html, baseUrl, dek = "", title = "") {
   const dom = new JSDOM(`<!doctype html><html><body>${html ?? ""}</body></html>`, {
     url: baseUrl,
   });
@@ -245,6 +252,16 @@ export function cleanArticleHtml(html, baseUrl, dek = "") {
 
   // 1. Frozen interactive embeds: they cannot work in an offline edition.
   for (const node of Array.from(doc.querySelectorAll(WIDGET_SELECTOR))) node.remove();
+
+  // 1b. A leading headline that repeats the feed title would print the story
+  // name twice above the hero image (BBC is the usual offender). Only the first
+  // heading is considered, and only an exact normalized match is removed.
+  const leadingHeading = doc.querySelector("h1, h2");
+  if (leadingHeading) {
+    const headingText = normalizeText(decodeEntities(leadingHeading.innerHTML));
+    const titleText = normalizeText(decodeEntities(title));
+    if (titleText.length > 0 && headingText === titleText) leadingHeading.remove();
+  }
 
   // 2. "Skip to main content" links and similar short chrome nodes.
   for (const node of Array.from(doc.querySelectorAll("a, button, span, p, div, li"))) {
@@ -285,10 +302,21 @@ export function cleanArticleHtml(html, baseUrl, dek = "") {
   // 2e. Issue #27 — orphaned "Figure caption," labels and empty bullets. The
   // label is removed from the start of its text node (structure and any image
   // stay intact) before the empty-shell sweep below.
+  // Issue fix — BBC's "Image source, Getty Images" credit line is dropped
+  // entirely, and "Image caption," loses its label while keeping the words.
   const walker = doc.createTreeWalker(doc.body, dom.window.NodeFilter.SHOW_TEXT);
   for (let textNode = walker.nextNode(); textNode; textNode = walker.nextNode()) {
-    if (FIGURE_CAPTION_PREFIX.test(textNode.data)) {
-      textNode.data = textNode.data.replace(FIGURE_CAPTION_PREFIX, "").trimStart();
+    const data = textNode.data;
+
+    if (IMAGE_SOURCE_LINE.test(data)) {
+      textNode.data = "";
+      continue;
+    }
+
+    if (FIGURE_CAPTION_PREFIX.test(data)) {
+      textNode.data = data.replace(FIGURE_CAPTION_PREFIX, "").trimStart();
+    } else if (IMAGE_CAPTION_PREFIX.test(data)) {
+      textNode.data = data.replace(IMAGE_CAPTION_PREFIX, "").trimStart();
     }
   }
 

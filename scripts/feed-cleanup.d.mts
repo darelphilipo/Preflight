@@ -9,4 +9,9 @@ export declare function stripMarkdown(value: string): string;
 export declare function stripExcerptChrome(value: string): string;
 export declare function stripBoilerplateText(text: string): string;
 export declare function normalizeBylineText(value: string): string;
-export declare function cleanArticleHtml(html: string, baseUrl: string, dek?: string): string;
+export declare function cleanArticleHtml(
+  html: string,
+  baseUrl: string,
+  dek?: string,
+  title?: string
+): string;

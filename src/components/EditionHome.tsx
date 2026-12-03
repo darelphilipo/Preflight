@@ -658,6 +658,11 @@ export default function EditionHome({
   // A cold `#article/<id>` link is resolved exactly once, after hydration.
   const deepLinkHandled = useRef(false);
   const restoreScrollTo = useRef(editionScrollY);
+  // Issue fix — where `All stories` was scrolled to before the Photos chapter
+  // replaced it. Browser Back (or the All stories pill) restores this exact
+  // position, so the traveller lands back on the Visual Interlude they left.
+  const allStoriesScrollY = useRef(0);
+  const wasPhotosOpen = useRef(false);
   // T8b-c: the colophon's kept-passage count (null until the device answers).
   const [highlightCount, setHighlightCount] = useState<number | null>(null);
 
@@ -922,6 +927,9 @@ export default function EditionHome({
    * never a title, artist or Commons URL.
    */
   const selectPhotos = useCallback(() => {
+    // Remember the exact list position before the wall replaces it, so Back can
+    // return to the interlude / card the traveller was actually reading.
+    allStoriesScrollY.current = window.scrollY;
     setPhotosOpen(true);
     void trackEvent("photos_chapter_opened", { photos: galleryPhotos.length });
     // The cover is about to leave the page, so a deep scroll position would
@@ -980,6 +988,24 @@ export default function EditionHome({
       window.removeEventListener("hashchange", syncPhotosPill);
     };
   }, []);
+
+  /**
+   * Issue fix — leaving the Photos chapter (Browser Back or the `All stories`
+   * pill) puts the story list back exactly where it was. The list has already
+   * re-rendered by the time this effect runs, so one animation frame is enough
+   * to restore the saved offset without fighting the browser's own clamping.
+   */
+  useEffect(() => {
+    const wasOpen = wasPhotosOpen.current;
+    wasPhotosOpen.current = photosOpen;
+
+    if (!wasOpen || photosOpen) return;
+
+    const target = allStoriesScrollY.current;
+    if (target <= 0) return;
+
+    requestAnimationFrame(() => window.scrollTo({ top: target }));
+  }, [photosOpen]);
 
   /**
    * Issue fix — Wind Down is an overlay too, so Android/browser Back must close
@@ -1329,7 +1355,9 @@ export default function EditionHome({
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-serif text-lg font-semibold">Chapters</h2>
-              <HideReadSwitch hidden={hideRead} onToggle={toggleHideRead} />
+              {/* Photos have no read state, so the toggle steps aside while the
+                  chapter is open and returns with the story list. */}
+              {!photosOpen && <HideReadSwitch hidden={hideRead} onToggle={toggleHideRead} />}
             </div>
 
             <div className="relative">
@@ -1417,33 +1445,37 @@ export default function EditionHome({
               )}
             </div>
 
-            {/* T8b-a — story length: the same pool as chapters + Hide read. */}
-            <div
-              role="group"
-              aria-label="Story length"
-              data-testid="length-filter"
-              className="-mx-5 mt-2 flex items-center gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:-mx-8 md:gap-3 md:px-8"
-            >
-              <span className="shrink-0 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
-                Length
-              </span>
-              {LENGTH_FILTERS.map((filter) => (
-                <button
-                  key={filter.id}
-                  type="button"
-                  aria-pressed={lengthFilter === filter.id}
-                  data-testid={`length-${filter.id}`}
-                  onClick={() => selectLength(filter.id)}
-                  className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 text-[0.75rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                    lengthFilter === filter.id
-                      ? "border-accent/50 bg-accent/10 text-accent"
-                      : "border-line bg-surface text-muted hover:text-ink"
-                  }`}
-                >
-                  {filter.label}
-                </button>
-              ))}
-            </div>
+            {/* T8b-a — story length: the same pool as chapters + Hide read.
+                Pictures carry no reading length, so this strip only belongs on
+                the story pages. */}
+            {!photosOpen && (
+              <div
+                role="group"
+                aria-label="Story length"
+                data-testid="length-filter"
+                className="-mx-5 mt-2 flex items-center gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:-mx-8 md:gap-3 md:px-8"
+              >
+                <span className="shrink-0 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
+                  Length
+                </span>
+                {LENGTH_FILTERS.map((filter) => (
+                  <button
+                    key={filter.id}
+                    type="button"
+                    aria-pressed={lengthFilter === filter.id}
+                    data-testid={`length-${filter.id}`}
+                    onClick={() => selectLength(filter.id)}
+                    className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 text-[0.75rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                      lengthFilter === filter.id
+                        ? "border-accent/50 bg-accent/10 text-accent"
+                        : "border-line bg-surface text-muted hover:text-ink"
+                    }`}
+                  >
+                    {filter.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {photosOpen ? (

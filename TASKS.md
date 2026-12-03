@@ -8,7 +8,7 @@
 
 ## In Progress
 
-_(none — **Issue #27** shipped this run; next up is **T19b-c**, timeless gallery tiles)_
+_(none — **Issue #29** shipped this run; next up is **T19b-c**, timeless gallery tiles)_
 
 ## Queue
 
@@ -45,6 +45,8 @@ _(none — **Issue #27** shipped this run; next up is **T19b-c**, timeless galle
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **Issue #29** — Reader/feed chrome cleanup (duplicate H1, BBC image labels), Photos hides Length/Hide read, Back restores the All stories scroll offset, and one Flight ready summary.
 
 - [x] **Issue #27** — Overlay/Photos Back hardening, BBC byline/caption/related-list cleanup, interlude image fallback, singular Saved minutes and a reliable Settings offline toggle.
 
