@@ -1174,6 +1174,90 @@ export async function waitForInterludeBoardingCard(page: Page): Promise<void> {
 }
 
 /* -------------------------------------------------------------------------- */
+/*  Issue #31 — more interlude slots than pictures: 30 short stories but the  */
+/*  same four-photo gallery, so the pauses must stop once the pairs run out.  */
+/* -------------------------------------------------------------------------- */
+
+/** 340 words each, so all 30 stories still fit the 1-hour word budget. */
+function longInterludeArticle(index: number, topicId: string): TestArticle {
+  return {
+    ...makeArticle(index, topicId),
+    wordCount: 340,
+    readMinutes: 2,
+    estimatedBytes: 6_000,
+  };
+}
+
+export const LONG_INTERLUDE_CATALOG_INDEX: TestIndex = {
+  version: 2,
+  generatedAt: GENERATED_AT,
+  totalArticles: 30,
+  totalImagesBytes: 30 * IMAGE_BYTES.byteLength,
+  topics: [
+    {
+      id: "tech",
+      name: "Tech & Engineering",
+      articleCount: 15,
+      estimatedBytes: 90_000,
+      file: "./data/topics/tech.json",
+    },
+    {
+      id: "science",
+      name: "Science & Space",
+      articleCount: 15,
+      estimatedBytes: 90_000,
+      file: "./data/topics/science.json",
+    },
+  ],
+};
+
+export const LONG_INTERLUDE_CATALOG_TOPICS: Record<string, TestTopicPayload> = {
+  tech: {
+    generatedAt: GENERATED_AT,
+    topic: { id: "tech", name: "Tech & Engineering" },
+    articles: Array.from({ length: 15 }, (_, i) => longInterludeArticle(i + 1, "tech")),
+  },
+  science: {
+    generatedAt: GENERATED_AT,
+    topic: { id: "science", name: "Science & Space" },
+    articles: Array.from({ length: 15 }, (_, i) => longInterludeArticle(i + 1, "science")),
+  },
+};
+
+/**
+ * Serve a 30-story catalog with the same four pictures.
+ *
+ * 29 cards leave four possible interlude slots (after cards 6, 12, 18, 24) but
+ * the gallery only holds two unique pairs — the old wrap-around showed the
+ * first pair again in slots three and four.
+ */
+export async function mockLongInterludeCatalog(page: Page): Promise<void> {
+  await mockCatalog(page);
+  await page.route("**/data/index.json", (route) =>
+    route.fulfill({
+      json: {
+        ...LONG_INTERLUDE_CATALOG_INDEX,
+        gallery: { file: "./data/gallery.json", count: INTERLUDE_GALLERY_ENTRIES.length },
+      },
+    })
+  );
+  await page.route("**/data/topics/*.json", (route) => {
+    const id = route.request().url().endsWith("/science.json") ? "science" : "tech";
+    return route.fulfill({ json: LONG_INTERLUDE_CATALOG_TOPICS[id] });
+  });
+  await page.route("**/data/gallery.json", (route) =>
+    route.fulfill({ json: galleryPayload(INTERLUDE_GALLERY_ENTRIES) })
+  );
+}
+
+/** Wait for the 30-story boarding card (both chapters lit by default). */
+export async function waitForLongInterludeBoardingCard(page: Page): Promise<void> {
+  await expect(page.getByTestId("catalog-summary")).toContainText("30 stories");
+  await expect(page.getByTestId("topic-pill-tech")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("topic-pill-science")).toHaveAttribute("aria-pressed", "true");
+}
+
+/* -------------------------------------------------------------------------- */
 /*  T19b-b — stories "published" at known distances from now, for date labels. */
 /* -------------------------------------------------------------------------- */
 

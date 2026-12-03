@@ -2,8 +2,10 @@ import { expect, test } from "@playwright/test";
 import {
   INTERLUDE_GALLERY_ENTRIES,
   mockInterludeCatalog,
+  mockLongInterludeCatalog,
   packAndOpenMagazine,
   waitForInterludeBoardingCard,
+  waitForLongInterludeBoardingCard,
 } from "./support/catalogFixture";
 import {
   expectNoErrors,
@@ -139,6 +141,48 @@ test.describe("Visual interludes", () => {
     await expect(page.getByTestId("gallery-count")).toHaveText("4 photos");
     // The story list — and with it every interlude — is gone.
     await expect(page.getByTestId("story-interlude")).toHaveCount(0);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("stops inserting pauses once every unique picture has been shown", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await mockLongInterludeCatalog(page);
+    await gotoApp(page);
+    await waitForLongInterludeBoardingCard(page);
+    await packAndOpenMagazine(page);
+
+    // 30 stories = cover + 29 cards → four interlude slots (after cards 6, 12,
+    // 18 and 24), but the gallery only holds four pictures = two unique pairs.
+    await expect(page.locator('article[data-testid^="story-"]')).toHaveCount(29);
+    await expect(page.getByTestId("story-interlude")).toHaveCount(2);
+    await expect(page.locator('ol[data-testid="story-list"] > li')).toHaveCount(31);
+
+    const items = page.locator('ol[data-testid="story-list"] > li');
+    await expect(items.nth(6)).toHaveAttribute("data-testid", "story-interlude");
+    await expect(items.nth(13)).toHaveAttribute("data-testid", "story-interlude");
+    // The third possible slot (after card 18) is a plain story again: no loop.
+    await expect(items.nth(20).locator("article")).toHaveCount(1);
+    await expect(items.nth(27).locator("article")).toHaveCount(1);
+
+    const interludes = page.getByTestId("photo-interlude");
+    await expect(interludes.nth(0)).toHaveAttribute("data-interlude-start", "0");
+    await expect(interludes.nth(1)).toHaveAttribute("data-interlude-start", "2");
+
+    // Every packed picture is shown exactly once, in gallery order.
+    const shown = await page
+      .locator('[data-testid^="interlude-photo-"]')
+      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-testid")));
+    expect(shown).toEqual(PHOTOS.map((photo) => `interlude-photo-${photo.id}`));
+    expect(new Set(shown).size).toBe(shown.length);
+
+    // The exhausted pool leaves no dangling "All N photos" hand-off: each pause
+    // still points at the real four-photo chapter.
+    for (const interlude of [interludes.nth(0), interludes.nth(1)]) {
+      await expect(interlude.getByTestId("interlude-show-all")).toContainText("All 4 photos");
+    }
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

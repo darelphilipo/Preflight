@@ -40,6 +40,8 @@ _(none — next up is **T20b** Flight-Path Track, then **T16a+c**, then **T16b+T
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue (Visual Interludes)** — long editions use each packed picture at most once and stop inserting pauses when the photo pool runs out; `e2e/photo-interlude.spec.ts` gates both viewports.
+
 - [x] **T20a — Boarding-pass silhouette:** one `BOARDING PASS` header strip, a pure-CSS dashed tear-off with canvas notches, no filler status line, and one progress bar at a time.
 
 - [x] **Issue #29** — Reader/feed chrome cleanup (duplicate H1, BBC image labels), Photos hides Length/Hide read, Back restores the All stories scroll offset, and one Flight ready summary.

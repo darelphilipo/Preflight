@@ -516,15 +516,17 @@ export function PhotoInterlude({
 
   if (photos.length === 0) return null;
 
-  const firstIndex = ((start % photos.length) + photos.length) % photos.length;
-  const secondIndex = (firstIndex + 1) % photos.length;
+  // Each interlude is a fresh, non-overlapping window onto the gallery. The
+  // caller stops inserting pauses once `start` reaches the end, so this clamp
+  // is only a guard (never a modulo that would re-show the first pictures).
+  const firstIndex = Math.min(Math.max(start, 0), photos.length - 1);
   const pair =
-    secondIndex === firstIndex
-      ? [{ entry: photos[firstIndex], absolute: firstIndex }]
-      : [
+    firstIndex + 1 < photos.length
+      ? [
           { entry: photos[firstIndex], absolute: firstIndex },
-          { entry: photos[secondIndex], absolute: secondIndex },
-        ];
+          { entry: photos[firstIndex + 1], absolute: firstIndex + 1 },
+        ]
+      : [{ entry: photos[firstIndex], absolute: firstIndex }];
   const visiblePair = pair.filter(
     ({ entry }) => Boolean(entry?.src?.trim()) && !failed.has(entry.id)
   );
