@@ -436,7 +436,7 @@ test.describe("T11a source adapters", () => {
     expect(builder).not.toContain("xmlParser.parse");
 
     // The shared pipeline still runs *after* the adapter for every source.
-    expect(builder).toContain("cleanArticleHtml(extractedHtml, link, dekText)");
+    expect(builder).toContain("cleanArticleHtml(extractedHtml, link, dekText, title)");
     expect(builder).toContain("await localizeImages(");
   });
 

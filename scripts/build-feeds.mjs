@@ -367,7 +367,7 @@ async function buildCuriosity({ generatedAt, settings, maxWidthPx, budgetState }
       if (!parsed?.content) continue;
 
       const cleanHtml = sanitizeHtml(
-        cleanArticleHtml(parsed.content, item.url, item.summary),
+        cleanArticleHtml(parsed.content, item.url, item.summary, item.title),
         item.url
       );
       const localized = await localizeImages(cleanHtml, item.url, maxWidthPx, budgetState);
@@ -533,7 +533,10 @@ async function main() {
           );
           // P0: strip boilerplate, duplicated leads and dead interactive embeds
           // before DOMPurify and image localization run.
-          const cleanHtml = sanitizeHtml(cleanArticleHtml(extractedHtml, link, dekText), link);
+          const cleanHtml = sanitizeHtml(
+            cleanArticleHtml(extractedHtml, link, dekText, title),
+            link
+          );
           let localized = await localizeImages(
             cleanHtml,
             link,

@@ -444,16 +444,13 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       }
 
       setState(outcome.status === "failed" ? "error" : "done");
+      // Issue fix — the packed summary above `Open Edition →` already states
+      // the story count, so the live region just confirms the save instead of
+      // repeating it (and the old bordered "Flight ready" box is gone).
       setMessage(
-        outcome.status === "ready"
-          ? `Edition saved — ${outcome.articleCount} ${plural(
-              outcome.articleCount,
-              "story",
-              "stories"
-            )} on this device.`
-          : outcome.status === "partial"
-            ? "Edition saved — every article still reads offline."
-            : "Nothing could be packed — no story made it into this edition. Try again on Wi-Fi."
+        outcome.status === "failed"
+          ? "Nothing could be packed — no story made it into this edition. Try again on Wi-Fi."
+          : "Edition saved."
       );
     } catch (error) {
       setState("error");
@@ -695,20 +692,44 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           // T5e — the primary action flips in place: no scrolling below the fold
           // to find the way into the edition you just packed.
           <div className="mt-2.5">
-            <p
-              data-testid="packed-summary"
-              className="flex items-start gap-1.5 text-[0.8rem] font-medium leading-relaxed text-accent"
-            >
-              {/* Issue #23 — no `flex-wrap`: at 375px the checkmark was wrapping
-                  onto a line of its own above the status text. The icon now
-                  always sits beside the first line. */}
-              <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />
-              <span>
-                Flight ready · {packed.articleCount}{" "}
-                {plural(packed.articleCount, "story", "stories")} ·{" "}
-                {formatBytes(packed.totalBytes)} offline
-              </span>
-            </p>
+            {/* One clean status line above the handoff. `flight-ready` is kept
+                as the wrapper test id so existing coverage still finds it, but
+                the duplicate bordered box below the button is gone. */}
+            <div data-testid="flight-ready">
+              <p
+                data-testid="packed-summary"
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+                className="flex items-start gap-1.5 text-[0.8rem] font-medium leading-relaxed text-accent"
+              >
+                {/* Issue #23 — no `flex-wrap`: at 375px the checkmark was
+                    wrapping onto a line of its own above the status text. The
+                    icon now always sits beside the first line. */}
+                <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />
+                <span>
+                  {result && result.status === "partial"
+                    ? `Packed with ${missingImages} ${plural(
+                        missingImages,
+                        "image",
+                        "images"
+                      )} missing`
+                    : packed.status === "partial"
+                      ? "Packed — some images missing"
+                      : "Flight ready"}{" "}
+                  · {packed.articleCount}{" "}
+                  {plural(packed.articleCount, "story", "stories")} ·{" "}
+                  {formatBytes(packed.totalBytes)} offline
+                  {result
+                    ? ` · ${result.verifiedImageCount} ${plural(
+                        result.verifiedImageCount,
+                        "image",
+                        "images"
+                      )} verified offline`
+                    : ""}
+                </span>
+              </p>
+            </div>
             <button
               ref={primaryCtaRef}
               type="button"
@@ -789,37 +810,18 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           </div>
         )}
 
-        <p
-          aria-live="polite"
-          data-testid="pack-status"
-          className={`mt-3 text-[0.82rem] leading-relaxed ${
-            state === "error" ? "text-accent" : "text-muted"
-          }`}
-        >
-          {message}
-        </p>
-
-        {result && result.status !== "failed" && !dirty && (
-          <div
-            data-testid="flight-ready"
-            className="mt-4 rounded-2xl border border-accent/40 bg-accent/5 p-4"
+        {/* While the edition is ready, the summary above the handoff is the one
+            status line; this live region only narrates packing and failures. */}
+        {!showPacked && (
+          <p
+            aria-live="polite"
+            data-testid="pack-status"
+            className={`mt-3 text-[0.82rem] leading-relaxed ${
+              state === "error" ? "text-accent" : "text-muted"
+            }`}
           >
-            <p className="flex items-start gap-2 font-serif text-base font-semibold text-accent">
-              <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />
-              {result.status === "ready"
-                ? "Flight ready"
-                : `Packed with ${missingImages} ${plural(
-                    missingImages,
-                    "image",
-                    "images"
-                  )} missing`}
-            </p>
-            <p className="mt-1 text-[0.82rem] leading-relaxed text-muted">
-              {result.articleCount} {plural(result.articleCount, "story", "stories")} ·{" "}
-              {result.verifiedImageCount} {plural(result.verifiedImageCount, "image", "images")}{" "}
-              verified offline
-            </p>
-          </div>
+            {message}
+          </p>
         )}
 
         {/*

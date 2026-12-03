@@ -123,9 +123,9 @@ async function mockSlowImages(
 
 async function packFromBoardingCard(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Pack for flight" }).click();
-  await expect(page.getByTestId("pack-status")).toContainText("Edition saved", {
-    timeout: 40_000,
-  });
+  // The packed summary is the single completion line now (ready or partial),
+  // and `pack-status` only narrates packing and failures.
+  await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 40_000 });
 }
 
 test.describe("parallel packing", () => {
