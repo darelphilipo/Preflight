@@ -68,3 +68,6 @@ You are building **Preflight**, a mobile-first, 100% browser-only offline magazi
 - **Keep `CONTEXT.md` under 120 lines:** Make **at most 1 edit** to `CONTEXT.md` per run adding <= 3 concise bullets; never write multi-paragraph ADRs or duplicate `TASKS.md` summaries.
 - **Run ONLY the 1–2 Playwright specs you added or edited** inside the coding loop; do not re-run unrelated suites (CI's Verify step runs the full suite once).
 - **Git Attribution Rule:** Never run `git commit` or `git push` yourself, and never add `Co-authored-by:` trailers mentioning `opencode`. Leave working-tree edits unstaged for the CI Verify step to commit as `github-actions[bot]`.
+### Browser / Android Back Navigation Rule (Mandatory for Every Feature)
+- Any new **modal, sheet, lightbox, zoom viewer, or sub-view** (including jumping from `All stories` to a dedicated view like `Photos` or `Search`) **must** integrate with browser history (`useOverlayHistory` for overlays, or a sub-hash like `#edition/photos` for sub-views) so pressing **Browser / Android Back** steps back one level cleanly instead of exiting to `#preflight`.
+- Every feature that introduces an overlay or sub-view **must include a `page.goBack()` Playwright assertion** proving Back dismisses/returns cleanly while keeping the bottom-nav active tab in sync.

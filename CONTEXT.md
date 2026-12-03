@@ -37,3 +37,4 @@
 - **Recent Notes:**
   - `T13a-b-a` measures active reading time in `ArticleReader` and stores `personalWpm` median; masthead pricing now follows it too.
   - `T13a-b-b` prices every `EditionStory` once in `getEditionView()` (`personalWpm` via `readMinutesOf()`), re-prices live through `repriceEditionView()`/`onPaceMeasured`, and treats junk stored paces as uncalibrated.
+- **Navigation Invariant:** Every overlay uses `useOverlayHistory`, every sub-view (e.g. `#edition/search`, `#edition/photos`) pushes a hash/history entry, and every new view/overlay ships with a `page.goBack()` E2E check.
