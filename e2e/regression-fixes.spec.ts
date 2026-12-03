@@ -77,7 +77,7 @@ test.describe("live regression fixes", () => {
     await page.getByTestId("search-toggle").click();
     await page.getByTestId("search-input").fill("battery");
 
-    const resultToggle = page.getByTestId("mark-read-tech-1");
+    const resultToggle = page.getByTestId("story-tech-1").getByTestId("mark-read-tech-1");
     await expect(resultToggle).toHaveText("Mark read");
 
     await resultToggle.click();
