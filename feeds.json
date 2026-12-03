@@ -30,6 +30,30 @@
           "name": "Remains of the Day",
           "url": "https://www.eugenewei.com/blog?format=rss",
           "maxItems": 2
+        },
+        {
+          "id": "asterisk-mag",
+          "name": "Asterisk Magazine",
+          "url": "https://asteriskmag.substack.com/feed",
+          "maxItems": 3
+        },
+        {
+          "id": "noema-mag",
+          "name": "Noema Magazine",
+          "url": "https://www.noemamag.com/feed/",
+          "maxItems": 3
+        },
+        {
+          "id": "construction-physics",
+          "name": "Construction Physics",
+          "url": "https://www.construction-physics.com/feed",
+          "maxItems": 3
+        },
+        {
+          "id": "low-tech-mag",
+          "name": "Low-Tech Magazine",
+          "url": "https://solar.lowtechmagazine.com/feeds/all-en.atom.xml",
+          "maxItems": 3
         }
       ]
     },
@@ -93,6 +117,18 @@
           "id": "works-in-progress",
           "name": "Works in Progress",
           "url": "https://www.worksinprogress.news/feed",
+          "maxItems": 4
+        },
+        {
+          "id": "guardian-business",
+          "name": "The Guardian Business",
+          "url": "https://www.theguardian.com/uk/business/rss",
+          "maxItems": 4
+        },
+        {
+          "id": "npr-business",
+          "name": "NPR Business",
+          "url": "https://feeds.npr.org/1006/rss.xml",
           "maxItems": 4
         }
       ]
@@ -169,6 +205,12 @@
           "name": "Psyche",
           "url": "https://psyche.co/feed",
           "maxItems": 4
+        },
+        {
+          "id": "asimov-press",
+          "name": "Asimov Press",
+          "url": "https://www.asimov.press/feed",
+          "maxItems": 3
         }
       ]
     },
@@ -282,6 +324,12 @@
           "name": "Lobsters",
           "url": "https://lobste.rs/rss",
           "maxItems": 5
+        },
+        {
+          "id": "experimental-history",
+          "name": "Experimental History",
+          "url": "https://www.experimental-history.com/feed",
+          "maxItems": 3
         }
       ]
     },
