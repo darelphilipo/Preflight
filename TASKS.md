@@ -8,14 +8,9 @@
 
 ## In Progress
 
-_(none — **T17** shipped this run; next up is **T13b-b**, the $0 collector blueprint)_
+_(none — **T13b-b** shipped this run; next up is **T18**, the `⚙` Settings & About sheet)_
 
 ## Queue
-
-- [ ] **T13b-b — Zero-Server Collector Blueprint (`scripts/analytics-worker.example.js`, `README.md`)**
-  - **Goal:** Give the repo owner a ready-to-deploy, free Cloudflare Worker receiver for the anonymous batches `VITE_ANALYTICS_URL` already sends.
-  - **Scope:** A ~50-line `scripts/analytics-worker.example.js` that accepts batched POSTs, **discards `CF-Connecting-IP` and `User-Agent`**, validates the zero-PII event schema (known event names, primitive props only, size caps), and keeps aggregate counters; plus concise "Point it at your own collector" setup steps in `README.md`.
-  - **Acceptance:** No app behaviour change (collector stays optional and off by default); `npm run build` passes; `CONTEXT.md` + `README.md` updated.
 
 - [ ] **T18 — Global Header `⚙` Settings & About Sheet + Consolidated Storage/Privacy Controls (`src/App.tsx`, `src/components/SettingsModal.tsx`, `src/components/PreflightSetup.tsx`, `src/components/SavedLibrary.tsx`, `src/components/EditionHome.tsx`)**
   - **Goal:** Give Preflight one clean, discoverable home for Appearance, Privacy, Storage, Offline Simulation, About, and optional Support—without adding a 4th bottom tab or cluttering `#preflight` and `#saved`.
@@ -35,6 +30,8 @@ _(none — **T17** shipped this run; next up is **T13b-b**, the $0 collector blu
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **T13b-b — Zero-server collector blueprint:** an optional free Worker that drops IP/UA, rejects unknown events/PII-shaped props, and keeps aggregate counts only.
 
 - [x] **T17 — Single-screen pre-flight landing:** literal hero, six topics + `+ N more`, and **Pack for flight** above the tab bar on a 390x844 phone; the iOS tip now waits for a pack.
 
