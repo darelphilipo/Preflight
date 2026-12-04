@@ -389,23 +389,34 @@ function StoryCard({
 
       <div className="flex items-start gap-4">
         <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-x-2 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
-            <span>{content.topicName}</span>
-            <span aria-hidden>·</span>
-            <span className="normal-case tracking-normal">{content.sourceName}</span>
+          {/* Issue #47 — the chapter eyebrow owns its own line, and the source
+              and age share a second one. A single wrapping row used to strand a
+              `·` at the start of the wrapped line on narrow phones. */}
+          <p
+            data-testid={`story-topic-${story.article.id}`}
+            className="text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted"
+          >
+            {content.topicName}
+          </p>
+          <p
+            data-testid={`story-source-${story.article.id}`}
+            className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[0.75rem] font-medium text-muted"
+          >
+            <span>{content.sourceName}</span>
             {stamp && (
-              <>
+              /* The separator travels with the stamp, so a wrapped line can
+                 never begin with a dangling `·`. */
+              <span className="inline-flex items-center gap-x-2">
                 <span aria-hidden>·</span>
                 <time
                   dateTime={stamp.iso}
                   title={stamp.absolute}
                   data-testid={`story-date-${story.article.id}`}
                   data-relative={stamp.relative ? "true" : "false"}
-                  className="normal-case tracking-normal"
                 >
                   {stamp.label}
                 </time>
-              </>
+              </span>
             )}
           </p>
 
@@ -441,7 +452,8 @@ function StoryCard({
           {minutesOf(story)} min read
         </p>
         <div className="relative z-20 flex shrink-0 items-center gap-1.5">
-          {/* One way to clear a story: Mark read + Hide read. */}
+          {/* Issue #47 — a quiet ghost control: the card is the action, and
+              Mark read is a secondary note. It keeps the 44px touch floor. */}
           <button
             type="button"
             aria-pressed={isRead}
@@ -451,10 +463,8 @@ function StoryCard({
               event.stopPropagation();
               onToggleRead(story);
             }}
-            className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[0.75rem] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-              isRead
-                ? "border-accent/50 bg-accent/10 text-accent"
-                : "border-line bg-surface text-muted hover:text-ink"
+            className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-2.5 text-[0.75rem] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+              isRead ? "text-accent" : "text-muted hover:text-ink"
             }`}
           >
             <Check className="size-3.5" aria-hidden />
@@ -568,10 +578,10 @@ function CoverStory({
                 aria-label={isRead ? "Mark cover story as unread" : "Mark cover story as read"}
                 data-testid={`mark-read-${story.article.id}`}
                 onClick={() => onToggleRead(story)}
-                className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[0.75rem] font-semibold backdrop-blur transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-2.5 text-[0.75rem] font-semibold backdrop-blur transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   hero
-                    ? "border-white/35 bg-black/25 text-white"
-                    : "border-line bg-surface text-muted hover:text-ink"
+                    ? "bg-black/60 text-white hover:bg-black/70"
+                    : "text-muted hover:text-ink"
                 }`}
               >
                 <Check className="size-3.5" aria-hidden />
@@ -1317,9 +1327,9 @@ export default function EditionHome({
   return (
     <section aria-labelledby="edition-heading" className="space-y-7 md:space-y-8">
       <header>
-        <p className="eyebrow">Your edition</p>
-
-        <div className="mt-2 flex items-end justify-between gap-3">
+        {/* Issue #47 — "Your edition" above "Your flight edition" said the same
+            thing twice, so the masthead opens on its own headline. */}
+        <div className="flex items-end justify-between gap-3">
           <h1
             id="edition-heading"
             className="font-serif text-[1.9rem] leading-[1.08] font-semibold tracking-tight text-balance"
@@ -1476,7 +1486,7 @@ export default function EditionHome({
                     aria-pressed={lengthFilter === filter.id}
                     data-testid={`length-${filter.id}`}
                     onClick={() => selectLength(filter.id)}
-                    className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 text-[0.75rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                    className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-[0.75rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                       lengthFilter === filter.id
                         ? "border-accent/50 bg-accent/10 text-accent"
                         : "border-line bg-surface text-muted hover:text-ink"

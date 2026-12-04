@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue #47** — Opaque nav/reader bars, one-line boarding header, chapter eyebrow metadata, ghost Mark read, reader heroes, a dark photo lightbox and NPR preamble stripping.
+
 - [x] **Issue #43** — `article_completed`, `article_abandoned` and `story_marked_read` now carry the anonymous `sourceId` feed slug, so completion/abandonment can be read per feed.
 
 - [x] **Issue #41** — Plain-English copy pass: one-word theme labels, **Text only**, **Ready offline**, **Your edition**/**Saved**, **Highlights**/**Links for later** and action-worded storage/offline settings, with unchanged test ids.

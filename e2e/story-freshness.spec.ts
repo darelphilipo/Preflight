@@ -80,7 +80,8 @@ test.describe("story freshness stamps", () => {
 
     // A three-hour-old story still reads relatively on its card, on the same
     // line as the source label (text nodes are gap-separated, not space-joined).
-    const meta = page.getByTestId("story-science-1").locator("p").first();
+    // The chapter now owns its own eyebrow line above this one.
+    const meta = page.getByTestId("story-source-science-1");
     await expect(meta).toContainText("Quanta");
     await expect(meta.locator("time")).toHaveAttribute(
       "data-testid",

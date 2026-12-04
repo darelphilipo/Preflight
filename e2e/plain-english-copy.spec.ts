@@ -104,8 +104,9 @@ test.describe("plain-English copy", () => {
     await page.getByTestId("open-edition").click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
 
-    // No fake step numbers: the edition simply names itself.
-    await expect(page.getByText("Your edition", { exact: true })).toBeVisible();
+    // No fake step numbers, and no duplicate eyebrow: the edition names itself.
+    await expect(page.getByRole("heading", { name: "Your flight edition" })).toBeVisible();
+    await expect(page.getByText("Your edition", { exact: true })).toHaveCount(0);
     await expect(page.getByText(/Step 0\d/)).toHaveCount(0);
 
     // Length buckets are words, not maths.

@@ -37,6 +37,24 @@ const GALLERY_TITLE_CLASS = "font-serif font-semibold tracking-tight";
 /** The `source · date` / credit line, shared by the tile and the viewer. */
 const GALLERY_META_CLASS = "text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted";
 
+/**
+ * Issue #47 — the viewer's own meta line.
+ *
+ * The lightbox is an OLED-black surface in every theme (matching the in-article
+ * picture viewer), so it cannot inherit the page's muted ink. A fixed light grey
+ * (12.3:1 on black) is used instead of an alpha token so the contrast maths stays
+ * parseable and the line is legible in every cabin light.
+ */
+const GALLERY_VIEWER_META_CLASS =
+  "text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-[#c8c8c8]";
+
+/** The viewer's caption / credit ink on the dark room. */
+const GALLERY_VIEWER_BODY_CLASS = "text-[#c8c8c8]";
+
+/** The dark-surface control shell shared by the viewer's round buttons. */
+const GALLERY_VIEWER_CONTROL_CLASS =
+  "inline-flex size-11 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white transition-colors enabled:hover:bg-white/20 disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
 
 /** The breakpoint `columns-2 md:columns-3` switches on. */
 const WIDE_QUERY = "(min-width: 768px)";
@@ -385,11 +403,15 @@ export function GalleryViewer({
       aria-labelledby="gallery-viewer-title"
       aria-describedby="gallery-viewer-caption"
       data-testid="gallery-viewer"
-      className="fixed inset-0 z-50 flex flex-col bg-canvas"
+      // Issue #47 — the photo lightbox is a dark room in every theme, exactly
+      // like the in-article picture viewer. The explicit `color-scheme` keeps
+      // Chromium from painting a light scrollbar/focus ring into it.
+      style={{ colorScheme: "dark" }}
+      className="fixed inset-0 z-50 flex flex-col bg-black text-white"
     >
       <div className="flex items-center justify-between gap-3 px-4 py-3">
-        <p className={GALLERY_META_CLASS}>
-          <Images className="mr-1.5 inline size-3.5 align-[-2px] text-accent" aria-hidden />
+        <p className={GALLERY_VIEWER_META_CLASS}>
+          <Images className="mr-1.5 inline size-3.5 align-[-2px] text-white/60" aria-hidden />
           <span data-testid="gallery-position">
             {index + 1} of {photos.length}
           </span>
@@ -400,7 +422,7 @@ export function GalleryViewer({
           data-testid="gallery-close"
           aria-label="Close photo gallery"
           onClick={onClose}
-          className="inline-flex size-11 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className={GALLERY_VIEWER_CONTROL_CLASS}
         >
           <X className="size-4" aria-hidden />
         </button>
@@ -427,11 +449,14 @@ export function GalleryViewer({
         <p
           id="gallery-viewer-caption"
           data-testid="gallery-viewer-caption"
-          className="text-[0.85rem] leading-relaxed text-muted"
+          className={`text-[0.85rem] leading-relaxed ${GALLERY_VIEWER_BODY_CLASS}`}
         >
           {galleryCaption(preview)}
         </p>
-        <p data-testid="gallery-viewer-credit" className="text-[0.75rem] leading-relaxed text-muted">
+        <p
+          data-testid="gallery-viewer-credit"
+          className={`text-[0.75rem] leading-relaxed ${GALLERY_VIEWER_BODY_CLASS}`}
+        >
           {galleryCredit(preview)}
           {preview.date ? ` · ${formatGalleryDate(preview.date)}` : ""}
         </p>
@@ -444,7 +469,7 @@ export function GalleryViewer({
               aria-label="Previous photo"
               onClick={() => onChange(index - 1)}
               disabled={index === 0}
-              className="inline-flex size-11 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors enabled:hover:bg-surface-2 disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className={GALLERY_VIEWER_CONTROL_CLASS}
             >
               <ChevronLeft className="size-4" aria-hidden />
             </button>
@@ -454,7 +479,7 @@ export function GalleryViewer({
               aria-label="Next photo"
               onClick={() => onChange(index + 1)}
               disabled={index >= photos.length - 1}
-              className="inline-flex size-11 items-center justify-center rounded-full border border-line bg-surface text-ink transition-colors enabled:hover:bg-surface-2 disabled:opacity-35 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className={GALLERY_VIEWER_CONTROL_CLASS}
             >
               <ChevronRight className="size-4" aria-hidden />
             </button>
@@ -470,7 +495,7 @@ export function GalleryViewer({
               href={preview.filePage}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-2 text-[0.75rem] font-semibold text-ink transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3.5 py-2 text-[0.75rem] font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               {preview.source?.trim() || "Wikimedia Commons"}
               <ExternalLink className="size-3.5" aria-hidden />

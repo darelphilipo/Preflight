@@ -38,6 +38,7 @@ import {
   type EditionStory,
 } from "../lib/edition";
 import { isConnected } from "../lib/useOnlineStatus";
+import { resolveCatalogUrl } from "../lib/flightPacker";
 import { useOverlayHistory } from "../lib/useOverlayHistory";
 import { useTheme } from "../lib/useTheme";
 import { recordReadingPace } from "../lib/readingPace";
@@ -115,6 +116,19 @@ function hostOf(url: string): string {
   } catch {
     return "unknown";
   }
+}
+
+/**
+ * Issue #47 — is the packed hero already the first picture in the body?
+ *
+ * `heroImage` is normally `imageUrls[0]`, which can be the article's own lead
+ * photo. Rendering it again above the column would print the same frame twice,
+ * so the paths are compared without `./`, query strings or hosts.
+ */
+function samePackedImage(a: string, b: string): boolean {
+  const normalize = (value: string) =>
+    value.trim().split(/[?#]/)[0].replace(/^\.?\//, "");
+  return normalize(a) === normalize(b);
 }
 
 /** One icon button in the auto-hiding bar. */
@@ -195,6 +209,9 @@ export default function ArticleReader({
   const [barHidden, setBarHidden] = useState(false);
   const [bookmarked, setBookmarked] = useState(story.article.isBookmarked);
   const [toast, setToast] = useState<string | null>(null);
+  // Issue #47 — the verified hero photo may fail to decode on a partial pack;
+  // the column then simply opens without a frame instead of a broken one.
+  const [heroFailed, setHeroFailed] = useState(false);
   // T6b: the passage currently selected inside the story body, if any.
   const [pendingHighlight, setPendingHighlight] = useState<string | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
@@ -215,6 +232,16 @@ export default function ArticleReader({
   // a bare Saved-library pair falls back to the packed estimate.
   const readMinutes =
     story.readMinutes ?? content?.readMinutes ?? story.article.readMinutes ?? 0;
+
+  // Issue #47 — the packer's verified hero, rendered once at the top of the
+  // story unless the body already opens with that exact picture.
+  const heroSource = content?.heroImage ?? null;
+  const firstBodyImage =
+    content?.html?.match(/<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/i)?.[1] ?? null;
+  const heroImage =
+    heroSource && !heroFailed && !(firstBodyImage && samePackedImage(firstBodyImage, heroSource))
+      ? resolveCatalogUrl(heroSource)
+      : null;
 
   // The traveller's own type preference, read once per open.
   useEffect(() => {
@@ -1046,6 +1073,24 @@ export default function ArticleReader({
             )}
           </p>
 
+          {/* Issue #47 — the story's verified hero, printed once above the
+              column. A picture the body already opens with is not repeated. */}
+          {heroImage && (
+            <figure
+              data-testid="reader-hero"
+              className="mt-5 overflow-hidden rounded-xl border border-line bg-surface-2"
+            >
+              <img
+                src={heroImage}
+                alt=""
+                decoding="async"
+                data-testid="reader-hero-image"
+                onError={() => setHeroFailed(true)}
+                className="block h-auto w-full object-cover"
+              />
+            </figure>
+          )}
+
           <hr className="mt-5 border-line" />
 
           {/* `html` is sanitized with DOMPurify inside scripts/build-feeds.mjs, so
@@ -1220,7 +1265,7 @@ export default function ArticleReader({
         data-hidden={barHidden ? "true" : "false"}
         inert={barHidden}
         aria-hidden={barHidden ? true : undefined}
-        className={`absolute inset-x-0 bottom-0 z-20 border-t border-line bg-canvas/95 backdrop-blur-xl transition-transform duration-200 ease-out ${
+        className={`absolute inset-x-0 bottom-0 z-20 border-t border-line bg-canvas transition-transform duration-200 ease-out ${
           barHidden ? "translate-y-full" : "translate-y-0"
         }`}
       >
