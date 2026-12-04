@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue #49** — First visits now lead with the curated six magazine chapters, the fold names what is hidden, and packing again reads **Replace edition** with a keep-your-bookmarks reminder.
+
 - [x] **Issue #47** — Opaque nav/reader bars, one-line boarding header, chapter eyebrow metadata, ghost Mark read, reader heroes, a dark photo lightbox and NPR preamble stripping.
 - [x] **Issue #45** — Repack/clear keep bookmarked stories, highlights and photos; the reader re-sanitizes stored HTML; one 220 wpm pace; the packer skips oversized heads.
 

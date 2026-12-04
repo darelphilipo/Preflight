@@ -237,13 +237,13 @@ test.describe("boarding pass silhouette", () => {
   });
 
   /**
-   * Issue fix — "Repack" used to sit half-clipped under the fixed tab bar once
-   * `Ready offline` replaced the idle CTA, because the ready stub is taller and
-   * the production card carries 6 + `+ 3 more` chapter chips. The full stub now
+   * Issue fix — the quiet "Pack a new edition" link used to sit half-clipped
+   * under the fixed tab bar once `Ready offline` replaced the idle CTA, because
+   * the ready stub is taller and the production card folds chapters. The stub now
    * clears the nav on a phone: 390x844 fits without moving, while 390x720 and
    * 375x667 (real browser chrome) scroll only as far as they must.
    */
-  test("keeps the packed handoff and Repack clear of the tab bar", async ({ page }) => {
+  test("keeps the packed handoff and Pack a new edition clear of the tab bar", async ({ page }) => {
     const errors = watchForErrors(page);
 
     await mockLandingCatalog(page);
@@ -255,8 +255,8 @@ test.describe("boarding pass silhouette", () => {
       timeout: 20_000,
     });
 
-    // The whole ready stub — summary, Open Edition and the quiet Repack link —
-    // ends above the tab bar, so nothing is half-hidden behind it.
+    // The whole ready stub — summary, Open Edition and the quiet new-edition
+    // link — ends above the tab bar, so nothing is half-hidden behind it.
     await expect(() => expectReadyStubClearsNav(page)).toPass();
     await expect(page.getByTestId("repack")).toBeVisible();
     await expect(page.getByTestId("open-edition")).toBeVisible();
@@ -295,10 +295,10 @@ test.describe("boarding pass silhouette", () => {
       expect(scrollY).toBeLessThan(160);
       await expect(page.getByTestId("topic-pills")).toBeInViewport();
 
-      // Repack still performs its one job from this position.
+      // Pack a new edition still performs its one job from this position.
       await page.getByTestId("repack").click();
       await expect(page.getByTestId("open-edition")).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Pack for flight" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Replace edition" })).toBeVisible();
 
       await expectNoHorizontalOverflow(page);
       expectNoErrors(errors);

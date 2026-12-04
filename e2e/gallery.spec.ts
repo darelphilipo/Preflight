@@ -450,7 +450,7 @@ test("a packed flight carries the gallery offline and prunes photos it drops", a
   await remockGallery(page, [GALLERY_ENTRIES[0]]);
   await primaryNav(page).getByRole("button", { name: "Pre-Flight" }).click();
   await page.getByTestId("repack").click();
-  await page.getByRole("button", { name: "Pack for flight" }).click();
+  await page.getByRole("button", { name: "Replace edition" }).click();
   await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
     timeout: 20_000,
   });

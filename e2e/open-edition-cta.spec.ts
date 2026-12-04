@@ -49,6 +49,7 @@ test.describe("open edition CTA", () => {
     await expect(page.getByTestId("packed-summary")).toContainText("4 stories");
     await expect(page.getByTestId("packed-summary")).toContainText("offline");
     await expect(page.getByTestId("repack")).toBeVisible();
+    await expect(page.getByTestId("repack")).toContainText("Pack a new edition");
     await expect(page.getByRole("button", { name: "Pack for flight" })).toHaveCount(0);
 
     // Above the fold on both viewports — no scrolling needed to find the way in.
@@ -72,7 +73,7 @@ test.describe("open edition CTA", () => {
     expectNoErrors(errors);
   });
 
-  test("reverts to Pack for flight when a choice changes or Repack is tapped", async ({
+  test("offers Replace edition when a packed choice changes or Pack a new edition is tapped", async ({
     page,
   }) => {
     const errors = watchForErrors(page);
@@ -84,26 +85,35 @@ test.describe("open edition CTA", () => {
     await page.getByRole("button", { name: "Pack for flight" }).click();
     await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
 
-    // A topic change makes the packed edition no longer match the card.
+    // A topic change makes the packed edition no longer match the card, and the
+    // CTA says plainly that packing again replaces it.
     await page.getByTestId("topic-pill-science").click();
     await expect(page.getByTestId("open-edition")).toHaveCount(0);
     await expect(page.getByTestId("packed-summary")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Pack for flight" })).toBeVisible();
+    const replace = page.getByRole("button", { name: "Replace edition" });
+    await expect(replace).toBeVisible();
+    await expect(page.getByTestId("replace-reassurance")).toHaveText(
+      "Replaces downloaded stories · keeps your bookmarks & highlights."
+    );
+    await expect(page.getByRole("button", { name: "Pack for flight" })).toHaveCount(0);
 
     // Repacking the changed choices restores the handoff.
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await replace.click();
     await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("replace-reassurance")).toHaveCount(0);
 
     // A flight-length change also retires the handoff...
     await page.getByTestId("flight-length-360").click();
     await expect(page.getByTestId("open-edition")).toHaveCount(0);
+    await expect(replace).toBeVisible();
 
-    // ...and the quiet Repack control does the same after a fresh pack.
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    // ...and the quiet Pack a new edition control does the same after a fresh pack.
+    await replace.click();
     await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
     await page.getByTestId("repack").click();
     await expect(page.getByTestId("open-edition")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Pack for flight" })).toBeVisible();
+    await expect(replace).toBeVisible();
+    await expect(page.getByTestId("replace-reassurance")).toBeVisible();
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

@@ -984,6 +984,21 @@ export const LANDING_EXTRA_TOPICS = [
 
 export const LANDING_TOPICS = [...VIBE_TOPICS, ...LANDING_EXTRA_TOPICS];
 
+/**
+ * Issue — a first visit opens on the curated magazine six, not catalog order.
+ * `curiosity` lives in this fixture (it is a generated chapter in production),
+ * so the curated list is fully present here while `culture`, `visuals` and
+ * `sports` wait behind the toggle.
+ */
+export const LANDING_PRIMARY_TOPICS = [
+  { id: "world", name: "World News" },
+  { id: "longreads", name: "Deep Longreads" },
+  { id: "tech", name: "Tech & AI" },
+  { id: "science", name: "Science & Planet" },
+  { id: "breaks", name: "Travel & Light Breaks" },
+  { id: "curiosity", name: "Curiosity Reads" },
+] as const;
+
 export const LANDING_CATALOG_INDEX: TestIndex = {
   version: 2,
   generatedAt: GENERATED_AT,
@@ -1024,10 +1039,10 @@ export async function mockLandingCatalog(page: Page): Promise<void> {
   );
 }
 
-/** Wait for the nine-topic landing card, with the six primary chips lit. */
+/** Wait for the nine-topic landing card, with the curated six chapters lit. */
 export async function waitForLandingBoardingCard(page: Page): Promise<void> {
   await expect(page.getByTestId("catalog-summary")).toContainText("18 stories");
-  for (const topic of VIBE_TOPICS) {
+  for (const topic of LANDING_PRIMARY_TOPICS) {
     await expect(page.getByTestId(`topic-pill-${topic.id}`)).toHaveAttribute(
       "aria-pressed",
       "true"
