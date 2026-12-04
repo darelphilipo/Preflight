@@ -91,6 +91,33 @@ const FEATURES = [
  */
 const COMPACT_TOPIC_COUNT = 6;
 
+/**
+ * Issue — a first visit should feel like a magazine, not a news desk.
+ *
+ * `feeds.json` opens with the serious news chapters, so taking the first six
+ * gave a new traveller world/business/tech/science and no light reading. This
+ * curated order leads with a mix of depth, news and the genuinely fun chapters
+ * (`breaks`, `curiosity`); any id missing from this build is filled from the
+ * catalog's own order so the card still offers six chapters.
+ */
+const PRIMARY_TOPIC_IDS = [
+  "world",
+  "longreads",
+  "tech",
+  "science",
+  "breaks",
+  "curiosity",
+] as const;
+
+function primaryTopicList<T extends { id: string; name: string }>(topics: T[]): T[] {
+  const curated = PRIMARY_TOPIC_IDS.map((id) =>
+    topics.find((topic) => topic.id === id)
+  ).filter((topic): topic is T => Boolean(topic));
+  const rest = topics.filter((topic) => !curated.includes(topic));
+
+  return [...curated, ...rest].slice(0, COMPACT_TOPIC_COUNT);
+}
+
 type PackState = "idle" | "packing" | "done" | "error";
 
 /** T5e: what the primary CTA needs to know about the edition on the device. */
@@ -140,6 +167,22 @@ function shortTopicName(topic: { id: string; name: string }): string {
   // otherwise the full title: a chip must never become unreadable shorthand.
   const firstClause = topic.name.split(/\s*(?:&|,)\s*/)[0].trim();
   return firstClause.length >= 4 ? firstClause : topic.name;
+}
+
+/**
+ * Issue — the fold should say what is behind it.
+ *
+ * `+ 3 more` asks the traveller to spend a tap on a mystery. With three or more
+ * hidden chapters the pill names the first two (`+ Business, Sports & 3 more`);
+ * with only one or two left a count is clearer than repeating the chip labels.
+ * The full list is still one tap away, and `Fewer topics` closes it again.
+ */
+function topicsToggleLabel(hidden: { id: string; name: string }[]): string {
+  if (hidden.length === 0) return "";
+  if (hidden.length <= 2) return `+ ${hidden.length} more`;
+
+  const names = hidden.slice(0, 2).map(shortTopicName).join(", ");
+  return `+ ${names} & ${hidden.length - 2} more`;
 }
 
 /** A short human sentence for the live pack status region. */
@@ -312,7 +355,10 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         // from the saved choice (and from Dexie), so a removed topic can never
         // look selected or trigger a ghost "Pick at least one topic" error.
         const saved = prefs.selectedTopics.filter((id) => available.includes(id));
-        const next = saved.length > 0 ? saved : available.slice(0, COMPACT_TOPIC_COUNT);
+        const next =
+          saved.length > 0
+            ? saved
+            : primaryTopicList(index.topics ?? []).map((topic) => topic.id);
 
         setCatalog(index);
         setSelectedTopics(next);
@@ -400,8 +446,9 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     onOpenMagazine?.();
   }, [packed, flightMinutes, onOpenMagazine]);
 
-  // Repack is deliberately quiet: it only reverts the primary action, it never
-  // starts a download on its own (changing a choice does the same thing).
+  // "Pack a new edition" is deliberately quiet: it only reverts the primary
+  // action (now labelled "Replace edition"), it never starts a download on its
+  // own — changing a choice does the same thing.
   const handleRepack = useCallback(() => {
     setDirty(true);
   }, []);
@@ -525,26 +572,35 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
 
   // T17: six primary topics, plus any selected topic outside them, so a saved
   // choice is never hidden behind the fold. `+ N more` reveals the rest inline.
+  // Issue: the primary six now follow the curated magazine order rather than
+  // the catalog's news-first order, with any missing id filled from the catalog.
   const topics = catalog?.topics ?? [];
   const visibleTopics = useMemo(() => {
     if (showAllTopics) return topics;
 
-    const primary = topics.slice(0, COMPACT_TOPIC_COUNT);
+    const primary = primaryTopicList(topics);
     const pinned = topics.filter(
       (topic) => !primary.includes(topic) && selectedTopics.includes(topic.id)
     );
     return [...primary, ...pinned];
   }, [showAllTopics, topics, selectedTopics]);
-  const hiddenTopicCount = topics.length - visibleTopics.length;
+  const hiddenTopics = useMemo(
+    () => topics.filter((topic) => !visibleTopics.includes(topic)),
+    [topics, visibleTopics]
+  );
 
   const isPacking = state === "packing";
   const missingImages = result ? result.totalImages - result.verifiedImageCount : 0;
-  // A choice change (or Repack) retires the CTA until the next verified pack.
+  // A choice change (or "Pack a new edition") retires the CTA until the next pack.
   // Wait until the catalog read has settled too: otherwise a returning traveller
   // sees "Flight ready …" beside "Reading the catalog…" for a frame, which reads
   // like two contradictory states.
   const catalogSettled = catalog !== null || catalogFailed;
   const showPacked = !isPacking && !dirty && packed !== null && catalogSettled;
+  // Issue — once an edition exists, changing a choice is a *replacement*, not
+  // an addition. The CTA says so plainly and the line under the estimate keeps
+  // the promise: downloaded stories are replaced, bookmarks and highlights stay.
+  const replacing = dirty && packed !== null;
   // T15b: while packing the dock is progress; once verified it is the handoff.
   // A choice change (dirty), a clear, or leaving for #edition retires it.
   // T20: the dock only takes over once the card's own action stub (CTA or
@@ -553,11 +609,11 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   const showDock = dockArmed && cardActionInView === false;
 
   /**
-   * Issue fix — "Repack" no longer hides behind the tab bar.
+   * Issue fix — the quiet "Pack a new edition" link no longer hides behind the tab bar.
    *
-   * The ready stub (summary + Open Edition + Repack) is taller than the idle
+   * The ready stub (summary + Open Edition + the quiet link) is taller than the idle
    * CTA, so on a real phone it could finish *under* the fixed tab bar — most
-   * visibly the quiet Repack link, half-clipped. When a pack completes here we
+   * visibly the quiet link, half-clipped. When a pack completes here we
    * scroll just far enough for the whole stub to clear the nav. A stub that
    * already fits (390x844) is left untouched, and a returning traveller's page
    * never moves because `revealReadyRef` is only armed by an in-session pack.
@@ -679,7 +735,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                 onClick={handleTopicsToggle}
                 className="inline-flex min-h-11 items-center rounded-full border border-dashed border-line px-2.5 text-[0.8rem] font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
-                {showAllTopics ? "Fewer topics" : `+ ${hiddenTopicCount} more`}
+                {showAllTopics ? "Fewer topics" : topicsToggleLabel(hiddenTopics)}
               </button>
             )}
             {!catalog && (
@@ -791,7 +847,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                 onClick={handleRepack}
                 className="mt-0.5 inline-flex min-h-11 w-full items-center justify-center rounded-full px-5 py-2 text-[0.78rem] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
-                Repack
+                Pack a new edition
               </button>
             </div>
           ) : (
@@ -811,6 +867,14 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                   </span>
                 </p>
               )}
+              {replacing && (
+                <p
+                  data-testid="replace-reassurance"
+                  className="mt-1 text-[0.78rem] leading-relaxed text-muted"
+                >
+                  Replaces downloaded stories · keeps your bookmarks &amp; highlights.
+                </p>
+              )}
               <button
                 type="button"
                 onClick={() => void handlePack()}
@@ -822,7 +886,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                 ) : (
                   <PlaneTakeoff className="size-4 -rotate-12" aria-hidden />
                 )}
-                {isPacking ? "Packing…" : "Pack for flight"}
+                {isPacking ? "Packing…" : replacing ? "Replace edition" : "Pack for flight"}
               </button>
 
               {!isOnline && (

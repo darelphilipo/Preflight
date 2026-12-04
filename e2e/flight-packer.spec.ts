@@ -434,7 +434,7 @@ test.describe("flight packer", () => {
       "aria-pressed",
       "false"
     );
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Replace edition" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });

@@ -1,8 +1,7 @@
 import { expect, test, type Locator } from "@playwright/test";
 import {
-  LANDING_EXTRA_TOPICS,
+  LANDING_PRIMARY_TOPICS,
   LANDING_TOPICS,
-  VIBE_TOPICS,
   mockLandingCatalog,
   mockVibeCatalog,
   waitForLandingBoardingCard,
@@ -100,7 +99,8 @@ test.describe("pre-flight landing", () => {
     const errors = watchForErrors(page);
     await page.setViewportSize({ width: 390, height: 720 });
 
-    // The nine-chapter catalog is the production shape: six chips + `+ 3 more`.
+    // The nine-chapter catalog is the production shape: six curated chips and a
+    // toggle that names what is tucked behind it.
     await mockLandingCatalog(page);
     await gotoApp(page);
     await waitForLandingBoardingCard(page);
@@ -108,10 +108,11 @@ test.describe("pre-flight landing", () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
     // Short chip labels keep six chapters (and the toggle) inside three rows.
-    await expect(page.getByTestId("topic-pill-culture")).toContainText("Culture");
-    await expect(page.getByTestId("topic-pill-culture")).not.toContainText("History");
+    await expect(page.getByTestId("topic-pill-world")).toContainText("World");
     await expect(page.getByTestId("topic-pill-breaks")).toContainText("Travel");
-    await expect(page.getByTestId("topics-toggle")).toContainText("+ 3 more");
+    await expect(page.getByTestId("topics-toggle")).toContainText(
+      "+ Culture, Visuals & 1 more"
+    );
 
     const chipTops = await page
       .getByTestId("topic-pills")
@@ -192,7 +193,7 @@ test.describe("pre-flight landing", () => {
     expectNoErrors(errors);
   });
 
-  test("folds topics behind + N more and never hides a chosen chapter", async ({ page }) => {
+  test("hints at folded topics and never hides a chosen chapter", async ({ page }) => {
     const errors = watchForErrors(page);
 
     await mockLandingCatalog(page);
@@ -202,14 +203,14 @@ test.describe("pre-flight landing", () => {
     const toggle = page.getByTestId("topics-toggle");
     await expect(toggle).toBeVisible();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(toggle).toContainText("+ 3 more");
+    await expect(toggle).toContainText("+ Culture, Visuals & 1 more");
 
-    // First visit: the six primary chapters are on screen, the rest are folded.
-    for (const topic of VIBE_TOPICS) {
+    // First visit: the curated six chapters are on screen, the rest are folded.
+    for (const topic of LANDING_PRIMARY_TOPICS) {
       await expect(page.getByTestId(`topic-pill-${topic.id}`)).toBeVisible();
     }
-    for (const topic of LANDING_EXTRA_TOPICS) {
-      await expect(page.getByTestId(`topic-pill-${topic.id}`)).toHaveCount(0);
+    for (const id of ["culture", "visuals", "sports"]) {
+      await expect(page.getByTestId(`topic-pill-${id}`)).toHaveCount(0);
     }
 
     // The toggle itself is a thumb-sized control.
@@ -237,8 +238,9 @@ test.describe("pre-flight landing", () => {
     await expect(page.getByTestId("topic-pill-sports")).toHaveAttribute("aria-pressed", "true");
     await expect(toggle).toContainText("+ 2 more");
     // The two chapters that are neither primary nor chosen stay folded.
+    await expect(page.getByTestId("topic-pill-culture")).toHaveCount(0);
     await expect(page.getByTestId("topic-pill-visuals")).toHaveCount(0);
-    await expect(page.getByTestId("topic-pill-curiosity")).toHaveCount(0);
+    await expect(page.getByTestId("topic-pill-curiosity")).toBeVisible();
 
     // Anonymous receipt: booleans and a count only — never topic names.
     const event = await waitForAnalyticsEvent(page, "topic_list_toggled");

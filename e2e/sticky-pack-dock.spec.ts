@@ -107,14 +107,15 @@ test.describe("sticky pack dock", () => {
     expectNoErrors(errors);
   });
 
-  test("the ready dock takes over once the card handoff scrolls away (375x667)", async ({
+  test("the ready dock takes over once the card handoff scrolls away (375x480)", async ({
     page,
   }) => {
     const errors = watchForErrors(page);
 
-    // The iPhone SE viewport is short enough for the card CTA to leave the
-    // screen; the 390x844 / 1280x800 passes above prove the no-duplicate case.
-    await page.setViewportSize({ width: 375, height: 667 });
+    // A 375x480 handset (small screen plus browser chrome) is short enough for
+    // the card action stub to leave the screen; the 390x844 / 1280x800 passes
+    // above prove the no-duplicate case.
+    await page.setViewportSize({ width: 375, height: 480 });
     await mockCatalog(page);
     await gotoApp(page);
     await waitForBoardingCard(page);
@@ -171,13 +172,14 @@ test.describe("sticky pack dock", () => {
     expectNoErrors(errors);
   });
 
-  test("retires itself when a choice changes, on Repack, and when the edition is cleared", async ({
+  test("retires itself when a choice changes, on Pack a new edition, and when the edition is cleared", async ({
     page,
   }) => {
     const errors = watchForErrors(page);
 
-    // A short phone viewport is where the ready dock can legitimately appear.
-    await page.setViewportSize({ width: 375, height: 667 });
+    // A short phone viewport is where the ready dock can legitimately appear;
+    // at 375x667 the one-line ready card now fits, so no dock is owed.
+    await page.setViewportSize({ width: 375, height: 480 });
     await mockCatalog(page);
     await gotoApp(page);
     await waitForBoardingCard(page);
@@ -198,8 +200,8 @@ test.describe("sticky pack dock", () => {
     await expect(page.getByTestId("topic-pill-science")).toHaveAttribute("aria-pressed", "false");
     await expect(dock).toHaveCount(0);
 
-    // Packing again re-arms it, and Repack retires it once more.
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    // Packing again re-arms it, and Pack a new edition retires it once more.
+    await page.getByRole("button", { name: "Replace edition" }).click();
     await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
     expect(await scrollToBottom(page)).toBeGreaterThan(0);
     await expect(page.getByTestId("dock-ready")).toBeVisible();
@@ -209,7 +211,7 @@ test.describe("sticky pack dock", () => {
     await expect(page.getByTestId("open-edition")).toHaveCount(0);
 
     // Clearing the cached edition leaves nothing to open, so the dock stays away.
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Replace edition" }).click();
     await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
     expect(await scrollToBottom(page)).toBeGreaterThan(0);
     await expect(page.getByTestId("dock-ready")).toBeVisible();

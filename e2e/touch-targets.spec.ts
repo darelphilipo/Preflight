@@ -226,14 +226,14 @@ test.describe("touch targets", () => {
     await expect(offlineSwitch).toHaveAttribute("aria-checked", "false");
     await closeSettingsSheet(page);
 
-    // Pack so the quiet Repack link appears beside the Open Edition handoff.
+    // Pack so the quiet Pack a new edition link appears beside the handoff.
     await page.getByRole("button", { name: "Pack for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
 
     if (onMobile()) {
-      await expectTouchTarget(page.getByTestId("repack"), "Repack link");
+      await expectTouchTarget(page.getByTestId("repack"), "Pack a new edition link");
     }
 
     await expectNoHorizontalOverflow(page);

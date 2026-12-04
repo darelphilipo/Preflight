@@ -1,0 +1,99 @@
+import { expect, test } from "@playwright/test";
+import {
+  LANDING_PRIMARY_TOPICS,
+  mockCatalog,
+  mockLandingCatalog,
+  waitForBoardingCard,
+  waitForLandingBoardingCard,
+} from "./support/catalogFixture";
+import {
+  expectNoErrors,
+  expectNoHorizontalOverflow,
+  gotoApp,
+  watchForErrors,
+} from "./support/harness";
+
+/**
+ * Issue — the first screen should show the magazine side of the catalog, and
+ * "pack again" must never read like it appends to the edition already on the
+ * device.
+ *
+ * Both viewports (mobile 390x844, desktop 1280x800) run these assertions; the
+ * 390x720 fold is owned by `landing-fold.spec.ts`.
+ */
+
+test.use({ serviceWorkers: "block" });
+
+test.describe("pre-flight clarity", () => {
+  test("opens on the curated six and names the chapters behind the toggle", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await mockLandingCatalog(page);
+    await gotoApp(page);
+    await waitForLandingBoardingCard(page);
+
+    // The curated list leads with world, longreads, tech, science, breaks and
+    // curiosity rather than the catalog's news-first order.
+    for (const topic of LANDING_PRIMARY_TOPICS) {
+      await expect(page.getByTestId(`topic-pill-${topic.id}`)).toHaveAttribute(
+        "aria-pressed",
+        "true"
+      );
+    }
+    // Culture is no longer one of the six primary chapters, so it waits behind
+    // the toggle instead of being silently selected on a first visit.
+    await expect(page.getByTestId("topic-pill-culture")).toHaveCount(0);
+
+    const toggle = page.getByTestId("topics-toggle");
+    await expect(toggle).toContainText("+ Culture, Visuals & 1 more");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+    await toggle.click();
+    await expect(toggle).toContainText("Fewer topics");
+    await expect(page.getByTestId("topic-pill-culture")).toBeVisible();
+    await expect(page.getByTestId("topic-pill-visuals")).toBeVisible();
+    await expect(page.getByTestId("topic-pill-sports")).toBeVisible();
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("says Replace edition when packing would replace what is on the device", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
+      timeout: 20_000,
+    });
+
+    // The ready-state secondary action now says what it does.
+    const newEdition = page.getByTestId("repack");
+    await expect(newEdition).toHaveText("Pack a new edition");
+
+    await newEdition.click();
+    const replace = page.getByRole("button", { name: "Replace edition" });
+    await expect(replace).toBeVisible();
+    await expect(page.getByTestId("replace-reassurance")).toHaveText(
+      "Replaces downloaded stories · keeps your bookmarks & highlights."
+    );
+    await expect(page.getByRole("button", { name: "Pack for flight" })).toHaveCount(0);
+
+    // Packing the replacement restores the normal handoff, and the reassurance
+    // disappears with it.
+    await replace.click();
+    await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("replace-reassurance")).toHaveCount(0);
+
+    // A flight-length change is a replacement too, not a second pack.
+    await page.getByTestId("flight-length-360").click();
+    await expect(replace).toBeVisible();
+    await expect(page.getByTestId("replace-reassurance")).toBeVisible();
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+});

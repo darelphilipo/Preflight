@@ -277,10 +277,10 @@ test.describe("packer hardening", () => {
 
     // Flight 2 — a different catalog generation, so every image is new.
     // T5e: after a verified pack the primary action reads "Open Edition →", so
-    // repacking the same choices starts from the quiet Repack control.
+    // repacking the same choices starts from the quiet new-edition control.
     suffix = "b";
     await page.getByTestId("repack").click();
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Replace edition" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
@@ -307,7 +307,7 @@ test.describe("packer hardening", () => {
     // Flight 3 — image-lite owns no images at all, so the bucket is emptied.
     await expandMoreOptions(page);
     await page.getByRole("switch", { name: "Text only" }).click();
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Replace edition" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
