@@ -7,6 +7,7 @@ import {
   HardDrive,
   ImageOff,
   Loader2,
+  Plane,
   PlaneTakeoff,
   ShieldCheck,
   WifiOff,
@@ -813,6 +814,15 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
             </>
           )}
 
+          {/*
+            T20b — the flight-path track.
+            The horizontal bar became the flight itself: ONLINE on the left,
+            OFFLINE on the right, and a small plane gliding along a dotted route
+            as topics download and images verify. The whole row is decorative —
+            `pack-status` stays the single announced narration — while the
+            container keeps the `progressbar` role and value for assistive tech
+            and for the existing single-progress contract.
+          */}
           {isPacking && progress && (
             <div
               role="progressbar"
@@ -821,12 +831,34 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
               aria-valuemax={100}
               aria-valuenow={progressPercent(progress)}
               data-testid="pack-progress"
-              className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-surface-2"
+              data-progress={progressPercent(progress)}
+              className="mt-3 flex w-full items-center"
             >
-              <div
-                className="h-full rounded-full bg-accent transition-[width] duration-300"
-                style={{ width: `${progressPercent(progress)}%` }}
-              />
+              <div aria-hidden="true" className="flex w-full min-w-0 items-center gap-2">
+                <span
+                  data-testid="flight-path-online"
+                  className="shrink-0 text-[0.75rem] font-semibold tracking-[0.12em] text-muted"
+                >
+                  ONLINE
+                </span>
+                <div data-testid="flight-path" className="flight-path min-w-0 flex-1">
+                  <span className="flight-path-line" />
+                  <span
+                    data-testid="flight-path-plane"
+                    className="flight-path-plane"
+                    style={{ left: `${progressPercent(progress)}%` }}
+                  >
+                    {/* The plane faces the direction of travel. */}
+                    <Plane className="size-4 rotate-90" strokeWidth={2.25} />
+                  </span>
+                </div>
+                <span
+                  data-testid="flight-path-offline"
+                  className="shrink-0 text-[0.75rem] font-semibold tracking-[0.12em] text-muted"
+                >
+                  OFFLINE
+                </span>
+              </div>
             </div>
           )}
 

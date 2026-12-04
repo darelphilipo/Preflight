@@ -8,14 +8,9 @@
 
 ## In Progress
 
-_(none — next up is **T20b** Flight-Path Track, then **T16a+c**, then **T16b+T19b-c**)_
+_(none — next up is **T16a+c** Cabin Reader Bar, then **T16b+T19b-c**)_
 
 ## Queue
-
-- [ ] **T20b — Flight-Path Packing Track (`ONLINE ··· ✈ ··· OFFLINE`) (`src/components/PreflightSetup.tsx`, `src/index.css`)**
-  - **Goal:** Give the in-card progress track a calm flight metaphor without crowding the 390x720 fold.
-  - **Scope:** While packing, render a compact dotted path between `ONLINE` and `OFFLINE` (≥ 12px labels, WCAG AA) where a small inline SVG airplane glides from `0%` to `100%` as topics download and images verify; honour `prefers-reduced-motion: reduce`; keep `pack-status` as the single announced narration. Keep only one progress indicator (the dock still takes over only when the action stub scrolls away, per T20a).
-  - **Acceptance:** Targeted Playwright spec on `mobile` (390x720 / 390x844) and `desktop` (1280x800) verifies the track renders with the plane positioned by progress, no overflow across Light/Sepia/Cabin Dim, reduced-motion leaves the plane static, and the dock/single-progress rule still holds; `npm run build`, `npm run typecheck:e2e`, target specs pass; `CONTEXT.md` + `README.md` updated.
 
 - [ ] **T16a+c — Unified Cabin Reader Bar: `Aa` Typography Popover & Live `~Xm left` / `%` Pill (`src/components/ArticleReader.tsx`, `src/db/preflightDb.ts`)**
   - **Goal:** Redesign the reader bottom bar once cleanly—combining Kindle/Readwise typography controls with live calibrated reading-time remaining, with zero crowding on `375px` phones.
@@ -40,7 +35,7 @@ _(none — next up is **T20b** Flight-Path Track, then **T16a+c**, then **T16b+T
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
-- [x] **Issue (Visual Interludes)** — long editions use each packed picture at most once and stop inserting pauses when the photo pool runs out; `e2e/photo-interlude.spec.ts` gates both viewports.
+- [x] **T20b — Flight-path packing track:** the in-card bar is now a dotted `ONLINE ··· ✈ ··· OFFLINE` route whose plane parks on real progress, theme-safe and reduced-motion still.
 
 - [x] **T20a — Boarding-pass silhouette:** one `BOARDING PASS` header strip, a pure-CSS dashed tear-off with canvas notches, no filler status line, and one progress bar at a time.
 
