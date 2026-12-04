@@ -475,7 +475,7 @@ function CoverStory({
   const content = story.content;
   if (!content) return null;
 
-  const heroSource = content.heroImage || content.imageUrls?.[0] || null;
+  const heroSource = content.heroImage || null;
   const hero = !heroFailed && heroSource ? resolveCatalogUrl(heroSource) : null;
   const isRead = story.article.isRead;
   const stamp = formatStoryDate(content.publishedAt);
