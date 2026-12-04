@@ -18,6 +18,8 @@ _(none — next up is **T19b-d**, in-article zoom polish)_
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue #37** — Unlocalized `<img>` tags are stripped, body `<h1>`s demoted to `<h2>`, tech/visuals caps raised to 21/30 days, and four dead feeds removed.
+
 - [x] **T21b — Ship the generous flight buffer:** a 1h flight now packs ~1.75× reading, the card says extra reading, and every shared-fixture spec moved to 4 stories.
 
 - [x] **T21a — Buffered-budget engine seam:** `FLIGHT_BUFFER`/`flightWordBudget()` + `buffer` args on `planPack`/`estimatePack`/`packEdition`, gated by `e2e/t21-flight-buffer.spec.ts`.

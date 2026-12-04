@@ -22,6 +22,7 @@ import {
   stripExcerptChrome,
   stripMarkdown,
   stripTags,
+  stripUnlocalizedImages,
 } from "../scripts/feed-cleanup.mjs";
 
 /**
@@ -344,5 +345,72 @@ test.describe("feed scraper clean-up", () => {
     const builder = readFileSync(path.join(ROOT, "scripts/build-feeds.mjs"), "utf8");
     expect(builder).toMatch(/stripExcerptChrome\(\s*stripBoilerplateText\(\s*decodeEntities\(post\.body/);
     expect(builder).toMatch(/curiosityExcerpt\(stripExcerptChrome\(excerptSource\)\)/);
+  });
+
+  /**
+   * Issue #37 — an image that was not packed must not reach the reader.
+   *
+   * `localizeImages()` already drops a picture it could not download, but the
+   * final HTML is the real contract: only `./data/images/...` may survive. A
+   * `<picture>`'s external `<source>`, a leftover `srcset` or a relative
+   * publisher path would otherwise become a broken frame in airplane mode
+   * (The Public Domain Review shipped exactly that).
+   */
+  test("drops unlocalized images so offline HTML only points at packed files", () => {
+    const html = [
+      `<p>Intro paragraph.</p>`,
+      `<figure><img src="https://cdn.example.com/remote.jpg" alt="remote"><figcaption>Kept caption.</figcaption></figure>`,
+      `<p><img src="/images/relative.jpg" alt="relative"></p>`,
+      `<picture><source srcset="https://cdn.example.com/a.webp"><img src="./data/images/abc.webp" alt="local" srcset="https://cdn.example.com/a.webp 2x" data-src="https://cdn.example.com/a.jpg"></picture>`,
+      `<p>Closing paragraph.</p>`,
+    ].join("");
+
+    const cleaned = stripUnlocalizedImages(html);
+
+    expect(cleaned).toContain('src="./data/images/abc.webp"');
+    expect(cleaned).not.toContain("cdn.example.com");
+    expect(cleaned).not.toContain("/images/relative.jpg");
+    expect(cleaned).not.toContain("<source");
+    // A <picture> keeps its localized <img> but nothing that could override it.
+    expect(cleaned).toContain('<picture><img src="./data/images/abc.webp" alt="local"></picture>');
+    // The caption and the prose stay; only the picture frame goes.
+    expect(cleaned).toContain("Kept caption.");
+    expect(cleaned).toContain("Closing paragraph.");
+    // No empty paragraph is left where a picture used to be.
+    expect(cleaned).not.toMatch(/<p>\s*<\/p>/);
+
+    // The builder runs this guarantee over every localized body.
+    const builder = readFileSync(path.join(ROOT, "scripts/build-feeds.mjs"), "utf8");
+    expect(builder).toContain("stripUnlocalizedImages(dom.window.document.body.innerHTML)");
+  });
+
+  /**
+   * Issue #37 — the reader already renders the story title as `<h1>`, so a
+   * body `<h1>` (Experimental History, Bored Panda, Kagi Small Web) would
+   * print a second top-level heading and break the outline. It is demoted,
+   * never deleted, so the words and styling survive.
+   */
+  test("demotes body h1s so the reader owns the only top-level heading", () => {
+    const html = [
+      `<h1 class="lede">A body headline</h1>`,
+      `<p>First real paragraph, long enough to be the opening line.</p>`,
+      `<h1>Second heading</h1>`,
+      `<p>Closing paragraph.</p>`,
+    ].join("");
+
+    const cleaned = cleanArticleHtml(html, "https://example.com/story", "", "The feed title");
+
+    expect(cleaned).not.toMatch(/<h1\b/i);
+    expect(cleaned).toContain('<h2 class="lede">A body headline</h2>');
+    expect(cleaned).toContain("<h2>Second heading</h2>");
+
+    // A leading h1 that repeats the feed title is still removed outright.
+    const repeated = cleanArticleHtml(
+      `<h1>The feed title</h1><p>Story paragraph.</p>`,
+      "https://example.com/story",
+      "",
+      "The feed title"
+    );
+    expect(repeated).not.toContain("The feed title");
   });
 });

@@ -116,6 +116,57 @@ const MORE_ON_THIS_STORY = /^more on this story\b/i;
  * two letters, so an ordinary sentence is left alone. */
 const SPLIT_DROP_CAP = /^([A-Z])\s+([a-z])(?=\s)/;
 
+/* Every image that survives the build must live in the packed image folder.
+ * Anything else (an external CDN, a relative `/images/foo.jpg`) can only show
+ * a broken frame in airplane mode, so it is removed. */
+export const LOCAL_IMAGE_PREFIX = "./data/images/";
+
+/**
+ * Issue #37 — no unlocalized `<img>` may reach offline article HTML.
+ *
+ * `localizeImages()` downloads and re-encodes each picture, but a source that
+ * failed (or a `<picture>` whose `<source>` still points at the publisher's
+ * CDN) used to leave markup behind that the reader would try to fetch with no
+ * network. This is the final guarantee: keep only images whose `src` is already
+ * a packed `./data/images/...` file, drop every `<source>`/`srcset` that could
+ * override it, and remove the empty `<picture>` shells left behind.
+ *
+ * Pure and DOM-only so `e2e/live-bugs.spec.ts` can prove it without a network.
+ */
+export function stripUnlocalizedImages(html, localPrefix = LOCAL_IMAGE_PREFIX) {
+  const dom = new JSDOM(`<!doctype html><html><body>${html ?? ""}</body></html>`);
+  const doc = dom.window.document;
+
+  // A <source> can win over a localized <img> and point at an external URL.
+  for (const source of Array.from(doc.querySelectorAll("source"))) source.remove();
+
+  for (const img of Array.from(doc.querySelectorAll("img"))) {
+    const src = (img.getAttribute("src") || "").trim();
+    if (!src.startsWith(localPrefix)) {
+      img.remove();
+      continue;
+    }
+    img.removeAttribute("srcset");
+    img.removeAttribute("sizes");
+    img.removeAttribute("data-src");
+    img.removeAttribute("data-srcset");
+  }
+
+  // `<picture>` wrappers without a surviving <img> are dead shells.
+  for (const picture of Array.from(doc.querySelectorAll("picture"))) {
+    if (!picture.querySelector("img")) picture.remove();
+  }
+
+  // Empty shells left behind by the removals above would print as dead gaps.
+  for (const node of Array.from(doc.querySelectorAll("p, figure, div, span"))) {
+    if (!node.querySelector("img, picture") && stripTags(node.innerHTML).length === 0) {
+      node.remove();
+    }
+  }
+
+  return doc.body.innerHTML;
+}
+
 /* A Markdown link target may contain one level of nested parentheses
  * (`…/wiki/Foo_(bar)`), so a naive `[^)]*` would leave `(bar)` behind. */
 const MD_TARGET = "(?:[^()\\s]|\\([^()]*\\))*";
@@ -261,6 +312,17 @@ export function cleanArticleHtml(html, baseUrl, dek = "", title = "") {
     const headingText = normalizeText(decodeEntities(leadingHeading.innerHTML));
     const titleText = normalizeText(decodeEntities(title));
     if (titleText.length > 0 && headingText === titleText) leadingHeading.remove();
+  }
+
+  // 1c. Issue #37 — the reader renders the story title as the page's only
+  // <h1>, so any <h1> left in the body (Experimental History, Bored Panda,
+  // Kagi Small Web) would print a second top-level heading. Demote it to <h2>,
+  // keeping its classes and children intact.
+  for (const h1 of Array.from(doc.querySelectorAll("h1"))) {
+    const h2 = doc.createElement("h2");
+    for (const attr of Array.from(h1.attributes)) h2.setAttribute(attr.name, attr.value);
+    while (h1.firstChild) h2.appendChild(h1.firstChild);
+    h1.replaceWith(h2);
   }
 
   // 2. "Skip to main content" links and similar short chrome nodes.
