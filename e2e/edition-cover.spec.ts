@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import {
+  expandMoreOptions,
   mockCatalog,
+  mockCoverPhotoCatalog,
   packAndOpenMagazine,
   toggleSimulatedOffline,
   waitForBoardingCard,
@@ -24,6 +26,10 @@ import {
  * T21b packs the fixture's whole four-story catalog (`tech story 1`,
  * `science story 1`, `tech story 2`, `science story 2`), so the cover is
  * `tech story 1` and the story list starts with three cards.
+ *
+ * Issue — the cover is the newest story that carries a packer-verified
+ * `heroImage`, not simply the newest story, so a text-only headline never
+ * leaves the front page as a flat block while a photo waits one card down.
  */
 
 test.use({ serviceWorkers: "block" });
@@ -63,6 +69,68 @@ test.describe("edition cover", () => {
     await expect(list).toHaveCount(3);
     await expect(page.getByTestId("story-science-1")).toBeVisible();
     await expect(page.getByTestId("story-tech-2")).toBeVisible();
+    await expect(page.getByTestId("story-tech-1")).toHaveCount(0);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("leads with the newest story that really has a photo", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    // `tech-1` is still the newest story, but this pack has no picture for it.
+    await mockCoverPhotoCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+    await packAndOpenMagazine(page);
+
+    // `science-1` (3h older) is the newest story with a verified heroImage.
+    const cover = page.getByTestId("cover-story");
+    await expect(cover.getByTestId("cover-title")).toHaveText("science story 1");
+    await expect(cover).toContainText("Quanta");
+    await expect(cover.getByTestId("cover-image")).toBeVisible();
+    await expect(cover.getByTestId("cover-image")).toHaveAttribute(
+      "src",
+      /\/data\/images\/science-1\.webp$/
+    );
+
+    // The displaced headline is now the first card, and the cover never repeats.
+    const list = page.getByTestId("story-list").locator("li");
+    await expect(list).toHaveCount(3);
+    await expect(page.getByTestId("story-tech-1")).toBeVisible();
+    await expect(page.getByTestId("story-science-1")).toHaveCount(0);
+
+    // Every story appears exactly once across the cover and the list.
+    const titles = await page
+      .locator('[data-testid="cover-story"], [data-testid="story-list"]')
+      .locator("h2, h3")
+      .allInnerTexts();
+    expect(new Set(titles).size).toBe(titles.length);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("a text-only pack still falls back to the newest story as the cover", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    // T15a-b: Image-lite lives behind the technical disclosure.
+    await expandMoreOptions(page);
+    await page.getByRole("switch", { name: "Text only" }).click();
+    await packAndOpenMagazine(page);
+
+    // No story has a verified photo, so being newest wins again…
+    const cover = page.getByTestId("cover-story");
+    await expect(cover.getByTestId("cover-title")).toHaveText("tech story 1");
+    await expect(cover).toContainText("Ars Technica");
+
+    // …and the typographic cover claims no picture it never packed.
+    await expect(cover.getByTestId("cover-image")).toHaveCount(0);
+    await expect(page.getByTestId("story-list").locator("li")).toHaveCount(3);
     await expect(page.getByTestId("story-tech-1")).toHaveCount(0);
 
     await expectNoHorizontalOverflow(page);
