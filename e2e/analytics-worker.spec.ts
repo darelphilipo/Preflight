@@ -154,6 +154,20 @@ test("never touches the reader's IP or user agent", async () => {
   expect(code).not.toContain("headers.get(");
 });
 
+test("accepts the anonymous pwa_installed receipt and rejects PII-shaped props", async () => {
+  const response = await post({
+    events: [
+      event({ name: "pwa_installed", props: { via: "browser_prompt" } }),
+      event({ name: "pwa_installed", props: { via: "homescreen_launch" } }),
+      event({ name: "pwa_installed", props: { via: "https://example.com/?token=abc" } }),
+    ],
+  });
+
+  expect(response.status).toBe(202);
+  expect(await response.json()).toEqual({ ok: true, accepted: 2, rejected: 1 });
+  expect(getAggregates().events).toEqual({ pwa_installed: 2 });
+});
+
 test("knows every event name the app can emit", async () => {
   const files = ["src/lib", "src/components", "src/db"];
   const names = new Set<string>();

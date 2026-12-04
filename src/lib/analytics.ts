@@ -1,5 +1,6 @@
 import { db, getPreference, setPreference, type AnalyticsPropValue } from "../db/preflightDb";
 import { isConnected } from "./useOnlineStatus";
+import { isStandaloneWebApp } from "./platform";
 
 /**
  * T2b — Anonymous, offline-safe product analytics.
@@ -42,10 +43,14 @@ export function viewportClass(
   return "desktop";
 }
 
-/** True when the app was launched from an installed icon rather than a browser tab. */
+/**
+ * True when the app was launched from an installed icon rather than a browser tab.
+ *
+ * Delegates to the platform helper so `app_opened` agrees with the install tip:
+ * standards `display-mode: standalone` *or* legacy iOS `navigator.standalone`.
+ */
 export function isStandalone(): boolean {
-  if (typeof window === "undefined") return false;
-  return window.matchMedia?.("(display-mode: standalone)").matches ?? false;
+  return isStandaloneWebApp();
 }
 
 function isOnline(): boolean {

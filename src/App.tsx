@@ -15,6 +15,7 @@ import SavedLibrary from "./components/SavedLibrary";
 import { useOnlineStatus } from "./lib/useOnlineStatus";
 import { useOverlayHistory } from "./lib/useOverlayHistory";
 import { flushAnalytics, isStandalone, trackEvent } from "./lib/analytics";
+import { trackPwaInstalledOnce } from "./lib/installTracking";
 import { readStoredTheme } from "./lib/theme";
 import {
   articleIdFromHash,
@@ -181,10 +182,15 @@ export default function App() {
   useEffect(() => {
     if (!bootTracked.current) {
       bootTracked.current = true;
+      const standalone = isStandalone();
       void trackEvent("app_opened", {
         theme: readStoredTheme(),
-        standalone: isStandalone(),
+        standalone,
       });
+      // Issue — iOS Safari and Android Firefox only reveal an install on the
+      // next home-screen launch. Chromium's `appinstalled` already claimed the
+      // flag (see `installPrompt.ts`), so this can never double-count.
+      if (standalone) void trackPwaInstalledOnce("homescreen_launch");
     }
 
     // Flushing is a no-op unless a collector URL is configured, and never runs
