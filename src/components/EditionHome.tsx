@@ -1543,9 +1543,14 @@ export default function EditionHome({
                   {listStories.map((story, index) => {
                     // T19-p2 — a 2-photo interlude after every sixth card. The
                     // pair advances by two each time, so consecutive interludes
-                    // never repeat the same two pictures.
+                    // never repeat the same two pictures. Once the gallery runs
+                    // out of unseen pairs the pauses stop altogether, so a long
+                    // edition never loops back to pictures it already showed.
+                    const interludeStart = ((index + 1) / INTERLUDE_EVERY - 1) * 2;
                     const showInterlude =
-                      interludesActive && (index + 1) % INTERLUDE_EVERY === 0;
+                      interludesActive &&
+                      (index + 1) % INTERLUDE_EVERY === 0 &&
+                      interludeStart < galleryPhotos.length;
 
                     return (
                       <Fragment key={story.article.id}>
@@ -1556,7 +1561,7 @@ export default function EditionHome({
                           <li data-testid="story-interlude" className="py-5">
                             <PhotoInterlude
                               photos={galleryPhotos}
-                              start={((index + 1) / INTERLUDE_EVERY - 1) * 2}
+                              start={interludeStart}
                               onOpen={openInterludePhoto}
                               onShowAll={selectPhotos}
                             />
