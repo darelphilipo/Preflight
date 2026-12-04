@@ -18,6 +18,17 @@ import {
 } from "./feed-cleanup.mjs";
 import { describeImagePipeline, IMAGE_MAX_WIDTH_PX } from "./image-budget.mjs";
 import {
+  FEED_CONCURRENCY,
+  GALLERY_CONCURRENCY,
+  collectTopicArticles,
+  createBudgetState,
+  flattenFeedJobs,
+  releaseBudget,
+  reserveBudget,
+  runPool,
+  sortNewestFirst,
+} from "./feed-pool.mjs";
+import {
   CURIOSITY_MIN_WORDS,
   CURIOSITY_SOURCE_NAME,
   CURIOSITY_TOPIC_ID,
@@ -168,7 +179,6 @@ async function extractFullArticle(url, fallbackHtml, skipFullFetch) {
 
 async function downloadAndCompressImage(imgUrl, maxWidthPx, budgetState) {
   if (!imgUrl || imgUrl.startsWith("data:")) return null;
-  if (budgetState.usedBytes >= budgetState.maxBytes) return null;
 
   const hash = shortHash(imgUrl);
   const filename = `${hash}.webp`;
@@ -179,31 +189,56 @@ async function downloadAndCompressImage(imgUrl, maxWidthPx, budgetState) {
     return { publicPath, bytes: budgetState.seen.get(hash) };
   }
 
+  // T22 — another lane may already be downloading this exact picture. Await
+  // that promise instead of spending a second request and a second slice of
+  // the budget on the same file.
+  const inFlight = budgetState.pending?.get(hash);
+  if (inFlight) return inFlight;
+
+  if (budgetState.usedBytes >= budgetState.maxBytes) return null;
+
+  const job = (async () => {
+    try {
+      const res = await fetchWithTimeout(imgUrl);
+      const contentType = res.headers.get("content-type") || "";
+      if (!contentType.startsWith("image/") || contentType.includes("svg")) return null;
+
+      const rawBuf = Buffer.from(await res.arrayBuffer());
+      if (rawBuf.byteLength < 1024) return null;
+
+      // T5b-d: one shared, tightened pipeline (640px / quality 62) so the
+      // builder and `e2e/image-budget.spec.ts` can never disagree.
+      const pipeline = describeImagePipeline(maxWidthPx);
+      const outBuf = await sharp(rawBuf)
+        .rotate()
+        .resize(pipeline.resize)
+        .webp(pipeline.webp)
+        .toBuffer();
+
+      // T22 — check-and-reserve synchronously. Nothing may `await` between the
+      // test and the increment, or two concurrent lanes could both spend the
+      // same remaining bytes and push the pack over its ceiling.
+      if (!reserveBudget(budgetState, outBuf.byteLength)) return null;
+
+      try {
+        await fs.writeFile(diskPath, outBuf);
+      } catch {
+        releaseBudget(budgetState, outBuf.byteLength);
+        return null;
+      }
+
+      budgetState.seen.set(hash, outBuf.byteLength);
+      return { publicPath, bytes: outBuf.byteLength };
+    } catch {
+      return null;
+    }
+  })();
+
+  budgetState.pending?.set(hash, job);
   try {
-    const res = await fetchWithTimeout(imgUrl);
-    const contentType = res.headers.get("content-type") || "";
-    if (!contentType.startsWith("image/") || contentType.includes("svg")) return null;
-
-    const rawBuf = Buffer.from(await res.arrayBuffer());
-    if (rawBuf.byteLength < 1024) return null;
-
-    // T5b-d: one shared, tightened pipeline (640px / quality 62) so the
-    // builder and `e2e/image-budget.spec.ts` can never disagree.
-    const pipeline = describeImagePipeline(maxWidthPx);
-    const outBuf = await sharp(rawBuf)
-      .rotate()
-      .resize(pipeline.resize)
-      .webp(pipeline.webp)
-      .toBuffer();
-
-    if (budgetState.usedBytes + outBuf.byteLength > budgetState.maxBytes) return null;
-
-    await fs.writeFile(diskPath, outBuf);
-    budgetState.usedBytes += outBuf.byteLength;
-    budgetState.seen.set(hash, outBuf.byteLength);
-    return { publicPath, bytes: outBuf.byteLength };
-  } catch {
-    return null;
+    return await job;
+  } finally {
+    budgetState.pending?.delete(hash);
   }
 }
 
@@ -297,25 +332,40 @@ async function localizeImages(cleanHtml, articleUrl, maxWidthPx, budgetState) {
  * never fail a deploy that still has stories to publish.
  */
 async function buildGallery({ generatedAt, maxWidthPx, budgetState }) {
-  const payloads = [];
+  // T22 — Wikimedia Commons is a single host, so the gallery keeps its own
+  // two-lane pool. Both requests and image downloads stay at two at most, and
+  // results are still collected in the requested day order.
+  const payloads = (
+    await runPool(
+      galleryDayKeys(generatedAt, GALLERY_MAX_ENTRIES),
+      async (day) => {
+        try {
+          console.log(`Fetching [gallery] Wikimedia Commons ${day}...`);
+          const res = await fetchWithTimeout(galleryRequestUrl(day));
+          const payload = await res.json();
+          return tagGalleryPayload(payload, day);
+        } catch (err) {
+          console.warn(`  [gallery-skipped] ${day}: ${err.message}`);
+          return null;
+        }
+      },
+      GALLERY_CONCURRENCY
+    )
+  ).filter(Boolean);
 
-  for (const day of galleryDayKeys(generatedAt, GALLERY_MAX_ENTRIES)) {
-    try {
-      console.log(`Fetching [gallery] Wikimedia Commons ${day}...`);
-      const res = await fetchWithTimeout(galleryRequestUrl(day));
-      const payload = await res.json();
-      payloads.push(tagGalleryPayload(payload, day));
-    } catch (err) {
-      console.warn(`  [gallery-skipped] ${day}: ${err.message}`);
-    }
-  }
+  const normalized = normalizeGalleryEntries(payloads);
+  const packed = await runPool(
+    normalized,
+    (entry) => downloadAndCompressImage(entry.src, maxWidthPx, budgetState),
+    GALLERY_CONCURRENCY
+  );
 
   const entries = [];
-  for (const entry of normalizeGalleryEntries(payloads)) {
-    const saved = await downloadAndCompressImage(entry.src, maxWidthPx, budgetState);
+  normalized.forEach((entry, index) => {
+    const saved = packed[index];
     if (!saved) {
       console.warn(`  [gallery-image-skipped] ${entry.title}`);
-      continue;
+      return;
     }
 
     const width = entry.width > 0 ? Math.min(entry.width, maxWidthPx) : maxWidthPx;
@@ -337,7 +387,7 @@ async function buildGallery({ generatedAt, maxWidthPx, budgetState }) {
       height,
       bytes: saved.bytes,
     });
-  }
+  });
 
   await fs.writeFile(
     GALLERY_FILE,
@@ -472,17 +522,196 @@ async function buildCuriosity({ generatedAt, settings, maxWidthPx, budgetState }
   return curiosityIndexEntry(articles);
 }
 
+/**
+ * T22 — fetch, clean and pack one feed, returning its articles plus how many
+ * items its freshness cap dropped.
+ *
+ * Deliberately self-contained: every article and every image inside this feed
+ * is handled one after another, so a single publisher is never hit twice at the
+ * same moment even though five *different* feeds are in flight.
+ */
+async function processFeed({ topic, feed }, { config, generatedAt, budgetState }) {
+  const articles = [];
+  let staleDropped = 0;
+  const minWords = topic.minWords ?? 120;
+  // T19b-a: news chapters declare a `maxAgeDays` cap so a quiet feed cannot
+  // fill tomorrow's flight with last week's headlines. Evergreen topics
+  // resolve to `null` and keep everything.
+  const maxAgeDays = resolveMaxAgeDays(topic);
+  const maxWidthPx = config.maxImageWidthPx || IMAGE_MAX_WIDTH_PX;
+
+  console.log(`Fetching [${topic.id}] ${feed.name}...`);
+
+  if (feed.type === "lemmy") {
+    try {
+      const apiUrl = `${feed.instance}/api/v3/post/list?community_name=${encodeURIComponent(feed.community)}&sort=TopDay&limit=${(feed.maxItems || 6) * 2}`;
+      const res = await fetchWithTimeout(apiUrl, { headers: { Accept: "application/json" } });
+      const data = await res.json();
+      let added = 0;
+      for (const entry of data?.posts || []) {
+        if (added >= (feed.maxItems || 6)) break;
+        const post = entry?.post;
+        if (!post || post.nsfw || entry?.community?.nsfw || post.deleted || post.removed) continue;
+        if (isStaleArticle(post.published, maxAgeDays, generatedAt)) {
+          staleDropped += 1;
+          continue;
+        }
+        const imgUrl = post.url || post.thumbnail_url || "";
+        if (!/\.(jpe?g|png|webp|gif)(\?.*)?$/i.test(imgUrl)) continue;
+        const saved = await downloadAndCompressImage(imgUrl, maxWidthPx, budgetState);
+        if (!saved) continue;
+        const cleanTitle = decodeEntities(post.name || "").replace(/\s+/g, " ").trim();
+        if (!cleanTitle) continue;
+        // A Lemmy post body is Markdown, so a card would otherwise show
+        // `[#TextureTuesday](https://…)` verbatim. One pass through the
+        // shared cleaner keeps the words and drops the syntax.
+        const cleanBody = stripExcerptChrome(
+          stripBoilerplateText(decodeEntities(post.body || ""))
+        );
+        const caption = cleanBody ? `<p>${cleanBody.slice(0, 300)}</p>` : "";
+        const html = `<figure><img src="${saved.publicPath}" alt="" loading="lazy" /></figure>${caption}`;
+        articles.push({
+          id: shortHash(post.ap_id || imgUrl),
+          topicId: topic.id,
+          sourceId: feed.id,
+          sourceName: feed.name,
+          title: cleanTitle,
+          byline: entry?.creator?.name ? `@${entry.creator.name}` : "",
+          publishedAt: post.published || generatedAt,
+          url: post.ap_id || imgUrl,
+          excerpt: cleanBody ? cleanBody.slice(0, 180).trim() : `${feed.name} visual`,
+          html,
+          heroImage: saved.publicPath,
+          imageUrls: [saved.publicPath],
+          wordCount: 15,
+          readMinutes: 1,
+          estimatedBytes: Buffer.byteLength(html, "utf-8") + saved.bytes,
+        });
+        added += 1;
+      }
+    } catch (err) {
+      console.warn(`  [feed-skipped] ${feed.name}: ${err.message}`);
+    }
+    return { articles, staleDropped };
+  }
+
+  try {
+    // T11a: every source is parsed by the adapter its `type` names (default
+    // `rss`), so an RSS feed and a partner JSON Feed arrive here as the same
+    // `RawItem[]` and share one cleaning/image/budget pipeline below.
+    const adapterType = resolveAdapterType(feed.type);
+    const body = await readSourceBody(feed, adapterType);
+    const items = parseAdaptedFeed(adapterType, body, { maxItems: feed.maxItems || 5 });
+
+    for (const item of items) {
+      const link = item.url;
+      const title = item.title;
+      if (!link || !title) continue;
+      // Checked before Readability/image work so a stale story costs nothing.
+      if (isStaleArticle(item.publishedAt, maxAgeDays, generatedAt)) {
+        staleDropped += 1;
+        continue;
+      }
+
+      const fallbackHtml = item.html;
+
+      // The feed's own subtitle. Kept only for de-duplication and the card
+      // excerpt — a full-article description is not a subtitle. Entities are
+      // decoded (twice when needed) and Aeon's "Read on Aeon" footer is
+      // removed before it can become the preview a traveller sees.
+      const dekText = stripExcerptChrome(stripBoilerplateText(decodeEntities(stripTags(item.summary))));
+
+      const skipFullFetch = isImageOnlyFeed(feed.id);
+      const { html: extractedHtml, byline } = await extractFullArticle(
+        link,
+        fallbackHtml,
+        skipFullFetch
+      );
+      // P0: strip boilerplate, duplicated leads and dead interactive embeds
+      // before DOMPurify and image localization run.
+      const cleanHtml = sanitizeHtml(
+        cleanArticleHtml(extractedHtml, link, dekText, title),
+        link
+      );
+      let localized = await localizeImages(cleanHtml, link, maxWidthPx, budgetState);
+      // A partner that declares a hero (`_preflight.heroImage` or `image`) but
+      // ships a text-only body still gets a photo — re-encoded, budgeted and
+      // verified by the same pipeline, so nothing new reaches Cache Storage.
+      if (localized.imageUrls.length === 0 && item.imageUrl) {
+        const saved = await downloadAndCompressImage(item.imageUrl, maxWidthPx, budgetState);
+        if (saved) {
+          localized = {
+            html: `<figure><img src="${saved.publicPath}" alt="" loading="lazy" /></figure>${localized.html}`,
+            heroImage: saved.publicPath,
+            imageUrls: [saved.publicPath],
+            imageBytes: saved.bytes,
+          };
+        }
+      }
+
+      const plainText = stripExcerptChrome(
+        stripBoilerplateText(decodeEntities(stripTags(localized.html)))
+      );
+      const wordCount = plainText.split(/\s+/).filter(Boolean).length;
+      const hasComicImage = isImageOnlyFeed(feed.id) && localized.imageUrls.length > 0;
+      if (hasComicImage) {
+        const caption = item.titleAttribute;
+        if (caption) {
+          localized.html += `<p class="xkcd-caption"><em>${caption}</em></p>`;
+        }
+      }
+      if (looksPromotional(title, link, plainText) || looksLikeNavDump(localized.html, plainText)) continue;
+      if (!hasComicImage && (wordCount < minWords || looksPaywalled(plainText))) continue;
+
+      // A short feed subtitle makes a better card preview than the first 220
+      // characters of the body (which would repeat paragraph 1 verbatim).
+      const excerptSource =
+        dekText.length >= 40 && dekText.length <= 300 ? dekText : plainText;
+
+      const readMinutes = Math.max(1, Math.round(wordCount / WORDS_PER_MINUTE));
+      const publishedRaw = item.publishedAt || generatedAt;
+      const publishedAt = Number.isNaN(Date.parse(publishedRaw))
+        ? generatedAt
+        : new Date(publishedRaw).toISOString();
+
+      // A comic's strip *is* the story, so the first packed picture is always
+      // its card thumbnail; every other feed keeps the verified hero.
+      const heroImage = comicHeroImage(feed.id, localized.imageUrls, localized.heroImage);
+
+      articles.push({
+        id: shortHash(link),
+        topicId: topic.id,
+        sourceId: feed.id,
+        sourceName: feed.name,
+        title,
+        byline: normalizeBylineText(byline || item.byline || ""),
+        publishedAt,
+        url: link,
+        excerpt: clampExcerpt(excerptSource, 220),
+        html: localized.html,
+        heroImage,
+        imageUrls: localized.imageUrls,
+        wordCount,
+        readMinutes,
+        estimatedBytes: Buffer.byteLength(localized.html, "utf-8") + localized.imageBytes,
+      });
+    }
+  } catch (err) {
+    console.warn(`  [feed-skipped] ${feed.name}: ${err.message}`);
+  }
+
+  return { articles, staleDropped };
+}
+
 async function main() {
   const config = JSON.parse(await fs.readFile(FEEDS_FILE, "utf-8"));
   await fs.rm(DATA_DIR, { recursive: true, force: true });
   await fs.mkdir(TOPICS_DIR, { recursive: true });
   await fs.mkdir(IMG_DIR, { recursive: true });
 
-  const budgetState = {
-    maxBytes: (config.maxTotalImageMB || 38) * 1024 * 1024,
-    usedBytes: 0,
-    seen: new Map(),
-  };
+  // T22 — one budget object, now safe for concurrent lanes: `pending` dedupes
+  // an in-flight download and `reserveBudget()` moves bytes synchronously.
+  const budgetState = createBudgetState((config.maxTotalImageMB || 38) * 1024 * 1024);
 
   const generatedAt = new Date().toISOString();
 
@@ -498,192 +727,40 @@ async function main() {
     budgetState,
   });
 
+  // T22 — every `(topic, feed)` pair goes into one 5-wide pool. Different
+  // feeds run concurrently; the articles and images inside a single feed stay
+  // sequential, so no publisher is ever hit twice at the same moment.
+  const feedJobs = flattenFeedJobs(config.topics);
+  const feedResults = await runPool(
+    feedJobs,
+    async (job) => {
+      try {
+        return await processFeed(job, { config, generatedAt, budgetState });
+      } catch (err) {
+        // One broken feed must never cost the whole edition.
+        console.warn(`  [feed-skipped] ${job.feed.name}: ${err.message}`);
+        return { articles: [], staleDropped: 0 };
+      }
+    },
+    FEED_CONCURRENCY
+  );
+
+  // Deterministic output: bucket each feed's stories into its parent topic,
+  // sort each chapter newest-first, and write `topicIndex` in the exact
+  // `feeds.json` topic order (curiosity is appended after the loop).
+  const { buckets, stale } = collectTopicArticles(config.topics, feedJobs, feedResults);
+
   const topicIndex = [];
   let totalArticles = 0;
   for (const topic of config.topics) {
-    const topicArticles = [];
-    const minWords = topic.minWords ?? 120;
-    // T19b-a: news chapters declare a `maxAgeDays` cap so a quiet feed cannot
-    // fill tomorrow's flight with last week's headlines. Evergreen topics
-    // resolve to `null` and keep everything.
+    const topicArticles = sortNewestFirst(buckets.get(topic.id) ?? []);
+    const staleDropped = stale.get(topic.id) ?? 0;
     const maxAgeDays = resolveMaxAgeDays(topic);
-    let staleDropped = 0;
-
-    for (const feed of topic.feeds) {
-      console.log(`Fetching [${topic.id}] ${feed.name}...`);
-      if (feed.type === "lemmy") {
-        try {
-          const apiUrl = `${feed.instance}/api/v3/post/list?community_name=${encodeURIComponent(feed.community)}&sort=TopDay&limit=${(feed.maxItems || 6) * 2}`;
-          const res = await fetchWithTimeout(apiUrl, { headers: { Accept: "application/json" } });
-          const data = await res.json();
-          let added = 0;
-          for (const entry of data?.posts || []) {
-            if (added >= (feed.maxItems || 6)) break;
-            const post = entry?.post;
-            if (!post || post.nsfw || entry?.community?.nsfw || post.deleted || post.removed) continue;
-            if (isStaleArticle(post.published, maxAgeDays, generatedAt)) {
-              staleDropped += 1;
-              continue;
-            }
-            const imgUrl = post.url || post.thumbnail_url || "";
-            if (!/\.(jpe?g|png|webp|gif)(\?.*)?$/i.test(imgUrl)) continue;
-            const saved = await downloadAndCompressImage(imgUrl, config.maxImageWidthPx || 640, budgetState);
-            if (!saved) continue;
-            const cleanTitle = decodeEntities(post.name || "").replace(/\s+/g, " ").trim();
-            if (!cleanTitle) continue;
-            // A Lemmy post body is Markdown, so a card would otherwise show
-            // `[#TextureTuesday](https://…)` verbatim. One pass through the
-            // shared cleaner keeps the words and drops the syntax.
-            const cleanBody = stripExcerptChrome(
-              stripBoilerplateText(decodeEntities(post.body || ""))
-            );
-            const caption = cleanBody ? `<p>${cleanBody.slice(0, 300)}</p>` : "";
-            const html = `<figure><img src="${saved.publicPath}" alt="" loading="lazy" /></figure>${caption}`;
-            topicArticles.push({
-              id: shortHash(post.ap_id || imgUrl),
-              topicId: topic.id,
-              sourceId: feed.id,
-              sourceName: feed.name,
-              title: cleanTitle,
-              byline: entry?.creator?.name ? `@${entry.creator.name}` : "",
-              publishedAt: post.published || generatedAt,
-              url: post.ap_id || imgUrl,
-              excerpt: cleanBody ? cleanBody.slice(0, 180).trim() : `${feed.name} visual`,
-              html,
-              heroImage: saved.publicPath,
-              imageUrls: [saved.publicPath],
-              wordCount: 15,
-              readMinutes: 1,
-              estimatedBytes: Buffer.byteLength(html, "utf-8") + saved.bytes,
-            });
-            added += 1;
-          }
-        } catch (err) {
-          console.warn(`  [feed-skipped] ${feed.name}: ${err.message}`);
-        }
-        continue;
-      }
-
-      try {
-        // T11a: every source is parsed by the adapter its `type` names (default
-        // `rss`), so an RSS feed and a partner JSON Feed arrive here as the same
-        // `RawItem[]` and share one cleaning/image/budget pipeline below.
-        const adapterType = resolveAdapterType(feed.type);
-        const body = await readSourceBody(feed, adapterType);
-        const items = parseAdaptedFeed(adapterType, body, { maxItems: feed.maxItems || 5 });
-
-        for (const item of items) {
-          const link = item.url;
-          const title = item.title;
-          if (!link || !title) continue;
-          // Checked before Readability/image work so a stale story costs nothing.
-          if (isStaleArticle(item.publishedAt, maxAgeDays, generatedAt)) {
-            staleDropped += 1;
-            continue;
-          }
-
-          const fallbackHtml = item.html;
-
-          // The feed's own subtitle. Kept only for de-duplication and the card
-          // excerpt — a full-article description is not a subtitle. Entities are
-          // decoded (twice when needed) and Aeon's "Read on Aeon" footer is
-          // removed before it can become the preview a traveller sees.
-          const dekText = stripExcerptChrome(stripBoilerplateText(decodeEntities(stripTags(item.summary))));
-
-          const skipFullFetch = isImageOnlyFeed(feed.id);
-          const { html: extractedHtml, byline } = await extractFullArticle(
-            link,
-            fallbackHtml,
-            skipFullFetch
-          );
-          // P0: strip boilerplate, duplicated leads and dead interactive embeds
-          // before DOMPurify and image localization run.
-          const cleanHtml = sanitizeHtml(
-            cleanArticleHtml(extractedHtml, link, dekText, title),
-            link
-          );
-          let localized = await localizeImages(
-            cleanHtml,
-            link,
-            config.maxImageWidthPx || IMAGE_MAX_WIDTH_PX,
-            budgetState
-          );
-          // A partner that declares a hero (`_preflight.heroImage` or `image`) but
-          // ships a text-only body still gets a photo — re-encoded, budgeted and
-          // verified by the same pipeline, so nothing new reaches Cache Storage.
-          if (localized.imageUrls.length === 0 && item.imageUrl) {
-            const saved = await downloadAndCompressImage(
-              item.imageUrl,
-              config.maxImageWidthPx || IMAGE_MAX_WIDTH_PX,
-              budgetState
-            );
-            if (saved) {
-              localized = {
-                html: `<figure><img src="${saved.publicPath}" alt="" loading="lazy" /></figure>${localized.html}`,
-                heroImage: saved.publicPath,
-                imageUrls: [saved.publicPath],
-                imageBytes: saved.bytes,
-              };
-            }
-          }
-
-          const plainText = stripExcerptChrome(
-            stripBoilerplateText(decodeEntities(stripTags(localized.html)))
-          );
-          const wordCount = plainText.split(/\s+/).filter(Boolean).length;
-          const hasComicImage = isImageOnlyFeed(feed.id) && localized.imageUrls.length > 0;
-          if (hasComicImage) {
-            const caption = item.titleAttribute;
-            if (caption) {
-              localized.html += `<p class="xkcd-caption"><em>${caption}</em></p>`;
-            }
-          }
-          if (looksPromotional(title, link, plainText) || looksLikeNavDump(localized.html, plainText)) continue;
-          if (!hasComicImage && (wordCount < minWords || looksPaywalled(plainText))) continue;
-
-          // A short feed subtitle makes a better card preview than the first 220
-          // characters of the body (which would repeat paragraph 1 verbatim).
-          const excerptSource =
-            dekText.length >= 40 && dekText.length <= 300 ? dekText : plainText;
-
-          const readMinutes = Math.max(1, Math.round(wordCount / WORDS_PER_MINUTE));
-          const publishedRaw = item.publishedAt || generatedAt;
-          const publishedAt = Number.isNaN(Date.parse(publishedRaw))
-            ? generatedAt
-            : new Date(publishedRaw).toISOString();
-
-          // A comic's strip *is* the story, so the first packed picture is always
-          // its card thumbnail; every other feed keeps the verified hero.
-          const heroImage = comicHeroImage(feed.id, localized.imageUrls, localized.heroImage);
-
-          topicArticles.push({
-            id: shortHash(link),
-            topicId: topic.id,
-            sourceId: feed.id,
-            sourceName: feed.name,
-            title,
-            byline: normalizeBylineText(byline || item.byline || ""),
-            publishedAt,
-            url: link,
-            excerpt: clampExcerpt(excerptSource, 220),
-            html: localized.html,
-            heroImage,
-            imageUrls: localized.imageUrls,
-            wordCount,
-            readMinutes,
-            estimatedBytes: Buffer.byteLength(localized.html, "utf-8") + localized.imageBytes,
-          });
-        }
-      } catch (err) {
-        console.warn(`  [feed-skipped] ${feed.name}: ${err.message}`);
-      }
-    }
 
     if (staleDropped > 0) {
       console.log(`  [stale] ${topic.id}: dropped ${staleDropped} item(s) older than ${maxAgeDays}d.`);
     }
 
-    topicArticles.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
     const topicPayload = {
       generatedAt,
       topic: { id: topic.id, name: topic.name },
