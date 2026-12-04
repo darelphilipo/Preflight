@@ -214,6 +214,8 @@ html[data-theme="oled"] {
   }
 
   .flight-path-plane {
+    background: var(--pf-surface);
+    padding-inline: 0.2rem;
     position: absolute;
     top: 50%;
     color: var(--pf-ink);
