@@ -22,6 +22,7 @@ import {
   type ReaderProgressMode,
 } from "../db/preflightDb";
 import { trackEvent } from "../lib/analytics";
+import ReaderImageViewer, { type ViewedImage } from "./ReaderImageViewer";
 import ReaderTypography, { LINE_SPACING_HEIGHT } from "./ReaderTypography";
 import {
   MAX_HIGHLIGHT_NOTE_CHARS,
@@ -196,6 +197,9 @@ export default function ArticleReader({
   const [composerOpen, setComposerOpen] = useState(false);
   const [note, setNote] = useState("");
   const [savingHighlight, setSavingHighlight] = useState(false);
+  // T16b — the picture currently lifted onto its own screen, if any.
+  const [viewedImage, setViewedImage] = useState<ViewedImage | null>(null);
+  const lastViewedImage = useRef<ViewedImage | null>(null);
 
   const articleId = story.article.id;
   const topicId = content?.topicId ?? story.article.topicId;
@@ -348,6 +352,18 @@ export default function ArticleReader({
     onClose: () => setTypographyOpen(false),
   });
 
+  // T16b — the picture viewer stacks above the whole reader. Back closes the
+  // viewer only; the story stays exactly where it was. A forward navigation can
+  // restore the same picture, so the last one viewed is remembered.
+  useOverlayHistory({
+    open: Boolean(viewedImage),
+    stateKey: "preflightImageViewer",
+    onOpen: () => {
+      if (lastViewedImage.current) setViewedImage(lastViewedImage.current);
+    },
+    onClose: () => setViewedImage(null),
+  });
+
   // The popover belongs to the bar, so a bar that slides away takes it along.
   useEffect(() => {
     if (barHidden && typographyOpen) setTypographyOpen(false);
@@ -466,6 +482,15 @@ export default function ArticleReader({
     root.querySelectorAll("a[href]").forEach((anchor) => {
       anchor.setAttribute("target", "_blank");
       anchor.setAttribute("rel", "noopener noreferrer");
+    });
+
+    // T16b — every packed picture becomes a keyboard-reachable zoom target, so
+    // the gesture is not touch-only.
+    root.querySelectorAll<HTMLImageElement>("img").forEach((image) => {
+      const alt = image.getAttribute("alt")?.trim();
+      image.setAttribute("tabindex", "0");
+      image.setAttribute("role", "button");
+      image.setAttribute("aria-label", alt ? `Zoom picture: ${alt}` : "Zoom picture");
     });
   }, [content]);
 
@@ -666,12 +691,18 @@ export default function ArticleReader({
         return;
       }
 
+      // T16b — the picture viewer sits above the story; Escape closes it first.
+      if (viewedImage) {
+        setViewedImage(null);
+        return;
+      }
+
       onClose();
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose, composerOpen, closeComposer, typographyOpen]);
+  }, [onClose, composerOpen, closeComposer, typographyOpen, viewedImage]);
 
   const toggleBookmark = useCallback(() => {
     const next = !bookmarked;
@@ -737,12 +768,45 @@ export default function ArticleReader({
   }, [theme, setTheme]);
 
   /**
+   * T16b — lift one packed picture onto the full-screen viewer.
+   *
+   * The `alt` and the nearest `figcaption` travel with it, so a diagram that is
+   * too small to read in the column still has its explanation on screen. Only
+   * the chapter id is counted; neither the image URL nor its text leaves the
+   * device.
+   */
+  const openImage = useCallback(
+    (image: HTMLImageElement) => {
+      const src = image.currentSrc || image.getAttribute("src") || "";
+      if (!src) return;
+
+      const alt = image.getAttribute("alt")?.trim() ?? "";
+      const caption =
+        image.closest("figure")?.querySelector("figcaption")?.textContent?.trim() || null;
+
+      const next = { src, alt, caption };
+      lastViewedImage.current = next;
+      setViewedImage(next);
+      void trackEvent("article_image_zoomed", { topicId });
+    },
+    [topicId]
+  );
+
+  /**
    * Offline links must not dead-end. With the radios off, the tap is captured and
    * the URL is queued for "Read After Landing"; online, the browser opens it in a
-   * new tab as usual.
+   * new tab as usual. A tapped picture zooms instead, even when a feed wrapped
+   * it in a link.
    */
   const handleBodyClick = useCallback(
     (event: ReactMouseEvent<HTMLDivElement>) => {
+      const image = (event.target as HTMLElement | null)?.closest?.("img");
+      if (image) {
+        event.preventDefault();
+        openImage(image as HTMLImageElement);
+        return;
+      }
+
       const anchor = (event.target as HTMLElement | null)?.closest?.("a");
       if (!anchor) return;
 
@@ -763,7 +827,21 @@ export default function ArticleReader({
       });
       void trackEvent("offline_link_queued", { host: hostOf(href) });
     },
-    [articleId, showToast]
+    [articleId, showToast, openImage]
+  );
+
+  /** T16b — Enter/Space on a focused picture opens the same viewer as a tap. */
+  const handleBodyKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+
+      const image = (event.target as HTMLElement | null)?.closest?.("img");
+      if (!image) return;
+
+      event.preventDefault();
+      openImage(image as HTMLImageElement);
+    },
+    [openImage]
   );
 
   const index = stories.findIndex((entry) => entry.article.id === articleId);
@@ -886,6 +964,7 @@ export default function ArticleReader({
             ref={bodyRef}
             data-testid="reader-body"
             onClick={handleBodyClick}
+            onKeyDown={handleBodyKeyDown}
             onPointerUp={captureSelection}
             className="reader-body mt-5"
             style={{
@@ -1028,6 +1107,11 @@ export default function ArticleReader({
             </div>
           </div>
         </div>
+      )}
+
+      {/* T16b — the picture viewer sits above the bar, the sheet and the story. */}
+      {viewedImage && (
+        <ReaderImageViewer image={viewedImage} onClose={() => setViewedImage(null)} />
       )}
 
       {/* Four controls, and nothing else. Hides on the way down the page — and

@@ -1174,6 +1174,57 @@ export async function waitForInterludeBoardingCard(page: Page): Promise<void> {
 }
 
 /* -------------------------------------------------------------------------- */
+/*  T16b — one story with a real in-body picture, so tap-to-zoom is provable. */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The shared three-story edition, except `tech-1` (the cover) carries a real
+ * `<figure>` inside its text — an `alt`-labelled diagram with a caption.
+ *
+ * A feed's own markup is what the reader receives after sanitising, so the
+ * fixture copies that shape: `<figure><img alt><figcaption>` and a long enough
+ * column that the picture is genuinely in the story rather than the hero.
+ */
+export async function mockReaderImageCatalog(page: Page): Promise<void> {
+  const topics: Record<string, TestTopicPayload> = {
+    ...CATALOG_TOPICS,
+    tech: {
+      ...CATALOG_TOPICS.tech,
+      articles: CATALOG_TOPICS.tech.articles.map((article) =>
+        article.id !== "tech-1"
+          ? article
+          : {
+              ...article,
+              html: [
+                `<p>${"word ".repeat(220)}</p>`,
+                "<figure>",
+                '<img src="./data/images/reader-diagram.webp" alt="A labelled diagram of a jet engine" />',
+                "<figcaption>Figure 1 — the bypass air never touches the core.</figcaption>",
+                "</figure>",
+                `<p>${"word ".repeat(220)}</p>`,
+                '<p><a href="https://example.com/report/tech/1">Read the full report</a></p>',
+              ].join(""),
+            }
+      ),
+    },
+  };
+
+  await page.route("**/data/index.json", (route) => route.fulfill({ json: CATALOG_INDEX }));
+  await page.route("**/data/topics/*.json", (route) => {
+    const id = route.request().url().endsWith("/science.json") ? "science" : "tech";
+    return route.fulfill({ json: topics[id] });
+  });
+  await page.route("**/data/images/**", (route) =>
+    route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES })
+  );
+  // Registered last, so the diagram really decodes at a landscape size and the
+  // 1x/2x width comparison in the spec is meaningful.
+  await page.route("**/data/images/reader-diagram.webp", (route) =>
+    route.fulfill({ status: 200, contentType: "image/png", body: pngBytes(640, 360) })
+  );
+}
+
+/* -------------------------------------------------------------------------- */
 /*  Issue #31 — more interlude slots than pictures: 30 short stories but the  */
 /*  same four-photo gallery, so the pauses must stop once the pairs run out.  */
 /* -------------------------------------------------------------------------- */

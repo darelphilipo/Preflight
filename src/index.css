@@ -297,6 +297,13 @@
     width: 100%;
     height: auto;
     border-radius: 0.9rem;
+    /* T16b — every packed picture is a zoom target. */
+    cursor: zoom-in;
+  }
+
+  .reader-body img:focus-visible {
+    outline: 2px solid var(--pf-accent);
+    outline-offset: 3px;
   }
 
   .reader-body figure {

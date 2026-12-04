@@ -8,23 +8,23 @@
 
 ## In Progress
 
-_(none — next up is **T16b**, the in-article tap-to-zoom image viewer)_
+_(none — next up is **T21**, the generous flight-duration buffer)_
 
 ## Queue
 
-- [ ] **T16b — In-Article Tap-to-Zoom Image Viewer (`src/components/ArticleReader.tsx`, `src/lib/useOverlayHistory.ts`)**
-  - **Goal:** Make science diagrams and webcomics (`xkcd`, SMBC) effortless to inspect on phones.
-  - **Scope:** Tapping any `<img>` inside `reader-body` opens a full-screen OLED dark image viewer (`role="dialog"`, `aria-modal="true"`, Escape + Browser Back via `useOverlayHistory`, `44x44px` close `X` button) showing the full image with its `alt`/caption below and a 1-tap `1x / 2x` zoom toggle. Emit anonymous `article_image_zoomed` (`{ topicId }` only).
-  - **Acceptance:** Targeted Playwright spec on both viewports verifies tap-to-open with alt/caption, `1x/2x` zoom, and Escape + `page.goBack()` closing without leaving the article.
+- [ ] **T21: Generous Flight-Duration Variety Buffer (~1.75x)**
+  - **Goal:** Pack ~1.75x the selected flight duration in reading time (e.g. 1h -> ~105m, 3h -> ~315m, 6h -> ~630m) so travellers can skip stories that don't fit their mood without running out of material.
+  - **Guardrails:**
+    - Keep the UI flight-length labels (`1h`, `3h`, `6h`, etc.) unchanged, and keep packing fast by capping per-pack cached images reasonably if needed (text articles are tiny and should pack freely up to the buffer target).
+    - Update any boarding-card estimate copy and existing E2E assertions that expect exact 1:1 packed reading-time bounds, plus add/update a targeted E2E check verifying the buffered pack exceeds the base flight duration.
 
-### T21: Generous Flight-Duration Variety Buffer (~1.75x)
-- **Goal:** Pack ~1.75x the selected flight duration in reading time (e.g. 1h -> ~105m, 3h -> ~315m, 6h -> ~630m) so travellers can skip stories that don't fit their mood without running out of material.
-- **Guardrails:**
-  - Keep the UI flight-length labels (`1h`, `3h`, `6h`, etc.) unchanged, and keep packing fast by capping per-pack cached images reasonably if needed (text articles are tiny and should pack freely up to the buffer target).
-  - Update any boarding-card estimate copy and existing E2E assertions that expect exact 1:1 packed reading-time bounds, plus add/update a targeted E2E check verifying the buffered pack exceeds the base flight duration.
+- [ ] **T19b-d — In-Article Tap-to-Zoom polish (follow-up of T16b):** remember the last zoom level per flight and add a swipe between pictures inside the viewer.
+
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **T16b — In-article tap-to-zoom pictures:** any `<img>` in the reader opens a dark full-screen viewer with alt/caption, 1x/2x zoom, and X/Escape/Back dismissal; counted as `article_image_zoomed { topicId }`.
 
 - [x] **T19b-c — Timeless gallery tiles:** wall tiles now name their source (`Wikimedia Commons` / `Lemmy Memes` / `xkcd`) instead of the featured date, with the full date and credit still in the lightbox.
 
