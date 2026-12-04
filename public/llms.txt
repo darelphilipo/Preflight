@@ -1,0 +1,15 @@
+# Preflight
+
+> Free, ad-free, browser-only offline reading app (PWA) for flights, commutes, and airplane mode.
+
+## What Preflight Does
+Preflight lets travellers pick topics and a flight length (1h, 3h, or 6h+), tap once on Wi-Fi, and pack a full offline magazine — complete articles, verified photos, a Wikimedia photo gallery, and synthesized Wind Down ambient audio — directly into browser storage (IndexedDB + Cache Storage). Once packed, everything reads in airplane mode with zero network requests.
+
+## Key Features
+- **100% free, ad-free, no account required:** No login, no backend tracking, no paywalled teasers.
+- **13 curated chapters:** World News, Deep Longreads, Tech & AI, Science & Planet, Business & Economy, Culture/Art/History, Sports, Travel & Light Breaks, Indie Web, Memes & Visuals, Stories & Life, Food & Style, and Wikipedia Curiosity Reads.
+- **Reader-first experience:** Light, Sepia, and Cabin Night (OLED) themes, adjustable serif/sans typography and line spacing, offline full-text search, bookmarks, passage highlights with Markdown export, and Read After Landing link queueing.
+- **Wind Down mode:** Synthesized offline ambient soundscapes (Cabin Rain, Ocean Waves, Warm Drift) with a gentle sleep timer.
+
+## Links
+- Live App: https://darelphilipo.github.io/Preflight/

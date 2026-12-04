@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://darelphilipo.github.io/Preflight/sitemap.xml
