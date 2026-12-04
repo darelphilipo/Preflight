@@ -6,9 +6,9 @@
  * one-line explanation are both inside the tap target, and the switch keeps its
  * accessible name and state.
  *
- * T18b-c — shared by the boarding card's Image-lite row and the ⚙ sheet's
- * Diagnostics row, so both switches meet the same 44px floor and behave the
- * same way.
+ * T18b-c — shared by the boarding card's Text only row and the ⚙ sheet's
+ * Test offline mode row, so both switches meet the same 44px floor and behave
+ * the same way.
  */
 export default function ToggleRow({
   checked,

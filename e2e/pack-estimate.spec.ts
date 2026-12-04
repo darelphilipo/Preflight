@@ -32,7 +32,7 @@ import {
  * index alone — and it has to stay honest while it does: the number must move
  * with the flight length and the chosen chapters, it must never promise more
  * stories than the chapters hold, and it must never survive as a stale promise
- * beside a verified "Flight ready".
+ * beside a verified "Ready offline".
  *
  * The pure half is proven in Node; the UI half runs against the shared mocked
  * catalogs on both viewports with the service worker blocked so `page.route`
@@ -248,11 +248,11 @@ test.describe("pack estimate on the boarding card", () => {
 
     // Image-lite changes the bytes, never the number of stories promised.
     await expandMoreOptions(page);
-    await page.getByRole("switch", { name: "Image-lite" }).click();
+    await page.getByRole("switch", { name: "Text only" }).click();
     await expect(estimate).toContainText("≈ 4 stories");
 
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
 

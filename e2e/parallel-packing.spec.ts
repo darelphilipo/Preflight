@@ -227,8 +227,8 @@ test.describe("parallel packing", () => {
     expect(peak).toBeLessThanOrEqual(IMAGE_CONCURRENCY);
     expect(tracker.requests()).toBe(8);
 
-    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready");
-    await expect(page.getByTestId("flight-ready")).toContainText("8 images verified offline");
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline");
+    await expect(page.getByTestId("flight-ready")).not.toContainText("missing");
 
     const completed = await waitForAnalyticsEvent(page, "pack_completed");
     expect(completed.props).toMatchObject({
@@ -269,8 +269,7 @@ test.describe("parallel packing", () => {
 
     // The other seven photos still made it, and the flight is honest about the
     // one that did not (a missing story photo is `partial`, never `ready`).
-    await expect(page.getByTestId("flight-ready")).toContainText("Packed with 1 image missing");
-    await expect(page.getByTestId("flight-ready")).toContainText("7 images verified offline");
+    await expect(page.getByTestId("flight-ready")).toContainText("1 photo missing");
 
     const editions =
       await readTable<{ status: string; verifiedImageCount: number }>(page, "editions");

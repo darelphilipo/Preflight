@@ -178,7 +178,7 @@ test.describe("touch targets", () => {
 
     if (onMobile()) {
       await expectTouchTarget(page.getByTestId("unbookmark-tech-1"), "unbookmark");
-      await expectTouchTarget(page.getByTestId("export-markdown"), "Export file");
+      await expectTouchTarget(page.getByTestId("export-markdown"), "Download file");
       await expectTouchTarget(page.getByTestId("copy-markdown"), "Copy");
 
       // T18b-b / T18c-b: the analytics switch and both destructive storage
@@ -186,7 +186,7 @@ test.describe("touch targets", () => {
       await page.getByTestId("open-settings").click();
       await expect(page.getByTestId("settings-modal")).toBeVisible();
       await expectTouchTarget(page.getByTestId("analytics-optout"), "analytics switch");
-      await expectTouchTarget(page.getByTestId("reset-all"), "Reset all local data");
+      await expectTouchTarget(page.getByTestId("reset-all"), "Erase everything");
     }
 
     await expectNoHorizontalOverflow(page);
@@ -209,16 +209,16 @@ test.describe("touch targets", () => {
     await expandMoreOptions(page);
 
     if (onMobile()) {
-      await expectTouchTarget(page.getByTestId("image-lite-row"), "Image-lite row");
+      await expectTouchTarget(page.getByTestId("image-lite-row"), "Text only row");
     }
 
     await openSettingsSheet(page);
     if (onMobile()) {
-      await expectTouchTarget(page.getByTestId("simulate-offline-row"), "Simulate offline row");
+      await expectTouchTarget(page.getByTestId("simulate-offline-row"), "Preview offline mode row");
     }
 
     // Tapping the row itself must flip the switch, not just the 24px track.
-    const offlineSwitch = page.getByRole("switch", { name: "Simulate offline" });
+    const offlineSwitch = page.getByRole("switch", { name: "Preview offline mode" });
     await expect(offlineSwitch).toHaveAttribute("aria-checked", "false");
     await page.getByTestId("simulate-offline-row").click();
     await expect(offlineSwitch).toHaveAttribute("aria-checked", "true");
@@ -228,7 +228,7 @@ test.describe("touch targets", () => {
 
     // Pack so the quiet Repack link appears beside the Open Edition handoff.
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
 
@@ -252,7 +252,7 @@ test.describe("touch targets", () => {
       // The quiet storage escape hatch, and the confirm/cancel pair it arms,
       // now live in the ⚙ sheet (T18c-b).
       await openSettingsSheet(page);
-      await expectTouchTarget(page.getByTestId("clear-edition"), "Clear cached edition");
+      await expectTouchTarget(page.getByTestId("clear-edition"), "Remove downloaded stories");
       await page.getByTestId("clear-edition").click();
       await expect(page.getByTestId("clear-edition-cancel")).toBeVisible();
       await expectTouchTarget(page.getByTestId("clear-edition"), "Confirm clear?");

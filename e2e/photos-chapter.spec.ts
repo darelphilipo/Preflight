@@ -160,9 +160,9 @@ test.describe("Photos chapter", () => {
 
     // T15a-b: Image-lite lives behind the technical disclosure.
     await expandMoreOptions(page);
-    await page.getByRole("switch", { name: "Image-lite" }).click();
+    await page.getByRole("switch", { name: "Text only" }).click();
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
     await page.getByTestId("open-edition").click();

@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue #41** — Plain-English copy pass: one-word theme labels, **Text only**, **Ready offline**, **Your edition**/**Saved**, **Highlights**/**Links for later** and action-worded storage/offline settings, with unchanged test ids.
+
 - [x] **T19b-d-b — Swipe between pictures in the reader viewer:** a sideways swipe, the arrow keys or 44px chevrons step through a story's pictures in place (no wrap, no close), counted as `article_image_navigated { direction }`.
 
 - [x] **Live visual-regression pack** — Stripped inline SVG player icons (plus a reader size cap), Back-safe Wind Down/Photos history, instant Settings theme ring, dark OLED/PICTURE scrollbars, aligned interlude tiles and clean Commons titles.

@@ -212,7 +212,7 @@ test.describe("airplane mode", () => {
       .getByTestId("reader-body")
       .getByRole("link", { name: "Read the full report" })
       .click();
-    await expect(page.getByTestId("reader-toast")).toHaveText("Saved to Read After Landing");
+    await expect(page.getByTestId("reader-toast")).toHaveText("Saved for later");
     await expect(page.getByTestId("article-reader")).toBeVisible();
     expect(page.context().pages()).toHaveLength(1);
 

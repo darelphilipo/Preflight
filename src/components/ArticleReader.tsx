@@ -82,7 +82,7 @@ const THEME_CYCLE: { id: Theme; label: string; short: string; icon: LucideIcon }
   // T16a+c-b: five thumb-sized controls share the bar, so the longest theme
   // name shows its `Dim` half — the moon icon and the full `aria-label` keep it
   // unambiguous.
-  { id: "oled", label: "Cabin dim", short: "Dim", icon: MoonStar },
+  { id: "oled", label: "Dark", short: "Dim", icon: MoonStar },
 ];
 
 /** Everything a keyboard user can land on inside the dialog. */
@@ -905,7 +905,7 @@ export default function ArticleReader({
       void queueLink({ url: href, title, fromArticleId: articleId }).then((saved) => {
         showToast(
           saved
-            ? "Saved to Read After Landing"
+            ? "Saved for later"
             : "This device could not save that link."
         );
       });

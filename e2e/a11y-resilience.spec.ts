@@ -56,7 +56,7 @@ async function openPackedEditionOffline(page: Page): Promise<void> {
   await waitForBoardingCard(page);
 
   await page.getByRole("button", { name: "Pack for flight" }).click();
-  await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+  await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
     timeout: 20_000,
   });
   await openSettingsSheet(page);
@@ -286,7 +286,7 @@ test.describe("destructive actions", () => {
     await page.getByTestId("open-cover-story").click();
     await expect(page.getByTestId("article-reader")).toBeVisible();
     await page.getByTestId("reader-body").getByRole("link", { name: "Read the full report" }).click();
-    await expect(page.getByTestId("reader-toast")).toHaveText("Saved to Read After Landing");
+    await expect(page.getByTestId("reader-toast")).toHaveText("Saved for later");
 
     // Tapping the link scrolls the column down (hiding the bar), so come back up.
     await page.getByTestId("reader-scroll").evaluate((element) => {

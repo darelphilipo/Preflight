@@ -147,7 +147,7 @@ test.describe("end of edition colophon", () => {
 
     // The tap answers instead of looking dead, and only the URL is queued.
     await expect(page.getByTestId("edition-support-status")).toContainText(
-      "Read After Landing"
+      "Saved for later"
     );
     await expect
       .poll(async () => ((await readTable<{ url: string }>(page, "queuedLinks")) ?? []).length)
@@ -192,7 +192,7 @@ test.describe("end of edition colophon", () => {
     await expect(page).toHaveURL(/#saved$/);
     await expect(page.getByTestId("saved-highlights")).toBeVisible();
     await expect(page.getByTestId("saved-highlights")).toContainText("word word");
-    await expect(page.getByRole("heading", { name: "Kept passages" })).toBeInViewport();
+    await expect(page.getByRole("heading", { name: "Highlights" })).toBeInViewport();
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

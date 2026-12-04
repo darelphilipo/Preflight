@@ -158,7 +158,7 @@ test.describe("cabin reader", () => {
 
     // Pack on Wi-Fi, then fly.
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
     // T18b-c: the simulator now lives in the ⚙ sheet's Diagnostics section.
@@ -174,7 +174,7 @@ test.describe("cabin reader", () => {
     await link.click();
 
     // The tap is caught instead of dead-ending in a browser error page…
-    await expect(page.getByTestId("reader-toast")).toHaveText("Saved to Read After Landing");
+    await expect(page.getByTestId("reader-toast")).toHaveText("Saved for later");
     await expect(page.getByTestId("article-reader")).toBeVisible();
     expect(page.context().pages()).toHaveLength(1);
 
@@ -221,7 +221,7 @@ test.describe("live network confirmation", () => {
     const packButton = page.getByRole("button", { name: "Pack for flight" });
     await expect(packButton).toBeEnabled();
     await packButton.click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
 

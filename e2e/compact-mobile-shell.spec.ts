@@ -16,7 +16,7 @@ import {
  * (iPhone SE) that the wider 390px pass never showed:
  *   1. `PRE-FLIGHT` wrapped at its hyphen, making the active tab taller;
  *   2. `OFFLINE EDITION` clipped to `OFFLINE EDIT…` in the masthead;
- *   3. the `✓` on `Flight ready` floated onto a line above its text.
+ *   3. the `✓` on `Ready offline` floated onto a line above its text.
  *
  * The default projects still prove 390x844 (mobile) and 1280x800 (desktop);
  * the SE-specific cases resize the page to the exact 375x667 viewport.
@@ -137,7 +137,7 @@ test.describe("compact phone shell", () => {
     expectNoErrors(errors);
   });
 
-  test("keeps the Flight ready checkmark inline at 375x667", async ({ page }, testInfo) => {
+  test("keeps the Ready offline checkmark inline at 375x667", async ({ page }, testInfo) => {
     test.skip(
       testInfo.project.name === "desktop",
       "375x667 is a phone viewport; the desktop project runs the 1280x800 pass"
@@ -153,7 +153,7 @@ test.describe("compact phone shell", () => {
     await page.getByRole("button", { name: "Pack for flight" }).click();
 
     const summary = page.getByTestId("packed-summary");
-    await expect(summary).toContainText("Flight ready", { timeout: 20_000 });
+    await expect(summary).toContainText("Ready offline", { timeout: 20_000 });
     await expect(page.getByTestId("open-edition")).toBeVisible();
 
     const geometry = await summary.evaluate((node) => {

@@ -99,8 +99,8 @@ type LengthFilter = "all" | "quick" | "deep";
 
 const LENGTH_FILTERS: { id: LengthFilter; label: string }[] = [
   { id: "all", label: "All" },
-  { id: "quick", label: "Quick ≤ 5m" },
-  { id: "deep", label: "Deep 10m+" },
+  { id: "quick", label: "Short (under 5m)" },
+  { id: "deep", label: "Long (10m+)" },
 ];
 
 const QUICK_MAX_MINUTES = 5;
@@ -598,7 +598,7 @@ function RepackNotice() {
   return (
     <section aria-labelledby="edition-heading" className="space-y-4">
       <div>
-        <p className="eyebrow">Step 02 · Edition</p>
+        <p className="eyebrow">Your edition</p>
         <h1
           id="edition-heading"
           className="mt-2 font-serif text-[2rem] leading-[1.08] font-semibold tracking-tight text-balance"
@@ -1213,7 +1213,7 @@ export default function EditionHome({
     return (
       <section aria-labelledby="edition-heading" className="space-y-4">
         <div>
-          <p className="eyebrow">Step 02 · Edition</p>
+          <p className="eyebrow">Your edition</p>
           <h1
             id="edition-heading"
             className="mt-2 font-serif text-[2rem] leading-[1.08] font-semibold tracking-tight text-balance"
@@ -1255,7 +1255,7 @@ export default function EditionHome({
     return (
       <section aria-labelledby="edition-heading" className="space-y-6">
         <div>
-          <p className="eyebrow">Step 02 · Edition</p>
+          <p className="eyebrow">Your edition</p>
           <h1
             id="edition-heading"
             className="mt-2 font-serif text-[2rem] leading-[1.08] font-semibold tracking-tight text-balance"
@@ -1309,7 +1309,7 @@ export default function EditionHome({
   return (
     <section aria-labelledby="edition-heading" className="space-y-7 md:space-y-8">
       <header>
-        <p className="eyebrow">Step 02 · Edition</p>
+        <p className="eyebrow">Your edition</p>
 
         <div className="mt-2 flex items-end justify-between gap-3">
           <h1

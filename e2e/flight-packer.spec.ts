@@ -207,7 +207,7 @@ test.describe("flight packer", () => {
     await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
 
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
 
@@ -281,7 +281,7 @@ test.describe("flight packer", () => {
 
     await gotoApp(page);
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("1 image missing", {
+    await expect(page.getByTestId("flight-ready")).toContainText("1 photo missing", {
       timeout: 20_000,
     });
 

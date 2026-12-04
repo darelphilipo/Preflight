@@ -50,7 +50,7 @@ test.describe("settings & about sheet", () => {
 
     const dialog = await openSettings(page);
     await expect(dialog.getByRole("heading", { name: "Settings & About" })).toBeVisible();
-    await expect(dialog.getByTestId("settings-about-copy")).toContainText("radios off");
+    await expect(dialog.getByTestId("settings-about-copy")).toContainText("without internet");
 
     // T18b: the header carries a cycler + ⚙ only; the three-way selector lives
     // in the sheet, and a direct pick there is reflected back in the cycler.
@@ -78,9 +78,9 @@ test.describe("settings & about sheet", () => {
       .poll(() => lightButton.evaluate((element) => getComputedStyle(element).backgroundColor))
       .toBe("rgba(0, 0, 0, 0)");
 
-    await dialog.getByRole("button", { name: "Cabin dim theme" }).click();
+    await dialog.getByRole("button", { name: "Dark theme" }).click();
     await expect(themeGroup).toHaveAttribute("data-active-theme", "oled");
-    await expect(dialog.getByRole("button", { name: "Cabin dim theme" })).toHaveAttribute(
+    await expect(dialog.getByRole("button", { name: "Dark theme" })).toHaveAttribute(
       "aria-pressed",
       "true"
     );
@@ -129,7 +129,7 @@ test.describe("settings & about sheet", () => {
 
     // The sheet stays open so the traveller can see the change everywhere.
     await expect(dialog).toBeVisible();
-    await dialog.getByRole("button", { name: "Cabin dim theme" }).click();
+    await dialog.getByRole("button", { name: "Dark theme" }).click();
     await expect(html).toHaveAttribute("data-theme", "oled");
 
     await page.keyboard.press("Escape");
@@ -137,7 +137,7 @@ test.describe("settings & about sheet", () => {
 
     await expect(html).toHaveAttribute("data-theme", "oled");
     dialog = await openSettings(page);
-    await expect(dialog.getByRole("button", { name: "Cabin dim theme" })).toHaveAttribute(
+    await expect(dialog.getByRole("button", { name: "Dark theme" })).toHaveAttribute(
       "aria-pressed",
       "true"
     );
@@ -181,18 +181,18 @@ test.describe("settings & about sheet", () => {
     expectNoErrors(errors);
   });
 
-  test("the Diagnostics section owns the offline simulator", async ({ page }) => {
+  test("the Test offline mode section owns the offline preview", async ({ page }) => {
     const errors = watchForErrors(page);
     await mockCatalog(page);
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    // T18b-c: the boarding card keeps only Image-lite behind its disclosure.
+    // T18b-c: the boarding card keeps only Text only behind its disclosure.
     await expandMoreOptions(page);
-    await expect(page.getByRole("switch", { name: "Simulate offline" })).toHaveCount(0);
+    await expect(page.getByRole("switch", { name: "Preview offline mode" })).toHaveCount(0);
 
     const dialog = await openSettings(page);
-    await expect(dialog.getByRole("heading", { name: "Diagnostics" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Test offline mode" })).toBeVisible();
     const toggle = dialog.getByTestId("simulate-offline");
     await expect(toggle).toHaveAttribute("aria-checked", "false");
 
@@ -241,23 +241,23 @@ test.describe("settings & about sheet", () => {
     await reset.click();
     await expect(reset).toHaveText("Confirm reset?");
     await dialog.getByTestId("reset-all-cancel").click();
-    await expect(reset).toHaveText("Reset all local data");
+    await expect(reset).toHaveText("Erase everything");
 
     const clear = dialog.getByTestId("clear-edition");
     await clear.click();
     await expect(clear).toHaveText("Confirm clear?");
     await dialog.getByTestId("clear-edition-cancel").click();
-    await expect(clear).toHaveText("Clear cached edition");
+    await expect(clear).toHaveText("Remove downloaded stories");
 
     // With nothing packed, clearing is honest rather than pretending to free.
     await clear.click();
     await expect(clear).toHaveText("Confirm clear?");
     await clear.click();
     await expect(dialog.getByTestId("clear-edition-status")).toContainText(
-      "Nothing cached to clear."
+      "Nothing downloaded to remove."
     );
 
-    // The boarding card behind the sheet keeps only Image-lite (T18c-b).
+    // The boarding card behind the sheet keeps only Text only (T18c-b).
     await page.getByTestId("settings-close").click();
     await expandMoreOptions(page);
     await expect(page.getByTestId("storage-meter")).toHaveCount(0);
@@ -303,7 +303,7 @@ test.describe("settings & about sheet", () => {
 
     // The tap answers instead of looking dead, and the URL really is queued.
     await expect(page.getByTestId("settings-support-status")).toContainText(
-      "Read After Landing"
+      "Saved for later"
     );
     await expect
       .poll(async () => ((await readTable<{ url: string }>(page, "queuedLinks")) ?? []).length)

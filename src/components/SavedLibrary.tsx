@@ -318,13 +318,13 @@ export default function SavedLibrary() {
         anchor.remove();
         // Revoke once the browser has started the download.
         window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-        showExportNotice("Markdown file saved to your downloads.");
+        showExportNotice("Saved to your downloads.");
       } else {
         try {
           await navigator.clipboard.writeText(markdown);
           showExportNotice("Copied to the clipboard.");
         } catch {
-          showExportNotice("This browser blocked the clipboard — use Export file instead.");
+          showExportNotice("This browser blocked the clipboard — use Download file instead.");
         }
       }
 
@@ -370,7 +370,7 @@ export default function SavedLibrary() {
   return (
     <section aria-labelledby="saved-heading" className="space-y-6 pb-10">
       <div>
-        <p className="eyebrow">Step 03 · Saved</p>
+        <p className="eyebrow">Saved</p>
         <h1
           id="saved-heading"
           className="mt-2 font-serif text-[2rem] leading-[1.08] font-semibold tracking-tight text-balance"
@@ -504,7 +504,7 @@ export default function SavedLibrary() {
                 id="highlights-heading"
                 className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-muted"
               >
-                Kept passages
+                Highlights
               </h2>
               <span className="text-[0.75rem] text-muted">{view.highlights.length}</span>
             </div>
@@ -587,7 +587,7 @@ export default function SavedLibrary() {
                 id="links-heading"
                 className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-muted"
               >
-                Read after landing
+                Links for later
               </h2>
               {view.links.length > 0 &&
                 (confirmingClear ? (
@@ -630,7 +630,7 @@ export default function SavedLibrary() {
                   <Link2 className="size-5" aria-hidden />
                 </span>
                 <p className="mt-3 text-[0.85rem] leading-relaxed text-muted">
-                  Nothing waiting for landing. Links you tap with the radios off land here.
+                  Nothing saved for later. Links you open while offline wait here.
                 </p>
               </div>
             ) : (
@@ -730,10 +730,9 @@ export default function SavedLibrary() {
               Take it with you
             </h2>
             <div className="rounded-card border border-line bg-surface p-4">
-              <p className="text-sm font-semibold">Export everything as Markdown</p>
+              <p className="text-sm font-semibold">Save a copy to your phone</p>
               <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
-                Your bookmarks, kept passages and landing links in one plain-text file. Saved to
-                this device — nothing is uploaded.
+                Downloads your saved stories and highlights as a simple text file.
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <button
@@ -744,7 +743,7 @@ export default function SavedLibrary() {
                   className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-ink bg-ink px-4 text-[0.78rem] font-semibold text-canvas transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   <Download className="size-3.5" aria-hidden />
-                  Export file
+                  Download file
                 </button>
                 <button
                   type="button"
@@ -819,9 +818,8 @@ export default function SavedLibrary() {
                 <span data-testid="stats-days">{view.stats.daysActive}</span>
                 {view.stats.daysActive === 1 ? " day" : " days"} active ·{" "}
                 <span data-testid="stats-offline">{view.stats.offlineEvents}</span>{" "}
-                {view.stats.offlineEvents === 1 ? "receipt" : "receipts"} from the air. Counted
-                on this device from anonymous events; nothing is uploaded unless a collector is
-                configured.
+                {view.stats.offlineEvents === 1 ? "moment" : "moments"} offline. All reading
+                stats stay private on your phone. Nothing is ever sent out.
               </p>
               <p
                 data-testid="stats-pace-hint"

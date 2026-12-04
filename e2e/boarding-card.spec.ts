@@ -65,9 +65,8 @@ test.describe("boarding card", () => {
     await page.getByRole("button", { name: "Pack for flight" }).click();
 
     const ready = page.getByTestId("flight-ready");
-    await expect(ready).toContainText("Flight ready", { timeout: 20_000 });
+    await expect(ready).toContainText("Ready offline", { timeout: 20_000 });
     await expect(ready).toContainText("2 stories");
-    await expect(ready).toContainText("2 images verified offline");
 
     // The storage meter always states the ceiling in plain megabytes. T18c-b
     // moved it into the ⚙ sheet's Storage section.
@@ -110,8 +109,8 @@ test.describe("boarding card", () => {
     await page.getByTestId("topic-pill-science").click();
     await page.getByTestId("flight-length-360").click();
     await expandMoreOptions(page);
-    await page.getByRole("switch", { name: "Image-lite" }).click();
-    await expect(page.getByRole("switch", { name: "Image-lite" })).toHaveAttribute(
+    await page.getByRole("switch", { name: "Text only" }).click();
+    await expect(page.getByRole("switch", { name: "Text only" })).toHaveAttribute(
       "aria-checked",
       "true"
     );
@@ -142,7 +141,7 @@ test.describe("boarding card", () => {
     await expect(page.getByTestId("flight-length-60")).toHaveAttribute("aria-pressed", "false");
     // The disclosure is session-only, so a reload starts collapsed again.
     await expandMoreOptions(page);
-    await expect(page.getByRole("switch", { name: "Image-lite" })).toHaveAttribute(
+    await expect(page.getByRole("switch", { name: "Text only" })).toHaveAttribute(
       "aria-checked",
       "true"
     );
@@ -159,12 +158,12 @@ test.describe("boarding card", () => {
     await waitForBoardingCard(page);
 
     await expandMoreOptions(page);
-    await page.getByRole("switch", { name: "Image-lite" }).click();
+    await page.getByRole("switch", { name: "Text only" }).click();
     await page.getByRole("button", { name: "Pack for flight" }).click();
 
     const ready = page.getByTestId("flight-ready");
-    await expect(ready).toContainText("Flight ready", { timeout: 20_000 });
-    await expect(ready).toContainText("0 images verified offline");
+    await expect(ready).toContainText("Ready offline", { timeout: 20_000 });
+    await expect(ready).not.toContainText("missing");
 
     expect(catalog.imageRequests()).toBe(0);
 
@@ -207,7 +206,7 @@ test.describe("boarding card", () => {
     await longreads.click();
     await expect(longreads).toHaveAttribute("aria-pressed", "false");
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
 
@@ -241,8 +240,8 @@ test.describe("boarding card", () => {
     await expect(page.getByTestId("more-options-region")).toHaveCount(0);
     await expect(page.getByTestId("storage-meter")).toHaveCount(0);
     await expect(page.getByTestId("clear-edition")).toHaveCount(0);
-    await expect(page.getByRole("switch", { name: "Image-lite" })).toHaveCount(0);
-    await expect(page.getByRole("switch", { name: "Simulate offline" })).toHaveCount(0);
+    await expect(page.getByRole("switch", { name: "Text only" })).toHaveCount(0);
+    await expect(page.getByRole("switch", { name: "Preview offline mode" })).toHaveCount(0);
     await expect(page.getByText("How packing works")).toHaveCount(0);
 
     // The disclosure sits below the primary button, not above it.
@@ -269,14 +268,14 @@ test.describe("boarding card", () => {
     // the boarding card's disclosure is Image-lite and the packing explainer.
     await expect(page.getByTestId("storage-meter")).toHaveCount(0);
     await expect(page.getByTestId("clear-edition")).toHaveCount(0);
-    await expect(page.getByRole("switch", { name: "Image-lite" })).toBeVisible();
+    await expect(page.getByRole("switch", { name: "Text only" })).toBeVisible();
     // T18b-c: the offline simulator moved to the ⚙ sheet's Diagnostics section.
-    await expect(page.getByRole("switch", { name: "Simulate offline" })).toHaveCount(0);
+    await expect(page.getByRole("switch", { name: "Preview offline mode" })).toHaveCount(0);
     await expect(page.getByText("How packing works")).toBeVisible();
 
     // Everything still works when expanded: Image-lite writes through as before.
-    await page.getByRole("switch", { name: "Image-lite" }).click();
-    await expect(page.getByRole("switch", { name: "Image-lite" })).toHaveAttribute(
+    await page.getByRole("switch", { name: "Text only" }).click();
+    await expect(page.getByRole("switch", { name: "Text only" })).toHaveAttribute(
       "aria-checked",
       "true"
     );
@@ -288,7 +287,7 @@ test.describe("boarding card", () => {
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByTestId("more-options-region")).toHaveCount(0);
     await expandMoreOptions(page);
-    await expect(page.getByRole("switch", { name: "Image-lite" })).toHaveAttribute(
+    await expect(page.getByRole("switch", { name: "Text only" })).toHaveAttribute(
       "aria-checked",
       "true"
     );

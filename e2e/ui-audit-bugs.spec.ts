@@ -23,11 +23,11 @@ import { decodeEntities, stripExcerptChrome } from "../scripts/feed-cleanup.mjs"
 /**
  * Issue #10 — live UI audit fixes.
  *
- * 1. A returning traveller used to see "Flight ready …" beside "Reading the
+ * 1. A returning traveller used to see "Ready offline …" beside "Reading the
  *    catalog…" on a reload, and a "Freed …" receipt could outlive the next pack.
  * 2. "Freed …" counted the catalog JSON cache (which the meter never included),
- *    so the receipt and the "MB offline" figure disagreed. Clearing also used to
- *    happen on one tap.
+ *    so the receipt and the displayed storage figure disagreed. Clearing also
+ *    used to happen on one tap.
  * 3. "Copied to the clipboard." stayed in the Saved tab for the rest of the visit.
  * 4. The last Saved section sat directly against the fixed bottom navigation.
  * 5. Feed titles/excerpts could carry double-encoded entities and Aeon's
@@ -49,7 +49,7 @@ type EditionRecord = { totalBytes: number };
 /** Pack the mocked 1-hour edition without leaving the boarding card. */
 async function packEdition(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Pack for flight" }).click();
-  await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+  await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
     timeout: 20_000,
   });
 }
@@ -65,7 +65,7 @@ async function confirmClear(page: Page): Promise<void> {
 }
 
 test.describe("live UI audit", () => {
-  test("never shows Flight ready while the catalog is still reading", async ({ page }) => {
+  test("never shows Ready offline while the catalog is still reading", async ({ page }) => {
     const errors = watchForErrors(page);
 
     await mockCatalog(page);
@@ -92,7 +92,7 @@ test.describe("live UI audit", () => {
 
     release();
     await waitForBoardingCard(page);
-    await expect(page.getByTestId("packed-summary")).toContainText("Flight ready");
+    await expect(page.getByTestId("packed-summary")).toContainText("Ready offline");
     await expect(page.getByTestId("open-edition")).toBeVisible();
 
     await expectNoHorizontalOverflow(page);
@@ -135,19 +135,26 @@ test.describe("live UI audit", () => {
     expect(editions).toHaveLength(1);
     const totalBytes = editions[0].totalBytes;
 
+    // The ready receipt now speaks in stories; the exact megabytes live in the
+    // ⚙ sheet's Storage meter, which is what the clear receipt must match.
     const summary = await page.getByTestId("packed-summary").innerText();
-    const shownSize = summary.match(/(\d+(?:\.\d+)?\s(?:KB|MB)) offline/)?.[1];
-    expect(shownSize, "the packed summary shows an offline size").toBeTruthy();
+    expect(summary, "the ready receipt stays free of megabytes").not.toMatch(
+      /\d+(?:\.\d+)?\s(?:KB|MB)/
+    );
+
+    await openSettingsSheet(page);
+    const meterText = await page.getByTestId("storage-meter-value").innerText();
+    const shownSize = meterText.match(/(\d+(?:\.\d+)?\s(?:KB|MB))/)?.[1];
+    expect(shownSize, "the storage meter shows an offline size").toBeTruthy();
 
     // First tap only arms the confirm.
-    await openSettingsSheet(page);
     await page.getByTestId("clear-edition").click();
     await expect(page.getByTestId("clear-edition")).toHaveText("Confirm clear?");
     expect(((await readTable(page, "editions")) ?? []).length).toBe(1);
 
     // Cancel leaves the edition untouched.
     await page.getByTestId("clear-edition-cancel").click();
-    await expect(page.getByTestId("clear-edition")).toHaveText("Clear cached edition");
+    await expect(page.getByTestId("clear-edition")).toHaveText("Remove downloaded stories");
     expect(((await readTable(page, "editions")) ?? []).length).toBe(1);
 
     // Confirm for real.

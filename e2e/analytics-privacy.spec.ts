@@ -115,7 +115,7 @@ test.describe("zero-PII analytics receipts", () => {
 
     // Pack on Wi-Fi; the boarding card is the source of the pack receipt.
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
 
@@ -181,7 +181,7 @@ test.describe("zero-PII analytics receipts", () => {
       .getByTestId("reader-body")
       .getByRole("link", { name: "Read the full report" })
       .click();
-    await expect(page.getByTestId("reader-toast")).toHaveText("Saved to Read After Landing");
+    await expect(page.getByTestId("reader-toast")).toHaveText("Saved for later");
 
     const queued = await waitForAnalyticsEvent(page, "offline_link_queued");
     expect(queued.props).toMatchObject({ host: "example.com" });
