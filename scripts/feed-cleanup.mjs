@@ -122,6 +122,34 @@ const SPLIT_DROP_CAP = /^([A-Z])\s+([a-z])(?=\s)/;
 export const LOCAL_IMAGE_PREFIX = "./data/images/";
 
 /**
+ * Issue fix — inline `<svg>` icons are UI chrome, not article content.
+ *
+ * When a publisher's video player is stripped (DW News is the usual offender),
+ * the play button's inline `<svg>` survives. With no width/height attributes it
+ * expands to the full column width, painting a ~450px blank icon in the middle
+ * of the story. Remove every inline `<svg>` (with its `<symbol>`/`<use>`
+ * children) before the body reaches the reader. `localizeImages()` calls it
+ * again as a belt-and-braces guarantee.
+ *
+ * Pure and DOM-only so the E2E suite can prove it without a network.
+ */
+export function stripInlineSvg(html) {
+  const dom = new JSDOM(`<!doctype html><html><body>${html ?? ""}</body></html>`);
+  const doc = dom.window.document;
+
+  for (const node of Array.from(doc.querySelectorAll("svg"))) node.remove();
+
+  // A player wrapper left holding only whitespace would print as a dead gap.
+  for (const node of Array.from(doc.querySelectorAll("p, figure, div, span"))) {
+    if (!node.querySelector("img, picture, video, audio") && stripTags(node.innerHTML).length === 0) {
+      node.remove();
+    }
+  }
+
+  return doc.body.innerHTML;
+}
+
+/**
  * Issue #37 — no unlocalized `<img>` may reach offline article HTML.
  *
  * `localizeImages()` downloads and re-encodes each picture, but a source that
@@ -303,6 +331,11 @@ export function cleanArticleHtml(html, baseUrl, dek = "", title = "") {
 
   // 1. Frozen interactive embeds: they cannot work in an offline edition.
   for (const node of Array.from(doc.querySelectorAll(WIDGET_SELECTOR))) node.remove();
+
+  // 1a. Issue fix — a stripped video player leaves its inline `<svg>` play icon
+  // behind, and without dimensions it expands to the whole column. SVG is UI
+  // chrome here, never article content.
+  for (const svg of Array.from(doc.querySelectorAll("svg"))) svg.remove();
 
   // 1b. A leading headline that repeats the feed title would print the story
   // name twice above the hero image (BBC is the usual offender). Only the first

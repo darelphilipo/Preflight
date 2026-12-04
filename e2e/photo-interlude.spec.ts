@@ -101,6 +101,22 @@ test.describe("Visual interludes", () => {
     expect(geometry.declaredWidth / geometry.declaredHeight).toBeCloseTo(320 / 440, 3);
     expect(geometry.height).toBeLessThanOrEqual(261);
 
+    // Issue fix — a portrait and a landscape tile start on the same line, so the
+    // pair reads as one pause instead of two ragged columns.
+    const pair = interludes.nth(0).getByTestId("interlude-pair");
+    expect(
+      ["start", "flex-start", "flow-start"].includes(
+        await pair.evaluate((element) => getComputedStyle(element).alignItems)
+      )
+    ).toBe(true);
+    const tops = await pair.evaluate((element) =>
+      Array.from(element.querySelectorAll("button")).map(
+        (tile) => Math.round(tile.getBoundingClientRect().top)
+      )
+    );
+    expect(tops).toHaveLength(2);
+    expect(Math.abs(tops[0] - tops[1])).toBeLessThanOrEqual(1);
+
     // Tapping the second interlude's first picture opens the shared viewer at
     // that photo's exact absolute index (3 of 4), not at 1.
     await interludes.nth(1).getByTestId(`interlude-photo-${PHOTOS[2].id}`).click();

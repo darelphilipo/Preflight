@@ -923,6 +923,10 @@ export default function ArticleReader({
       onKeyDown={handleDialogKeyDown}
       data-testid="article-reader"
       className="fixed inset-0 z-50 flex flex-col bg-canvas text-ink"
+      // Issue fix — the reader is its own scroll container, so it needs the
+      // active theme's `color-scheme`; otherwise Chromium can paint a light
+      // scrollbar against Cabin Dim's black page.
+      style={{ colorScheme: theme === "oled" ? "dark" : "light" }}
     >
       {/* 2px reading-progress hairline. The track is decorative, but the bar
           itself must stay in the accessibility tree so progress is announced. */}

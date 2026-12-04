@@ -91,10 +91,23 @@
   --pf-chip: #14161a;
 }
 
+/* Issue fix — the viewport scrollbar/gutter belongs to `<html>`, so the dark
+   cabin must claim it explicitly. `[data-theme="oled"]` already says so, but
+   `html[data-theme="oled"]` wins over the base `:root` rule even if the theme
+   block moves, and the black page background stops a cream strip painting in
+   the reserved `scrollbar-gutter` on desktop. */
+html[data-theme="oled"] {
+  color-scheme: dark;
+  background-color: #000000;
+}
+
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
     scrollbar-gutter: stable;
+    /* The scrollbar gutter is painted by `<html>`; give it the active canvas
+       colour so no theme can show a default light strip beside the page. */
+    background-color: var(--pf-canvas);
   }
 
   body {
@@ -306,6 +319,18 @@
     outline-offset: 3px;
   }
 
+  /* Issue fix — defence in depth. The feed build now removes inline `<svg>`
+     chrome, but an older packed edition can still carry one: never let a
+     dimension-less icon expand to the full column width. */
+  .reader-body svg {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 6rem;
+    overflow: hidden;
+  }
+
   .reader-body figure {
     margin-inline: 0;
   }
@@ -399,6 +424,29 @@
 }
 
 .winddown-screen::-webkit-scrollbar-thumb {
+  background: #2a2e35;
+  border-radius: 9999px;
+}
+
+/* Issue fix — the in-article PICTURE viewer is OLED black in every theme, so
+   its scrollable stage must paint a dark scrollbar too. Without this the
+   browser inherited `color-scheme: light` and a cream 12–15px gutter appeared
+   down the right edge in Light/Sepia. */
+.picture-viewer {
+  color-scheme: dark;
+  scrollbar-width: thin;
+  scrollbar-color: #2a2e35 #000000;
+}
+
+.picture-viewer ::-webkit-scrollbar {
+  width: 10px;
+}
+
+.picture-viewer ::-webkit-scrollbar-track {
+  background: #000000;
+}
+
+.picture-viewer ::-webkit-scrollbar-thumb {
   background: #2a2e35;
   border-radius: 9999px;
 }

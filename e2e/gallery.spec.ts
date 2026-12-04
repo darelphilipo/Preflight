@@ -5,6 +5,7 @@ import {
   GALLERY_API_URL,
   GALLERY_MAX_ENTRIES,
   galleryDayKeys,
+  galleryEntryTitle,
   galleryRequestUrl,
   normalizeGalleryEntries,
   parseGalleryEntry,
@@ -113,6 +114,24 @@ function dayPayload(day: string, overrides: Record<string, unknown> = {}) {
     typeof featuredPayload
   >;
 }
+
+test("strips camera-file numbering from Commons titles", () => {
+  // Commons file names carry the photographer's archive numbering. A traveller
+  // should read the picture's name, not `-- 2025 -- 9137` or `(d.j.b.) 08`.
+  expect(galleryEntryTitle("File:Harbour_at_dawn_--_2025_--_9137.jpg")).toBe(
+    "Harbour at dawn"
+  );
+  expect(galleryEntryTitle("File:Sparrow_(d.j.b.)_08.jpg")).toBe("Sparrow");
+  expect(galleryEntryTitle("File:Sunset_over_the_Baltic_Sea.jpg")).toBe(
+    "Sunset over the Baltic Sea"
+  );
+
+  // A legitimate parenthetical and a short number are left alone.
+  expect(galleryEntryTitle("File:River_(North)_2.jpg")).toBe("River (North) 2");
+  expect(galleryEntryTitle("File:Train -- 2025 -- 9137 -- a study.jpg")).toBe(
+    "Train -- 2025 -- 9137 -- a study"
+  );
+});
 
 test("normalises a Wikimedia featured day into a calm photo card", async () => {
   // The raw Commons title becomes a readable one, and wiki markup never leaks

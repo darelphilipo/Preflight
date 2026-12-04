@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Coffee, MoonStar, Sun, type LucideIcon } from "lucide-react";
 import type { Theme } from "../lib/theme";
 import { useTheme } from "../lib/useTheme";
@@ -45,20 +46,33 @@ export function ThemeCycler() {
 
 export function ThemeSwitcher() {
   const { theme, setTheme } = useTheme();
+  // Issue fix — the app's theme is applied imperatively the moment a button is
+  // tapped, but React commits the subscribed snapshot on the next render. On a
+  // slow device that left the filled "selected" ring on the *previous* theme
+  // until the next tap. Mirror the tap locally so the ring follows the finger,
+  // then reconcile with the shared store whenever it settles.
+  const [selected, setSelected] = useState<Theme>(theme);
+
+  useEffect(() => {
+    setSelected(theme);
+  }, [theme]);
 
   return (
     <div
       role="group"
       aria-label="Reading theme"
+      data-active-theme={selected}
       className="flex items-center gap-1 rounded-full border border-line bg-surface p-1"
     >
       {OPTIONS.map(({ id, label, icon: Icon }) => {
-        const isActive = theme === id;
+        const isActive = selected === id;
         return (
           <button
             key={id}
             type="button"
+            data-theme-id={id}
             onClick={() => {
+              setSelected(id);
               if (id === theme) return;
               setTheme(id);
               void trackEvent("theme_changed", { theme: id, previousTheme: theme });

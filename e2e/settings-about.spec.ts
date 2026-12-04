@@ -63,6 +63,34 @@ test.describe("settings & about sheet", () => {
     await expect(page.getByTestId("theme-cycle")).toHaveAttribute("data-theme-state", "sepia");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "sepia");
 
+    // Issue fix — the filled "selected" ring follows the same tap, never the
+    // previous theme. Assert it immediately (no retry gap) and then move on to
+    // Cabin Dim, so a one-click lag cannot hide behind the next click.
+    const sepiaButton = dialog.getByRole("button", { name: "Sepia theme" });
+    const lightButton = dialog.getByRole("button", { name: "Light theme" });
+    await expect(themeGroup).toHaveAttribute("data-active-theme", "sepia");
+    await expect(sepiaButton).toHaveAttribute("aria-pressed", "true");
+    await expect(lightButton).toHaveAttribute("aria-pressed", "false");
+    await expect
+      .poll(() => sepiaButton.evaluate((element) => getComputedStyle(element).backgroundColor))
+      .not.toBe("rgba(0, 0, 0, 0)");
+    await expect
+      .poll(() => lightButton.evaluate((element) => getComputedStyle(element).backgroundColor))
+      .toBe("rgba(0, 0, 0, 0)");
+
+    await dialog.getByRole("button", { name: "Cabin dim theme" }).click();
+    await expect(themeGroup).toHaveAttribute("data-active-theme", "oled");
+    await expect(dialog.getByRole("button", { name: "Cabin dim theme" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await expect(sepiaButton).toHaveAttribute("aria-pressed", "false");
+    // The root `<html>` (which owns the viewport scrollbar and its reserved
+    // gutter) claims the dark scheme too, so no cream strip paints beside the app.
+    expect(
+      await page.locator("html").evaluate((element) => getComputedStyle(element).colorScheme)
+    ).toBe("dark");
+
     // The open was counted, once, with no content.
     const opened = await waitForAnalyticsEvent(page, "settings_opened");
     expect(opened.props).toEqual({});
