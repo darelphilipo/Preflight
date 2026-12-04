@@ -8,15 +8,17 @@
 
 ## In Progress
 
-_(none — next up is **T19b-d**, in-article zoom polish)_
+_(none — next up is **T19b-d-b**, swiping between pictures in the viewer)_
 
 ## Queue
 
-- [ ] **T19b-d — In-Article Tap-to-Zoom polish (follow-up of T16b):** remember the last zoom level per flight and add a swipe between pictures inside the viewer.
+- [ ] **T19b-d-b — Swipe between pictures inside the viewer (part 2/2 of T19b-d):** horizontal swipe / arrow keys move to the previous/next packed picture in the story without closing the viewer.
 
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **T19b-d-a — Remembered picture zoom:** the reader's 1x/2x choice is stored in `readerImageZoom`, so the next picture, story and reload open at the level you picked.
 
 - [x] **Issue #37** — Unlocalized `<img>` tags are stripped, body `<h1>`s demoted to `<h2>`, tech/visuals caps raised to 21/30 days, and four dead feeds removed.
 

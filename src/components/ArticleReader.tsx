@@ -20,6 +20,7 @@ import {
   type FontFamily,
   type ReaderLineSpacing,
   type ReaderProgressMode,
+  type ReaderImageZoom,
 } from "../db/preflightDb";
 import { trackEvent } from "../lib/analytics";
 import ReaderImageViewer, { type ViewedImage } from "./ReaderImageViewer";
@@ -188,6 +189,8 @@ export default function ArticleReader({
   const [lineSpacing, setLineSpacing] = useState<ReaderLineSpacing>("calm");
   const [typographyOpen, setTypographyOpen] = useState(false);
   const [progressMode, setProgressMode] = useState<ReaderProgressMode>("remaining");
+  // T19b-d-a — the picture viewer's zoom survives a close, a story and a reload.
+  const [imageZoom, setImageZoom] = useState<ReaderImageZoom>(1);
   const [progress, setProgress] = useState(0);
   const [barHidden, setBarHidden] = useState(false);
   const [bookmarked, setBookmarked] = useState(story.article.isBookmarked);
@@ -213,17 +216,19 @@ export default function ArticleReader({
     let cancelled = false;
 
     void (async () => {
-      const [size, family, spacing, mode] = await Promise.all([
+      const [size, family, spacing, mode, zoom] = await Promise.all([
         getPreference("fontSize"),
         getPreference("fontFamily"),
         getPreference("readerLineSpacing"),
         getPreference("readerProgressMode"),
+        getPreference("readerImageZoom"),
       ]);
       if (cancelled) return;
       setFontSize(Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, size)));
       setFontFamily(family);
       setLineSpacing(spacing);
       setProgressMode(mode === "percent" ? "percent" : "remaining");
+      setImageZoom(zoom === 2 ? 2 : 1);
     })();
 
     return () => {
@@ -793,6 +798,19 @@ export default function ArticleReader({
   );
 
   /**
+   * T19b-d-a — flip the picture viewer between fit (`1x`) and zoom (`2x`) and
+   * remember the choice. The next picture opens at the level this traveller
+   * last chose, which is the whole point on a phone full of diagrams; only the
+   * level itself is counted.
+   */
+  const toggleImageZoom = useCallback(() => {
+    const next: ReaderImageZoom = imageZoom === 2 ? 1 : 2;
+    setImageZoom(next);
+    void setPreference("readerImageZoom", next);
+    void trackEvent("reader_image_zoom_changed", { zoom: next });
+  }, [imageZoom]);
+
+  /**
    * Offline links must not dead-end. With the radios off, the tap is captured and
    * the URL is queued for "Read After Landing"; online, the browser opens it in a
    * new tab as usual. A tapped picture zooms instead, even when a feed wrapped
@@ -1111,7 +1129,12 @@ export default function ArticleReader({
 
       {/* T16b — the picture viewer sits above the bar, the sheet and the story. */}
       {viewedImage && (
-        <ReaderImageViewer image={viewedImage} onClose={() => setViewedImage(null)} />
+        <ReaderImageViewer
+          image={viewedImage}
+          zoomed={imageZoom === 2}
+          onToggleZoom={toggleImageZoom}
+          onClose={() => setViewedImage(null)}
+        />
       )}
 
       {/* Four controls, and nothing else. Hides on the way down the page — and

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { X, ZoomIn } from "lucide-react";
 
 /**
@@ -17,7 +17,9 @@ import { X, ZoomIn } from "lucide-react";
  *
  * Dismissal (Escape, browser/Android Back, the `X`) is owned by
  * `ArticleReader`, which registers this as an overlay in history — the viewer
- * itself stays a stateless pair of props and one local zoom flag.
+ * itself stays a stateless set of props. T19b-d-a moved the zoom flag up into
+ * `ArticleReader` too, so the level a traveller picked is remembered for the
+ * next picture instead of snapping back to `1x`.
  */
 
 export type ViewedImage = {
@@ -28,12 +30,16 @@ export type ViewedImage = {
 
 export default function ReaderImageViewer({
   image,
+  zoomed,
+  onToggleZoom,
   onClose,
 }: {
   image: ViewedImage;
+  /** T19b-d-a: the zoom lives above the viewer so it survives a close. */
+  zoomed: boolean;
+  onToggleZoom: () => void;
   onClose: () => void;
 }) {
-  const [zoomed, setZoomed] = useState(false);
   const closeRef = useRef<HTMLButtonElement | null>(null);
 
   // Focus the close control so a keyboard/screen-reader traveller lands inside
@@ -62,7 +68,7 @@ export default function ReaderImageViewer({
             aria-pressed={zoomed}
             aria-label={zoomed ? "Zoom out to 1x" : "Zoom in to 2x"}
             title={zoomed ? "Zoom out to 1x" : "Zoom in to 2x"}
-            onClick={() => setZoomed((current) => !current)}
+            onClick={onToggleZoom}
             className="flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full border border-white/25 px-3 text-[0.8rem] font-semibold text-white transition-colors hover:border-white/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
             <ZoomIn className="size-4" aria-hidden />

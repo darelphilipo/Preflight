@@ -29,6 +29,8 @@ import {
 
 test.use({ serviceWorkers: "block" });
 
+type PreferenceRow = { key: string; value: unknown };
+
 async function openPackedEdition(page: Page): Promise<void> {
   await mockReaderImageCatalog(page);
   await gotoApp(page);
@@ -187,7 +189,7 @@ test.describe("reader image zoom", () => {
     await expect(page.getByTestId("article-reader")).toBeVisible();
     await expect(page.getByTestId("reader-title")).toHaveText("tech story 1");
 
-    // The zoom flag resets, so the next picture opens at 1x.
+    // No zoom was chosen in this test, so the remembered level is still fit.
     await image.scrollIntoViewIfNeeded();
     await image.click();
     await expect(viewer).toHaveAttribute("data-zoom", "1");
@@ -205,6 +207,83 @@ test.describe("reader image zoom", () => {
     // One event per open — four opens, four rows.
     const rows = (await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? [];
     expect(rows.filter((row) => row.name === "article_image_zoomed")).toHaveLength(4);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("the chosen zoom is remembered for the next picture and after a reload", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+
+    await openPackedEdition(page);
+    await openCoverStory(page);
+
+    const viewer = page.getByTestId("reader-image-viewer");
+    const image = bodyImage(page);
+    await image.scrollIntoViewIfNeeded();
+
+    // A diagram is unreadable at 1x, so the traveller zooms it.
+    await image.click();
+    await expect(viewer).toHaveAttribute("data-zoom", "1");
+    await page.getByTestId("reader-image-zoom").click();
+    await expect(viewer).toHaveAttribute("data-zoom", "2");
+
+    const changed = await waitForAnalyticsEvent(page, "reader_image_zoom_changed");
+    expect(changed.props).toEqual({ zoom: 2 });
+
+    // The level outlives the viewer: reopening the same picture is already 2x.
+    await page.getByTestId("reader-image-close").click();
+    await expectViewerClosed(page);
+    await image.click();
+    await expect(viewer).toHaveAttribute("data-zoom", "2");
+    await page.goBack();
+    await expectViewerClosed(page);
+
+    // Stored as one preference row, so it survives the app being reopened.
+    await expect
+      .poll(async () => {
+        const prefs = (await readTable<PreferenceRow>(page, "preferences")) ?? [];
+        return prefs.find((row) => row.key === "readerImageZoom")?.value ?? 0;
+      })
+      .toBe(2);
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await primaryNav(page).getByRole("button", { name: "Edition" }).click();
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+    await openCoverStory(page);
+
+    const reopened = bodyImage(page);
+    await reopened.scrollIntoViewIfNeeded();
+    await reopened.click();
+    await expect(page.getByTestId("reader-image-viewer")).toHaveAttribute(
+      "data-zoom",
+      "2"
+    );
+
+    // And it is a toggle, not a one-way door: back to fit is remembered too.
+    await page.getByTestId("reader-image-zoom").click();
+    await expect(page.getByTestId("reader-image-viewer")).toHaveAttribute(
+      "data-zoom",
+      "1"
+    );
+    await page.getByTestId("reader-image-close").click();
+    await expectViewerClosed(page);
+    await expect
+      .poll(async () => {
+        const prefs = (await readTable<PreferenceRow>(page, "preferences")) ?? [];
+        return prefs.find((row) => row.key === "readerImageZoom")?.value ?? 2;
+      })
+      .toBe(1);
+
+    const toggles = (await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? [];
+    expect(toggles.filter((row) => row.name === "reader_image_zoom_changed")).toHaveLength(2);
+    // Zero-PII: the level and nothing else.
+    for (const row of toggles) {
+      if (row.name !== "reader_image_zoom_changed") continue;
+      expect(Object.keys(row.props)).toEqual(["zoom"]);
+    }
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
