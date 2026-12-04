@@ -19,6 +19,7 @@ import {
   setPreference,
   type FontFamily,
   type ReaderLineSpacing,
+  type ReaderProgressMode,
 } from "../db/preflightDb";
 import { trackEvent } from "../lib/analytics";
 import ReaderTypography, { LINE_SPACING_HEIGHT } from "./ReaderTypography";
@@ -73,10 +74,13 @@ const SELECTION_SETTLE_MS = 120;
 /** T13a: how often the active-reading clock is sampled. */
 const SESSION_TICK_MS = 5_000;
 
-const THEME_CYCLE: { id: Theme; label: string; icon: LucideIcon }[] = [
-  { id: "light", label: "Light", icon: Sun },
-  { id: "sepia", label: "Sepia", icon: Coffee },
-  { id: "oled", label: "Cabin dim", icon: MoonStar },
+const THEME_CYCLE: { id: Theme; label: string; short: string; icon: LucideIcon }[] = [
+  { id: "light", label: "Light", short: "Light", icon: Sun },
+  { id: "sepia", label: "Sepia", short: "Sepia", icon: Coffee },
+  // T16a+c-b: five thumb-sized controls share the bar, so the longest theme
+  // name shows its `Dim` half — the moon icon and the full `aria-label` keep it
+  // unambiguous.
+  { id: "oled", label: "Cabin dim", short: "Dim", icon: MoonStar },
 ];
 
 /** Everything a keyboard user can land on inside the dialog. */
@@ -114,6 +118,7 @@ function hostOf(url: string): string {
 /** One icon button in the auto-hiding bar. */
 function BarButton({
   label,
+  shortLabel,
   testId,
   onClick,
   pressed,
@@ -121,6 +126,8 @@ function BarButton({
   children,
 }: {
   label: string;
+  /** T16a+c-b: the on-screen word when the full label would crowd the bar. */
+  shortLabel?: string;
   testId: string;
   onClick: () => void;
   pressed?: boolean;
@@ -142,7 +149,7 @@ function BarButton({
     >
       {children}
       <span aria-hidden className="text-[0.75rem] font-semibold uppercase tracking-[0.08em]">
-        {label}
+        {shortLabel ?? label}
       </span>
     </button>
   );
@@ -179,6 +186,7 @@ export default function ArticleReader({
   const [fontFamily, setFontFamily] = useState<FontFamily>("serif");
   const [lineSpacing, setLineSpacing] = useState<ReaderLineSpacing>("calm");
   const [typographyOpen, setTypographyOpen] = useState(false);
+  const [progressMode, setProgressMode] = useState<ReaderProgressMode>("remaining");
   const [progress, setProgress] = useState(0);
   const [barHidden, setBarHidden] = useState(false);
   const [bookmarked, setBookmarked] = useState(story.article.isBookmarked);
@@ -201,15 +209,17 @@ export default function ArticleReader({
     let cancelled = false;
 
     void (async () => {
-      const [size, family, spacing] = await Promise.all([
+      const [size, family, spacing, mode] = await Promise.all([
         getPreference("fontSize"),
         getPreference("fontFamily"),
         getPreference("readerLineSpacing"),
+        getPreference("readerProgressMode"),
       ]);
       if (cancelled) return;
       setFontSize(Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, size)));
       setFontFamily(family);
       setLineSpacing(spacing);
+      setProgressMode(mode === "percent" ? "percent" : "remaining");
     })();
 
     return () => {
@@ -709,6 +719,16 @@ export default function ArticleReader({
     [fontFamily, lineSpacing]
   );
 
+  // T16a+c-b — one tap flips the pill between "~12m left" and "48% read". The
+  // choice is a preference that follows the traveller to the next story, and
+  // only the mode slug is counted.
+  const toggleProgressMode = useCallback(() => {
+    const next: ReaderProgressMode = progressMode === "percent" ? "remaining" : "percent";
+    setProgressMode(next);
+    void setPreference("readerProgressMode", next);
+    void trackEvent("reader_progress_mode_changed", { mode: next });
+  }, [progressMode]);
+
   const cycleTheme = useCallback(() => {
     const index = THEME_CYCLE.findIndex((entry) => entry.id === theme);
     const next = THEME_CYCLE[(index + 1) % THEME_CYCLE.length];
@@ -750,6 +770,25 @@ export default function ArticleReader({
   const nextStory = index >= 0 ? (stories[index + 1] ?? null) : null;
   const themeEntry = THEME_CYCLE.find((entry) => entry.id === theme) ?? THEME_CYCLE[0];
   const ThemeIcon = themeEntry.icon;
+
+  // T16a+c-b — the bar's live readout. "Done" lands at the same 90% that marks
+  // the story finished, so the pill never promises time that is already gone.
+  const pillFinished = progress >= COMPLETE_AT;
+  const minutesLeft = Math.max(1, Math.ceil((1 - progress) * readMinutes));
+  const percentRead = Math.min(100, Math.max(0, Math.round(progress * 100)));
+  // A story packed without an estimate can only be honest about the percentage.
+  const pillShowsPercent = progressMode === "percent" || readMinutes <= 0;
+  const pillValue = pillFinished
+    ? "Done"
+    : pillShowsPercent
+      ? `${percentRead}%`
+      : `~${minutesLeft}m`;
+  const pillLabel = pillFinished ? "End" : pillShowsPercent ? "Read" : "Left";
+  const pillDescription = pillFinished
+    ? "Story finished"
+    : pillShowsPercent
+      ? `${percentRead}% read. Show time left`
+      : `About ${minutesLeft} minute${minutesLeft === 1 ? "" : "s"} left. Show percent read`;
 
   if (!content) {
     return (
@@ -1022,11 +1061,38 @@ export default function ArticleReader({
 
           <BarButton
             label={themeEntry.label}
+            shortLabel={themeEntry.short}
             testId="reader-theme"
             onClick={cycleTheme}
           >
             <ThemeIcon className="size-5" aria-hidden />
           </BarButton>
+
+          {/* T16a+c-b — the quiet readout that replaced the old `- 20 +` size
+              group. It sits mid-bar, updates on every scroll, and one tap flips
+              its unit (persisted). */}
+          <button
+            type="button"
+            data-testid="reader-progress-pill"
+            data-mode={pillFinished ? "done" : pillShowsPercent ? "percent" : "remaining"}
+            data-value={pillFinished ? "done" : String(pillShowsPercent ? percentRead : minutesLeft)}
+            aria-label={pillDescription}
+            title={pillDescription}
+            onClick={toggleProgressMode}
+            className="flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            <span
+              data-testid="reader-progress-value"
+              className={`text-[0.85rem] leading-5 font-semibold tabular-nums ${
+                pillFinished ? "text-accent" : "text-ink"
+              }`}
+            >
+              {pillValue}
+            </span>
+            <span aria-hidden className="text-[0.75rem] font-semibold uppercase tracking-[0.08em]">
+              {pillLabel}
+            </span>
+          </button>
 
           {/* T16a+c-a — one `Aa` replaces the old inline -/size/+ group, so the
               bar stays thumb-sized at 375px and the progress pill has room. */}

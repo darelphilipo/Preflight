@@ -25,6 +25,11 @@ export type EditionStatus = "packing" | "ready" | "partial" | "failed";
 export type FontFamily = "serif" | "sans";
 /** T16a+c-a — the reader's line-spacing choice from the `Aa` popover. */
 export type ReaderLineSpacing = "compact" | "calm" | "airy";
+/**
+ * T16a+c-b — what the reader bar's progress pill says: the time still to read
+ * (`~12m left`) or the share of the story already read (`48% read`).
+ */
+export type ReaderProgressMode = "remaining" | "percent";
 export type ImageMode = "full" | "lite";
 
 /** A single `preferences` row. Values are typed through the `Preferences` map. */
@@ -42,6 +47,8 @@ export interface Preferences {
   fontSize: number;
   /** T16a+c-a: the `Aa` popover's line spacing, applied to the story body. */
   readerLineSpacing: ReaderLineSpacing;
+  /** T16a+c-b: the bar pill's unit — time left by default, percent on request. */
+  readerProgressMode: ReaderProgressMode;
   imageMode: ImageMode;
   analyticsOptOut: boolean;
   /** T4: "Hide read" keeps its position between visits. */
@@ -74,6 +81,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   fontFamily: "serif",
   fontSize: 18,
   readerLineSpacing: "calm",
+  readerProgressMode: "remaining",
   imageMode: "full",
   analyticsOptOut: false,
   hideRead: false,

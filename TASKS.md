@@ -8,15 +8,9 @@
 
 ## In Progress
 
-_(none — next up is **T16a+c-b** live `~Xm left` pill, then **T16b+T19b-c**)_
+_(none — next up is **T16b+T19b-c**, the in-article tap-to-zoom image viewer and timeless gallery tiles)_
 
 ## Queue
-
-- [ ] **T16a+c-b — Live `~Xm left` / `% read` Progress Pill (part 2/2 of T16a+c) (`src/components/ArticleReader.tsx`, `src/db/preflightDb.ts`)**
-  - **Scope:** In the freed reader-bar space, show a quiet WCAG AA-legible pill (`~Xm left` from `Math.max(1, Math.ceil((1 - scrollProgress) * readMinutes))`, `Done` at `>= 90%`). Tapping the pill (`min-h-11`, `aria-label`) toggles between `~Xm left` and `XX% read` (persisted in `preferences.readerProgressMode`).
-  - **Acceptance:** Targeted Playwright spec on `mobile` (`390x844`) and `desktop` (`1280x800`) verifies the pill updates on scroll and toggles `%` vs `min left` across reload, meets 44px targets with zero overflow; `npm run build`, `npm run typecheck:e2e`, targeted specs pass.
-
-- [ ] **T16a+c — Unified Cabin Reader Bar (umbrella):** `Aa` typography popover (T16a+c-a) + live reading-time pill (T16a+c-b), complete together with zero crowding on `375px` phones.
 
 - [ ] **T16b+T19b-c — In-Article Tap-to-Zoom Image Viewer & Timeless Photo Gallery Tiles (`src/components/ArticleReader.tsx`, `src/components/PhotoGallery.tsx`, `src/lib/useOverlayHistory.ts`)**
   - **Goal:** Make science diagrams and webcomics (`xkcd`, SMBC) effortless to inspect on phones, and finish the timeless Photo Gallery tile labels in the same photo-focused pass.
@@ -33,6 +27,8 @@ _(none — next up is **T16a+c-b** live `~Xm left` pill, then **T16b+T19b-c**)_
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **T16a+c-b — Live `~Xm left` / `% read` pill:** the bar's middle control counts minutes down, says **Done** at 90%, and one tap flips to percent (persisted); five 44px controls still fit a 375px phone.
 
 - [x] **T16a+c-a — Reader `Aa` typography popover:** one 44px `Aa` opens font size, Serif/Sans and Compact/Calm/Airy above the bar; Escape, outside tap and Back dismiss it and all three survive reload.
 

@@ -123,7 +123,7 @@ test.describe("touch targets", () => {
     expectNoErrors(errors);
   });
 
-  test("the reader's four controls and its text-size buttons are thumb-sized", async ({ page }) => {
+  test("the reader's five controls and its text-size buttons are thumb-sized", async ({ page }) => {
     const errors = watchForErrors(page);
     await mockCatalog(page);
     await gotoApp(page);
@@ -135,6 +135,11 @@ test.describe("touch targets", () => {
     if (onMobile()) {
       await expectTouchTarget(page.getByTestId("reader-back"), "reader Back");
       await expectTouchTarget(page.getByTestId("reader-theme"), "reader theme");
+      // T16a+c-b: the live `~Xm left` / `% read` pill is a control now.
+      await expectTouchTarget(
+        page.getByTestId("reader-progress-pill"),
+        "reader progress pill"
+      );
       await expectTouchTarget(page.getByTestId("reader-typography"), "reader Text settings");
       await expectTouchTarget(page.getByTestId("reader-bookmark"), "reader Save");
 
