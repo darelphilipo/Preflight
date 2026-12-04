@@ -17,7 +17,13 @@ import {
   waitForAnalyticsEvent,
   watchForErrors,
 } from "./support/harness";
-import { resolveTabFromRoute } from "../src/lib/historyRouting";
+import {
+  articleIdFromHash,
+  baseHash,
+  overlayHashFor,
+  overlayKeysFromHash,
+  resolveTabFromRoute,
+} from "../src/lib/historyRouting";
 
 /**
  * Issue fix — browser / Android Back across the whole app.
@@ -242,6 +248,30 @@ test.describe("history routing", () => {
     expect(resolveTabFromRoute("", null)).toBe("preflight");
   });
 
+  test("overlay suffixes never masquerade as the route", () => {
+    // Issue fix — every overlay appends `~key` to the live hash. The tab, the
+    // Photos sub-view and the reader id must all still resolve underneath it.
+    expect(baseHash("#edition/photos~preflightGallery")).toBe("#edition/photos");
+    expect(baseHash("#edition")).toBe("#edition");
+    expect(overlayKeysFromHash("#edition/photos~preflightGallery~preflightSettings")).toEqual([
+      "preflightGallery",
+      "preflightSettings",
+    ]);
+    expect(overlayKeysFromHash("#edition")).toEqual([]);
+
+    expect(resolveTabFromRoute("#edition~preflightSettings", null)).toBe("edition");
+    expect(resolveTabFromRoute("#edition/photos~preflightGallery", null)).toBe("edition");
+    expect(articleIdFromHash("#article/tech-1~preflightImageViewer")).toBe("tech-1");
+
+    // Stacking keeps the lower overlay's claim in the URL.
+    expect(overlayHashFor("preflightGallery", "#edition/photos")).toBe(
+      "#edition/photos~preflightGallery"
+    );
+    expect(overlayHashFor("preflightSettings", "#edition/photos~preflightGallery")).toBe(
+      "#edition/photos~preflightGallery~preflightSettings"
+    );
+  });
+
   test("Next story pushes an entry, so Back walks B → A → #edition", async ({ page }) => {
     const errors = watchForErrors(page);
 
@@ -302,6 +332,8 @@ test.describe("history routing", () => {
     await firstPhoto.click();
     await expect(page.getByTestId("gallery-viewer")).toBeVisible();
     await expect(page.getByTestId("gallery-position")).toHaveText("1 of 2");
+    // Issue fix — the overlay owns a real URL: the route plus its `~key` suffix.
+    await expect(page).toHaveURL(/#edition~preflightGallery$/);
 
     // Back closes the viewer and stays on the Edition (and on its tab).
     await page.goBack();
@@ -368,15 +400,24 @@ test.describe("history routing", () => {
     await expect(page.getByTestId("chapter-photos")).toHaveAttribute("aria-pressed", "false");
     // Issue fix — the lit pill is the one that paints ink, not just the one with
     // the right ARIA state: after Back the Photos pill must be the quiet surface
-    // again and All stories must carry the filled selection.
+    // again and All stories must carry the filled selection. The expected value
+    // is read from `--pf-ink`, so a palette change cannot break the contract.
     await expect(page.getByTestId("chapter-all")).toHaveAttribute("data-active", "true");
     await expect(page.getByTestId("chapter-photos")).toHaveAttribute("data-active", "false");
+    const inkRgb = await page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.backgroundColor = "var(--pf-ink)";
+      document.body.appendChild(probe);
+      const rgb = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return rgb;
+    });
     expect(
       await page.getByTestId("chapter-photos").evaluate((el) => getComputedStyle(el).backgroundColor)
-    ).not.toBe("rgb(23, 26, 31)");
+    ).not.toBe(inkRgb);
     expect(
       await page.getByTestId("chapter-all").evaluate((el) => getComputedStyle(el).backgroundColor)
-    ).toBe("rgb(23, 26, 31)");
+    ).toBe(inkRgb);
     await expect(tab(page, "Edition")).toHaveAttribute("aria-current", "page");
     await expect(nav(page).locator('[aria-current="page"]')).toHaveCount(1);
 
@@ -416,6 +457,8 @@ test.describe("history routing", () => {
     await page.getByTestId(`gallery-photo-${GALLERY_ENTRIES[0].id}`).click();
     await expect(page.getByTestId("gallery-viewer")).toBeVisible();
     await expect(page.getByTestId("gallery-position")).toHaveText("1 of 2");
+    // The viewer stacks on the Photos route, not on the Edition root.
+    await expect(page).toHaveURL(/#edition\/photos~preflightGallery$/);
 
     // Back #1 closes only the lightbox: the Photos chapter is still underneath.
     await page.goBack();
@@ -462,7 +505,7 @@ test.describe("history routing", () => {
     expect(selected.trim().length).toBeGreaterThan(20);
     await page.getByTestId("highlight-pill").click();
     await expect(page.getByTestId("highlight-composer")).toBeVisible();
-    await expect(page).toHaveURL(/#article\/tech-1$/);
+    await expect(page).toHaveURL(/#article\/tech-1~preflightHighlight$/);
 
     // Back dismisses only the sheet: the story is still open underneath.
     await page.goBack();
@@ -488,6 +531,7 @@ test.describe("history routing", () => {
     await openPackedEdition(page);
     await page.getByTestId("open-winddown").click();
     await expect(page.getByTestId("winddown-overlay")).toBeVisible();
+    await expect(page).toHaveURL(/#edition~preflightWindDown$/);
 
     await page.getByTestId("winddown-play").click();
     await expect(page.getByTestId("winddown-play")).toHaveAttribute("data-playing", "true");

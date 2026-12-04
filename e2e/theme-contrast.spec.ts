@@ -170,6 +170,53 @@ test.describe("theme contrast tokens", () => {
     expect(relativeLuminance("#ffffff")).toBeCloseTo(1, 5);
   });
 
+  test("ships the Aviation Editorial palette on every theme", () => {
+    const css = fs.readFileSync(STYLESHEET, "utf-8");
+    const palette = readPalette(css);
+
+    // Issue fix — the warm cream/terracotta palette was replaced wholesale. Pin
+    // the exact values so a later "small tweak" cannot quietly drift back.
+    expect(palette.light).toMatchObject({
+      canvas: "#f7f8fa",
+      surface: "#ffffff",
+      "surface-2": "#edf0f5",
+      chip: "#eaf0f8",
+      ink: "#14181f",
+      muted: "#525d6e",
+      line: "#dce2ec",
+      accent: "#1d4ed8",
+      "accent-ink": "#ffffff",
+      "accent-solid": "#1d4ed8",
+      "accent-solid-ink": "#ffffff",
+    });
+    expect(palette.sepia).toMatchObject({
+      canvas: "#f1e7d3",
+      surface: "#faf3e3",
+      "surface-2": "#e8dbc2",
+      chip: "#e5d7bc",
+      ink: "#382c1e",
+      muted: "#5e503d",
+      line: "#d6c5a7",
+      accent: "#1d5466",
+      "accent-ink": "#fbf7ee",
+      "accent-solid": "#1d5466",
+      "accent-solid-ink": "#fbf7ee",
+    });
+    expect(palette.oled).toMatchObject({
+      canvas: "#000000",
+      surface: "#0b0e14",
+      "surface-2": "#141923",
+      chip: "#141923",
+      ink: "#eceff4",
+      muted: "#9aa4b2",
+      line: "#222938",
+      accent: "#6aa8ff",
+      "accent-ink": "#071224",
+      "accent-solid": "#6aa8ff",
+      "accent-solid-ink": "#071224",
+    });
+  });
+
   test("the micro-label floor is at least 12px", () => {
     const css = fs.readFileSync(STYLESHEET, "utf-8");
     const eyebrow = css.slice(css.indexOf(".eyebrow {"), css.indexOf("}", css.indexOf(".eyebrow {")));

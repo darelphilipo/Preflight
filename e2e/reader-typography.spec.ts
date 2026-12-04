@@ -168,8 +168,10 @@ test.describe("reader typography popover", () => {
     // Browser/Android Back returns to the story, never out of it.
     await page.getByTestId("reader-typography").click();
     await expect(popover).toBeVisible();
+    await expect(page).toHaveURL(/#article\/tech-1~preflightTypography$/);
     await page.goBack();
     await expect(popover).toHaveCount(0);
+    await expect(page).toHaveURL(/#article\/tech-1$/);
     await expect(page.getByTestId("article-reader")).toBeVisible();
     await expect(page.getByTestId("reader-title")).toHaveText("tech story 1");
 

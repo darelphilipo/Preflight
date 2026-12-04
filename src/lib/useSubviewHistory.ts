@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { baseHash } from "./historyRouting";
 
 /**
  * Issue fix — an inline *sub-view* of the Edition owns exactly one history entry.
@@ -117,7 +118,9 @@ export function useSubviewHistory({
      * browser emits `hashchange` without a usable `popstate` state.
      */
     const handleHashChange = () => {
-      if (window.location.hash === hash) return;
+      // An overlay stacked on top of this sub-view (`#edition/photos~preflightGallery`)
+      // keeps the base route intact, so only the `~`-stripped hash is compared.
+      if (baseHash(window.location.hash) === hash) return;
       entryToken.current = null;
       if (!entryOpen.current) return;
       entryOpen.current = false;
@@ -129,7 +132,7 @@ export function useSubviewHistory({
 
     // Reload (or a tab remount) on the sub-view hash: bring the view back instead
     // of leaving the address bar claiming it is open when it is not.
-    if (isSubviewEntry(window.history.state, stateKey) && window.location.hash === hash) {
+    if (isSubviewEntry(window.history.state, stateKey) && baseHash(window.location.hash) === hash) {
       entryOpen.current = true;
       openRef.current();
     }

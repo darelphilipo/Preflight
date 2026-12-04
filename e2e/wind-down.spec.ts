@@ -261,7 +261,9 @@ test.describe("wind down", () => {
 
     await page.getByTestId("open-winddown").click();
     await expect(page.getByTestId("winddown-overlay")).toBeVisible();
-    await expect(page).toHaveURL(/#edition$/);
+    // Issue fix — the overlay owns a real URL entry (`#edition~preflightWindDown`),
+    // so a real Chrome Back has an address to step off.
+    await expect(page).toHaveURL(/#edition~preflightWindDown$/);
 
     await page.goBack();
 

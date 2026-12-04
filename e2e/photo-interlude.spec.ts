@@ -80,26 +80,38 @@ test.describe("Visual interludes", () => {
     await expect(interludes.nth(1).getByTestId(`interlude-photo-${PHOTOS[2].id}`)).toBeVisible();
     await expect(interludes.nth(1).getByTestId(`interlude-photo-${PHOTOS[3].id}`)).toBeVisible();
 
-    // Pictures keep their natural aspect ratio and stay inside their column.
+    // Issue fix — both tiles share one uniform 4:3 crop, so a portrait and a
+    // landscape picture read as one deliberate pause instead of ragged columns.
     const geometry = await page.evaluate(() => {
       const thumb = document.querySelector(
         '[data-testid="interlude-thumb-interlude-lighthouse"]'
       ) as HTMLImageElement;
       const box = thumb.getBoundingClientRect();
+      const pair = thumb.closest('[data-testid="interlude-pair"]') as HTMLElement;
+      const tiles = Array.from(pair.querySelectorAll("button")).map((tile) => {
+        const image = tile.querySelector("img") as HTMLImageElement;
+        const rect = image.getBoundingClientRect();
+        return {
+          width: rect.width,
+          height: rect.height,
+          fit: getComputedStyle(image).objectFit,
+        };
+      });
       return {
         width: box.width,
         height: box.height,
-        declaredWidth: Number(thumb.getAttribute("width")),
-        declaredHeight: Number(thumb.getAttribute("height")),
+        tiles,
         viewport: window.innerWidth,
       };
     });
     expect(geometry.width).toBeGreaterThan(80);
     expect(geometry.width).toBeLessThan(geometry.viewport / 2);
-    // The portrait's own ratio is declared on the frame, and the tile is only
-    // capped (never force-cropped into the wall's old landscape ratio).
-    expect(geometry.declaredWidth / geometry.declaredHeight).toBeCloseTo(320 / 440, 3);
-    expect(geometry.height).toBeLessThanOrEqual(261);
+    // The declared portrait dimensions no longer decide the frame: the crop does.
+    expect(geometry.height).toBeCloseTo((geometry.width * 3) / 4, 0);
+    expect(geometry.tiles).toHaveLength(2);
+    expect(geometry.tiles[0].fit).toBe("cover");
+    expect(geometry.tiles[1].fit).toBe("cover");
+    expect(Math.abs(geometry.tiles[0].height - geometry.tiles[1].height)).toBeLessThanOrEqual(1);
 
     // Issue fix — a portrait and a landscape tile start on the same line, so the
     // pair reads as one pause instead of two ragged columns.

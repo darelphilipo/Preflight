@@ -131,6 +131,33 @@ test.describe("reading theme", () => {
 
     expectNoErrors(errors);
   });
+
+  test("a first visit follows the device theme, and an explicit choice wins", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    // No stored theme + a dark device: the pre-paint script and the store both
+    // default to Cabin Night, so there is no bright flash on a night flight.
+    await page.emulateMedia({ colorScheme: "dark" });
+    await gotoApp(page);
+
+    const html = page.locator("html");
+    const themeColor = page.locator('meta[name="theme-color"]');
+    await expect(html).toHaveAttribute("data-theme", "oled");
+    await expect(themeColor).toHaveAttribute("content", "#000000");
+    await expect(page.getByTestId("theme-cycle")).toHaveAttribute("data-theme-state", "oled");
+
+    // One tap pins an explicit choice (oled -> light) in localStorage.
+    await page.getByTestId("theme-cycle").click();
+    await expect(html).toHaveAttribute("data-theme", "light");
+
+    // The device may still be dark, but the traveller's choice is now the truth.
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(html).toHaveAttribute("data-theme", "light");
+    await expect(themeColor).toHaveAttribute("content", "#f7f8fa");
+    await expect(page.getByTestId("theme-cycle")).toHaveAttribute("data-theme-state", "light");
+
+    expectNoErrors(errors);
+  });
 });
 
 test.describe("navigation", () => {

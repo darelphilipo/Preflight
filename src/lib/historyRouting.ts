@@ -23,6 +23,38 @@ export type TabId = "preflight" | "edition" | "saved";
 const TAB_STATE_KEY = "preflightTab";
 const ARTICLE_HASH_PREFIX = "#article/";
 
+/**
+ * Issue fix — overlays ride on the route as a `~key` suffix chain.
+ *
+ * An overlay used to push an entry with the *same* URL (only `history.state`
+ * gained a marker). Real Chrome/Android Back can drop or coalesce a URL-less
+ * `pushState` entry, so an overlay could stay open or the app could leave the
+ * site. Every overlay now appends its own `~preflightX` segment to the current
+ * hash (`#edition/photos~preflightGallery`) and the route parsers strip the
+ * whole chain before matching a tab or a sub-view.
+ */
+const OVERLAY_HASH_MARK = "~";
+
+/** The route part of a hash, without any overlay suffix chain. */
+export function baseHash(hash: string): string {
+  const index = hash.indexOf(OVERLAY_HASH_MARK);
+  return index === -1 ? hash : hash.slice(0, index);
+}
+
+/** Overlay keys stacked on a hash, bottom-most first. */
+export function overlayKeysFromHash(hash: string): string[] {
+  const index = hash.indexOf(OVERLAY_HASH_MARK);
+  if (index === -1) return [];
+  return hash.slice(index + 1).split(OVERLAY_HASH_MARK).filter(Boolean);
+}
+
+/** The hash an overlay should own when it opens on top of `hash`. */
+export function overlayHashFor(stateKey: string, hash: string): string {
+  const base = baseHash(hash);
+  const stacked = [...overlayKeysFromHash(hash), stateKey];
+  return `${base}${OVERLAY_HASH_MARK}${stacked.join(OVERLAY_HASH_MARK)}`;
+}
+
 /** The URL hash each tab owns. */
 export const TAB_HASH: Record<TabId, string> = {
   preflight: "#preflight",
@@ -50,7 +82,7 @@ export function tabFromHistoryState(state: unknown): TabId | null {
  * and returns `null` (the state carried by that entry is the source of truth).
  */
 export function tabFromHash(hash: string): TabId | null {
-  const head = hash.replace(/^#/, "").split("/")[0];
+  const head = baseHash(hash).replace(/^#/, "").split("/")[0];
   return isTabId(head) ? head : null;
 }
 
@@ -62,9 +94,10 @@ export function tabFromHash(hash: string): TabId | null {
  * falling through to Pre-Flight.
  */
 export function articleIdFromHash(hash: string): string | null {
-  if (!hash.startsWith(ARTICLE_HASH_PREFIX)) return null;
+  const route = baseHash(hash);
+  if (!route.startsWith(ARTICLE_HASH_PREFIX)) return null;
 
-  const raw = hash.slice(ARTICLE_HASH_PREFIX.length);
+  const raw = route.slice(ARTICLE_HASH_PREFIX.length);
   if (!raw) return null;
 
   try {
@@ -136,6 +169,9 @@ const EPHEMERAL_OVERLAY_KEYS = [
   "preflightReaderDepth",
   "preflightHighlight",
   "preflightGallery",
+  "preflightInterlude",
+  "preflightImageViewer",
+  "preflightTypography",
   "preflightWindDown",
   "preflightSettings",
 ] as const;
@@ -143,14 +179,19 @@ const EPHEMERAL_OVERLAY_KEYS = [
 /**
  * Strip claims left behind by a reload while an overlay was open.
  *
- * `replaceState` (never a push) with no URL argument, so the route the app just
- * normalised — including a restored `#edition/search` entry — is untouched.
+ * `replaceState` (never a push), so the route the app just normalised —
+ * including a restored `#edition/search` entry — is untouched. Any `~overlay`
+ * suffix chain is also removed from the URL, so a reload can never leave the
+ * address bar claiming a sheet or viewer that is not on screen.
  */
 export function clearStaleOverlayState(): void {
   const state = stateObject(window.history.state);
   const stale = EPHEMERAL_OVERLAY_KEYS.filter((key) => key in state);
-  if (stale.length === 0) return;
+  const route = baseHash(window.location.hash);
+  const hasOverlayHash = route !== window.location.hash;
+
+  if (stale.length === 0 && !hasOverlayHash) return;
 
   for (const key of stale) delete state[key];
-  window.history.replaceState(state, "");
+  window.history.replaceState(state, "", hasOverlayHash ? route : undefined);
 }

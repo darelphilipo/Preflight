@@ -117,6 +117,15 @@ test.describe("reader image zoom", () => {
         .evaluate((element) => getComputedStyle(element).colorScheme)
     ).toBe("dark");
 
+    // Issue fix — the root's reserved scrollbar gutter is released too, so no
+    // light page strip survives beside the black stage on a desktop viewport.
+    expect(
+      await page.evaluate(() => ({
+        gutter: document.documentElement.style.scrollbarGutter,
+        overflow: document.documentElement.style.overflow,
+      }))
+    ).toEqual({ gutter: "auto", overflow: "hidden" });
+
     // 1x fits the picture to the column; 2x makes the stage scroll sideways.
     const full = page.getByTestId("reader-image-full");
     const fitWidth = (await full.boundingBox())?.width ?? 0;
@@ -194,8 +203,11 @@ test.describe("reader image zoom", () => {
     await image.scrollIntoViewIfNeeded();
     await image.click();
     await expect(viewer).toBeVisible();
+    // Issue fix — the viewer owns a real URL entry stacked on the story.
+    await expect(page).toHaveURL(/#article\/tech-1~preflightImageViewer$/);
     await page.goBack();
     await expectViewerClosed(page);
+    await expect(page).toHaveURL(/#article\/tech-1$/);
     await expect(page.getByTestId("article-reader")).toBeVisible();
     await expect(page.getByTestId("reader-title")).toHaveText("tech story 1");
 

@@ -32,63 +32,62 @@
 }
 
 :root {
+  /* Issue fix — the Aviation Editorial palette: daylight paper, a crisp blue
+     accent and cool hairlines instead of the old warm cream/terracotta. Every
+     ink/muted/accent pairing below clears WCAG AA with room to spare (the
+     tightest is 5.49:1 on sepia's chip wash). */
   color-scheme: light;
-  --pf-canvas: #f6f3ec;
-  --pf-surface: #fffdf8;
-  --pf-surface-2: #efeae0;
-  --pf-ink: #171a1f;
-  /* T5c: darkened from #626a76 so muted text clears 5:1 on every surface,
-     including the warm `--pf-chip` wash where it used to land at 4.49:1. */
-  --pf-muted: #5a626e;
-  --pf-line: #e2dcd0;
+  --pf-canvas: #f7f8fa;
+  --pf-surface: #ffffff;
+  --pf-surface-2: #edf0f5;
+  --pf-ink: #14181f;
+  --pf-muted: #525d6e;
+  --pf-line: #dce2ec;
   /* Issue fix — the boarding-pass perforation. A hairline `--pf-line` vanished
      against the card on phones, so the tear is lifted toward ink once, here,
      and every theme resolves its own readable stub edge. */
   --pf-tear: color-mix(in oklab, var(--pf-ink) 26%, var(--pf-line));
-  --pf-accent: #b3451d;
-  --pf-accent-ink: #fff8f2;
+  --pf-accent: #1d4ed8;
+  --pf-accent-ink: #ffffff;
   /* T14b — one pair for every filled/selected control (theme pill, primary CTA,
      chosen flight length). Text-only selections use the same token as a colour. */
-  --pf-accent-solid: #b3451d;
-  --pf-accent-solid-ink: #fff8f2;
-  --pf-chip: #efe8db;
+  --pf-accent-solid: #1d4ed8;
+  --pf-accent-solid-ink: #ffffff;
+  --pf-chip: #eaf0f8;
 }
 
 [data-theme="sepia"] {
   color-scheme: light;
-  --pf-canvas: #f0e5d0;
-  --pf-surface: #f9f1e1;
-  --pf-surface-2: #e8dcc4;
-  --pf-ink: #3b2f23;
-  /* T5c: the old warm grey (#7b6a55) failed AA on sepia paper (4.17:1 on the
-     canvas, 3.83:1 on `--pf-surface-2`); this clears 5:1 on all four surfaces. */
-  --pf-muted: #625340;
-  --pf-line: #d9c9ad;
-  /* T5c: one step deeper so accent text on `--pf-surface-2` / `--pf-chip`
-     reaches 4.5:1 (it used to read 4.16:1 / 4.06:1). */
-  --pf-accent: #8c4e17;
-  --pf-accent-ink: #fdf5e6;
-  --pf-accent-solid: #8c4e17;
-  --pf-accent-solid-ink: #fdf5e6;
-  --pf-chip: #e7d9bf;
+  --pf-canvas: #f1e7d3;
+  --pf-surface: #faf3e3;
+  --pf-surface-2: #e8dbc2;
+  --pf-ink: #382c1e;
+  --pf-muted: #5e503d;
+  --pf-line: #d6c5a7;
+  --pf-accent: #1d5466;
+  --pf-accent-ink: #fbf7ee;
+  --pf-accent-solid: #1d5466;
+  --pf-accent-solid-ink: #fbf7ee;
+  --pf-chip: #e5d7bc;
 }
 
 [data-theme="oled"] {
   color-scheme: dark;
   --pf-canvas: #000000;
-  --pf-surface: #0b0c0e;
-  --pf-surface-2: #141619;
-  --pf-ink: #eceef1;
-  --pf-muted: #9aa2ad;
-  --pf-line: #1f2226;
-  --pf-accent: #f5c86b;
-  --pf-accent-ink: #191307;
-  /* T14b — Cabin Dim's single selected-state accent. The theme pill, the
+  --pf-surface: #0b0e14;
+  --pf-surface-2: #141923;
+  --pf-ink: #eceff4;
+  --pf-muted: #9aa4b2;
+  --pf-line: #222938;
+  --pf-accent: #6aa8ff;
+  --pf-accent-ink: #071224;
+  /* T14b — Cabin Night's single selected-state accent. The theme pill, the
      primary CTA, the chosen flight length and the active nav tab all resolve to
-     this one gold, so a traveller sees one "selected" language after dark. */
-  --pf-accent-solid: #f5c86b;
-  --pf-accent-solid-ink: #191307;
-  --pf-chip: #14161a;
+     this one signal blue, so a traveller sees one "selected" language after
+     dark. */
+  --pf-accent-solid: #6aa8ff;
+  --pf-accent-solid-ink: #071224;
+  --pf-chip: #141923;
 }
 
 /* Issue fix — the viewport scrollbar/gutter belongs to `<html>`, so the dark
@@ -200,6 +199,18 @@ html[data-theme="oled"] {
     right: 0;
     left: 0;
     border-top: 2px dotted var(--pf-line);
+  }
+
+  /* Issue fix — the distance already flown. A solid accent rule runs from the
+     left edge to the plane's live percentage, so progress reads as a coloured
+     trail rather than a lone icon on a dotted line. It eases in lockstep with
+     the plane (same duration/easing) and freezes with it under reduced motion. */
+  .flight-path-trail {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    border-top: 2px solid var(--pf-accent);
+    transition: width 420ms cubic-bezier(0.22, 0.61, 0.36, 1);
   }
 
   .flight-path-plane {
@@ -462,6 +473,11 @@ html[data-theme="oled"] {
 
   /* T20b — the packing plane parks on the current step instead of gliding. */
   .flight-path-plane {
+    transition: none;
+  }
+
+  /* Issue fix — the coloured trail snaps with the plane instead of easing. */
+  .flight-path-trail {
     transition: none;
   }
 

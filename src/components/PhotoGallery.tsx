@@ -11,6 +11,7 @@ import {
 } from "../lib/gallery";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { useOverlayHistory } from "../lib/useOverlayHistory";
+import { useViewportLock } from "../lib/useViewportLock";
 
 /**
  * T9e — how many tiles the collapsed spread shows before asking.
@@ -372,23 +373,12 @@ export function GalleryViewer({
   }, [index, onChange, onClose]);
 
   // The viewer is a full-screen layer over a scrollable document, so the page
-  // behind it must not scroll — and the restored values must be the previous
-  // inline ones, never "" (a host style would be lost).
+  // behind it must not scroll — and the root's reserved scrollbar gutter must go
+  // with it, or a light strip paints down the right edge of the black lightbox.
+  useViewportLock();
+
   useEffect(() => {
-    const body = document.body;
-    const previousOverflow = body.style.overflow;
-    const previousPadding = body.style.paddingRight;
-    const scrollbar = window.innerWidth - document.documentElement.clientWidth;
-
-    body.style.overflow = "hidden";
-    if (scrollbar > 0) body.style.paddingRight = `${scrollbar}px`;
-
     closeRef.current?.focus();
-
-    return () => {
-      body.style.overflow = previousOverflow;
-      body.style.paddingRight = previousPadding;
-    };
   }, []);
 
   if (!preview) return null;
@@ -592,9 +582,9 @@ export function PhotoInterlude({
                   src={resolveCatalogUrl(entry.src)}
                   alt=""
                   data-testid={`interlude-thumb-${entry.id}`}
-                  // Same rule as the wall: the declared dimensions reserve the
-                  // frame, then the real ratio decides the shape (a tall strip
-                  // is only capped, never force-cropped into a landscape).
+                  // Issue fix — a uniform 4:3 crop makes the pair read as one
+                  // deliberate pause: a portrait and a landscape tile now share
+                  // the same height instead of leaving two ragged columns.
                   width={entry.width}
                   height={entry.height}
                   decoding="async"
@@ -607,7 +597,7 @@ export function PhotoInterlude({
                       return next;
                     })
                   }
-                  className="block h-auto max-h-[260px] w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                  className="block aspect-[4/3] h-auto w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                 />
               </span>
               <span className={INTERLUDE_META_CLASS}>

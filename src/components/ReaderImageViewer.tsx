@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { ChevronLeft, ChevronRight, X, ZoomIn } from "lucide-react";
+import { useViewportLock } from "../lib/useViewportLock";
 
 /**
  * T16b — the cabin reader's tap-to-zoom picture viewer.
@@ -65,6 +66,10 @@ export default function ReaderImageViewer({
   const hasMultiple = total > 1;
   const canPrevious = hasMultiple && index > 0;
   const canNext = hasMultiple && index < total - 1;
+
+  // Issue fix — the black picture stage owns the whole viewport, including the
+  // root's reserved scrollbar gutter, so no light strip shows in Light/Sepia.
+  useViewportLock();
 
   // Focus the close control so a keyboard/screen-reader traveller lands inside
   // the viewer rather than on the story behind it.

@@ -84,10 +84,10 @@ test.describe("issue #27 regressions", () => {
     // Settings opened *on top of* the Photos chapter: Back closes only the sheet
     // and leaves the Photos entry (and its lit pill) exactly where it was.
     const settings = await openSettings(page);
-    const photosUrl = page.url();
+    await expect(page).toHaveURL(/#edition\/photos~preflightSettings$/);
     await page.goBack();
     await expect(settings).toHaveCount(0);
-    expect(page.url()).toBe(photosUrl);
+    await expect(page).toHaveURL(/#edition\/photos$/);
     await expect(page.getByTestId("photos-chapter")).toBeVisible();
     await expect(page.getByTestId("chapter-photos")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("chapter-all")).toHaveAttribute("aria-pressed", "false");
