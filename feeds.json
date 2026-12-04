@@ -60,6 +60,12 @@
           "name": "ProPublica",
           "url": "https://www.propublica.org/feeds/propublica/main",
           "maxItems": 6
+        },
+        {
+          "id": "farnam-street",
+          "name": "Farnam Street",
+          "url": "https://fs.blog/feed/",
+          "maxItems": 4
         }
       ]
     },
@@ -433,6 +439,18 @@
           "name": "The Guardian Life & Style",
           "url": "https://www.theguardian.com/lifeandstyle/rss",
           "maxItems": 6
+        },
+        {
+          "id": "derek-sivers-books",
+          "name": "Derek Sivers Book Notes",
+          "url": "https://sive.rs/book.xml",
+          "maxItems": 6
+        },
+        {
+          "id": "muthusblog",
+          "name": "MuthusBlog Book Summaries",
+          "url": "https://muthusblog.com/feed",
+          "maxItems": 4
         }
       ]
     }
