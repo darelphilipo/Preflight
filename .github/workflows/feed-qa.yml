@@ -12,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 jobs:
   audit:
@@ -38,9 +39,49 @@ jobs:
         run: |
           npm install -g @opencode/cli@latest
           REPORT=$(cat feed-qa-report.md)
-          PROMPT="Read feeds.json and this live Feed QA report. Do NOT modify any files. Output a concise Markdown critique covering: (1) any dead/weak feeds to drop or fix, (2) categorization issues (e.g. evergreen feeds under tight maxAgeDays), and (3) concrete gaps in 1h/3h/6h reading variety. Report: ${REPORT}"
+          PROMPT="Read feeds.json and this live Feed QA report. Do NOT modify any files. Output a concise Markdown critique covering: (1) any dead/weak feeds to drop or fix, (2) categorization issues, and (3) concrete gaps in 1h/3h/6h reading variety. Report: ${REPORT}"
           echo "## 5. DeepSeek Editorial & Categorization Review" >> "$GITHUB_STEP_SUMMARY"
           timeout 4m opencode run --model opencode/deepseek-v4.1-flash-free "$PROMPT" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Open or update review issue if feed problems were found
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("fs");
+            if (!fs.existsSync("feed-qa-report.md")) return;
+            const report = fs.readFileSync("feed-qa-report.md", "utf-8");
+            const m = report.match(/Dead \/ 0-article feeds:\*\*\s*(\d+)\s*\|\s*\*\*Feeds with warnings:\*\*\s*(\d+)\s*\|\s*\*\*Flagged articles:\*\*\s*(\d+)/);
+            const dead = m ? Number(m[1]) : 0;
+            const warn = m ? Number(m[2]) : 0;
+            const flagged = m ? Number(m[3]) : 0;
+
+            if (dead === 0 && warn === 0 && flagged === 0) {
+              core.info("All feeds healthy — skipping review issue.");
+              return;
+            }
+
+            const { owner, repo } = context.repo;
+            const title = `Weekly Feed QA: ${dead} dead, ${warn} warning(s), ${flagged} flagged`;
+            const body =
+              report +
+              "\n---\n_Automated weekly health check. Reply with `/opencode` specifying which items to fix in a PR, or close this issue if the failures are temporary publisher blips._";
+
+            const { data: openIssues } = await github.rest.issues.listForRepo({
+              owner,
+              repo,
+              state: "open",
+              per_page: 50,
+            });
+            const existing = openIssues.find((i) => !i.pull_request && i.title.startsWith("Weekly Feed QA:"));
+
+            if (existing) {
+              await github.rest.issues.update({ owner, repo, issue_number: existing.number, title, body });
+              core.info(`Updated existing Feed QA issue #${existing.number}`);
+            } else {
+              const { data: created } = await github.rest.issues.create({ owner, repo, title, body });
+              core.info(`Opened Feed QA review issue #${created.number}`);
+            }
 
       - name: Upload QA report
         if: always()
