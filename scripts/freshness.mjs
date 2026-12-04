@@ -24,8 +24,11 @@ export const NEWS_TOPIC_MAX_AGE_DAYS = Object.freeze({
   world: 2,
   sports: 2,
   business: 2,
-  tech: 7,
-  visuals: 7,
+  // Slower-moving chapters keep longer: an investigative piece (The Markup) is
+  // still worth a flight three weeks on, and comic feeds (Poorly Drawn Lines)
+  // publish too rarely for a seven-day cap.
+  tech: 21,
+  visuals: 30,
 });
 
 /** Parse a feed date without ever throwing. Returns epoch ms or null. */
@@ -44,7 +47,7 @@ export function parsePublishedMs(value) {
  *
  * - `maxAgeDays: 2` (number > 0) wins over everything.
  * - `maxAgeDays: 0` / `null` / `false` is an explicit opt-out.
- * - Otherwise the id's safe default applies (`world` → 2, `tech` → 7, ...).
+ * - Otherwise the id's safe default applies (`world` → 2, `tech` → 21, ...).
  */
 export function resolveMaxAgeDays(topic) {
   if (!topic || typeof topic !== "object") return null;

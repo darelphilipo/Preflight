@@ -9,6 +9,8 @@ export declare function stripMarkdown(value: string): string;
 export declare function stripExcerptChrome(value: string): string;
 export declare function stripBoilerplateText(text: string): string;
 export declare function normalizeBylineText(value: string): string;
+export declare const LOCAL_IMAGE_PREFIX: string;
+export declare function stripUnlocalizedImages(html: string, localPrefix?: string): string;
 export declare function cleanArticleHtml(
   html: string,
   baseUrl: string,

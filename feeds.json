@@ -32,10 +32,10 @@
           "maxItems": 4
         },
         {
-          "id": "asterisk-mag",
-          "name": "Asterisk Magazine",
-          "url": "https://asteriskmag.substack.com/feed",
-          "maxItems": 6
+          "id": "works-in-progress",
+          "name": "Works in Progress",
+          "url": "https://www.worksinprogress.news/feed",
+          "maxItems": 8
         },
         {
           "id": "noema-mag",
@@ -114,12 +114,6 @@
           "maxItems": 10
         },
         {
-          "id": "works-in-progress",
-          "name": "Works in Progress",
-          "url": "https://www.worksinprogress.news/feed",
-          "maxItems": 8
-        },
-        {
           "id": "guardian-business",
           "name": "The Guardian Business",
           "url": "https://www.theguardian.com/uk/business/rss",
@@ -137,7 +131,7 @@
       "id": "tech",
       "name": "Tech & AI",
       "minWords": 150,
-      "maxAgeDays": 7,
+      "maxAgeDays": 21,
       "feeds": [
         {
           "id": "rest-of-world",
@@ -252,12 +246,6 @@
       "maxAgeDays": 2,
       "feeds": [
         {
-          "id": "espncricinfo",
-          "name": "ESPNcricinfo",
-          "url": "https://www.cricinfo.com/rss/content/story/feeds/0.xml",
-          "maxItems": 8
-        },
-        {
           "id": "bbc-sport",
           "name": "BBC Sport",
           "url": "https://feeds.bbci.co.uk/sport/rss.xml",
@@ -267,12 +255,6 @@
           "id": "guardian-sport",
           "name": "The Guardian Sport",
           "url": "https://www.theguardian.com/uk/sport/rss",
-          "maxItems": 8
-        },
-        {
-          "id": "formula-1",
-          "name": "Formula 1",
-          "url": "https://www.formula1.com/en/latest/all.xml",
           "maxItems": 8
         }
       ]
@@ -349,7 +331,7 @@
       "id": "visuals",
       "name": "Memes & Visuals",
       "minWords": 0,
-      "maxAgeDays": 7,
+      "maxAgeDays": 30,
       "feeds": [
         {
           "id": "lemmy-memes",
@@ -372,12 +354,6 @@
           "name": "Bored Panda",
           "url": "https://www.boredpanda.com/feed",
           "maxItems": 6
-        },
-        {
-          "id": "know-your-meme",
-          "name": "Know Your Meme",
-          "url": "https://knowyourmeme.com/newsfeed.rss",
-          "maxItems": 5
         },
         {
           "id": "poorly-drawn-lines",

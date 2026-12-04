@@ -12,6 +12,7 @@ import {
   stripBoilerplateText,
   stripExcerptChrome,
   stripTags,
+  stripUnlocalizedImages,
 } from "./feed-cleanup.mjs";
 import { describeImagePipeline, IMAGE_MAX_WIDTH_PX } from "./image-budget.mjs";
 import {
@@ -239,8 +240,12 @@ async function localizeImages(cleanHtml, articleUrl, maxWidthPx, budgetState) {
     extra.remove();
   }
 
+  // Issue #37 — belt-and-braces: whatever happened above, the returned HTML may
+  // only reference a packed `./data/images/...` file. External/relative images
+  // (The Public Domain Review) are dropped here instead of shipping a broken
+  // frame into the offline edition.
   return {
-    html: dom.window.document.body.innerHTML,
+    html: stripUnlocalizedImages(dom.window.document.body.innerHTML),
     heroImage: imageUrls[0] || null,
     imageUrls,
     imageBytes,

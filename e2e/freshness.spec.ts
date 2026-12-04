@@ -35,8 +35,10 @@ test.describe("freshness caps", () => {
     expect(byId.get("world")?.maxAgeDays).toBe(2);
     expect(byId.get("business")?.maxAgeDays).toBe(2);
     expect(byId.get("sports")?.maxAgeDays).toBe(2);
-    expect(byId.get("tech")?.maxAgeDays).toBe(7);
-    expect(byId.get("visuals")?.maxAgeDays).toBe(7);
+    // Issue #37 — slower chapters keep their backlog: investigative tech (The
+    // Markup) and comic feeds (Poorly Drawn Lines) publish too rarely for 7d.
+    expect(byId.get("tech")?.maxAgeDays).toBe(21);
+    expect(byId.get("visuals")?.maxAgeDays).toBe(30);
 
     for (const evergreen of ["longreads", "science", "culture", "breaks", "indie"]) {
       expect(byId.get(evergreen)?.maxAgeDays, evergreen).toBeUndefined();
@@ -44,12 +46,35 @@ test.describe("freshness caps", () => {
     }
   });
 
+  test("the Feed QA dead feeds are gone and Works in Progress is evergreen", async () => {
+    const config = JSON.parse(await fs.readFile(path.join(ROOT, "feeds.json"), "utf-8"));
+    const feedIdsByTopic = new Map<string, string[]>(
+      config.topics.map((topic: { id: string; feeds: { id: string }[] }) => [
+        topic.id,
+        topic.feeds.map((feed) => feed.id),
+      ])
+    );
+
+    // Issue #37 — four 0-image feeds were removed after the Feed QA audit.
+    const allFeedIds = [...feedIdsByTopic.values()].flat();
+    for (const dead of ["asterisk-mag", "espncricinfo", "formula-1", "know-your-meme"]) {
+      expect(allFeedIds, dead).not.toContain(dead);
+    }
+
+    // Evergreen essays must not be pruned by Business's 48-hour news cap.
+    expect(feedIdsByTopic.get("longreads")).toContain("works-in-progress");
+    expect(feedIdsByTopic.get("business")).not.toContain("works-in-progress");
+    const longreads = config.topics.find((topic: { id: string }) => topic.id === "longreads");
+    expect(resolveMaxAgeDays(longreads)).toBeNull();
+  });
+
   test("resolveMaxAgeDays honours config, safe defaults and explicit opt-outs", () => {
     expect(resolveMaxAgeDays({ id: "world", maxAgeDays: 2 })).toBe(2);
     // A news chapter that forgets the field still gets its safe default.
     expect(resolveMaxAgeDays({ id: "world" })).toBe(2);
     expect(resolveMaxAgeDays({ id: "sports" })).toBe(2);
-    expect(resolveMaxAgeDays({ id: "tech" })).toBe(7);
+    expect(resolveMaxAgeDays({ id: "tech" })).toBe(21);
+    expect(resolveMaxAgeDays({ id: "visuals" })).toBe(30);
     // Evergreen chapters stay uncapped.
     expect(resolveMaxAgeDays({ id: "longreads" })).toBeNull();
     expect(resolveMaxAgeDays({ id: "science" })).toBeNull();
@@ -74,9 +99,13 @@ test.describe("freshness caps", () => {
     expect(isStaleArticle(NOW - 2 * 24 * 60 * 60 * 1000 - 1000, 2, NOW)).toBe(true);
     // A future/scheduled post is not "stale".
     expect(isStaleArticle(daysAgo(-1), 2, NOW)).toBe(false);
-    // Seven-day tech cap keeps a four-day-old piece and drops a week-old one.
-    expect(isStaleArticle(daysAgo(4), 7, NOW)).toBe(false);
-    expect(isStaleArticle(daysAgo(9), 7, NOW)).toBe(true);
+    // The 21-day tech cap keeps a two-week-old investigation and drops a piece
+    // from last month.
+    expect(isStaleArticle(daysAgo(14), 21, NOW)).toBe(false);
+    expect(isStaleArticle(daysAgo(22), 21, NOW)).toBe(true);
+    // The 30-day visuals cap keeps a three-week-old comic strip.
+    expect(isStaleArticle(daysAgo(21), 30, NOW)).toBe(false);
+    expect(isStaleArticle(daysAgo(31), 30, NOW)).toBe(true);
   });
 
   test("missing or invalid dates are dropped only in capped chapters", () => {
@@ -151,5 +180,7 @@ test.describe("freshness caps", () => {
     expect(staleCheck).toBeGreaterThan(-1);
     expect(staleCheck).toBeLessThan(extract);
     expect(NEWS_TOPIC_MAX_AGE_DAYS.world).toBe(2);
+    expect(NEWS_TOPIC_MAX_AGE_DAYS.tech).toBe(21);
+    expect(NEWS_TOPIC_MAX_AGE_DAYS.visuals).toBe(30);
   });
 });
