@@ -366,6 +366,17 @@ test.describe("history routing", () => {
     await expect(page.getByTestId("cover-story")).toBeVisible();
     await expect(page.getByTestId("chapter-all")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("chapter-photos")).toHaveAttribute("aria-pressed", "false");
+    // Issue fix — the lit pill is the one that paints ink, not just the one with
+    // the right ARIA state: after Back the Photos pill must be the quiet surface
+    // again and All stories must carry the filled selection.
+    await expect(page.getByTestId("chapter-all")).toHaveAttribute("data-active", "true");
+    await expect(page.getByTestId("chapter-photos")).toHaveAttribute("data-active", "false");
+    expect(
+      await page.getByTestId("chapter-photos").evaluate((el) => getComputedStyle(el).backgroundColor)
+    ).not.toBe("rgb(23, 26, 31)");
+    expect(
+      await page.getByTestId("chapter-all").evaluate((el) => getComputedStyle(el).backgroundColor)
+    ).toBe("rgb(23, 26, 31)");
     await expect(tab(page, "Edition")).toHaveAttribute("aria-current", "page");
     await expect(nav(page).locator('[aria-current="page"]')).toHaveCount(1);
 

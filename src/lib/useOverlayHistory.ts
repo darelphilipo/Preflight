@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 /**
  * Issue fix — a full-screen overlay owns exactly one browser history entry.
@@ -96,7 +96,16 @@ export function useOverlayHistory({
   /** The token this open pushed; an older entry's marker never matches it. */
   const entryToken = useRef<string | null>(null);
 
-  useEffect(() => {
+  /**
+   * Issue fix — push before paint, not after it.
+   *
+   * Wind Down is lazy-loaded and sits at the very bottom of the Edition, so a
+   * Back press that lands in the frame between the overlay painting and the
+   * deferred effect running would leave the app (there was no entry yet). A
+   * layout effect guarantees the entry exists in the same commit that shows the
+   * overlay, so the first Back always closes it instead of exiting.
+   */
+  useLayoutEffect(() => {
     if (open) {
       if (ownsEntry.current) return;
       entryToken.current = pushOverlayEntry(stateKey);

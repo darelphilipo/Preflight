@@ -108,6 +108,26 @@ export function tagGalleryPayload(payload, day) {
 }
 
 /**
+ * Commons file names often end with the photographer's camera numbering, e.g.
+ * `Harbour at dawn -- 2025 -- 9137.jpg` or `Sparrow (d.j.b.) 08.jpg`. That is
+ * archive bookkeeping, not part of the picture's name, so it is stripped before
+ * the title reaches a traveller. The patterns are deliberately narrow: a year
+ * and sequence separated by `--`, or initials in parentheses followed by a
+ * short frame number. A legitimate parenthetical (`River (North) 2`) survives.
+ */
+const CAMERA_FILE_SUFFIXES = [
+  /\s+--\s*\d{4}\s*--\s*\d{2,6}\s*$/i,
+  /\s*\(\s*(?:[a-z]\.){1,4}\s*\)\s*\d{1,4}\s*$/i,
+];
+
+function stripCameraFileNumber(text) {
+  let out = text;
+  for (const pattern of CAMERA_FILE_SUFFIXES) out = out.replace(pattern, "");
+  out = out.replace(/\s+/g, " ").trim();
+  return out || text;
+}
+
+/**
  * Commons file titles arrive as `File:Sunset_over_the_Baltic_Sea.jpg`.
  *
  * A traveller should read "Sunset over the Baltic Sea", so the namespace, the
@@ -116,7 +136,10 @@ export function tagGalleryPayload(payload, day) {
 export function galleryEntryTitle(value) {
   const decoded = decodeEntities(String(value ?? "")).replace(/^file:/i, "").trim();
   const withoutExtension = decoded.replace(/\.(?:jpe?g|png|gif|webp|tiff?|svg)$/i, "");
-  return clampText(withoutExtension.replace(/_/g, " "), GALLERY_MAX_TITLE_CHARS);
+  return clampText(
+    stripCameraFileNumber(withoutExtension.replace(/_/g, " ")),
+    GALLERY_MAX_TITLE_CHARS
+  );
 }
 
 /** Stable, readable id so a repeated picture is never listed twice. */

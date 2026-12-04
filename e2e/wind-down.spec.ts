@@ -4,6 +4,7 @@ import {
   expectNoErrors,
   expectNoHorizontalOverflow,
   gotoApp,
+  primaryNav,
   readTable,
   watchForErrors,
   waitForAnalyticsEvent,
@@ -242,6 +243,43 @@ test.describe("wind down", () => {
     await page.getByTestId("winddown-close").click();
     await expect(page.getByTestId("winddown-overlay")).toHaveCount(0);
 
+    expectNoErrors(errors);
+  });
+
+  /**
+   * Issue fix — Browser/Android Back closes Wind Down, never the app.
+   *
+   * The overlay is lazy-loaded at the very bottom of the Edition, so its history
+   * entry is pushed in a layout effect (before paint). One Back must dismiss the
+   * night surface, keep `#edition` on screen with the Edition tab lit, and stop
+   * the sound; only a second Back leaves the Edition.
+   */
+  test("Browser Back closes Wind Down and keeps the Edition on screen", async ({ page }) => {
+    const errors = watchForErrors(page);
+    await gotoApp(page);
+    await packAndOpenMagazine(page);
+
+    await page.getByTestId("open-winddown").click();
+    await expect(page.getByTestId("winddown-overlay")).toBeVisible();
+    await expect(page).toHaveURL(/#edition$/);
+
+    await page.goBack();
+
+    await expect(page.getByTestId("winddown-overlay")).toHaveCount(0);
+    await expect(page).toHaveURL(/#edition$/);
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+    await expect(page.getByTestId("story-list")).toBeVisible();
+    await expect(primaryNav(page).getByRole("button", { name: "Edition" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+
+    // The overlay left no stray entry: the next Back returns to the boarding card.
+    await page.goBack();
+    await expect(page).toHaveURL(/#preflight$/);
+    await expect(page.getByTestId("catalog-summary")).toBeVisible();
+
+    await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
   });
 });

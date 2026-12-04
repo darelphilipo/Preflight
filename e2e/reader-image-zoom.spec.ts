@@ -107,6 +107,16 @@ test.describe("reader image zoom", () => {
       .poll(() => viewer.evaluate((element) => getComputedStyle(element).backgroundColor))
       .toBe("rgb(0, 0, 0)");
 
+    // Issue fix — the black viewer (and its scrollable stage) must paint a dark
+    // scrollbar even in the reader's Light/Sepia theme. Without `color-scheme:
+    // dark` Chromium reserved a cream gutter down the right edge.
+    expect(await viewer.evaluate((element) => getComputedStyle(element).colorScheme)).toBe("dark");
+    expect(
+      await page
+        .getByTestId("reader-image-stage")
+        .evaluate((element) => getComputedStyle(element).colorScheme)
+    ).toBe("dark");
+
     // 1x fits the picture to the column; 2x makes the stage scroll sideways.
     const full = page.getByTestId("reader-image-full");
     const fitWidth = (await full.boundingBox())?.width ?? 0;

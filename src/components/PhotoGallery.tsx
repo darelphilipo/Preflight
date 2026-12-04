@@ -547,7 +547,8 @@ export function PhotoInterlude({
       <p className="eyebrow">Visual interlude</p>
 
       <div
-        className={`mt-2 grid gap-3 ${
+        data-testid="interlude-pair"
+        className={`mt-2 grid items-start gap-3 ${
           visiblePair.length === 1 ? "grid-cols-1" : "grid-cols-2"
         }`}
       >

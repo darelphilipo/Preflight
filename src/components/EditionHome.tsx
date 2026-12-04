@@ -1371,6 +1371,7 @@ export default function EditionHome({
                 <button
                   type="button"
                   aria-pressed={allStoriesActive}
+                  data-active={allStoriesActive}
                   data-testid="chapter-all"
                   onClick={() => selectChapter(null)}
                   className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-[0.78rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
@@ -1397,6 +1398,7 @@ export default function EditionHome({
                   <button
                     type="button"
                     aria-pressed={photosOpen}
+                    data-active={photosOpen}
                     data-testid="chapter-photos"
                     data-photo-count={galleryPhotos.length}
                     onClick={selectPhotos}
@@ -1419,6 +1421,7 @@ export default function EditionHome({
                     key={chapter.id}
                     type="button"
                     aria-pressed={activeTopic === chapter.id}
+                    data-active={activeTopic === chapter.id}
                     data-testid={`chapter-${chapter.id}`}
                     onClick={() => selectChapter(chapter.id)}
                     className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-[0.78rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${

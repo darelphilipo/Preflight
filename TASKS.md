@@ -18,6 +18,8 @@ _(none — next up is **T19b-d-b**, swiping between pictures in the viewer)_
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Live visual-regression pack** — Stripped inline SVG player icons (plus a reader size cap), Back-safe Wind Down/Photos history, instant Settings theme ring, dark OLED/PICTURE scrollbars, aligned interlude tiles and clean Commons titles.
+
 - [x] **T19b-d-a — Remembered picture zoom:** the reader's 1x/2x choice is stored in `readerImageZoom`, so the next picture, story and reload open at the level you picked.
 
 - [x] **Issue #37** — Unlocalized `<img>` tags are stripped, body `<h1>`s demoted to `<h2>`, tech/visuals caps raised to 21/30 days, and four dead feeds removed.

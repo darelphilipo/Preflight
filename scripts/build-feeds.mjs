@@ -11,6 +11,7 @@ import {
   normalizeBylineText,
   stripBoilerplateText,
   stripExcerptChrome,
+  stripInlineSvg,
   stripTags,
   stripUnlocalizedImages,
 } from "./feed-cleanup.mjs";
@@ -244,8 +245,10 @@ async function localizeImages(cleanHtml, articleUrl, maxWidthPx, budgetState) {
   // only reference a packed `./data/images/...` file. External/relative images
   // (The Public Domain Review) are dropped here instead of shipping a broken
   // frame into the offline edition.
+  // Issue fix — inline `<svg>` player icons are stripped one last time, so a
+  // player removed after `cleanArticleHtml()` cannot leave a giant icon behind.
   return {
-    html: stripUnlocalizedImages(dom.window.document.body.innerHTML),
+    html: stripInlineSvg(stripUnlocalizedImages(dom.window.document.body.innerHTML)),
     heroImage: imageUrls[0] || null,
     imageUrls,
     imageBytes,

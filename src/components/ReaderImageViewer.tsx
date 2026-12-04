@@ -55,7 +55,7 @@ export default function ReaderImageViewer({
       aria-label={image.alt || "Picture from the story"}
       data-testid="reader-image-viewer"
       data-zoom={zoomed ? "2" : "1"}
-      className="fixed inset-0 z-[60] flex flex-col bg-black text-white"
+      className="picture-viewer fixed inset-0 z-[60] flex flex-col bg-black text-white"
     >
       <div className="flex items-center justify-between gap-3 px-3 pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] pb-1">
         <span className="text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-white/70">

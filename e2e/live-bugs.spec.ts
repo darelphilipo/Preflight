@@ -20,6 +20,7 @@ import {
   normalizeBylineText,
   stripBoilerplateText,
   stripExcerptChrome,
+  stripInlineSvg,
   stripMarkdown,
   stripTags,
   stripUnlocalizedImages,
@@ -345,6 +346,37 @@ test.describe("feed scraper clean-up", () => {
     const builder = readFileSync(path.join(ROOT, "scripts/build-feeds.mjs"), "utf8");
     expect(builder).toMatch(/stripExcerptChrome\(\s*stripBoilerplateText\(\s*decodeEntities\(post\.body/);
     expect(builder).toMatch(/curiosityExcerpt\(stripExcerptChrome\(excerptSource\)\)/);
+  });
+
+  /**
+   * Issue fix — a stripped video player must not leave its play icon behind.
+   *
+   * DW News hands over a `<video>` shell with an inline `<svg>` play button.
+   * Removing the player but keeping the icon let a dimension-less SVG expand to
+   * the full column width (~450px of blank icon). The cleanup pass removes every
+   * inline SVG and the empty wrapper it leaves; `src/index.css` also caps any
+   * legacy SVG already packed on a device.
+   */
+  test("strips inline SVG player icons and leaves no empty frame", () => {
+    const html = [
+      `<p>Intro paragraph.</p>`,
+      `<figure class="video-player"><svg viewBox="0 0 24 24" width="24" height="24"><path d="M8 5v14l11-7z"></path></svg><figcaption>A player that cannot work offline.</figcaption></figure>`,
+      `<div class="player-shell"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle></svg></div>`,
+      `<p>Closing paragraph.</p>`,
+    ].join("");
+
+    const cleaned = cleanArticleHtml(html, "https://example.com/story");
+
+    expect(cleaned).not.toContain("<svg");
+    expect(cleaned).not.toContain("M8 5v14l11-7z");
+    expect(cleaned).not.toContain("player-shell");
+    expect(cleaned).toContain("A player that cannot work offline.");
+    expect(cleaned).toContain("Closing paragraph.");
+
+    // The pure helper (and the final localize pass) removes it too.
+    expect(stripInlineSvg(html)).not.toContain("<svg");
+    const builder = readFileSync(path.join(ROOT, "scripts/build-feeds.mjs"), "utf8");
+    expect(builder).toContain("stripInlineSvg(stripUnlocalizedImages(");
   });
 
   /**
