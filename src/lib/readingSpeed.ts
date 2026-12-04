@@ -18,8 +18,15 @@
  * **bucket** (`slow` / `steady` / `brisk`), never the number of words read.
  */
 
-/** A calm adult pace for long-form prose — the fallback before any calibration. */
-export const DEFAULT_WPM = 230;
+/**
+ * A calm adult pace for long-form prose — the fallback before any calibration.
+ *
+ * Issue #45: this is the ONE pace the whole app shares. The packer turns it into
+ * a word-per-hour budget (`WORDS_PER_FLIGHT_HOUR`), the cover prices a story
+ * from it and the pre-pack estimate promises stories from it, so a 1-hour flight
+ * and its "time left" stamp can never describe two different flights.
+ */
+export const DEFAULT_WPM = 220;
 
 /** Anything outside this band is a mis-measurement, not a person. */
 export const MIN_VALID_WPM = 80;

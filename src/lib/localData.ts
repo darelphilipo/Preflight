@@ -1,5 +1,5 @@
 import { db, getPreference, setPreference } from "../db/preflightDb";
-import { CATALOG_CACHE_NAME, IMAGE_CACHE_NAME } from "./flightPacker";
+import { CATALOG_CACHE_NAME, IMAGE_CACHE_NAME, pruneImageCache } from "./flightPacker";
 import { textByteLength } from "./format";
 
 /**
@@ -9,8 +9,9 @@ import { textByteLength } from "./format";
  * caught up should be able to hand that space back without losing the stories
  * they deliberately kept. Two scopes exist:
  *
- *  - `clearCachedEdition()` frees the packed edition (bodies + images + catalog)
- *    while preserving bookmarks, highlights and the Read After Landing queue.
+ *  - `clearCachedEdition()` frees the packed edition (bodies + catalog cache,
+ *    plus every photo the kept bookmarks do not own) while preserving
+ *    bookmarks, their cached photos, highlights and the Read After Landing queue.
  *  - `resetAllLocalData()` erases everything on the device — edition, bookmarks,
  *    highlights, queued links, reading moments, saved preferences and the app's
  *    `localStorage` keys — with one exception: an analytics opt-out is written
@@ -115,6 +116,24 @@ async function deleteCaches(): Promise<void> {
   }
 }
 
+/**
+ * Drop the catalog rebuild cache only.
+ *
+ * The catalog payloads are a packing convenience, not part of the edition, so
+ * clearing the edition removes them. The image bucket is different: a kept
+ * bookmark may still own photos there (Issue #45), so it is pruned by URL rather
+ * than deleted wholesale.
+ */
+async function deleteCatalogCache(): Promise<void> {
+  if (typeof caches === "undefined") return;
+
+  try {
+    await caches.delete(CATALOG_CACHE_NAME);
+  } catch {
+    // A bucket the browser refuses to drop still gets pruned on the next pack.
+  }
+}
+
 function htmlBytes(html: string | undefined): number {
   return textByteLength(html);
 }
@@ -152,11 +171,15 @@ function clearLocalStorageKeys(): string[] {
  * Bookmarks live in `articles.isBookmarked` and their text in `articleContent`,
  * so "keeping a bookmark" means keeping those two rows. Every other article and
  * body is deleted, the edition row is dropped (so the Edition tab honestly
- * shows "Your magazine lands here.") and both Cache Storage buckets are wiped.
+ * shows "Your magazine lands here.") and the catalog cache is wiped. The image
+ * bucket is *pruned* rather than deleted: a kept story keeps its cached photos
+ * (Issue #45), so it still reads with pictures in airplane mode.
  */
 export async function clearCachedEdition(): Promise<ClearResult> {
-  let freedBytes = await imageCacheBytes();
+  const imageBytesBefore = await imageCacheBytes();
+  let freedBytes = 0;
   let keptBookmarks = 0;
+  let keptImageUrls: string[] = [];
 
   try {
     const [articles, contents] = await Promise.all([
@@ -173,30 +196,35 @@ export async function clearCachedEdition(): Promise<ClearResult> {
       if (!keepIds.has(content.id)) freedBytes += htmlBytes(content.html);
     }
 
+    // Photos of a kept bookmark stay in Cache Storage, so they must be excluded
+    // from the prune below — the story's `heroImage` keeps pointing at them.
+    keptImageUrls = contents
+      .filter((content) => keepIds.has(content.id))
+      .flatMap((content) => [content.heroImage, ...(content.imageUrls ?? [])])
+      .filter((url): url is string => typeof url === "string" && url.length > 0);
+
     const removeArticleIds = articles
       .filter((article) => !keepIds.has(article.id))
       .map((article) => article.id);
     const removeContentIds = contents
       .filter((content) => !keepIds.has(content.id))
       .map((content) => content.id);
-    const keepWithHero = contents.filter((content) => keepIds.has(content.id) && content.heroImage);
 
     await db.transaction("rw", [db.editions, db.articles, db.articleContent], async () => {
       await db.editions.clear();
       if (removeArticleIds.length > 0) await db.articles.bulkDelete(removeArticleIds);
       if (removeContentIds.length > 0) await db.articleContent.bulkDelete(removeContentIds);
-
-      // The images are leaving Cache Storage, so a kept bookmark must not keep
-      // pointing at one. Its text stays fully readable in the cabin reader.
-      for (const content of keepWithHero) {
-        await db.articleContent.update(content.id, { heroImage: null });
-      }
     });
   } catch {
     // Blocked storage still frees the caches below.
   }
 
-  await deleteCaches();
+  await deleteCatalogCache();
+  // Keep exactly the kept bookmarks' photos; every other edition image goes.
+  const removedImages = await pruneImageCache(keptImageUrls);
+  if (removedImages > 0) {
+    freedBytes += Math.max(0, imageBytesBefore - (await imageCacheBytes()));
+  }
   notifyStorageCleared("edition");
 
   return { freedBytes, keptBookmarks };

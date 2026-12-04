@@ -34,7 +34,7 @@ import {
 test.use({ serviceWorkers: "block" });
 
 type ArticleRecord = { id: string; isBookmarked: boolean };
-type ContentRecord = { id: string };
+type ContentRecord = { id: string; heroImage?: string | null };
 
 async function openPackedEdition(page: Page): Promise<void> {
   await mockCatalog(page);
@@ -104,22 +104,26 @@ test.describe("cache clearing", () => {
     // local operation.
     await clearEdition(page);
 
-    // The edition row and both Cache Storage buckets are gone.
+    // The edition row and the catalog cache are gone; the kept bookmark's own
+    // photo is the only image that stays (Issue #45).
     await expect
       .poll(async () => ((await readTable(page, "editions")) ?? []).length)
       .toBe(0);
 
     const cleared = await readCachePaths(page);
-    expect(cleared.images).toEqual([]);
+    expect(cleared.images).toHaveLength(1);
+    expect(cleared.images[0]).toMatch(/\/data\/images\/tech-1\.webp$/);
     expect(cleared.catalog).toEqual([]);
 
-    // Only the bookmarked story survives, with its readable body.
+    // Only the bookmarked story survives, with its readable body and its photo.
     const articles = (await readTable<ArticleRecord>(page, "articles")) ?? [];
     expect(articles.map((article) => article.id)).toEqual(["tech-1"]);
     expect(articles[0]?.isBookmarked).toBe(true);
 
     const contents = (await readTable<ContentRecord>(page, "articleContent")) ?? [];
     expect(contents.map((content) => content.id)).toEqual(["tech-1"]);
+    // A kept story must not be left pointing at a photo that was deleted.
+    expect(contents[0]?.heroImage).toBe("./data/images/tech-1.webp");
 
     // T18c-b: the boarding card behind the sheet followed the clear, so it no
     // longer offers an edition that is gone.

@@ -52,8 +52,8 @@ test.describe("pack estimate (pure)", () => {
     // Six chapters of two stories each: 12 available, 24 KB per story.
     const twelve = Array.from({ length: 6 }, () => topic(2, 48_000));
 
-    // T21b: a 1h flight carries 1.75× reading = 19,250 words. At 1,500 words
-    // per story that is 12 slots — the ceiling here is what the chapters hold,
+    // T21b: a 1h flight carries 1.75× reading = 23,100 words. At 1,500 words
+    // per story that is 15 slots — the ceiling here is what the chapters hold,
     // not the word budget, so 3h and 6h promise the same 12.
     const oneHour = estimatePack(twelve, 60);
     expect(oneHour).toMatchObject({
@@ -104,16 +104,16 @@ test.describe("pack estimate (pure)", () => {
 
   test("prices each chapter at its own bytes per story, not one global average", () => {
     // A small, cheap chapter beside a large one. A selection-wide average would
-    // charge all seven promised stories at the blended cost, over-promising the
-    // long chapter's bytes because of a chapter the flight barely draws from.
+    // charge all fifteen promised stories at the blended cost, over-promising
+    // the long chapter's bytes because of a chapter the flight barely draws from.
     const mixed = [topic(2, 10_000), topic(18, 900_000)];
     const estimate = estimatePack(mixed, 60);
 
-    expect(estimate.stories).toBe(12);
-    // Round-robin takes both cheap stories, then ten long ones.
-    expect(estimate.bytes).toBe(2 * 5_000 + 10 * 50_000);
+    expect(estimate.stories).toBe(15);
+    // Round-robin takes both cheap stories, then thirteen long ones.
+    expect(estimate.bytes).toBe(2 * 5_000 + 13 * 50_000);
 
-    const flatAverage = Math.round(((10_000 + 900_000) / 20) * 12);
+    const flatAverage = Math.round(((10_000 + 900_000) / 20) * 15);
     expect(estimate.bytes).not.toBe(flatAverage);
     expect(estimate.bytes).toBeLessThan(flatAverage);
   });
@@ -164,13 +164,13 @@ test.describe("pack estimate with mixed chapters", () => {
     );
 
     const expected = estimatePack(mixedIndex.topics, 60);
-    const flatAverage = Math.round(((10_000 + 900_000) / 20) * 12);
+    const flatAverage = Math.round(((10_000 + 900_000) / 20) * expected.stories);
     // The two prices really differ, or the assertion below proves nothing.
     expect(expected.bytes).not.toBe(flatAverage);
 
     const estimate = page.getByTestId("pack-estimate");
     await expect(estimate).toContainText(
-      `≈ 12 stories · ${formatBytes(expected.bytes)}`
+      `≈ ${expected.stories} stories · ${formatBytes(expected.bytes)}`
     );
     await expect(estimate).not.toContainText(formatBytes(flatAverage));
 
@@ -189,7 +189,7 @@ test.describe("pack estimate on the boarding card", () => {
 
     const estimate = page.getByTestId("pack-estimate");
     await expect(estimate).toBeVisible();
-    // T21b: a 1h buffered budget (19,250 words ≈ 12 slots) carries the whole
+    // T21b: a 1h buffered budget (23,100 words ≈ 15 slots) carries the whole
     // twelve-story catalog, so availability — not the budget — is the cap.
     await expect(estimate).toContainText("≈ 12 stories");
 

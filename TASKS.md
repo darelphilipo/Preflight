@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue #45** — Repack/clear keep bookmarked stories, highlights and photos; the reader re-sanitizes stored HTML; one 220 wpm pace; the packer skips oversized heads.
+
 - [x] **Issue #43** — `article_completed`, `article_abandoned` and `story_marked_read` now carry the anonymous `sourceId` feed slug, so completion/abandonment can be read per feed.
 
 - [x] **Issue #41** — Plain-English copy pass: one-word theme labels, **Text only**, **Ready offline**, **Your edition**/**Saved**, **Highlights**/**Links for later** and action-worded storage/offline settings, with unchanged test ids.
