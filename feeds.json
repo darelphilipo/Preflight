@@ -386,6 +386,55 @@
           "maxItems": 8
         }
       ]
+    },
+    {
+      "id": "life",
+      "name": "Stories & Life",
+      "minWords": 150,
+      "feeds": [
+        {
+          "id": "uncanny-mag",
+          "name": "Uncanny Magazine",
+          "url": "https://uncannymagazine.com/feed",
+          "maxItems": 4
+        },
+        {
+          "id": "lithub",
+          "name": "Literary Hub",
+          "url": "https://lithub.com/feed/",
+          "maxItems": 6
+        },
+        {
+          "id": "book-riot",
+          "name": "Book Riot",
+          "url": "https://bookriot.com/feed",
+          "maxItems": 6
+        },
+        {
+          "id": "cup-of-jo",
+          "name": "A Cup of Jo",
+          "url": "https://cupofjo.com/feed/",
+          "maxItems": 6
+        },
+        {
+          "id": "ask-a-manager",
+          "name": "Ask a Manager",
+          "url": "https://www.askamanager.org/feed",
+          "maxItems": 6
+        },
+        {
+          "id": "captain-awkward",
+          "name": "Captain Awkward",
+          "url": "https://captainawkward.com/feed/",
+          "maxItems": 4
+        },
+        {
+          "id": "guardian-life",
+          "name": "The Guardian Life & Style",
+          "url": "https://www.theguardian.com/lifeandstyle/rss",
+          "maxItems": 6
+        }
+      ]
     }
   ]
 }
