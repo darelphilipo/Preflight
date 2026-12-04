@@ -32,6 +32,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -42,10 +44,34 @@ jobs:
       - name: Install dependencies
         run: npm ci || npm install
 
+      - name: Restore cached RSS catalog (for fast UI-only deploys)
+        uses: actions/cache/restore@v4
+        with:
+          path: public/data
+          key: preflight-catalog-${{ github.run_id }}
+          restore-keys: |
+            preflight-catalog-
+
+      - name: Decide whether feeds need rebuilding
+        id: feed_check
+        run: |
+          NEEDS_SYNC="false"
+          if [ "${{ github.event_name }}" != "push" ]; then
+            NEEDS_SYNC="true"
+          elif [ ! -f public/data/index.json ]; then
+            NEEDS_SYNC="true"
+          elif git diff --name-only HEAD~1 HEAD 2>/dev/null | grep -Eq '^(feeds\.json|scripts/)'; then
+            NEEDS_SYNC="true"
+          fi
+          echo "needs_sync=$NEEDS_SYNC" >> "$GITHUB_OUTPUT"
+          echo "Catalog rebuild needed: $NEEDS_SYNC"
+
       - name: Build ephemeral static RSS catalog (never committed to Git)
+        if: steps.feed_check.outputs.needs_sync == 'true'
         run: npm run sync:feeds
 
       - name: Filter promos & broken stubs (non-blocking LLM pass)
+        if: steps.feed_check.outputs.needs_sync == 'true'
         continue-on-error: true
         env:
           OPENCODE_KEY: ${{ secrets.OPENCODE_KEY }}
@@ -53,10 +79,18 @@ jobs:
           npm install -g @opencode/cli@latest
           timeout 120s npm run filter:promos
 
+      - name: Save fresh RSS catalog to cache
+        if: steps.feed_check.outputs.needs_sync == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: public/data
+          key: preflight-catalog-${{ github.run_id }}
+
       - name: Build static PWA
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
           VITE_ANALYTICS_URL: ${{ vars.VITE_ANALYTICS_URL }}
+          VITE_SUPPORT_URL: ${{ vars.VITE_SUPPORT_URL }}
         run: npm run build
 
       - name: Setup Pages
