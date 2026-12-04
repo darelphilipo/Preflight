@@ -19,7 +19,7 @@ import { useInstallPrompt } from "../lib/useInstallPrompt";
  * the app to the home screen is the durable fix, so this card offers it — and
  * only offers it where it applies: iOS Safari (Share → Add to Home Screen),
  * Android with a captured `beforeinstallprompt` (one-tap **Install app**), or
- * Android without one (the ⋮ → **Add app to Home screen** line). It never shows
+ * Android without one (the → **Add app to Home screen** line). It never shows
  * on iOS Chrome (which cannot install a PWA), on a browser with nothing to
  * offer, or once the app is already installed.
  *
@@ -125,7 +125,7 @@ export default function IosInstallTip({ surface = "preflight" }: IosInstallTipPr
             >
               Tap{" "}
               <MoreVertical className="inline size-3.5 -translate-y-px" aria-hidden />{" "}
-              <span className="font-semibold text-ink">⋮</span>, then{" "}
+              <span className="font-semibold text-ink"></span>, then{" "}
               <span className="font-semibold text-ink">Add app to Home screen</span> so your
               packed edition is one tap away.
             </p>
