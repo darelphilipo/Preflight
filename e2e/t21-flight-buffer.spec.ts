@@ -9,6 +9,7 @@ import {
   type CatalogArticle,
   type TopicPayload,
 } from "../src/lib/flightPacker";
+import { DEFAULT_WPM } from "../src/lib/readingSpeed";
 
 /**
  * T21a — the generous flight-duration budget (engine seam).
@@ -51,6 +52,14 @@ function payload(topicId: string, count: number, wordCount: number): TopicPayloa
 }
 
 test.describe("flight buffer (pure)", () => {
+  test("the packer's hour and the reader's pace are one number", () => {
+    // Issue #45: the packer budget, the pre-pack estimate and the cover's
+    // "time left" all derive from `DEFAULT_WPM` — one constant, one flight.
+    expect(WORDS_PER_FLIGHT_HOUR).toBe(DEFAULT_WPM * 60);
+    expect(DEFAULT_WPM).toBe(220);
+    expect(WORDS_PER_FLIGHT_HOUR).toBe(13_200);
+  });
+
   test("sizes a buffered word budget from the flight duration", () => {
     expect(FLIGHT_BUFFER).toBe(1.75);
 
@@ -82,13 +91,13 @@ test.describe("flight buffer (pure)", () => {
     const base = planPack(payloads, FLIGHT_ONE_HOUR, undefined, 1);
     const buffered = planPack(payloads, FLIGHT_ONE_HOUR, undefined, FLIGHT_BUFFER);
     // The shipped default is the buffered plan, with no argument at all.
-    expect(planPack(payloads, FLIGHT_ONE_HOUR).articles).toHaveLength(38);
+    expect(planPack(payloads, FLIGHT_ONE_HOUR).articles).toHaveLength(46);
 
-    // 11,000 words / 500 per story = 22 stories; 1.75× holds 38.
-    expect(base.articles).toHaveLength(22);
-    expect(base.wordCount).toBe(11_000);
-    expect(buffered.articles).toHaveLength(38);
-    expect(buffered.wordCount).toBe(19_000);
+    // Issue #45: 13,200 words (220 wpm) / 500 per story = 26 stories; 1.75× holds 46.
+    expect(base.articles).toHaveLength(26);
+    expect(base.wordCount).toBe(13_000);
+    expect(buffered.articles).toHaveLength(46);
+    expect(buffered.wordCount).toBe(23_000);
 
     // The buffer really buys more reading, and lands within one story of target.
     expect(buffered.wordCount).toBeGreaterThan(base.wordCount);
@@ -114,8 +123,8 @@ test.describe("flight buffer (pure)", () => {
       return counts;
     }, {});
 
-    // 38 stories over two chapters: round-robin, so they stay within one story.
-    expect(buffered.articles).toHaveLength(38);
+    // 40 stories over two chapters (20 each): round-robin takes them all.
+    expect(buffered.articles).toHaveLength(40);
     expect(Math.abs(perTopic.tech - perTopic.science)).toBeLessThanOrEqual(1);
   });
 
@@ -158,7 +167,7 @@ test.describe("flight buffer (pure)", () => {
     const payloads = [payload("tech", 50, 500)];
 
     // No buffer argument anywhere in the app: both paths already promise 1.75×.
-    expect(planPack(payloads, FLIGHT_ONE_HOUR).wordCount).toBe(19_000);
+    expect(planPack(payloads, FLIGHT_ONE_HOUR).wordCount).toBe(23_000);
     expect(
       estimatePack([{ articleCount: 12, estimatedBytes: 24_000 }], FLIGHT_ONE_HOUR).stories
     ).toBe(12);

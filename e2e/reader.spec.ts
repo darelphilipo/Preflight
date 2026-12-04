@@ -11,6 +11,7 @@ import {
   gotoApp,
   primaryNav,
   readTable,
+  seedTable,
   waitForAnalyticsEvent,
   watchForErrors,
 } from "./support/harness";
@@ -195,6 +196,60 @@ test.describe("cabin reader", () => {
     const queued = await waitForAnalyticsEvent(page, "offline_link_queued");
     expect(queued.props).toMatchObject({ host: "example.com" });
     expect(JSON.stringify(queued.props)).not.toContain("/report/");
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  /**
+   * Issue #45 — the reader never trusts stored markup.
+   *
+   * Bodies are sanitized at build time, but IndexedDB is a mutable surface on the
+   * device: a hand-edited row, a restored backup or a future packing bug must not
+   * become executable markup. The client sanitizes again before rendering.
+   */
+  test("strips hostile markup from a stored story body before rendering", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await openPackedEdition(page);
+
+    const rows =
+      (await readTable<{ id: string; html: string }>(page, "articleContent")) ?? [];
+    const target = rows.find((row) => row.id === "tech-1");
+    expect(target, "the packed fixture should carry tech-1").toBeTruthy();
+
+    await seedTable(page, "articleContent", [
+      {
+        ...target,
+        html: [
+          "<p>Safe copy stays.</p>",
+          "<script>window.__preflightPwned = 'script';</script>",
+          `<p onclick="window.__preflightPwned = 'handler'">Tap me.</p>`,
+          `<a href="javascript:window.__preflightPwned = 'href'">bad link</a>`,
+        ].join(""),
+      },
+    ]);
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await primaryNav(page).getByRole("button", { name: "Edition" }).click();
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+    await openCoverStory(page);
+
+    // The real copy survives; every executable shell is gone.
+    await expect(page.getByTestId("reader-body")).toContainText("Safe copy stays.");
+    await expect(page.getByTestId("reader-body").locator("script")).toHaveCount(0);
+    await expect(page.getByTestId("reader-body").locator("[onclick]")).toHaveCount(0);
+    await expect(
+      page.getByTestId("reader-body").locator('a[href^="javascript:"]')
+    ).toHaveCount(0);
+
+    // Tapping the stripped element runs nothing at all.
+    await page.getByTestId("reader-body").getByText("Tap me.").click();
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { __preflightPwned?: string }).__preflightPwned
+      )
+    ).toBeUndefined();
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

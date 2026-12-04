@@ -29,7 +29,7 @@ import { expectNoErrors, gotoApp, readStoreNames, watchForErrors } from "./suppo
 /**
  * T13a-a — the reading-pace engine, proven without a browser.
  *
- * "42m left" has always been a guess at 230 words per minute. Before any UI
+ * "42m left" has always been a guess at 220 words per minute. Before any UI
  * trusts a measurement, the measurement itself has to be honest: time must only
  * accrue while the page is visible and the traveller is really touching it, a
  * sample must be long enough to mean something, and an impossible pace has to be
@@ -182,7 +182,7 @@ test.describe("reading pace engine", () => {
     expect(minutesForWords(2300)).toBe(10);
     expect(minutesForWords(0)).toBe(0);
 
-    // A 10-minute story (priced at the default 230 wpm) is 12 minutes to a
+    // A 10-minute story (priced at the default 220 wpm) is 12 minutes to a
     // slower reader and 8 to a faster one — never zero, never a stub.
     expect(scaleReadMinutes(10, 190)).toBe(12);
     expect(scaleReadMinutes(10, 290)).toBe(8);

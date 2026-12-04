@@ -12,6 +12,7 @@ import {
 import { trackEvent } from "./analytics";
 import { textByteLength } from "./format";
 import { galleryEntriesFrom, isGalleryPayload, type GalleryEntry } from "./gallery";
+import { DEFAULT_WPM } from "./readingSpeed";
 import { noteNetworkReachable, noteNetworkUnreachable } from "./useOnlineStatus";
 
 /**
@@ -23,7 +24,7 @@ import { noteNetworkReachable, noteNetworkUnreachable } from "./useOnlineStatus"
  *  1. Read `./data/index.json` (small) to learn which topics exist.
  *  2. Fetch ONLY the selected `./data/topics/<id>.json` payloads.
  *  3. Pick the newest stories, balanced across topics, until the flight's word
- *     budget is met (`1h ≈ 11k words`, `3h ≈ 33k`, `6h+ ≈ 65k`).
+ *     budget is met (`1h ≈ 13.2k words`, `3h ≈ 39.6k`, `6h+ ≈ 79.2k`).
  *  4. Pull every referenced image into Cache Storage (`preflight-images-v1`)
  *     with per-image fault isolation, so one dead CDN never sinks the edition.
  *  5. Persist a verified edition + article rows in Dexie.
@@ -40,8 +41,15 @@ export const IMAGE_CACHE_NAME = "preflight-images-v1";
 export const CATALOG_CACHE_NAME = "preflight-catalog-v1";
 /** Hard per-flight-pack ceiling. Kept well under iOS Safari's ~50 MB Cache limit. */
 export const MAX_PACK_BYTES = 45 * 1024 * 1024;
-/** The product's reading-speed assumption for sizing an edition. */
-export const WORDS_PER_FLIGHT_HOUR = 11_000;
+/**
+ * The product's reading-speed assumption for sizing an edition.
+ *
+ * Issue #45: derived from the one shared `DEFAULT_WPM` (220), so a 1-hour flight
+ * is 13,200 words in the packer, the estimate and the cover's time-left stamp.
+ * Before this the packer quietly assumed ~183 wpm while the reader assumed 230,
+ * and the two disagreed about how long a flight's reading really was.
+ */
+export const WORDS_PER_FLIGHT_HOUR = DEFAULT_WPM * 60;
 /**
  * T21 — how much extra reading a flight carries beyond the flight itself.
  *
@@ -51,7 +59,6 @@ export const WORDS_PER_FLIGHT_HOUR = 11_000;
  * packs ~105 minutes of material.
  */
 export const FLIGHT_BUFFER = 1.75;
-const FALLBACK_WORDS_PER_MINUTE = 220;
 /**
  * T15c-a: how many image downloads may be in flight at once.
  *
@@ -438,28 +445,31 @@ export function planPack(
     progressed = false;
 
     for (const queue of queues) {
-      const next = queue.shift();
-      if (!next) continue;
+      // Issue #45: scan past a story that does not fit instead of stopping at
+      // it. A long read at the head of one chapter used to end the whole draw,
+      // leaving smaller stories behind it unpacked even though they fit. One
+      // story per chapter per pass keeps the edition balanced.
+      while (queue.length > 0) {
+        const next = queue.shift()!;
 
-      if (seen.has(next.id)) {
+        if (seen.has(next.id)) continue;
+
+        const bytes = Math.max(0, next.estimatedBytes ?? 0);
+        const fitsWords = wordCount + (next.wordCount ?? 0) <= targetWords;
+        const fitsBytes = estimatedBytes + bytes <= maxBytes;
+
+        if ((!fitsWords || !fitsBytes) && articles.length > 0) {
+          skipped += 1;
+          continue;
+        }
+
+        articles.push(next);
+        seen.add(next.id);
+        wordCount += next.wordCount ?? 0;
+        estimatedBytes += bytes;
         progressed = true;
-        continue;
+        break;
       }
-
-      const bytes = Math.max(0, next.estimatedBytes ?? 0);
-      const fitsWords = wordCount + (next.wordCount ?? 0) <= targetWords;
-      const fitsBytes = estimatedBytes + bytes <= maxBytes;
-
-      if ((!fitsWords || !fitsBytes) && articles.length > 0) {
-        skipped += 1;
-        continue;
-      }
-
-      articles.push(next);
-      seen.add(next.id);
-      wordCount += next.wordCount ?? 0;
-      estimatedBytes += bytes;
-      progressed = true;
     }
   }
 
@@ -942,7 +952,9 @@ export interface PackResult {
  * Build one verified, offline-ready edition on this device.
  *
  * Replaces any previous edition (single active pack) so storage can never grow
- * past the ceiling across repeated packing.
+ * past the ceiling across repeated packing. Bookmarked stories are the one
+ * exception: their rows, bodies, reading state and cached photos survive a
+ * repack (Issue #45), so changing a topic can never silently lose a bookmark.
  */
 export async function packEdition(options: PackOptions = {}): Promise<PackResult> {
   const startedAt = Date.now();
@@ -1126,24 +1138,45 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     const articleRows: ArticleRow[] = [];
     const contentRows: ArticleContentRow[] = [];
 
+    // Issue #45: a repack must never cost the traveller what they deliberately
+    // kept. Read the previous edition's rows *before* writing the new ones, so a
+    // bookmarked story (and its reading state) can be merged into the new pack.
+    let previousArticles: ArticleRow[] = [];
+    let previousContents: ArticleContentRow[] = [];
+    try {
+      [previousArticles, previousContents] = await Promise.all([
+        db.articles.toArray(),
+        db.articleContent.toArray(),
+      ]);
+    } catch {
+      // Blocked storage simply means there is nothing to preserve.
+    }
+
+    const keptArticleIds = new Set(
+      previousArticles.filter((row) => row.isBookmarked).map((row) => row.id)
+    );
+    const previousById = new Map(previousArticles.map((row) => [row.id, row]));
+
     for (const article of plan.articles) {
       const readMinutes =
         article.readMinutes ??
-        Math.max(1, Math.round((article.wordCount ?? 0) / FALLBACK_WORDS_PER_MINUTE));
+        Math.max(1, Math.round((article.wordCount ?? 0) / DEFAULT_WPM));
       const verifiedImages = (article.imageUrls ?? []).filter((url) => verified.get(url));
       const heroImage =
         article.heroImage && verified.get(article.heroImage)
           ? article.heroImage
           : (verifiedImages[0] ?? null);
+      // A story that is bookmarked in both editions keeps its reading state.
+      const previous = previousById.get(article.id);
 
       articleRows.push({
         id: article.id,
         editionId,
         topicId: article.topicId,
         readMinutes,
-        isRead: false,
-        scrollProgress: 0,
-        isBookmarked: false,
+        isRead: previous?.isRead ?? false,
+        scrollProgress: previous?.scrollProgress ?? 0,
+        isBookmarked: previous?.isBookmarked ?? false,
         // Legacy T8b-b column; the Edition view no longer reads it.
         isDismissed: false,
         verifiedOffline: true,
@@ -1162,6 +1195,13 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       );
     }
 
+    // Photos belonging to a kept bookmark must survive the prune below, whether
+    // or not that story made it into this edition.
+    const bookmarkedImageUrls = previousContents
+      .filter((content) => keptArticleIds.has(content.id))
+      .flatMap((content) => [content.heroImage, ...(content.imageUrls ?? [])])
+      .filter((url): url is string => typeof url === "string" && url.length > 0);
+
     const edition: EditionRow = {
       id: editionId,
       packedAt,
@@ -1176,8 +1216,17 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
 
     await db.transaction("rw", db.editions, db.articles, db.articleContent, async () => {
       // One active edition: repeated packs can never accumulate past 45 MB.
-      await db.articles.clear();
-      await db.articleContent.clear();
+      // Issue #45: bookmarked rows (and their bodies) are the exception — only
+      // everything the traveller did *not* keep is deleted here.
+      const removeArticleIds = previousArticles
+        .filter((row) => !keptArticleIds.has(row.id))
+        .map((row) => row.id);
+      const removeContentIds = previousContents
+        .filter((row) => !keptArticleIds.has(row.id))
+        .map((row) => row.id);
+
+      if (removeArticleIds.length > 0) await db.articles.bulkDelete(removeArticleIds);
+      if (removeContentIds.length > 0) await db.articleContent.bulkDelete(removeContentIds);
       await db.editions.clear();
       await db.editions.put(edition);
       await db.articles.bulkPut(articleRows);
@@ -1186,7 +1235,8 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
 
     // Only now that the swap committed may the old flight's images go: a failed
     // pack must never leave the traveller with an edition whose bytes vanished.
-    const prunedImages = await pruneImageCache(imageUrls);
+    // Kept bookmarks' photos ride along with the new edition's own images.
+    const prunedImages = await pruneImageCache([...imageUrls, ...bookmarkedImageUrls]);
 
     await Promise.all([
       setPreference("selectedTopics", chosen.map((topic) => topic.id)).catch(() => {}),
@@ -1196,23 +1246,23 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
 
     const durationMs = Date.now() - startedAt;
 
+    // Exactly twelve props: the optional collector blueprint drops any event
+    // with more keys, and `failedImagesCount`, `prunedImages` and `flightBuffer`
+    // are all derivable from the counts kept here (Issue #45).
     await trackEvent("pack_completed", {
       status,
       articleCount: articleRows.length,
       topicCount: chosen.length,
       verifiedImageCount,
-      failedImagesCount: Math.max(0, articleImageUrls.length - verifiedImageCount),
       totalImages: articleImageUrls.length,
       galleryPhotos: verifiedGallery.length,
       totalBytes: edition.totalBytes,
       wordCount: plan.wordCount,
       flightMinutes,
-      // T21: the same buffer the plan was sized with, so a later analysis can
-      // tell a 1:1 pack from a generous one (a number, never a preference).
-      flightBuffer: options.flightBuffer ?? FLIGHT_BUFFER,
       imageMode,
       packDurationMs: durationMs,
-      prunedImages,
+      // Issue #45: how many kept stories survived this repack (a count only).
+      keptBookmarks: keptArticleIds.size,
     });
 
     progress.phase = "done";

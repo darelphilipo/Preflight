@@ -18,10 +18,10 @@ import {
  * T13a-b-b — the edition speaks the traveller's own pace.
  *
  * The mixed-length catalog packs six stories: tech 12 / 14 / 11 min and science
- * 4 / 3 / 5 min (49 min in total at the packing assumption of 230 wpm). A seeded
- * pace of **190 wpm** re-prices them to 15 / 17 / 13 and 5 / 4 / 6 (60 min), which
- * also moves the 5-minute science story out of the **Quick ≤ 5m** bucket — proof
- * that the Length filter reads the same numbers as the masthead.
+ * 4 / 3 / 5 min (49 min in total at the packing assumption of 220 wpm). A seeded
+ * pace of **190 wpm** re-prices them to 14 / 16 / 13 and 5 / 3 / 6 (57 min),
+ * which moves the 5-minute science story to a 6-minute one — proof that the
+ * Length filter reads the same numbers as the masthead.
  *
  * Runs on both the `mobile` (390x844) and `desktop` (1280x800) projects.
  */
@@ -111,10 +111,10 @@ test.describe("edition pricing at the measured pace", () => {
     await seedPreference(page, "personalWpm", 190);
     await reopenEdition(page);
 
-    // 12→15, 14→17, 11→13, 4→5, 3→4, 5→6: 60 minutes at this traveller's pace.
-    await expect(page.getByTestId("edition-summary")).toContainText("1h of reading");
-    await expect(page.getByTestId("edition-time-left")).toContainText("1h");
-    await expect(page.getByTestId("cover-story")).toContainText("15 min read");
+    // 12→14, 14→16, 11→13, 4→5, 3→3, 5→6: 57 minutes at this traveller's pace.
+    await expect(page.getByTestId("edition-summary")).toContainText("57m of reading");
+    await expect(page.getByTestId("edition-time-left")).toContainText("57m");
+    await expect(page.getByTestId("cover-story")).toContainText("14 min read");
     await expect(page.getByTestId("story-science-3")).toContainText("6 min read");
 
     // The 5-minute science story became a 6-minute one, so Quick now holds only
@@ -128,7 +128,7 @@ test.describe("edition pricing at the measured pace", () => {
 
     // Deep is unchanged in membership (all three tech stories grew, none shrank).
     await page.getByTestId("length-deep").click();
-    await expect(page.getByTestId("cover-story")).toContainText("15 min read");
+    await expect(page.getByTestId("cover-story")).toContainText("14 min read");
     await expect(page.getByTestId("story-list").locator("li")).toHaveCount(2);
 
     await expectNoHorizontalOverflow(page);
