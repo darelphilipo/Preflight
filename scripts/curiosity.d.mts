@@ -57,6 +57,14 @@ export declare function curiosityArticleHtmlUrl(title: string): string;
 export declare function curiosityTitle(value: string): string;
 export declare function curiosityExcerpt(value: string): string;
 export declare function isFeaturedPayload(payload: unknown): boolean;
+/**
+ * The declared chapter cap: `maxArticles` first, then the older `maxItems`,
+ * then `CURIOSITY_MAX_ARTICLES`.
+ */
+export declare function resolveCuriosityLimit(settings?: {
+  maxArticles?: unknown;
+  maxItems?: unknown;
+} | null): number;
 export declare function pickCuriosityItems(
   payload: unknown,
   options?: { day?: string | Date; maxItems?: number }

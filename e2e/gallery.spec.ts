@@ -10,6 +10,7 @@ import {
   parseGalleryEntry,
   tagGalleryPayload,
 } from "../scripts/gallery.mjs";
+import { IMAGE_ONLY_FEED_IDS, isImageOnlyFeed } from "../scripts/comic-feeds.mjs";
 import {
   MAX_GALLERY_ENTRIES,
   MAX_SPREAD_ENTRIES,
@@ -17,6 +18,7 @@ import {
   galleryCaption,
   galleryCredit,
   galleryEntriesFrom,
+  isVisualGalleryStory,
   mergeGalleryEntries,
   visualGalleryEntries,
   type GalleryStory,
@@ -213,7 +215,7 @@ test("normalises a Wikimedia featured day into a calm photo card", async () => {
   expect(galleryEntriesFrom({ entries: [...GALLERY_ENTRIES, ...GALLERY_ENTRIES] })).toHaveLength(2);
   expect(
     galleryEntriesFrom({
-      entries: Array.from({ length: 9 }, (_, index) => ({
+      entries: Array.from({ length: MAX_GALLERY_ENTRIES + 3 }, (_, index) => ({
         ...GALLERY_ENTRIES[0],
         id: `photo-${index}`,
       })),
@@ -298,6 +300,34 @@ test("normalises a Wikimedia featured day into a calm photo card", async () => {
   // The source fallback names the real publisher, not Wikimedia Commons.
   expect(galleryCaption({ ...visuals[0], caption: "", date: "" })).toContain("Lemmy Memes");
 
+  // Issue fix — the newer comic feeds are pure-image chapters too, so their
+  // strips must reach the spread (not only the card grid).
+  expect(IMAGE_ONLY_FEED_IDS).toEqual(
+    expect.arrayContaining([
+      "xkcd",
+      "smbc",
+      "existential-comics",
+      "war-and-peas",
+      "loading-artist",
+      "poorly-drawn-lines",
+      "nasa-iotd",
+    ])
+  );
+  expect(isImageOnlyFeed("poorly-drawn-lines")).toBe(true);
+  expect(isImageOnlyFeed("nasa-iotd")).toBe(true);
+  expect(isImageOnlyFeed("aeon")).toBe(false);
+  expect(
+    isVisualGalleryStory({
+      article: { id: "war-and-peas-1" },
+      content: {
+        topicId: "breaks",
+        sourceName: "War and Peas",
+        title: "A comic about chores",
+        heroImage: "./data/images/war-and-peas-1.webp",
+      },
+    })
+  ).toBe(true);
+
   // Wikimedia photos stay first; the visuals follow, de-duplicated by src.
   const merged = mergeGalleryEntries(GALLERY_ENTRIES, stories);
   expect(merged.map((entry) => entry.id)).toEqual([
@@ -321,15 +351,18 @@ test("normalises a Wikimedia featured day into a calm photo card", async () => {
   ).toHaveLength(GALLERY_ENTRIES.length);
 
   // A hand-edited or unusually chatty edition cannot make the rail endless.
-  const manyStories: GalleryStory[] = Array.from({ length: 20 }, (_, index) => ({
-    article: { id: `visual-${index}` },
-    content: {
-      topicId: "visuals",
-      sourceName: "Lemmy Memes",
-      title: `Meme ${index}`,
-      heroImage: `./data/images/meme-${index}.webp`,
-    },
-  }));
+  const manyStories: GalleryStory[] = Array.from(
+    { length: MAX_SPREAD_ENTRIES + 4 },
+    (_, index) => ({
+      article: { id: `visual-${index}` },
+      content: {
+        topicId: "visuals",
+        sourceName: "Lemmy Memes",
+        title: `Meme ${index}`,
+        heroImage: `./data/images/meme-${index}.webp`,
+      },
+    })
+  );
   expect(mergeGalleryEntries([], manyStories)).toHaveLength(MAX_SPREAD_ENTRIES);
 });
 
@@ -348,6 +381,17 @@ test("the feed builder fetches, re-encodes and writes the gallery payload", asyn
   expect(builder).not.toContain("commons/featured");
   // Every photo goes through the same tightened WebP pipeline as story images.
   expect(builder).toContain("downloadAndCompressImage(entry.src");
+  // Issue fix — pure-image/comic feeds keep their own RSS picture instead of
+  // being scraped (and emptied) by Readability. One list, both gates.
+  expect(builder).toContain('from "./comic-feeds.mjs"');
+  expect(builder).toContain("isImageOnlyFeed(feed.id)");
+  expect(builder).not.toContain('["xkcd", "smbc", "existential-comics"]');
+  // Issue fix — the small, finite gallery is built before the open-ended feed
+  // images, so ~320 expanded stories can never starve it out of the budget.
+  const galleryAt = builder.indexOf("const galleryEntries = await buildGallery(");
+  expect(galleryAt).toBeGreaterThan(-1);
+  expect(galleryAt).toBeLessThan(builder.indexOf("for (const topic of config.topics)"));
+  expect(galleryAt).toBeLessThan(builder.indexOf("await buildCuriosity("));
   // The index only advertises a gallery the build actually wrote.
   expect(builder).toContain("count: galleryEntries.length");
 });

@@ -4,7 +4,9 @@ import {
   CATALOG_TOPICS,
   IMAGE_BYTES,
   mockCatalog,
+  mockLandingCatalog,
   waitForBoardingCard,
+  waitForLandingBoardingCard,
 } from "./support/catalogFixture";
 import {
   expectNoErrors,
@@ -51,6 +53,24 @@ async function scrollToBottom(page: Page): Promise<number> {
   });
 }
 
+/**
+ * The packed action stub must end above the fixed tab bar. 4px of slack absorbs
+ * sub-pixel layout rounding without excusing a link hidden under the nav.
+ */
+async function expectReadyStubClearsNav(page: Page): Promise<void> {
+  const navTop = (await primaryNav(page).boundingBox())!.y;
+  for (const testId of ["packed-summary", "open-edition", "repack"] as const) {
+    const box = await page.getByTestId(testId).boundingBox();
+    expect(box, `${testId} has a layout box`).not.toBeNull();
+    expect(
+      box!.y + box!.height,
+      `${testId} must end above the tab bar (bottom ${(box!.y + box!.height).toFixed(
+        1
+      )} > nav top ${navTop.toFixed(1)})`
+    ).toBeLessThanOrEqual(navTop - 4);
+  }
+}
+
 test.describe("boarding pass silhouette", () => {
   test("prints one ticket header, a dashed tear-off and no filler status", async ({ page }) => {
     const errors = watchForErrors(page);
@@ -70,8 +90,10 @@ test.describe("boarding pass silhouette", () => {
     await expect(header).toContainText(/boarding pass/i);
     await expect(header.getByTestId("catalog-summary")).toContainText("4 stories");
 
-    // The perforation is a real dashed line with two canvas notches, not a
-    // picture: computed styles are the contract.
+    // The perforation is a real dashed line with two clipped, edged notches —
+    // not a picture: computed styles are the contract. Issue fix: the old 16px
+    // borderless notches vanished on phones, so the card clips them, the notch
+    // is 20px with a 1px edge, and the perforation is a heavier dashed tear.
     const tear = await page.getByTestId("boarding-tear").evaluate((node) => {
       const style = getComputedStyle(node);
       const before = getComputedStyle(node, "::before");
@@ -81,29 +103,63 @@ test.describe("boarding pass silhouette", () => {
       document.body.appendChild(probe);
       const canvas = getComputedStyle(probe).backgroundColor;
       probe.remove();
+      const lineProbe = document.createElement("div");
+      lineProbe.style.background = "var(--pf-line)";
+      document.body.appendChild(lineProbe);
+      const line = getComputedStyle(lineProbe).backgroundColor;
+      lineProbe.remove();
+      const card = node.parentElement;
       return {
         borderStyle: style.borderTopStyle,
         borderWidth: style.borderTopWidth,
         borderColor: style.borderTopColor,
+        cardOverflow: card ? getComputedStyle(card).overflow : "",
         before: {
           width: before.width,
+          height: before.height,
           background: before.backgroundColor,
           radius: before.borderRadius,
+          borderStyle: before.borderTopStyle,
+          borderWidth: before.borderTopWidth,
+          borderColor: before.borderTopColor,
         },
-        after: { width: after.width, background: after.backgroundColor },
+        after: {
+          width: after.width,
+          background: after.backgroundColor,
+          borderColor: after.borderTopColor,
+          right: after.right,
+        },
         canvas,
+        line,
       };
     });
 
     expect(tear.borderStyle).toBe("dashed");
-    expect(parseFloat(tear.borderWidth)).toBeGreaterThan(0);
+    // 2px, not the 1.5px the fix first asked for: Chromium floors fractional
+    // border widths, so 1.5px paints exactly like the old 1px hairline. The
+    // contrast assertion below is the other half of the visibility fix.
+    expect(parseFloat(tear.borderWidth)).toBeGreaterThanOrEqual(2);
     expect(tear.borderColor).not.toBe("rgba(0, 0, 0, 0)");
-    expect(tear.before.width).toBe("16px");
-    expect(tear.after.width).toBe("16px");
+    // The card clips the notches to a half-circle, which is what turns two
+    // circles into a ticket stub edge.
+    expect(tear.cardOverflow).toBe("hidden");
+    expect(tear.before.width).toBe("20px");
+    expect(tear.before.height).toBe("20px");
+    expect(tear.after.width).toBe("20px");
     expect(tear.before.radius).toContain("9999px");
     // The notches are cut with the page colour, so they read in every theme.
     expect(tear.before.background).toBe(tear.canvas);
     expect(tear.after.background).toBe(tear.canvas);
+    // ...and both the cut edge and the perforation are stronger than the card's
+    // quiet hairline divider, which is what made them invisible before.
+    expect(tear.before.borderStyle).toBe("solid");
+    expect(parseFloat(tear.before.borderWidth)).toBe(1);
+    expect(tear.before.borderColor).not.toBe("rgba(0, 0, 0, 0)");
+    expect(tear.before.borderColor).not.toBe(tear.line);
+    expect(tear.after.borderColor).toBe(tear.before.borderColor);
+    expect(tear.borderColor).not.toBe(tear.line);
+    // The notch straddles the card edge rather than floating inside it.
+    expect(parseFloat(tear.after.right)).toBeLessThan(0);
 
     // The action stub still holds the one CTA.
     await expect(page.getByTestId("boarding-action-stub")).toBeVisible();
@@ -179,6 +235,75 @@ test.describe("boarding pass silhouette", () => {
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
   });
+
+  /**
+   * Issue fix — "Repack" used to sit half-clipped under the fixed tab bar once
+   * `Flight ready` replaced the idle CTA, because the ready stub is taller and
+   * the production card carries 6 + `+ 3 more` chapter chips. The full stub now
+   * clears the nav on a phone: 390x844 fits without moving, while 390x720 and
+   * 375x667 (real browser chrome) scroll only as far as they must.
+   */
+  test("keeps the packed handoff and Repack clear of the tab bar", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await mockLandingCatalog(page);
+    await gotoApp(page);
+    await waitForLandingBoardingCard(page);
+
+    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+      timeout: 20_000,
+    });
+
+    // The whole ready stub — summary, Open Edition and the quiet Repack link —
+    // ends above the tab bar, so nothing is half-hidden behind it.
+    await expect(() => expectReadyStubClearsNav(page)).toPass();
+    await expect(page.getByTestId("repack")).toBeVisible();
+    await expect(page.getByTestId("open-edition")).toBeVisible();
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  for (const viewport of [
+    { width: 390, height: 720, label: "390x720" },
+    { width: 375, height: 667, label: "375x667" },
+  ]) {
+    test(`scrolls the ready stub just clear of the tab bar at ${viewport.label}`, async ({
+      page,
+    }) => {
+      test.skip(!onMobile(), "short browser-chrome viewports are a phone case");
+
+      const errors = watchForErrors(page);
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+
+      await mockLandingCatalog(page);
+      await gotoApp(page);
+      await waitForLandingBoardingCard(page);
+
+      await page.getByRole("button", { name: "Pack for flight" }).click();
+      await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+        timeout: 20_000,
+      });
+
+      await expect(() => expectReadyStubClearsNav(page)).toPass();
+
+      // The nudge is a correction, not a jump: the card stays on screen and the
+      // page never scrolls deep into the disclosure below it.
+      const scrollY = await page.evaluate(() => window.scrollY);
+      expect(scrollY).toBeGreaterThanOrEqual(0);
+      expect(scrollY).toBeLessThan(160);
+      await expect(page.getByTestId("topic-pills")).toBeInViewport();
+
+      // Repack still performs its one job from this position.
+      await page.getByTestId("repack").click();
+      await expect(page.getByTestId("open-edition")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Pack for flight" })).toBeVisible();
+
+      await expectNoHorizontalOverflow(page);
+      expectNoErrors(errors);
+    });
+  }
 
   test("shows one progress indicator: in-card first, dock only after it scrolls away", async ({
     page,

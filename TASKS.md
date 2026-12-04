@@ -35,6 +35,8 @@ _(none — next up is **T16a+c** Cabin Reader Bar, then **T16b+T19b-c**)_
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue #33** — Boarding-pass tear-off contrast + clipped `Repack`, plus comic/image-only feed ids, the `curiosity.maxArticles` cap, and gallery-before-feeds budget order.
+
 - [x] **T20b — Flight-path packing track:** the in-card bar is now a dotted `ONLINE ··· ✈ ··· OFFLINE` route whose plane parks on real progress, theme-safe and reduced-motion still.
 
 - [x] **T20a — Boarding-pass silhouette:** one `BOARDING PASS` header strip, a pure-CSS dashed tear-off with canvas notches, no filler status line, and one progress bar at a time.

@@ -254,6 +254,10 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // the observer answers.
   const cardActionRef = useRef<HTMLDivElement | null>(null);
   const [cardActionInView, setCardActionInView] = useState<boolean | null>(null);
+  // Issue fix — only a pack that finished *on this screen* should nudge the page
+  // so the ready stub clears the tab bar; a returning traveller's reload must
+  // stay exactly where it landed.
+  const revealReadyRef = useRef(false);
 
   /**
    * T18c-b — re-read what is actually on the device.
@@ -444,6 +448,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           status: outcome.status,
         });
         setDirty(false);
+        revealReadyRef.current = true;
       } else {
         setPacked(null);
       }
@@ -544,6 +549,33 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // progress bars or the same CTA twice.
   const showDock = dockArmed && cardActionInView === false;
 
+  /**
+   * Issue fix — "Repack" no longer hides behind the tab bar.
+   *
+   * The ready stub (summary + Open Edition + Repack) is taller than the idle
+   * CTA, so on a real phone it could finish *under* the fixed tab bar — most
+   * visibly the quiet Repack link, half-clipped. When a pack completes here we
+   * scroll just far enough for the whole stub to clear the nav. A stub that
+   * already fits (390x844) is left untouched, and a returning traveller's page
+   * never moves because `revealReadyRef` is only armed by an in-session pack.
+   */
+  useEffect(() => {
+    if (!showPacked || !revealReadyRef.current) return;
+    revealReadyRef.current = false;
+
+    const node = cardActionRef.current;
+    if (!node || typeof window === "undefined") return;
+
+    const nav = document.querySelector('nav[aria-label="Primary"]');
+    const navTop =
+      nav instanceof HTMLElement
+        ? nav.getBoundingClientRect().top
+        : window.innerHeight - 88;
+    // 12px of breathing room above the bar, so the underline is not flush.
+    const overflow = node.getBoundingClientRect().bottom + 12 - navTop;
+    if (overflow > 0) window.scrollBy({ top: overflow, behavior: "auto" });
+  }, [showPacked]);
+
   useEffect(() => {
     if (!dockArmed) {
       setCardActionInView(null);
@@ -578,7 +610,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         </p>
       </div>
 
-      <div className="rounded-card border border-line bg-surface p-3.5">
+      <div className="overflow-hidden rounded-card border border-line bg-surface p-3.5">
         {/*
           T20 — the boarding-pass header. A slim ticket strip: the document
           type on the left, the honest flight size on the right. The old serif
@@ -694,7 +726,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
             flight, the bottom stub is the one action. It is full-bleed inside
             the card's padding so the two canvas-coloured notches read at the
             card's real edges. */}
-        <div aria-hidden data-testid="boarding-tear" className="boarding-tear mt-3" />
+        <div aria-hidden data-testid="boarding-tear" className="boarding-tear mt-2.5" />
 
         {/*
           T20 — the action stub is one measured block: the in-card CTA, the
@@ -713,7 +745,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           ) : showPacked && packed ? (
             // T5e — the primary action flips in place: no scrolling below the fold
             // to find the way into the edition you just packed.
-            <div className="mt-2.5">
+            <div className="mt-2">
               {/* One clean status line above the handoff. `flight-ready` is kept
                   as the wrapper test id so existing coverage still finds it, but
                   the duplicate bordered box below the button is gone. */}
@@ -723,7 +755,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                   role="status"
                   aria-live="polite"
                   aria-atomic="true"
-                  className="flex items-start gap-1.5 text-[0.8rem] font-medium leading-relaxed text-accent"
+                  className="flex items-start gap-1.5 text-[0.8rem] font-medium leading-snug text-accent"
                 >
                   {/* Issue #23 — no `flex-wrap`: at 375px the checkmark was
                       wrapping onto a line of its own above the status text. The
@@ -756,7 +788,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                 type="button"
                 data-testid="open-edition"
                 onClick={handleOpenEdition}
-                className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-full bg-accent-solid px-5 py-3 text-sm font-semibold text-accent-solid-ink transition-opacity hover:opacity-90"
+                className="mt-1.5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-accent-solid px-5 py-3 text-sm font-semibold text-accent-solid-ink transition-opacity hover:opacity-90"
               >
                 Open Edition
                 <ArrowRight className="size-4" aria-hidden />
@@ -765,7 +797,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                 type="button"
                 data-testid="repack"
                 onClick={handleRepack}
-                className="mt-1 inline-flex min-h-11 w-full items-center justify-center rounded-full px-5 py-2 text-[0.78rem] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="mt-0.5 inline-flex min-h-11 w-full items-center justify-center rounded-full px-5 py-2 text-[0.78rem] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 Repack
               </button>

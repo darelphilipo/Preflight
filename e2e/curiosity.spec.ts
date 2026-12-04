@@ -16,6 +16,7 @@ import {
   curiosityTopicPayload,
   isFeaturedPayload,
   pickCuriosityItems,
+  resolveCuriosityLimit,
 } from "../scripts/curiosity.mjs";
 import {
   mockCuriosityCatalog,
@@ -158,6 +159,17 @@ test("normalises a Wikimedia featured day into ordered curiosity reads", async (
     pickCuriosityItems(featuredDay(), { day: "2026-11-30", maxItems: 99 }).length
   ).toBeLessThanOrEqual(CURIOSITY_MAX_ARTICLES);
 
+  // Issue fix — `feeds.json` speaks `maxArticles`; the builder used to read only
+  // `maxItems` and silently fell back to the 6 default, ignoring the declared 10.
+  expect(resolveCuriosityLimit({ maxArticles: 10 })).toBe(10);
+  expect(resolveCuriosityLimit({ maxItems: 7 })).toBe(7);
+  expect(resolveCuriosityLimit({ maxArticles: 10, maxItems: 7 })).toBe(10);
+  expect(resolveCuriosityLimit({ maxArticles: 0, maxItems: "junk" })).toBe(
+    CURIOSITY_MAX_ARTICLES
+  );
+  expect(resolveCuriosityLimit(undefined)).toBe(CURIOSITY_MAX_ARTICLES);
+  expect(resolveCuriosityLimit({})).toBe(CURIOSITY_MAX_ARTICLES);
+
   // Archive days descend from the build date and never exceed the ceiling.
   expect(curiosityDayKeys("2026-11-30", 2)).toEqual(["2026-11-30", "2026-11-29"]);
   expect(curiosityDayKeys("2026-11-30", 99)).toHaveLength(CURIOSITY_MAX_DAYS);
@@ -195,6 +207,9 @@ test("the feed builder writes the curiosity chapter through the shared pipeline"
   expect(builder).toContain("await buildCuriosity(");
   expect(builder).toContain("curiosityTopicPayload(");
   expect(builder).toContain("curiosityIndexEntry(");
+  // Issue fix — the declared cap is read through one pure resolver.
+  expect(builder).toContain("resolveCuriosityLimit(settings)");
+  expect(builder).not.toContain("settings?.maxItems || CURIOSITY_MAX_ARTICLES");
   // Readability + the shared sanitize/localize pipeline, not a bespoke fetcher.
   expect(builder).toContain("curiosityArticleHtmlUrl(item.title)");
   expect(builder).toContain("localizeImages(cleanHtml, item.url");
@@ -208,6 +223,9 @@ test("the feed builder writes the curiosity chapter through the shared pipeline"
   expect(config.curiosity.enabled).toBe(true);
   expect(config.curiosity.days).toBeGreaterThan(0);
   expect(config.curiosity.days).toBeLessThanOrEqual(CURIOSITY_MAX_DAYS);
+  // The declared limit is the one the builder must honour.
+  expect(resolveCuriosityLimit(config.curiosity)).toBe(config.curiosity.maxArticles);
+  expect(config.curiosity.maxArticles).toBeGreaterThan(CURIOSITY_MAX_ARTICLES);
 });
 
 test("a curiosity-only edition packs, opens and reads like any chapter", async ({

@@ -15,7 +15,6 @@ import {
 } from "./feed-cleanup.mjs";
 import { describeImagePipeline, IMAGE_MAX_WIDTH_PX } from "./image-budget.mjs";
 import {
-  CURIOSITY_MAX_ARTICLES,
   CURIOSITY_MIN_WORDS,
   CURIOSITY_SOURCE_NAME,
   CURIOSITY_TOPIC_ID,
@@ -28,6 +27,7 @@ import {
   curiosityTopicPayload,
   isFeaturedPayload,
   pickCuriosityItems,
+  resolveCuriosityLimit,
 } from "./curiosity.mjs";
 import {
   GALLERY_MAX_ENTRIES,
@@ -39,6 +39,7 @@ import {
 } from "./gallery.mjs";
 import { acceptHeaderForType, parseAdaptedFeed, resolveAdapterType } from "./adapters/index.mjs";
 import { isRemoteTarget } from "./adapters/static.mjs";
+import { isImageOnlyFeed } from "./comic-feeds.mjs";
 import { isStaleArticle, resolveMaxAgeDays } from "./freshness.mjs";
 
 const ROOT = process.cwd();
@@ -330,6 +331,11 @@ async function buildGallery({ generatedAt, maxWidthPx, budgetState }) {
 async function buildCuriosity({ generatedAt, settings, maxWidthPx, budgetState }) {
   if (settings?.enabled === false) return null;
 
+  // Issue fix — `feeds.json` declares `curiosity.maxArticles` (10); reading
+  // only `maxItems` silently fell back to the 5/6 default. `resolveCuriosityLimit`
+  // honours both names, in that order, before the shared fallback.
+  const maxArticles = resolveCuriosityLimit(settings);
+
   const items = [];
   const seen = new Set();
   for (const day of curiosityDayKeys(generatedAt, settings?.days)) {
@@ -343,7 +349,7 @@ async function buildCuriosity({ generatedAt, settings, maxWidthPx, budgetState }
 
       for (const item of pickCuriosityItems(payload, {
         day,
-        maxItems: settings?.maxItems || CURIOSITY_MAX_ARTICLES,
+        maxItems: maxArticles,
       })) {
         const key = item.url.toLowerCase();
         if (seen.has(key)) continue;
@@ -356,7 +362,7 @@ async function buildCuriosity({ generatedAt, settings, maxWidthPx, budgetState }
   }
 
   const articles = [];
-  for (const item of items.slice(0, settings?.maxItems || CURIOSITY_MAX_ARTICLES)) {
+  for (const item of items.slice(0, maxArticles)) {
     try {
       const res = await fetchWithTimeout(curiosityArticleHtmlUrl(item.title), {
         headers: { Accept: "text/html" },
@@ -433,6 +439,19 @@ async function main() {
   };
 
   const generatedAt = new Date().toISOString();
+
+  // Issue fix — the photo gallery is built FIRST.
+  //
+  // It used to run after ~320 expanded feed stories, whose images could eat the
+  // whole `maxTotalImageMB` budget, leaving Wikimedia's 18 Photo Gallery entries
+  // with nothing to download (a silently empty gallery). The gallery is small
+  // and finite, so it is paid for before the open-ended article budget starts.
+  const galleryEntries = await buildGallery({
+    generatedAt,
+    maxWidthPx: config.maxImageWidthPx || IMAGE_MAX_WIDTH_PX,
+    budgetState,
+  });
+
   const topicIndex = [];
   let totalArticles = 0;
   for (const topic of config.topics) {
@@ -525,7 +544,7 @@ async function main() {
           // removed before it can become the preview a traveller sees.
           const dekText = stripExcerptChrome(stripBoilerplateText(decodeEntities(stripTags(item.summary))));
 
-          const skipFullFetch = ["xkcd", "smbc", "existential-comics"].includes(feed.id);
+          const skipFullFetch = isImageOnlyFeed(feed.id);
           const { html: extractedHtml, byline } = await extractFullArticle(
             link,
             fallbackHtml,
@@ -566,7 +585,7 @@ async function main() {
             stripBoilerplateText(decodeEntities(stripTags(localized.html)))
           );
           const wordCount = plainText.split(/\s+/).filter(Boolean).length;
-          const hasComicImage = ["xkcd", "smbc", "existential-comics"].includes(feed.id) && localized.imageUrls.length > 0;
+          const hasComicImage = isImageOnlyFeed(feed.id) && localized.imageUrls.length > 0;
           if (hasComicImage) {
             const caption = item.titleAttribute;
             if (caption) {
@@ -639,8 +658,7 @@ async function main() {
     totalArticles += topicArticles.length;
   }
 
-  // T9c: the evergreen Wikipedia chapter. Built before the gallery so story
-  // images (including curiosity heroes) are paid for ahead of the bonus photos.
+  // T9c: the evergreen Wikipedia chapter.
   const curiosityEntry = await buildCuriosity({
     generatedAt,
     settings: config.curiosity,
@@ -651,12 +669,6 @@ async function main() {
     topicIndex.push(curiosityEntry);
     totalArticles += curiosityEntry.articleCount;
   }
-
-  const galleryEntries = await buildGallery({
-    generatedAt,
-    maxWidthPx: config.maxImageWidthPx || IMAGE_MAX_WIDTH_PX,
-    budgetState,
-  });
 
   const indexPayload = {
     version: 2,
