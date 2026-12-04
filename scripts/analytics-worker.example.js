@@ -74,6 +74,7 @@ export const KNOWN_EVENTS = new Set([
   "theme_changed",
   "topic_list_toggled",
   "topics_selected",
+  "typography_changed",
   "winddown_soundscape_changed",
   "winddown_started",
   "winddown_timer_set",

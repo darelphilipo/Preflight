@@ -135,9 +135,19 @@ test.describe("touch targets", () => {
     if (onMobile()) {
       await expectTouchTarget(page.getByTestId("reader-back"), "reader Back");
       await expectTouchTarget(page.getByTestId("reader-theme"), "reader theme");
+      await expectTouchTarget(page.getByTestId("reader-typography"), "reader Text settings");
+      await expectTouchTarget(page.getByTestId("reader-bookmark"), "reader Save");
+
+      // T16a+c-a: the size controls moved into the `Aa` popover — they still
+      // meet the floor there, along with every typeface/spacing choice.
+      await page.getByTestId("reader-typography").click();
+      await expect(page.getByTestId("reader-typography-popover")).toBeVisible();
       await expectTouchTarget(page.getByTestId("reader-font-down"), "reader smaller text");
       await expectTouchTarget(page.getByTestId("reader-font-up"), "reader larger text");
-      await expectTouchTarget(page.getByTestId("reader-bookmark"), "reader Save");
+      await expectTouchTarget(page.getByTestId("reader-typeface-serif"), "reader serif");
+      await expectTouchTarget(page.getByTestId("reader-spacing-airy"), "reader airy spacing");
+      await page.keyboard.press("Escape");
+      await expect(page.getByTestId("reader-typography-popover")).toHaveCount(0);
     }
 
     await expectNoHorizontalOverflow(page);

@@ -144,10 +144,13 @@ test.describe("zero-PII analytics receipts", () => {
       hasHeroImage: true,
     });
 
-    // A-/A+ reports the size bucket, never the story it is rendered in.
+    // The `Aa` popover reports the size bucket, never the story it is rendered in.
+    await page.getByTestId("reader-typography").click();
     await page.getByTestId("reader-font-up").click();
     const resized = await waitForAnalyticsEvent(page, "font_size_changed");
     expect(resized.props).toMatchObject({ fontSize: 19 });
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("reader-typography-popover")).toHaveCount(0);
 
     // Saved stories and kept passages carry the feed id, never the passage.
     await page.getByTestId("reader-bookmark").click();

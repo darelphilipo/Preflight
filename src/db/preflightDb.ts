@@ -23,6 +23,8 @@ export const DB_NAME = "preflight-db";
 export type FlightMinutes = 60 | 180 | 360;
 export type EditionStatus = "packing" | "ready" | "partial" | "failed";
 export type FontFamily = "serif" | "sans";
+/** T16a+c-a — the reader's line-spacing choice from the `Aa` popover. */
+export type ReaderLineSpacing = "compact" | "calm" | "airy";
 export type ImageMode = "full" | "lite";
 
 /** A single `preferences` row. Values are typed through the `Preferences` map. */
@@ -38,6 +40,8 @@ export interface Preferences {
   theme: Theme;
   fontFamily: FontFamily;
   fontSize: number;
+  /** T16a+c-a: the `Aa` popover's line spacing, applied to the story body. */
+  readerLineSpacing: ReaderLineSpacing;
   imageMode: ImageMode;
   analyticsOptOut: boolean;
   /** T4: "Hide read" keeps its position between visits. */
@@ -69,6 +73,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   theme: "light",
   fontFamily: "serif",
   fontSize: 18,
+  readerLineSpacing: "calm",
   imageMode: "full",
   analyticsOptOut: false,
   hideRead: false,

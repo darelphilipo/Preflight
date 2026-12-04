@@ -10,14 +10,18 @@ import {
   Bookmark,
   Coffee,
   Highlighter,
-  Minus,
   MoonStar,
-  Plus,
   Sun,
   type LucideIcon,
 } from "lucide-react";
-import { getPreference, setPreference, type FontFamily } from "../db/preflightDb";
+import {
+  getPreference,
+  setPreference,
+  type FontFamily,
+  type ReaderLineSpacing,
+} from "../db/preflightDb";
 import { trackEvent } from "../lib/analytics";
+import ReaderTypography, { LINE_SPACING_HEIGHT } from "./ReaderTypography";
 import {
   MAX_HIGHLIGHT_NOTE_CHARS,
   addHighlight,
@@ -173,6 +177,8 @@ export default function ArticleReader({
 
   const [fontSize, setFontSize] = useState(18);
   const [fontFamily, setFontFamily] = useState<FontFamily>("serif");
+  const [lineSpacing, setLineSpacing] = useState<ReaderLineSpacing>("calm");
+  const [typographyOpen, setTypographyOpen] = useState(false);
   const [progress, setProgress] = useState(0);
   const [barHidden, setBarHidden] = useState(false);
   const [bookmarked, setBookmarked] = useState(story.article.isBookmarked);
@@ -195,13 +201,15 @@ export default function ArticleReader({
     let cancelled = false;
 
     void (async () => {
-      const [size, family] = await Promise.all([
+      const [size, family, spacing] = await Promise.all([
         getPreference("fontSize"),
         getPreference("fontFamily"),
+        getPreference("readerLineSpacing"),
       ]);
       if (cancelled) return;
       setFontSize(Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, size)));
       setFontFamily(family);
+      setLineSpacing(spacing);
     })();
 
     return () => {
@@ -320,6 +328,36 @@ export default function ArticleReader({
     },
     onClose: closeComposer,
   });
+
+  // T16a+c-a — the `Aa` popover is an overlay too: Browser/Android Back closes
+  // it and leaves the story underneath exactly where it was.
+  useOverlayHistory({
+    open: typographyOpen,
+    stateKey: "preflightTypography",
+    onOpen: () => setTypographyOpen(true),
+    onClose: () => setTypographyOpen(false),
+  });
+
+  // The popover belongs to the bar, so a bar that slides away takes it along.
+  useEffect(() => {
+    if (barHidden && typographyOpen) setTypographyOpen(false);
+  }, [barHidden, typographyOpen]);
+
+  // A tap anywhere outside the popover (and its trigger) dismisses it.
+  useEffect(() => {
+    if (!typographyOpen) return;
+
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest) return;
+      if (target.closest('[data-testid="reader-typography-popover"]')) return;
+      if (target.closest('[data-testid="reader-typography"]')) return;
+      setTypographyOpen(false);
+    };
+
+    document.addEventListener("pointerdown", onPointerDown, true);
+    return () => document.removeEventListener("pointerdown", onPointerDown, true);
+  }, [typographyOpen]);
 
   const saveHighlight = useCallback(async () => {
     if (!pendingHighlight || savingHighlight) return;
@@ -612,12 +650,18 @@ export default function ArticleReader({
         return;
       }
 
+      // T16a+c-a — Escape peels off one layer at a time.
+      if (typographyOpen) {
+        setTypographyOpen(false);
+        return;
+      }
+
       onClose();
     };
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose, composerOpen, closeComposer]);
+  }, [onClose, composerOpen, closeComposer, typographyOpen]);
 
   const toggleBookmark = useCallback(() => {
     const next = !bookmarked;
@@ -642,6 +686,27 @@ export default function ArticleReader({
       void trackEvent("font_size_changed", { fontSize: next });
     },
     [fontSize]
+  );
+
+  // T16a+c-a — typeface and spacing report their slugs only, never the text.
+  const changeTypeface = useCallback(
+    (next: FontFamily) => {
+      if (next === fontFamily) return;
+      setFontFamily(next);
+      void setPreference("fontFamily", next);
+      void trackEvent("typography_changed", { typeface: next, spacing: lineSpacing });
+    },
+    [fontFamily, lineSpacing]
+  );
+
+  const changeLineSpacing = useCallback(
+    (next: ReaderLineSpacing) => {
+      if (next === lineSpacing) return;
+      setLineSpacing(next);
+      void setPreference("readerLineSpacing", next);
+      void trackEvent("typography_changed", { typeface: fontFamily, spacing: next });
+    },
+    [fontFamily, lineSpacing]
   );
 
   const cycleTheme = useCallback(() => {
@@ -787,6 +852,7 @@ export default function ArticleReader({
             style={{
               fontSize: `${fontSize}px`,
               fontFamily: fontFamily === "serif" ? "var(--font-serif)" : "var(--font-sans)",
+              lineHeight: LINE_SPACING_HEIGHT[lineSpacing],
             }}
             dangerouslySetInnerHTML={{ __html: content.html }}
           />
@@ -936,6 +1002,19 @@ export default function ArticleReader({
           barHidden ? "translate-y-full" : "translate-y-0"
         }`}
       >
+        {typographyOpen && (
+          <ReaderTypography
+            fontSize={fontSize}
+            minFontSize={MIN_FONT_SIZE}
+            maxFontSize={MAX_FONT_SIZE}
+            onFontSizeDelta={changeFontSize}
+            fontFamily={fontFamily}
+            onFontFamily={changeTypeface}
+            lineSpacing={lineSpacing}
+            onLineSpacing={changeLineSpacing}
+          />
+        )}
+
         <div className="mx-auto flex w-full max-w-[40rem] items-stretch gap-1 px-3 pt-1 pb-[calc(env(safe-area-inset-bottom,0px)+0.35rem)]">
           <BarButton label="Back" testId="reader-back" onClick={onClose}>
             <ArrowLeft className="size-5" aria-hidden />
@@ -949,35 +1028,27 @@ export default function ArticleReader({
             <ThemeIcon className="size-5" aria-hidden />
           </BarButton>
 
-          <div className="flex min-w-0 flex-1 items-center justify-center gap-0.5">
-            <button
-              type="button"
-              aria-label="Smaller text"
-              data-testid="reader-font-down"
-              onClick={() => changeFontSize(-1)}
-              disabled={fontSize <= MIN_FONT_SIZE}
-              className="grid size-11 shrink-0 place-items-center rounded-xl text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-35"
-            >
-              <Minus className="size-4" aria-hidden />
-            </button>
-            <span
-              aria-hidden
-              data-testid="reader-font-size"
-              className="min-w-6 text-center text-[0.75rem] font-semibold tabular-nums text-muted"
-            >
-              {fontSize}
+          {/* T16a+c-a — one `Aa` replaces the old inline -/size/+ group, so the
+              bar stays thumb-sized at 375px and the progress pill has room. */}
+          <button
+            type="button"
+            aria-label="Text settings"
+            title="Text settings"
+            aria-expanded={typographyOpen}
+            aria-controls={typographyOpen ? "reader-typography-popover" : undefined}
+            data-testid="reader-typography"
+            onClick={() => setTypographyOpen((open) => !open)}
+            className={`flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+              typographyOpen ? "text-accent" : "text-muted hover:text-ink"
+            }`}
+          >
+            <span aria-hidden className="font-serif text-[1.05rem] leading-5 font-semibold">
+              Aa
             </span>
-            <button
-              type="button"
-              aria-label="Larger text"
-              data-testid="reader-font-up"
-              onClick={() => changeFontSize(1)}
-              disabled={fontSize >= MAX_FONT_SIZE}
-              className="grid size-11 shrink-0 place-items-center rounded-xl text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-35"
-            >
-              <Plus className="size-4" aria-hidden />
-            </button>
-          </div>
+            <span aria-hidden className="text-[0.75rem] font-semibold uppercase tracking-[0.08em]">
+              Text
+            </span>
+          </button>
 
           <BarButton
             label={bookmarked ? "Saved" : "Save"}
