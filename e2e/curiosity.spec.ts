@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 import {
   CURIOSITY_MAX_ARTICLES,
   CURIOSITY_MAX_DAYS,
+  CURIOSITY_MAX_WORDS,
   CURIOSITY_TOPIC_ID,
   CURIOSITY_TOPIC_NAME,
   curiosityArticleHtmlUrl,
@@ -14,6 +15,7 @@ import {
   curiosityIndexEntry,
   curiosityTitle,
   curiosityTopicPayload,
+  isCuriosityTooLong,
   isFeaturedPayload,
   pickCuriosityItems,
   resolveCuriosityLimit,
@@ -133,6 +135,17 @@ test("normalises a Wikimedia featured day into ordered curiosity reads", async (
   const excerpt = curiosityExcerpt(`word ${"x".repeat(400)}`);
   expect(excerpt.length).toBeLessThanOrEqual(220);
   expect(excerpt.endsWith("…")).toBe(true);
+  // Issue fix — a full stop at the cut must not become "graves.…".
+  expect(curiosityExcerpt(`${"g".repeat(218)}. tail`)).toBe(`${"g".repeat(218)}…`);
+
+  // Issue fix — one 44-minute Wikipedia entry must not swallow a short flight.
+  // Anything past ~3,000 words (~14 min at 220 wpm) is skipped.
+  expect(CURIOSITY_MAX_WORDS).toBe(3000);
+  expect(isCuriosityTooLong(2999)).toBe(false);
+  expect(isCuriosityTooLong(CURIOSITY_MAX_WORDS)).toBe(false);
+  expect(isCuriosityTooLong(3001)).toBe(true);
+  expect(isCuriosityTooLong("junk")).toBe(false);
+  expect(isCuriosityTooLong(undefined)).toBe(false);
 
   // Malformed payloads degrade to "no reads", never to a crash or a blank card.
   expect(pickCuriosityItems(null)).toEqual([]);
@@ -213,6 +226,13 @@ test("the feed builder writes the curiosity chapter through the shared pipeline"
   // Readability + the shared sanitize/localize pipeline, not a bespoke fetcher.
   expect(builder).toContain("curiosityArticleHtmlUrl(item.title)");
   expect(builder).toContain("localizeImages(cleanHtml, item.url");
+
+  // Issue fix — oversized Wikipedia entries are skipped, and the loop keeps
+  // looking at the next item so a chapter is never cut short by one of them.
+  expect(builder).toContain("isCuriosityTooLong(wordCount)");
+  expect(builder).toContain("for (const item of items) {");
+  expect(builder).not.toContain("items.slice(0, maxArticles)");
+  expect(builder).toContain("if (articles.length >= maxArticles) break;");
 
   // The chapter only appears in the index when the build really wrote it.
   expect(builder).toContain("if (curiosityEntry) {");

@@ -24,11 +24,11 @@ export const LINE_SPACING_OPTIONS: { id: ReaderLineSpacing; label: string }[] = 
   { id: "airy", label: "Airy" },
 ];
 
-/** Applied as an inline `line-height` on the story body (CSS default is 1.72). */
+/** Applied as an inline `line-height` on the story body (CSS default is 1.6). */
 export const LINE_SPACING_HEIGHT: Record<ReaderLineSpacing, number> = {
-  compact: 1.55,
-  calm: 1.72,
-  airy: 1.92,
+  compact: 1.45,
+  calm: 1.6,
+  airy: 1.9,
 };
 
 type ReaderTypographyProps = {

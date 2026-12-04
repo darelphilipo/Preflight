@@ -251,7 +251,7 @@ html[data-theme="oled"] {
   /* T5: the packed story body. Sizes are in `em` so the reader's A-/A+ control
      (an inline font-size) scales every heading, quote and caption with it. */
   .reader-body {
-    line-height: 1.72;
+    line-height: 1.6;
     letter-spacing: 0.003em;
     overflow-wrap: anywhere;
   }

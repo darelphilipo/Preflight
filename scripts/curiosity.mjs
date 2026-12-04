@@ -1,4 +1,4 @@
-import { decodeEntities, stripTags } from "./feed-cleanup.mjs";
+import { clampExcerpt, decodeEntities, stripTags } from "./feed-cleanup.mjs";
 import { galleryDayKeys } from "./gallery.mjs";
 
 /**
@@ -35,6 +35,20 @@ export const CURIOSITY_MAX_TITLE_CHARS = 140;
 export const CURIOSITY_MAX_EXCERPT_CHARS = 220;
 /** Below this a Wikipedia stub is not worth a chapter slot. */
 export const CURIOSITY_MIN_WORDS = 150;
+/**
+ * Above this a single entry would swallow a short flight edition.
+ *
+ * Wikimedia's featured articles are routinely 5,000–9,000 words (a 44-minute
+ * read), which is more than a 1-hour flight packs in total. A read longer than
+ * ~3,000 words (~14 minutes at 220 wpm) is skipped rather than shipped.
+ */
+export const CURIOSITY_MAX_WORDS = 3000;
+
+/** True when a curiosity read is too long to keep in the chapter. */
+export function isCuriosityTooLong(wordCount) {
+  const words = Number(wordCount);
+  return Number.isFinite(words) && words > CURIOSITY_MAX_WORDS;
+}
 
 /**
  * How many reads a build may keep in total.
@@ -118,9 +132,9 @@ export function curiosityExcerpt(value) {
     .replace(/\s+/g, " ")
     .trim();
   if (!text) return "";
-  return text.length > CURIOSITY_MAX_EXCERPT_CHARS
-    ? `${text.slice(0, CURIOSITY_MAX_EXCERPT_CHARS - 1).trimEnd()}…`
-    : text;
+  // One honest ellipsis: a sentence that already ends in a full stop must not
+  // ship as "graves.…".
+  return clampExcerpt(text, CURIOSITY_MAX_EXCERPT_CHARS);
 }
 
 /** A featured payload must carry at least one usable section. */

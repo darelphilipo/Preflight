@@ -90,6 +90,20 @@ const WORDPRESS_SUFFIX = /[\s.]*the post\b.*?\bappeared first on\b.*$/i;
 const READ_MORE_SUFFIX =
   /[\s…:–—-]*(?:continue reading|read more|read the full (?:story|article|post))\b[\s.:…–—-]*$/i;
 
+/* Saturday Morning Breakfast Cereal publishes its strip through RSS as a link
+ * to the bonus panel plus a "Hovertext:" label above the alt joke. Neither is
+ * the comic, so a card preview must never open with "Click here to go see the
+ * bonus panel! Hovertext: …". */
+const COMIC_BONUS_PANEL =
+  /\b(?:click|tap|go)\b[^.!?]{0,48}\b(?:see|view|read)\s+the\s+bonus\s+panel\b[^.!?]*[.!?]?/gi;
+const COMIC_BONUS_PANEL_LINE = /^(?:click|tap)\b.*\bbonus\s+panel\b/i;
+const COMIC_HOVERTEXT_LABEL = /\bhover\s*text\s*:\s*/gi;
+const COMIC_HOVERTEXT_TEST = /\bhover\s*text\s*:/i;
+
+/* A truncated excerpt must never end in "graves.…" — the sentence period and
+ * the ellipsis are the same mark said twice. */
+const TRAILING_DOTS = /[\s.…]+$/;
+
 /* BBC (and a few syndication partners) emit concatenated bylines such as
  * "ByDan JohnsonKyiv correspondent". Repair the two missing spaces without
  * touching ordinary names: the split only fires after a 3+ letter lowercase
@@ -263,6 +277,39 @@ export function stripMarkdown(value) {
 }
 
 /**
+ * Remove comic-strip RSS chrome (SMBC's bonus-panel link and `Hovertext:` label).
+ *
+ * The strip itself is the story; the link to the bonus panel and the label above
+ * the alt joke are publisher furniture. Pure and text-level so the E2E suite can
+ * prove it without a live feed.
+ */
+export function stripComicChrome(value) {
+  return String(value ?? "")
+    .replace(COMIC_BONUS_PANEL, " ")
+    .replace(COMIC_HOVERTEXT_LABEL, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Clamp a preview to `max` characters with one honest ellipsis.
+ *
+ * The builder used to append `...` after a plain `slice()`, so a sentence that
+ * ended on a full stop shipped as `graves.…`. Trailing dots (and any existing
+ * ellipsis) are trimmed before the single mark is appended.
+ */
+export function clampExcerpt(value, max = 220) {
+  const text = String(value ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!text) return "";
+  const limit = Number.isFinite(Number(max)) && Number(max) > 1 ? Math.round(Number(max)) : 220;
+  if (text.length <= limit) return text;
+  const cut = text.slice(0, limit - 1).replace(TRAILING_DOTS, "").trimEnd();
+  return `${cut}…`;
+}
+
+/**
  * Remove trailing publisher/attribution chrome from an excerpt or preview.
  *
  * Feeds hand over raw Markdown surprisingly often (`**bold**`, `[text](url)`),
@@ -271,7 +318,7 @@ export function stripMarkdown(value) {
  * a live feed.
  */
 export function stripExcerptChrome(value) {
-  let out = stripMarkdown(value);
+  let out = stripComicChrome(stripMarkdown(value));
 
   out = out
     .replace(/\s+/g, " ")
@@ -428,6 +475,11 @@ export function cleanArticleHtml(html, baseUrl, dek = "", title = "") {
     } else if (IMAGE_CAPTION_PREFIX.test(data)) {
       textNode.data = data.replace(IMAGE_CAPTION_PREFIX, "").trimStart();
     }
+
+    // SMBC's strip body carries a "Hovertext:" label above the alt joke.
+    if (COMIC_HOVERTEXT_TEST.test(textNode.data)) {
+      textNode.data = textNode.data.replace(COMIC_HOVERTEXT_LABEL, "").trimStart();
+    }
   }
 
   // 2f. Issue #27 — BBC's trailing "More on this story" related-links module is
@@ -466,6 +518,15 @@ export function cleanArticleHtml(html, baseUrl, dek = "", title = "") {
     }
     const text = (node.textContent ?? "").replace(/\s+/g, " ").trim();
     if (text && text.length <= 600 && isNprUpFirstChrome(text)) node.remove();
+  }
+
+  // 2h. SMBC's RSS body is the comic plus a link to the bonus panel. The link
+  // is publisher furniture, not the story, so the paragraph/anchor goes.
+  for (const node of Array.from(doc.querySelectorAll("a, p, span, div, li, em, strong"))) {
+    if (node.querySelector("img, picture")) continue;
+    const text = (node.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (!text || text.length > 120) continue;
+    if (COMIC_BONUS_PANEL_LINE.test(text)) node.remove();
   }
 
   // 3. A leading paragraph that repeats the subtitle or the next paragraph.

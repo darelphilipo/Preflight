@@ -14,6 +14,9 @@ export declare const CURIOSITY_DEFAULT_DAYS: number;
 export declare const CURIOSITY_MAX_TITLE_CHARS: number;
 export declare const CURIOSITY_MAX_EXCERPT_CHARS: number;
 export declare const CURIOSITY_MIN_WORDS: number;
+export declare const CURIOSITY_MAX_WORDS: number;
+
+export declare function isCuriosityTooLong(wordCount: unknown): boolean;
 
 export declare type CuriosityKind = "featured" | "onthisday";
 

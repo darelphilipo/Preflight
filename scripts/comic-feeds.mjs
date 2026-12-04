@@ -28,3 +28,22 @@ const IMAGE_ONLY = new Set(IMAGE_ONLY_FEED_IDS);
 export function isImageOnlyFeed(feedId) {
   return typeof feedId === "string" && IMAGE_ONLY.has(feedId.trim());
 }
+
+/**
+ * The hero a story card should show.
+ *
+ * A comic's whole story is its strip, so an image-only feed always takes the
+ * first packed picture as its thumbnail even if the extractor reported a
+ * different hero (or none). Every other feed keeps whatever the image pipeline
+ * verified.
+ *
+ * @param {string} feedId
+ * @param {string[]} [imageUrls] Packed `./data/images/...` paths, in body order.
+ * @param {string|null} [heroImage] The pipeline's own choice.
+ * @returns {string|null}
+ */
+export function comicHeroImage(feedId, imageUrls, heroImage = null) {
+  const first = Array.isArray(imageUrls) ? imageUrls.find((url) => typeof url === "string" && url) : "";
+  if (!isImageOnlyFeed(feedId)) return heroImage ?? null;
+  return first || heroImage || null;
+}

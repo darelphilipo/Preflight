@@ -16,15 +16,18 @@ import {
   watchForErrors,
 } from "./support/harness";
 import {
+  clampExcerpt,
   cleanArticleHtml,
   normalizeBylineText,
   stripBoilerplateText,
+  stripComicChrome,
   stripExcerptChrome,
   stripInlineSvg,
   stripMarkdown,
   stripTags,
   stripUnlocalizedImages,
 } from "../scripts/feed-cleanup.mjs";
+import { comicHeroImage } from "../scripts/comic-feeds.mjs";
 
 /**
  * P0 — live UI bug regression pack.
@@ -414,6 +417,93 @@ test.describe("feed scraper clean-up", () => {
     // The builder runs this guarantee over every localized body.
     const builder = readFileSync(path.join(ROOT, "scripts/build-feeds.mjs"), "utf8");
     expect(builder).toContain("stripUnlocalizedImages(dom.window.document.body.innerHTML)");
+  });
+
+  /**
+   * Issue fix — SMBC ships its strip through RSS as a link to the bonus panel
+   * plus a "Hovertext:" label above the alt joke. Both are publisher furniture,
+   * so neither may open a card preview or the reader body.
+   */
+  test("strips SMBC bonus-panel and Hovertext chrome from comics", () => {
+    const html = [
+      `<p><a href="https://www.smbc-comics.com/comic/x">Click here to go see the bonus panel!</a></p>`,
+      `<p>Hovertext: I have measured out my life in coffee spoons.</p>`,
+      `<figure><img src="./data/images/smbc.webp" alt=""><figcaption>A comic.</figcaption></figure>`,
+    ].join("");
+
+    const cleaned = cleanArticleHtml(html, "https://www.smbc-comics.com/comic/x");
+    const text = stripTags(cleaned);
+
+    expect(text).not.toMatch(/bonus panel/i);
+    expect(text).not.toMatch(/hover\s*text/i);
+    // The joke itself is the comic's caption, so it stays.
+    expect(text).toContain("I have measured out my life in coffee spoons.");
+    expect(cleaned).toContain("smbc.webp");
+
+    // The same chrome never reaches a card excerpt.
+    expect(
+      stripExcerptChrome("Click here to go see the bonus panel! Hovertext: The joke.")
+    ).toBe("The joke.");
+    expect(stripComicChrome("Tap to view the bonus panel! Real words")).toBe("Real words");
+    // An ordinary sentence that merely says "bonus" is untouched.
+    expect(stripComicChrome("A bonus panel of experts")).toBe("A bonus panel of experts");
+  });
+
+  /**
+   * Issue fix — truncation must not say the full stop twice (`graves.…`).
+   * One `clampExcerpt()` trims the trailing mark before the single ellipsis.
+   */
+  test("clamps excerpts with exactly one ellipsis", () => {
+    expect(clampExcerpt("A short, complete sentence.", 220)).toBe(
+      "A short, complete sentence."
+    );
+
+    // The period lands exactly on the cut, the live `graves.…` shape.
+    expect(clampExcerpt(`${"g".repeat(218)}. tail`, 220)).toBe(`${"g".repeat(218)}…`);
+    // An existing ellipsis at the cut is not doubled either.
+    expect(clampExcerpt(`${"g".repeat(218)}… tail`, 220)).toBe(`${"g".repeat(218)}…`);
+
+    const clamped = clampExcerpt("word ".repeat(80), 220);
+    expect(clamped.length).toBeLessThanOrEqual(220);
+    expect(clamped.endsWith("…")).toBe(true);
+    expect(clamped).not.toContain("...");
+    expect(clamped).not.toMatch(/\.…$/);
+
+    // The builder uses the shared clamp, not a bare slice + "..." append.
+    const builder = readFileSync(path.join(ROOT, "scripts/build-feeds.mjs"), "utf8");
+    expect(builder).toContain("clampExcerpt(excerptSource, 220)");
+    expect(builder).not.toContain('excerptSource.length > 220 ? "..."');
+  });
+
+  /**
+   * Issue fix — a comic's strip *is* the story, so its card must always show
+   * that packed picture as the thumbnail, never a text-only card.
+   */
+  test("always uses a comic's packed strip as its card thumbnail", () => {
+    expect(comicHeroImage("smbc", ["./data/images/smbc.webp"], null)).toBe(
+      "./data/images/smbc.webp"
+    );
+    // The first packed picture wins even if the pipeline reported another hero.
+    expect(comicHeroImage("xkcd", ["./data/images/a.webp", "./data/images/b.webp"], "./data/images/b.webp")).toBe(
+      "./data/images/a.webp"
+    );
+    // No packed picture: fall back to whatever the pipeline verified, then null.
+    expect(comicHeroImage("smbc", [], "./data/images/fallback.webp")).toBe(
+      "./data/images/fallback.webp"
+    );
+    expect(comicHeroImage("smbc", [], null)).toBeNull();
+    // A text feed keeps the pipeline's hero and never borrows a body image.
+    expect(comicHeroImage("aeon", ["./data/images/aeon.webp"], null)).toBeNull();
+    expect(comicHeroImage("aeon", [], "./data/images/hero.webp")).toBe(
+      "./data/images/hero.webp"
+    );
+
+    const builder = readFileSync(path.join(ROOT, "scripts/build-feeds.mjs"), "utf8");
+    expect(builder).toContain(
+      "comicHeroImage(feed.id, localized.imageUrls, localized.heroImage)"
+    );
+    // A responsive `<picture>` placeholder still resolves to the real file.
+    expect(builder).toContain("function imageSourceOf(img)");
   });
 
   /**
