@@ -170,12 +170,6 @@
           "maxItems": 8
         },
         {
-          "id": "the-markup",
-          "name": "The Markup",
-          "url": "https://themarkup.org/feeds/rss.xml",
-          "maxItems": 8
-        },
-        {
           "id": "one-useful-thing",
           "name": "One Useful Thing",
           "url": "https://www.oneusefulthing.org/feed",
@@ -399,12 +393,6 @@
       "minWords": 150,
       "feeds": [
         {
-          "id": "uncanny-mag",
-          "name": "Uncanny Magazine",
-          "url": "https://uncannymagazine.com/feed",
-          "maxItems": 4
-        },
-        {
           "id": "lithub",
           "name": "Literary Hub",
           "url": "https://lithub.com/feed/",
@@ -445,12 +433,6 @@
           "name": "Derek Sivers Book Notes",
           "url": "https://sive.rs/book.xml",
           "maxItems": 6
-        },
-        {
-          "id": "muthusblog",
-          "name": "MuthusBlog Book Summaries",
-          "url": "https://muthusblog.com/feed",
-          "maxItems": 4
         }
       ]
     }
