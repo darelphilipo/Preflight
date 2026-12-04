@@ -51,6 +51,9 @@ test.describe("settings & about sheet", () => {
     const dialog = await openSettings(page);
     await expect(dialog.getByRole("heading", { name: "Settings & About" })).toBeVisible();
     await expect(dialog.getByTestId("settings-about-copy")).toContainText("without internet");
+    // Issue fix — the sheet's entry names itself in the URL, so real Back has a
+    // distinct address to step off instead of a URL-less state marker.
+    await expect(page).toHaveURL(/#preflight~preflightSettings$/);
 
     // T18b: the header carries a cycler + ⚙ only; the three-way selector lives
     // in the sheet, and a direct pick there is reflected back in the cycler.
@@ -99,11 +102,14 @@ test.describe("settings & about sheet", () => {
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("settings-modal")).toHaveCount(0);
     await expect(trigger).toBeFocused();
+    await expect.poll(() => page.url()).toMatch(/#preflight$/);
 
     // Browser Back closes it too — and never leaves the app.
     await openSettings(page);
+    await expect(page).toHaveURL(/#preflight~preflightSettings$/);
     await page.goBack();
     await expect(page.getByTestId("settings-modal")).toHaveCount(0);
+    await expect(page).toHaveURL(/#preflight$/);
     await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
     await expect(page.getByTestId("open-settings")).toBeVisible();
 

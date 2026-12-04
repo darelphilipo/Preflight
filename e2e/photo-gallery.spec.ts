@@ -96,6 +96,14 @@ test.describe("photo gallery spread", () => {
     const viewer = page.getByTestId("gallery-viewer");
     await expect(viewer).toBeVisible();
     await expect(viewer).toHaveAttribute("aria-modal", "true");
+    // Issue fix — the black lightbox owns the whole viewport: the root's
+    // reserved scrollbar gutter is released, so no light strip paints beside it.
+    expect(
+      await page.evaluate(() => ({
+        gutter: document.documentElement.style.scrollbarGutter,
+        overflow: document.documentElement.style.overflow,
+      }))
+    ).toEqual({ gutter: "auto", overflow: "hidden" });
     await expect(page.getByTestId("gallery-position")).toHaveText("1 of 2");
     await expect(page.getByTestId("gallery-viewer-title")).toHaveText(
       "Sunset over the Baltic Sea"

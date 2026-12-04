@@ -8,7 +8,7 @@
       name="description"
       content="A mobile-first, browser-only offline magazine. Pack full articles and images before takeoff, then read with the radios off."
     />
-    <meta name="theme-color" content="#f6f3ec" />
+    <meta name="theme-color" content="#f7f8fa" />
     <meta name="color-scheme" content="light dark" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Preflight" />
@@ -17,15 +17,36 @@
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
     <link rel="apple-touch-icon" href="%BASE_URL%apple-touch-icon.png" />
     <script>
-      // Apply the saved reading theme before first paint to avoid a flash.
-      try {
-        var savedTheme = localStorage.getItem("preflight:theme");
-        if (savedTheme === "light" || savedTheme === "sepia" || savedTheme === "oled") {
-          document.documentElement.dataset.theme = savedTheme;
+      // Apply the reading theme before first paint to avoid a flash. A stored
+      // choice always wins; a first visit follows the device's dark/light
+      // preference (Cabin Night / Daylight Paper) and repaints the browser
+      // chrome colour in the same tick.
+      (function () {
+        var theme = null;
+        try {
+          var saved = localStorage.getItem("preflight:theme");
+          if (saved === "light" || saved === "sepia" || saved === "oled") theme = saved;
+        } catch {
+          /* private mode or blocked storage — fall through to the OS preference */
         }
-      } catch {
-        /* private mode or blocked storage — keep the default light theme */
-      }
+        if (!theme) {
+          var dark = false;
+          try {
+            dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+          } catch {
+            dark = false;
+          }
+          theme = dark ? "oled" : "light";
+        }
+        document.documentElement.dataset.theme = theme;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) {
+          meta.setAttribute(
+            "content",
+            theme === "oled" ? "#000000" : theme === "sepia" ? "#f1e7d3" : "#f7f8fa"
+          );
+        }
+      })();
     </script>
   </head>
   <body>

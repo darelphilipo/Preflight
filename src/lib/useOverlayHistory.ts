@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { overlayHashFor, overlayKeysFromHash } from "./historyRouting";
 
 /**
  * Issue fix — a full-screen overlay owns exactly one browser history entry.
@@ -16,11 +17,14 @@ import { useEffect, useLayoutEffect, useRef } from "react";
  *    the entry it pushed, so the traveller never has to press Back twice;
  *  - navigating *forward* into the entry reopens the overlay.
  *
- * The pushed entry deliberately keeps the current URL (only `history.state`
- * gains the overlay's key). The tab hash is what makes the app addressable, and
- * an overlay-specific hash (`#edition/gallery`) would survive a reload while
- * the overlay itself cannot — leaving the address bar claiming something that
- * is not on screen.
+ * Issue fix — the pushed entry now carries a real URL: the current route plus a
+ * `~stateKey` suffix (`#edition/photos~preflightGallery`). A URL-less
+ * `pushState` entry can be coalesced or dropped by real Chrome/Android Back, so
+ * all seven overlays (Wind Down, the two lightboxes, Settings, the highlight
+ * sheet, `Aa` and the picture viewer) now prove ownership in the address bar.
+ * `historyRouting` strips the `~` chain before matching a tab or sub-view, and
+ * stacked overlays append to the chain so a lower overlay stays open when a
+ * higher one closes.
  */
 
 export type OverlayHistoryOptions = {
@@ -52,25 +56,22 @@ function newOverlayToken(): string {
 }
 
 /**
- * Push one entry for an overlay, keeping the current URL and every key already
- * in `history.state` (`preflightTab` in particular, so Back out of the overlay
- * still knows which tab it is on).
- *
- * Issue #27 — the marker is a fresh token, never a bare `true`. A reload (or an
- * interrupted close) can leave an old marker on the entry underneath; a token
- * that only this open produced lets `popstate` tell "my entry" apart from a
- * stale one instead of mistaking it for a forward navigation and refusing to
- * close. The stale key is also stripped before pushing, so the new entry is
- * clean even on browsers that restore a previous session's state.
+ * Push one entry for an overlay: the route it opened over plus its own `~key`
+ * suffix. Every key already in `history.state` is kept (`preflightTab` in
+ * particular, so Back out of the overlay still knows which tab it is on), and
+ * the marker is a fresh token, never a bare `true`, so a stale entry from a
+ * reload can never be mistaken for this open.
  */
 export function pushOverlayEntry(stateKey: string): string {
   const token = newOverlayToken();
   const state = stateObject(window.history.state);
   delete state[stateKey];
 
-  // No URL argument: the tab hash underneath is the route, and pushState's
-  // third parameter would otherwise have to repeat it.
-  window.history.pushState({ ...state, [stateKey]: token }, "");
+  window.history.pushState(
+    { ...state, [stateKey]: token },
+    "",
+    overlayHashFor(stateKey, window.location.hash)
+  );
   return token;
 }
 
@@ -93,8 +94,6 @@ export function useOverlayHistory({
 
   /** Whether this hook currently owns the overlay's history entry. */
   const ownsEntry = useRef(false);
-  /** The token this open pushed; an older entry's marker never matches it. */
-  const entryToken = useRef<string | null>(null);
 
   /**
    * Issue fix — push before paint, not after it.
@@ -108,7 +107,7 @@ export function useOverlayHistory({
   useLayoutEffect(() => {
     if (open) {
       if (ownsEntry.current) return;
-      entryToken.current = pushOverlayEntry(stateKey);
+      pushOverlayEntry(stateKey);
       ownsEntry.current = true;
       return;
     }
@@ -118,17 +117,22 @@ export function useOverlayHistory({
     // Closed from inside the app: drop the entry we pushed. After a genuine Back
     // press the current entry is already the one underneath, so this is a no-op.
     ownsEntry.current = false;
-    entryToken.current = null;
-    if (isOverlayEntry(window.history.state, stateKey)) window.history.back();
+    if (overlayKeysFromHash(window.location.hash).includes(stateKey)) {
+      window.history.back();
+    }
   }, [open, stateKey]);
 
   useEffect(() => {
-    const handlePopState = (event: PopStateEvent) => {
-      const state = event.state as Record<string, unknown> | null;
-      const token = state?.[stateKey];
-      const isOurs = Boolean(entryToken.current) && token === entryToken.current;
+    /**
+     * Both events are listened to: Chromium fires `popstate` first for a
+     * same-document Back, but some Android WebViews only deliver `hashchange`
+     * when the fragment changes. Reading ownership from the URL (not the event
+     * state) makes the two idempotent and lets real Back close every overlay.
+     */
+    const syncFromRoute = () => {
+      const inUrl = overlayKeysFromHash(window.location.hash).includes(stateKey);
 
-      if (isOurs) {
+      if (inUrl) {
         // Forward into the entry this open pushed (or Back out of something
         // stacked above it): keep the overlay on screen.
         if (ownsEntry.current) return;
@@ -137,17 +141,17 @@ export function useOverlayHistory({
         return;
       }
 
-      // Issue #27 — anything else means the browser already left this overlay's
-      // entry. Close it even when the marker is stale (an old `true` from a
-      // previous session) or absent (`event.state === null`), which is exactly
-      // the case that used to reopen or refuse to dismiss the overlay.
-      entryToken.current = null;
+      // Anything else means the browser already left this overlay's entry.
       if (!ownsEntry.current) return;
       ownsEntry.current = false;
       closeRef.current();
     };
 
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
+    window.addEventListener("popstate", syncFromRoute);
+    window.addEventListener("hashchange", syncFromRoute);
+    return () => {
+      window.removeEventListener("popstate", syncFromRoute);
+      window.removeEventListener("hashchange", syncFromRoute);
+    };
   }, [stateKey]);
 }

@@ -933,6 +933,11 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                 <div data-testid="flight-path" className="flight-path min-w-0 flex-1">
                   <span className="flight-path-line" />
                   <span
+                    data-testid="flight-path-trail"
+                    className="flight-path-trail"
+                    style={{ width: `${progressPercent(progress)}%` }}
+                  />
+                  <span
                     data-testid="flight-path-plane"
                     className="flight-path-plane"
                     style={{ left: `${progressPercent(progress)}%` }}

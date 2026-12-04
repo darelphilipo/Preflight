@@ -58,6 +58,7 @@ import { requestSavedHighlights } from "../lib/savedNavigation";
 import { useTrailingScrollHint } from "../lib/scrollAffordance";
 import { useOverlayHistory } from "../lib/useOverlayHistory";
 import { useReaderHistory } from "../lib/useReaderHistory";
+import { baseHash } from "../lib/historyRouting";
 import {
   PHOTOS_HASH,
   usePhotosHistory,
@@ -996,7 +997,7 @@ export default function EditionHome({
   // once the URL is no longer `#edition/photos`, `All stories` is the page.
   useEffect(() => {
     const syncPhotosPill = () => {
-      if (window.location.hash !== PHOTOS_HASH) setPhotosOpen(false);
+      if (baseHash(window.location.hash) !== PHOTOS_HASH) setPhotosOpen(false);
     };
 
     window.addEventListener("popstate", syncPhotosPill);

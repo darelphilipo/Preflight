@@ -58,6 +58,9 @@ type TrackSnapshot = {
   trackLeft: number;
   trackWidth: number;
   transitionDuration: string;
+  trailWidth: number;
+  trailTransitionDuration: string;
+  trailColor: string;
 };
 
 async function readTrack(page: Page): Promise<TrackSnapshot> {
@@ -67,11 +70,15 @@ async function readTrack(page: Page): Promise<TrackSnapshot> {
     const plane = document.querySelector(
       '[data-testid="flight-path-plane"]'
     ) as HTMLElement | null;
+    const trail = document.querySelector(
+      '[data-testid="flight-path-trail"]'
+    ) as HTMLElement | null;
 
-    if (!bar || !track || !plane) throw new Error("the flight path is not mounted");
+    if (!bar || !track || !plane || !trail) throw new Error("the flight path is not mounted");
 
     const trackBox = track.getBoundingClientRect();
     const planeBox = plane.getBoundingClientRect();
+    const trailStyle = getComputedStyle(trail);
 
     return {
       progress: Number(bar.dataset.progress),
@@ -80,6 +87,9 @@ async function readTrack(page: Page): Promise<TrackSnapshot> {
       trackLeft: trackBox.left,
       trackWidth: trackBox.width,
       transitionDuration: getComputedStyle(plane).transitionDuration,
+      trailWidth: trail.getBoundingClientRect().width,
+      trailTransitionDuration: trailStyle.transitionDuration,
+      trailColor: trailStyle.borderTopColor,
     };
   });
 }
@@ -118,6 +128,15 @@ async function expectPlaneOnProgress(page: Page): Promise<TrackSnapshot> {
     Math.abs(snapshot.planeCenter - expectedCenter),
     `the plane should park at ${snapshot.progress}% of the route`
   ).toBeLessThanOrEqual(2);
+
+  // Issue fix — the coloured trail covers exactly the distance already flown,
+  // and eases with the same duration as the plane.
+  const expectedTrail = (snapshot.trackWidth * snapshot.progress) / 100;
+  expect(
+    Math.abs(snapshot.trailWidth - expectedTrail),
+    `the trail should cover ${snapshot.progress}% of the route`
+  ).toBeLessThanOrEqual(2);
+  expect(snapshot.trailTransitionDuration).toBe(snapshot.transitionDuration);
 
   return snapshot;
 }
@@ -253,8 +272,12 @@ test.describe("flight-path packing track", () => {
           plane: getComputedStyle(
             document.querySelector('[data-testid="flight-path-plane"]') as HTMLElement
           ).color,
+          trail: getComputedStyle(
+            document.querySelector('[data-testid="flight-path-trail"]') as HTMLElement
+          ).borderTopColor,
           muted: probe("var(--pf-muted)"),
           ink: probe("var(--pf-ink)"),
+          accent: probe("var(--pf-accent)"),
         };
       });
 
@@ -263,6 +286,7 @@ test.describe("flight-path packing track", () => {
       expect(colours.online, `${theme}: ONLINE label colour`).toBe(colours.muted);
       expect(colours.offline, `${theme}: OFFLINE label colour`).toBe(colours.muted);
       expect(colours.plane, `${theme}: plane colour`).toBe(colours.ink);
+      expect(colours.trail, `${theme}: flown trail colour`).toBe(colours.accent);
 
       await expectPlaneOnProgress(page);
       await expectNoHorizontalOverflow(page);
@@ -284,6 +308,7 @@ test.describe("flight-path packing track", () => {
     // Transition is neutralised (the stylesheet's 0.01ms guard resolves to
     // 0.00001s), so progress changes snap instead of gliding.
     expect(parseFloat(snapshot.transitionDuration)).toBeLessThanOrEqual(0.001);
+    expect(parseFloat(snapshot.trailTransitionDuration)).toBeLessThanOrEqual(0.001);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
