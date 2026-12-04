@@ -100,11 +100,15 @@ test.describe("reading pace in the cabin reader", () => {
     await expect(page.getByTestId("reader-finished")).toBeVisible();
 
     const completed = await waitForAnalyticsEvent(page, "article_completed");
-    expect(completed.props).toMatchObject({ topicId: "tech", readMinutes: 14 });
+    expect(completed.props).toMatchObject({
+      topicId: "tech",
+      sourceId: "ars-technica",
+      readMinutes: 14,
+    });
     expect(completed.props.activeSeconds as number).toBeGreaterThan(0);
     expect(completed.props.wpmBucket).toBe("brisk");
 
-    // The receipt is counts and a bucket: no words, no title, no identifier.
+    // The receipt is counts, a bucket and a feed slug: no words, no title, no URL.
     const serialised = JSON.stringify(completed.props);
     expect(serialised).not.toContain("tech story 1");
     expect(serialised).not.toContain(String(STORY_WORDS));
@@ -197,7 +201,11 @@ test.describe("reading pace in the cabin reader", () => {
     await expect(page.getByTestId("article-reader")).toHaveCount(0);
 
     const abandoned = await waitForAnalyticsEvent(page, "article_abandoned");
-    expect(abandoned.props).toMatchObject({ topicId: "tech", scrollPercent: 0 });
+    expect(abandoned.props).toMatchObject({
+      topicId: "tech",
+      sourceId: "ars-technica",
+      scrollPercent: 0,
+    });
 
     // 75 simulated seconds, but only the visible 15 are credited — the hidden
     // hour never becomes reading time.

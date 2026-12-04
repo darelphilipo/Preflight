@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue #43** — `article_completed`, `article_abandoned` and `story_marked_read` now carry the anonymous `sourceId` feed slug, so completion/abandonment can be read per feed.
+
 - [x] **Issue #41** — Plain-English copy pass: one-word theme labels, **Text only**, **Ready offline**, **Your edition**/**Saved**, **Highlights**/**Links for later** and action-worded storage/offline settings, with unchanged test ids.
 
 - [x] **T19b-d-b — Swipe between pictures in the reader viewer:** a sideways swipe, the arrow keys or 44px chevrons step through a story's pictures in place (no wrap, no close), counted as `article_image_navigated { direction }`.
