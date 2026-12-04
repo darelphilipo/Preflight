@@ -128,6 +128,11 @@ export default function ReaderImageViewer({
       data-total={total}
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
+      // Desktop Chromium starts a native image drag on the picture, and that
+      // drag cancels the pointer stream (`pointercancel`) before `pointerup`,
+      // so a right-to-left drag would silently do nothing on a laptop. Killing
+      // the drag keeps every swipe a swipe; taps and clicks still fire.
+      onDragStart={(event) => event.preventDefault()}
       onPointerCancel={() => {
         swipeStart.current = null;
       }}

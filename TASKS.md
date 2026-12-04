@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue #59** — Pure-Node specs run once in a `unit` project, CI uses 4 workers, and desktop picture swipes no longer die to a native image drag.
+
 - [x] **Issue #57** — `sync:feeds` now fetches 5 feeds at once (gallery first at 2 lanes, images sequential per feed) with a race-safe image budget and deterministic topic order.
 
 - [x] **Issue #55** — Stronger cover scrim, SMBC/comic cleanup with always-on thumbnails, a ~3,000-word Curiosity cap, 1.6 Calm leading and single-ellipsis excerpts.
