@@ -513,16 +513,12 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     });
   }, [estimate, flightMinutes, imageMode]);
 
+  // Issue #47 — the ticket strip is one line, so the right side says only how
+  // many stories the flight carries. The chapter count is already printed by
+  // the chips underneath, and the old "N topics · M stories available" wrapped
+  // onto a second line on a phone.
   const catalogSummary = catalog
-    ? `${catalog.topics.length} ${plural(
-        catalog.topics.length,
-        "topic",
-        "topics"
-      )} · ${catalog.totalArticles} ${plural(
-        catalog.totalArticles,
-        "story",
-        "stories"
-      )} available`
+    ? `${catalog.totalArticles} ${plural(catalog.totalArticles, "story", "stories")}`
     : catalogFailed
       ? "Catalog unavailable — reconnect to pack."
       : "Reading the catalog…";
@@ -604,20 +600,20 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   }, [dockArmed]);
 
   return (
-    <section aria-labelledby="preflight-heading" className="space-y-3">
+    <section aria-labelledby="preflight-heading" className="space-y-2.5">
       <div>
         <h1
           id="preflight-heading"
-          className="font-serif text-[1.65rem] leading-[1.08] font-semibold tracking-tight text-balance"
+          className="font-serif text-[1.55rem] leading-[1.08] font-semibold tracking-tight text-balance"
         >
           Offline reading for your flight.
         </h1>
-        <p className="mt-1 text-[0.9rem] leading-snug text-muted">
+        <p className="mt-0.5 text-[0.9rem] leading-snug text-muted">
           Pick topics, tap Pack once, and read full articles &amp; photos in airplane mode.
         </p>
       </div>
 
-      <div className="overflow-hidden rounded-card border border-line bg-surface p-3.5">
+      <div className="overflow-hidden rounded-card border border-line bg-surface p-3">
         {/*
           T20 — the boarding-pass header. A slim ticket strip: the document
           type on the left, the honest flight size on the right. The old serif
@@ -626,18 +622,19 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         */}
         <div
           data-testid="boarding-pass-header"
-          className="flex items-baseline justify-between gap-3"
+          className="flex items-baseline justify-between gap-3 whitespace-nowrap"
         >
-          <h2 className="eyebrow">Boarding pass</h2>
+          <h2 className="eyebrow shrink-0">Boarding pass</h2>
           <p
             data-testid="catalog-summary"
-            className="text-right text-[0.78rem] leading-relaxed text-muted"
+            title={catalogSummary}
+            className="min-w-0 truncate text-right text-[0.78rem] leading-relaxed text-muted"
           >
             {catalogSummary}
           </p>
         </div>
 
-        <fieldset className="mt-2.5 min-w-0 border-0 p-0">
+        <fieldset className="mt-2 min-w-0 border-0 p-0">
           <legend className="eyebrow">Topics</legend>
           <div className="mt-1.5 flex flex-wrap gap-1.5" data-testid="topic-pills">
             {visibleTopics.map((topic) => {
@@ -702,7 +699,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           </p>
         </fieldset>
 
-        <fieldset className="mt-2.5 min-w-0 border-0 p-0">
+        <fieldset className="mt-2 min-w-0 border-0 p-0">
           <legend className="eyebrow">Flight length</legend>
           <div className="mt-1.5 grid grid-cols-3 gap-2">
             {FLIGHT_LENGTHS.map((option) => {
@@ -733,7 +730,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
             flight, the bottom stub is the one action. It is full-bleed inside
             the card's padding so the two canvas-coloured notches read at the
             card's real edges. */}
-        <div aria-hidden data-testid="boarding-tear" className="boarding-tear mt-2.5" />
+        <div aria-hidden data-testid="boarding-tear" className="boarding-tear mt-2" />
 
         {/*
           T20 — the action stub is one measured block: the in-card CTA, the
@@ -802,7 +799,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
               {!isPacking && estimate && estimate.stories > 0 && (
                 <p
                   data-testid="pack-estimate"
-                  className="mt-2.5 flex flex-wrap items-center gap-x-1.5 text-[0.8rem] leading-relaxed text-muted"
+                  className="mt-2 flex flex-wrap items-center gap-x-1.5 text-[0.8rem] leading-relaxed text-muted"
                 >
                   <HardDrive className="size-3.5 shrink-0" aria-hidden />
                   <span>
@@ -818,7 +815,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                 type="button"
                 onClick={() => void handlePack()}
                 disabled={isPacking || selectedTopics.length === 0 || !isOnline}
-                className="mt-2.5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isPacking ? (
                   <Loader2 className="size-4 animate-spin" aria-hidden />

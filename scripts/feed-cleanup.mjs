@@ -110,6 +110,21 @@ const IMAGE_CAPTION_PREFIX = /^\s*image\s+caption\s*[,:;–—-]\s*/i;
  * navigation chrome, never the article, and its empty items leave dead bullets. */
 const MORE_ON_THIS_STORY = /^more on this story\b/i;
 
+/* NPR's Up First newsletter opens every story with the same lead-in:
+ * "Good morning. You're reading the Up First newsletter. Subscribe here to get
+ * it delivered to your inbox, and listen to the Up First podcast for all the
+ * news you need to start your day." It is publisher chrome, not the story, and
+ * it was reaching the reader as the first paragraph. */
+const NPR_UP_FIRST_LEAD =
+  /^(?:good\s+(?:morning|afternoon|evening)\s*[.,!—–-]*\s*)?(?:you['’]re\s+)?reading\s+the\s+up\s+first\s+newsletter\b/i;
+const NPR_UP_FIRST_ASK =
+  /(?:\bsubscribe\b|\bsign\s+up\b)[^.]{0,160}\blisten\s+to\s+the\s+up\s+first\s+podcast\b/i;
+
+/** Is this block text NPR's newsletter preamble rather than the story? */
+function isNprUpFirstChrome(text) {
+  return NPR_UP_FIRST_LEAD.test(text) || NPR_UP_FIRST_ASK.test(text);
+}
+
 /* A drop cap is sometimes emitted as two tokens ("A s a student"), because the
  * publisher split the first letter into its own element. Re-join only the
  * unambiguous shape: one capital, then a single lower-case letter. "I am" is
@@ -438,6 +453,19 @@ export function cleanArticleHtml(html, baseUrl, dek = "", title = "") {
     if (!item.querySelector("img, picture") && stripTags(item.innerHTML).length === 0) {
       item.remove();
     }
+  }
+
+  // 2g. Issue #47 — NPR's Up First newsletter preamble. Only a block whose whole
+  // text is the chrome is removed, so a paragraph that merely mentions the show
+  // mid-story is left alone; the empty-shell sweep below tidies what remains.
+  for (const node of Array.from(doc.querySelectorAll("p, li, div, section"))) {
+    if (
+      node.querySelector("p, div, section, article, ul, ol, h1, h2, h3, h4, h5, h6, img, figure")
+    ) {
+      continue;
+    }
+    const text = (node.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (text && text.length <= 600 && isNprUpFirstChrome(text)) node.remove();
   }
 
   // 3. A leading paragraph that repeats the subtitle or the next paragraph.

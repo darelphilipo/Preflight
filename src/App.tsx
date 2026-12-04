@@ -217,7 +217,9 @@ export default function App() {
         Skip to content
       </a>
 
-      <header className="sticky top-0 z-30 border-b border-line bg-canvas/85 backdrop-blur-xl">
+      {/* Issue #47 — the masthead is opaque. A translucent `bg-canvas/85` let
+          headlines scroll visibly through the header on a phone. */}
+      <header data-testid="app-header" className="sticky top-0 z-30 border-b border-line bg-canvas">
         <div className="mx-auto flex w-full max-w-2xl items-center gap-3 px-5 pt-[calc(env(safe-area-inset-top,0px)+0.85rem)] pb-3 max-[380px]:gap-2 md:px-8">
           <div className="flex min-w-0 items-center gap-2.5 max-[380px]:gap-2">
             <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-ink text-canvas">
@@ -285,7 +287,7 @@ export default function App() {
 
       <nav
         aria-label="Primary"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-canvas/90 backdrop-blur-xl"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-canvas"
       >
         <div className="mx-auto flex w-full max-w-2xl items-stretch gap-1 px-3 pt-1.5 pb-[calc(env(safe-area-inset-bottom,0px)+0.4rem)] max-[380px]:px-2">
           {TABS.map(({ id, label, icon: Icon }) => {
