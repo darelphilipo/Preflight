@@ -54,6 +54,12 @@
           "name": "Low-Tech Magazine",
           "url": "https://solar.lowtechmagazine.com/feeds/all-en.atom.xml",
           "maxItems": 6
+        },
+        {
+          "id": "propublica",
+          "name": "ProPublica",
+          "url": "https://www.propublica.org/feeds/propublica/main",
+          "maxItems": 6
         }
       ]
     },
@@ -97,6 +103,12 @@
           "id": "al-jazeera",
           "name": "Al Jazeera",
           "url": "https://www.aljazeera.com/xml/rss/all.xml",
+          "maxItems": 8
+        },
+        {
+          "id": "the-conversation",
+          "name": "The Conversation",
+          "url": "https://theconversation.com/global/articles.atom",
           "maxItems": 8
         }
       ]
@@ -235,6 +247,12 @@
           "id": "uses-this",
           "name": "Uses This",
           "url": "https://usesthis.com/feed.atom",
+          "maxItems": 6
+        },
+        {
+          "id": "the-marginalian",
+          "name": "The Marginalian",
+          "url": "https://www.themarginalian.org/feed",
           "maxItems": 6
         }
       ]
