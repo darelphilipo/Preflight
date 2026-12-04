@@ -354,6 +354,42 @@ export async function mockMixedThumbnailCatalog(page: Page): Promise<void> {
   );
 }
 
+/* -------------------------------------------------------------------------- */
+/*  Issue — the Cover Story must prefer a verified photo over being newest.    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The shared four-story catalog, except the **newest** story (`tech-1`)
+ * advertises no image at all.
+ *
+ * `packEdition()` only records a `heroImage` it verified into Cache Storage, so
+ * this edition reproduces the exact shape the cover used to get wrong: the
+ * newest headline is text-only while `science-1` (three hours older) really has
+ * a photo. The front page must lead with the photo.
+ */
+export const COVER_PHOTO_CATALOG_TOPICS: Record<string, TestTopicPayload> = {
+  ...CATALOG_TOPICS,
+  tech: {
+    ...CATALOG_TOPICS.tech,
+    articles: CATALOG_TOPICS.tech.articles.map((article) =>
+      article.id === "tech-1" ? { ...article, imageUrls: [] } : article
+    ),
+  },
+};
+
+/** Serve the photo-less-newest catalog (index + topics + tiny images). */
+export async function mockCoverPhotoCatalog(page: Page): Promise<void> {
+  await page.route("**/data/index.json", (route) => route.fulfill({ json: CATALOG_INDEX }));
+  await page.route("**/data/topics/*.json", (route) => {
+    const id = route.request().url().endsWith("/science.json") ? "science" : "tech";
+    return route.fulfill({ json: COVER_PHOTO_CATALOG_TOPICS[id] });
+  });
+  await page.route("**/data/images/**", (route) =>
+    route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES })
+  );
+}
+
+
 
 /* -------------------------------------------------------------------------- */
 /*  T8b-a — a mixed-length catalog, so the story-length filter is provable.   */

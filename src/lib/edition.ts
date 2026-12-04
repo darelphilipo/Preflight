@@ -47,7 +47,12 @@ export interface EditionView {
   /** Every story in the edition, newest first. */
   stories: EditionStory[];
   chapters: EditionChapter[];
-  /** The newest story — the magazine's front page. */
+  /**
+   * The magazine's front page: the newest story carrying a packer-verified
+   * `heroImage`, so the cover is a real photo instead of a flat block while a
+   * picture sits one card down. Falls back to the newest story with a body
+   * (Text-only / Image-lite flights) and then to the newest story at all.
+   */
   cover: EditionStory | null;
   totalReadMinutes: number;
   remainingMinutes: number;
@@ -89,6 +94,25 @@ function publishedAtOf(story: EditionStory): number {
 /** Newest first; ties keep a stable order so the cover never jumps around. */
 function newestFirst(a: EditionStory, b: EditionStory): number {
   return publishedAtOf(b) - publishedAtOf(a) || a.article.id.localeCompare(b.article.id);
+}
+
+/**
+ * Pick the front-page story.
+ *
+ * The cover is the edition's one full-bleed photograph, so a photo the packer
+ * verified (`heroImage`, never a raw `imageUrls` claim) outranks being newest:
+ * otherwise a text-only headline would sit on a flat block while a real picture
+ * waited one card down. A Text-only or Image-lite flight has no verified photo
+ * at all, so it falls back to the newest story that has a body, and finally to
+ * the newest story at all (a v1 database whose rows predate stored bodies).
+ */
+export function coverStoryOf(stories: EditionStory[]): EditionStory | null {
+  return (
+    stories.find((story) => Boolean(story.content?.heroImage)) ??
+    stories.find((story) => story.content) ??
+    stories[0] ??
+    null
+  );
 }
 
 /** `2h 40m`, `45m`, `3h` — a magazine's time-left stamp, never `2.67 hours`. */
@@ -149,7 +173,7 @@ export async function getEditionView(): Promise<EditionView | null> {
       edition,
       stories,
       chapters: [...chapters.values()].sort((a, b) => b.count - a.count),
-      cover: stories.find((story) => story.content) ?? stories[0] ?? null,
+      cover: coverStoryOf(stories),
       totalReadMinutes,
       remainingMinutes,
       readCount: stories.filter((story) => story.article.isRead).length,
@@ -232,7 +256,7 @@ export function patchEditionStory(
   return {
     ...view,
     stories,
-    cover: stories.find((story) => story.content) ?? stories[0] ?? null,
+    cover: coverStoryOf(stories),
     readCount: stories.filter((story) => story.article.isRead).length,
     remainingMinutes: stories
       .filter((story) => !story.article.isRead)
@@ -273,7 +297,7 @@ export function repriceEditionView(view: EditionView, personalWpm: number): Edit
     ...view,
     stories,
     chapters: [...chapters.values()].sort((a, b) => b.count - a.count),
-    cover: stories.find((story) => story.content) ?? stories[0] ?? null,
+    cover: coverStoryOf(stories),
     personalWpm: pace,
     totalReadMinutes: stories.reduce((sum, story) => sum + readMinutesOf(story), 0),
     remainingMinutes: stories
