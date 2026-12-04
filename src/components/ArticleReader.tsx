@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type {
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
   ReactNode,
 } from "react";
+import DOMPurify from "dompurify";
 import {
   ArrowLeft,
   ArrowRight,
@@ -181,6 +182,20 @@ export default function ArticleReader({
 }: ArticleReaderProps) {
   const content = story.content;
   const { theme, setTheme } = useTheme();
+
+  /**
+   * Issue #45 — defence in depth for the one place the app renders stored HTML.
+   *
+   * `scripts/build-feeds.mjs` already sanitizes every body with DOMPurify before
+   * it is packed, but IndexedDB is a mutable surface on the device itself: a
+   * hand-edited row, a restored backup or a future packing bug must never become
+   * executable markup. Memoized on the body so scrolling never re-sanitizes a
+   * 40 KB story, and `RETURN_DOM`-free (a plain string) so React still owns it.
+   */
+  const safeHtml = useMemo(
+    () => (content ? DOMPurify.sanitize(content.html) : ""),
+    [content]
+  );
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -1093,8 +1108,8 @@ export default function ArticleReader({
 
           <hr className="mt-5 border-line" />
 
-          {/* `html` is sanitized with DOMPurify inside scripts/build-feeds.mjs, so
-              the offline edition only ever contains allow-listed markup. */}
+          {/* Sanitized at build time AND again here (Issue #45): the reader
+              never trusts stored markup, even from its own IndexedDB. */}
           <div
             ref={bodyRef}
             data-testid="reader-body"
@@ -1107,7 +1122,7 @@ export default function ArticleReader({
               fontFamily: fontFamily === "serif" ? "var(--font-serif)" : "var(--font-sans)",
               lineHeight: LINE_SPACING_HEIGHT[lineSpacing],
             }}
-            dangerouslySetInnerHTML={{ __html: content.html }}
+            dangerouslySetInnerHTML={{ __html: safeHtml }}
           />
 
           <footer className="mt-10 border-t border-line pt-6">

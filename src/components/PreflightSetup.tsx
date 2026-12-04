@@ -66,7 +66,7 @@ const FEATURES = [
   {
     icon: Clock3,
     title: "Flight-length editions",
-    copy: "One, three or six-plus hours of reading, sized at roughly 11,000 words per hour.",
+    copy: "One, three or six-plus hours of reading, sized at roughly 13,200 words per hour.",
   },
   {
     icon: ImageOff,
@@ -307,14 +307,21 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         // catalog — the card must fit one phone screen, and `+ N more` is right
         // there if the traveller wants the rest. A saved list is honoured
         // verbatim, so returning choices are never dropped.
+        //
+        // Issue #45: a chapter that no longer exists in this build is pruned
+        // from the saved choice (and from Dexie), so a removed topic can never
+        // look selected or trigger a ghost "Pick at least one topic" error.
         const saved = prefs.selectedTopics.filter((id) => available.includes(id));
+        const next = saved.length > 0 ? saved : available.slice(0, COMPACT_TOPIC_COUNT);
 
         setCatalog(index);
-        setSelectedTopics(
-          saved.length > 0 ? saved : available.slice(0, COMPACT_TOPIC_COUNT)
-        );
+        setSelectedTopics(next);
         setFlightMinutes(prefs.flightMinutes);
         setImageMode(prefs.imageMode);
+
+        if (saved.length !== prefs.selectedTopics.length) {
+          void setPreference("selectedTopics", next).catch(() => {});
+        }
       })
       .catch(() => {
         if (!cancelled) setCatalogFailed(true);

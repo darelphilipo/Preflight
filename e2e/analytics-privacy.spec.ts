@@ -122,9 +122,12 @@ test.describe("zero-PII analytics receipts", () => {
     const packed = await waitForAnalyticsEvent(page, "pack_completed");
     expect(packed.props).toMatchObject({
       topicCount: 2,
-      failedImagesCount: 0,
       imageMode: "full",
     });
+    // Issue #45: the receipt stays within the collector's 12-prop limit, so it
+    // is actually accepted; a partial pack still shows up as verified < total.
+    expect(packed.props.verifiedImageCount).toBe(packed.props.totalImages);
+    expect(Object.keys(packed.props)).toHaveLength(12);
     expect(typeof packed.props.packDurationMs).toBe("number");
     expect(packed.props.packDurationMs as number).toBeGreaterThanOrEqual(0);
 

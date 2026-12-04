@@ -1,15 +1,28 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  planPack,
+  type CatalogArticle,
+  type TopicPayload,
+} from "../src/lib/flightPacker";
+import {
   DB_NAME,
   expectNoErrors,
   expectNoHorizontalOverflow,
   gotoApp,
+  primaryNav,
   readCachePaths,
   readTable,
+  seedTable,
   waitForAnalyticsEvent,
   watchForErrors,
   type AnalyticsEventRow,
 } from "./support/harness";
+import {
+  mockCatalog,
+  packAndOpenMagazine,
+  toggleSimulatedOffline,
+  waitForBoardingCard,
+} from "./support/catalogFixture";
 
 /**
  * T2c — Per-topic flight packer & offline verifier.
@@ -100,7 +113,8 @@ function makeArticle(index: number, overrides: Partial<TestArticle> = {}): TestA
     html: `<p>${"word ".repeat(120)}</p>`,
     heroImage: `./data/images/story-${index}.webp`,
     imageUrls: [`./data/images/story-${index}.webp`],
-    // 3,000 words each means a 1-hour pack (11k words) fits exactly three.
+    // 3,000 words each: a 1-hour pack (13,200 words, 23,100 buffered) holds all
+    // three, so this fixture is about selection and images, not the budget edge.
     wordCount: 3000,
     readMinutes: 14,
     estimatedBytes: 12_000,
@@ -315,5 +329,220 @@ test.describe("flight packer", () => {
     // The 500 is the fixture: Chromium logs every failed resource load, so this
     // one expected network error is explicitly allowed.
     expectNoErrors(errors, { allowConsole: [/status of 500/] });
+  });
+
+  /**
+   * Issue #45 — a long story at the head of a chapter must not end the draw.
+   *
+   * Before this, `planPack()` shifted each queue's head once per round: if every
+   * head was too big for the remaining budget the loop exited, leaving smaller
+   * stories behind those heads unpacked. This is a pure engine case (no browser,
+   * no network) so it proves the rule itself, not the UI around it.
+   */
+  test("scans past an oversized story instead of under-filling the edition", () => {
+    const story = (index: number, topicId: string, wordCount: number): CatalogArticle => ({
+      id: `${topicId}-${index}`,
+      topicId,
+      sourceId: topicId,
+      sourceName: topicId,
+      title: `${topicId} story ${index}`,
+      publishedAt: new Date(
+        Date.parse(GENERATED_AT) - index * 3_600_000
+      ).toISOString(),
+      url: `https://example.com/${topicId}/${index}`,
+      excerpt: "A calm offline story.",
+      html: "<p>word</p>",
+      wordCount,
+      readMinutes: Math.max(1, Math.round(wordCount / 220)),
+      estimatedBytes: 12_000,
+    });
+
+    const queue = (topicId: string): CatalogArticle[] => [
+      story(1, topicId, 500),
+      // A 20,000-word read is larger than a 1-hour budget (13,200 words).
+      story(2, topicId, 20_000),
+      ...Array.from({ length: 20 }, (_, offset) => story(offset + 3, topicId, 500)),
+    ];
+
+    const payloads: TopicPayload[] = [
+      { topic: { id: "tech", name: "Tech" }, articles: queue("tech") },
+      { topic: { id: "science", name: "Science" }, articles: queue("science") },
+    ];
+
+    const plan = planPack(payloads, 60, undefined, 1);
+
+    // Both chapters keep feeding the draw: 13,000 words of small stories fit.
+    expect(plan.articles).toHaveLength(26);
+    expect(plan.wordCount).toBe(13_000);
+    expect(plan.articles.some((article) => article.wordCount === 20_000)).toBe(false);
+    expect(plan.articles.filter((article) => article.topicId === "tech")).toHaveLength(13);
+    expect(plan.articles.filter((article) => article.topicId === "science")).toHaveLength(13);
+  });
+
+  /**
+   * Issue #45 — a repack must never cost the traveller a bookmark.
+   *
+   * The shared fixture packs all four stories. `science story 2` is bookmarked
+   * and given a highlight, then the flight is repacked without the `science`
+   * chapter: the story is no longer part of the edition, but its row, body,
+   * highlight and cached photo must all survive — and `tech story 1`, which is
+   * bookmarked *and* still packed, keeps its read state.
+   */
+  test("keeps bookmarked stories, highlights and photos across a repack", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+    await packAndOpenMagazine(page);
+
+    // Bookmark + finish the cover story (it stays in the next edition).
+    await page.getByTestId("open-cover-story").click();
+    await expect(page.getByTestId("article-reader")).toBeVisible();
+    await page.getByTestId("reader-bookmark").click();
+    await expect(page.getByTestId("reader-bookmark")).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("reader-scroll").evaluate((element) => {
+      element.scrollTop = element.scrollHeight - element.clientHeight;
+    });
+    await expect(page.getByTestId("reader-finished")).toBeVisible();
+
+    // Bookmark the last story too: this one the repack will drop.
+    for (let step = 0; step < 3; step += 1) {
+      await page.getByTestId("reader-next").click();
+    }
+    await expect(page.getByTestId("reader-title")).toHaveText("science story 2");
+    await page.getByTestId("reader-bookmark").click();
+    await expect(page.getByTestId("reader-bookmark")).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("reader-back").click();
+    await expect(page.getByTestId("article-reader")).toHaveCount(0);
+
+    // A kept passage on the soon-to-be-dropped story, exactly as the reader writes it.
+    await seedTable(page, "highlights", [
+      {
+        articleId: "science-2",
+        text: "A kept passage about deep ocean mapping.",
+        note: "Kept for the connection.",
+        createdAt: Date.now(),
+      },
+    ]);
+
+    // Repack without the science chapter.
+    await primaryNav(page).getByRole("button", { name: "Pre-Flight" }).click();
+    await page.getByTestId("repack").click();
+    await page.getByTestId("topic-pill-science").click();
+    await expect(page.getByTestId("topic-pill-science")).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
+      timeout: 20_000,
+    });
+
+    // Dexie: the two new tech stories plus the kept science bookmark.
+    const articles =
+      (await readTable<{
+        id: string;
+        editionId: string;
+        isBookmarked: boolean;
+        isRead: boolean;
+        scrollProgress: number;
+      }>(page, "articles")) ?? [];
+    expect(articles.map((row) => row.id).sort()).toEqual(["science-2", "tech-1", "tech-2"]);
+
+    const keptBookmark = articles.find((row) => row.id === "science-2");
+    expect(keptBookmark?.isBookmarked).toBe(true);
+
+    // The story that stayed in the edition keeps its bookmark *and* read state.
+    const merged = articles.find((row) => row.id === "tech-1");
+    expect(merged?.isBookmarked).toBe(true);
+    expect(merged?.isRead).toBe(true);
+    expect(merged?.scrollProgress ?? 0).toBeGreaterThan(0.5);
+
+    const contents =
+      (await readTable<{ id: string; heroImage?: string | null }>(page, "articleContent")) ?? [];
+    expect(contents.map((row) => row.id).sort()).toEqual(["science-2", "tech-1", "tech-2"]);
+    // The dropped story keeps its photo reference (the photo itself is asserted below).
+    expect(contents.find((row) => row.id === "science-2")?.heroImage).toBe(
+      "./data/images/science-2.webp"
+    );
+
+    // Cache Storage: the kept bookmark's photo survives, the dropped story's does not.
+    const cached = await readCachePaths(page);
+    expect(cached.images.some((path) => path.endsWith("/science-2.webp"))).toBe(true);
+    expect(cached.images.some((path) => path.endsWith("/science-1.webp"))).toBe(false);
+    expect(cached.images.some((path) => path.endsWith("/tech-1.webp"))).toBe(true);
+
+    // The receipt counts what was kept (a number, never a title).
+    await expect
+      .poll(async () => {
+        const rows = (await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? [];
+        return rows.filter((row) => row.name === "pack_completed").at(-1)?.props.keptBookmarks;
+      })
+      .toBe(2);
+
+    // The Saved tab still has the story and its passage — no "Removed story".
+    await primaryNav(page).getByRole("button", { name: "Saved" }).click();
+    await expect(page.getByTestId("saved-story-science-2")).toContainText("science story 2");
+    const highlight = page.locator('[data-testid^="saved-highlight-"]');
+    await expect(highlight).toContainText("A kept passage about deep ocean mapping.");
+    await expect(highlight).toContainText("From science story 2 · Quanta");
+    await expect(highlight).not.toContainText("Removed story");
+
+    // And it still opens with the radios off: the body never left the device.
+    await toggleSimulatedOffline(page);
+    await page.getByTestId("open-saved-science-2").click();
+    await expect(page.getByTestId("reader-title")).toHaveText("science story 2");
+    await expect(page.getByTestId("reader-body")).toContainText("word word");
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  /**
+   * Issue #45 — a saved topic that no longer exists must be pruned, not trusted.
+   *
+   * A build can retire a chapter; a returning traveller's saved choice would then
+   * light nothing, and the card would demand a topic they cannot see. The stale
+   * slug is dropped on load (and rewritten to Dexie) and the defaults take over.
+   */
+  test("prunes a stale saved topic instead of demanding one that is gone", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    await expect
+      .poll(async () => (await readTable(page, "preferences")) !== null, {
+        message: "Dexie should exist before seeding preferences",
+      })
+      .toBe(true);
+    await seedSelectedTopics(page, ["removed-topic"]);
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await waitForBoardingCard(page);
+
+    // No ghost error: the catalog's own topics are selected instead.
+    await expect(page.getByText("Pick at least one topic to pack.")).toHaveCount(0);
+    await expect(page.getByTestId("topic-pill-tech")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("topic-pill-science")).toHaveAttribute("aria-pressed", "true");
+
+    // The dead slug is gone from the saved choice too, not just from the render.
+    await expect
+      .poll(async () => {
+        const rows = (await readTable<{ key: string; value: unknown }>(page, "preferences")) ?? [];
+        return rows.find((row) => row.key === "selectedTopics")?.value;
+      })
+      .toEqual(["tech", "science"]);
+
+    // And the card can pack immediately.
+    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
+      timeout: 20_000,
+    });
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
   });
 });

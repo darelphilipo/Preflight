@@ -9,8 +9,8 @@ import { expect, type Page } from "@playwright/test";
  * one fixture here means a change to the payload shape (or the "4 stories"
  * summary wording) is fixed once instead of per spec.
  *
- * Two topics × two stories keeps a 1-hour pack (≈11k words) partially filled at
- * three stories, which is enough to prove word-budget selection.
+ * Two topics × two stories (4 × 3,000 words) sits well inside a 1-hour buffered
+ * pack (23,100 words), so every shared-fixture spec sees all four stories.
  */
 
 export const GENERATED_AT = "2026-11-29T00:00:00.000Z";
@@ -361,9 +361,10 @@ export async function mockMixedThumbnailCatalog(page: Page): Promise<void> {
 
 /**
  * Two topics × three stories where only the word budget stays identical, so a
- * 1-hour pack still takes **all six** stories (6 × 1,800 = 10,800 words < the
- * 11,000-word flight budget). Reading minutes deliberately straddle both
- * buckets: tech is all Deep (12 / 14 / 11) and science is all Quick (4 / 3 / 5).
+ * 1-hour pack still takes **all six** stories (6 × 1,800 = 10,800 words, under
+ * the 13,200-word budget and far under its 23,100-word buffered target). Reading
+ * minutes deliberately straddle both buckets: tech is all Deep (12 / 14 / 11) and
+ * science is all Quick (4 / 3 / 5).
  */
 function lengthArticle(index: number, topicId: string, readMinutes: number): TestArticle {
   return {
