@@ -22,6 +22,7 @@ import { trackEvent } from "../lib/analytics";
 import { formatBytes } from "../lib/format";
 import { subscribeStorageCleared } from "../lib/localData";
 import {
+  FLIGHT_BUFFER,
   estimatePack,
   fetchCatalogIndex,
   packEdition,
@@ -488,7 +489,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         ? Math.min(1, catalog.totalImagesBytes / totalBytes)
         : 0;
 
-    return estimatePack(chosen, flightMinutes, { imageMode, imageShare });
+    return estimatePack(chosen, flightMinutes, { imageMode, imageShare, buffer: FLIGHT_BUFFER });
   }, [catalog, selectedTopics, flightMinutes, imageMode]);
 
   // Anonymous, once per boarding card: the size of the promise, counts only.
@@ -814,6 +815,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                     {plural(estimate.stories, "story", "stories")} ·{" "}
                     {formatBytes(estimate.bytes)}
                     {estimate.cappedByBytes ? " · 45 MB cap" : ""}
+                    {" · extra reading"}
                   </span>
                 </p>
               )}

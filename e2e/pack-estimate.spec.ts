@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
   ESTIMATE_WORDS_PER_STORY,
+  FLIGHT_BUFFER,
   MAX_PACK_BYTES,
   WORDS_PER_FLIGHT_HOUR,
   estimatePack,
@@ -51,17 +52,24 @@ test.describe("pack estimate (pure)", () => {
     // Six chapters of two stories each: 12 available, 24 KB per story.
     const twelve = Array.from({ length: 6 }, () => topic(2, 48_000));
 
-    // 1h = 11,000 words / 1,500 words per story ≈ 7 stories.
+    // T21b: a 1h flight carries 1.75× reading = 19,250 words. At 1,500 words
+    // per story that is 12 slots — the ceiling here is what the chapters hold,
+    // not the word budget, so 3h and 6h promise the same 12.
     const oneHour = estimatePack(twelve, 60);
     expect(oneHour).toMatchObject({
-      stories: 7,
+      stories: 12,
       available: 12,
       cappedByBytes: false,
     });
     expect(oneHour.stories).toBe(
-      Math.floor(((60 / 60) * WORDS_PER_FLIGHT_HOUR) / ESTIMATE_WORDS_PER_STORY)
+      Math.min(
+        twelve[0].articleCount * twelve.length,
+        Math.floor(
+          ((60 / 60) * WORDS_PER_FLIGHT_HOUR * FLIGHT_BUFFER) / ESTIMATE_WORDS_PER_STORY
+        )
+      )
     );
-    expect(oneHour.bytes).toBe(7 * 24_000);
+    expect(oneHour.bytes).toBe(12 * 24_000);
 
     // 3h and 6h both hit the ceiling of what the chapters actually hold.
     expect(estimatePack(twelve, 180).stories).toBe(12);
@@ -101,11 +109,11 @@ test.describe("pack estimate (pure)", () => {
     const mixed = [topic(2, 10_000), topic(18, 900_000)];
     const estimate = estimatePack(mixed, 60);
 
-    expect(estimate.stories).toBe(7);
-    // Round-robin takes both cheap stories, then five long ones.
-    expect(estimate.bytes).toBe(2 * 5_000 + 5 * 50_000);
+    expect(estimate.stories).toBe(12);
+    // Round-robin takes both cheap stories, then ten long ones.
+    expect(estimate.bytes).toBe(2 * 5_000 + 10 * 50_000);
 
-    const flatAverage = Math.round(((10_000 + 900_000) / 20) * 7);
+    const flatAverage = Math.round(((10_000 + 900_000) / 20) * 12);
     expect(estimate.bytes).not.toBe(flatAverage);
     expect(estimate.bytes).toBeLessThan(flatAverage);
   });
@@ -156,13 +164,13 @@ test.describe("pack estimate with mixed chapters", () => {
     );
 
     const expected = estimatePack(mixedIndex.topics, 60);
-    const flatAverage = Math.round(((10_000 + 900_000) / 20) * 7);
+    const flatAverage = Math.round(((10_000 + 900_000) / 20) * 12);
     // The two prices really differ, or the assertion below proves nothing.
     expect(expected.bytes).not.toBe(flatAverage);
 
     const estimate = page.getByTestId("pack-estimate");
     await expect(estimate).toContainText(
-      `≈ 7 stories · ${formatBytes(expected.bytes)}`
+      `≈ 12 stories · ${formatBytes(expected.bytes)}`
     );
     await expect(estimate).not.toContainText(formatBytes(flatAverage));
 
@@ -181,8 +189,9 @@ test.describe("pack estimate on the boarding card", () => {
 
     const estimate = page.getByTestId("pack-estimate");
     await expect(estimate).toBeVisible();
-    // 12 stories available, a 1h budget holds ~7 of them.
-    await expect(estimate).toContainText("≈ 7 stories");
+    // T21b: a 1h buffered budget (19,250 words ≈ 12 slots) carries the whole
+    // twelve-story catalog, so availability — not the budget — is the cap.
+    await expect(estimate).toContainText("≈ 12 stories");
 
     // The estimate sits above the primary action, never below the fold.
     const packButton = page.getByRole("button", { name: "Pack for flight" });
@@ -192,7 +201,7 @@ test.describe("pack estimate on the boarding card", () => {
     expect(packBox).not.toBeNull();
     expect(estimateBox!.y).toBeLessThan(packBox!.y);
 
-    // A longer flight holds more of the same chapters.
+    // A longer flight cannot promise more than the chapters hold.
     await page.getByTestId("flight-length-180").click();
     await expect(estimate).toContainText("≈ 12 stories");
 
@@ -213,7 +222,7 @@ test.describe("pack estimate on the boarding card", () => {
 
     // Anonymous analytics: counts only, emitted once per boarding card.
     const shown = await waitForAnalyticsEvent(page, "pack_estimate_shown");
-    expect(shown.props).toMatchObject({ stories: 7, available: 12, flightMinutes: 60 });
+    expect(shown.props).toMatchObject({ stories: 12, available: 12, flightMinutes: 60 });
     expect(shown.props.megabytes).toBeGreaterThan(0);
 
     const rows = (await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? [];

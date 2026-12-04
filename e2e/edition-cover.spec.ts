@@ -21,8 +21,9 @@ import {
  * `desktop` (1280x800). The service worker is blocked so `page.route` can serve
  * the catalog, while Cache Storage and IndexedDB still behave for real.
  *
- * The fixture always packs `tech story 1`, `science story 1`, `tech story 2`, so
- * the cover is `tech story 1` and the story list starts with two cards.
+ * T21b packs the fixture's whole four-story catalog (`tech story 1`,
+ * `science story 1`, `tech story 2`, `science story 2`), so the cover is
+ * `tech story 1` and the story list starts with three cards.
  */
 
 test.use({ serviceWorkers: "block" });
@@ -41,8 +42,8 @@ test.describe("edition cover", () => {
     await openPackedEdition(page);
 
     // Masthead: remaining reading time comes from the unread story minutes.
-    await expect(page.getByTestId("edition-time-left")).toContainText("42m");
-    await expect(page.getByTestId("edition-summary")).toContainText("3 stories");
+    await expect(page.getByTestId("edition-time-left")).toContainText("56m");
+    await expect(page.getByTestId("edition-summary")).toContainText("4 stories");
     await expect(page.getByTestId("edition-summary")).toContainText("2 topics");
 
     // The newest story is the front page, with its source and reading time.
@@ -55,11 +56,11 @@ test.describe("edition cover", () => {
     // Chapters expose the whole edition, newest story included.
     await expect(page.getByTestId("chapter-all")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("chapter-tech")).toContainText("2");
-    await expect(page.getByTestId("chapter-science")).toContainText("1");
+    await expect(page.getByTestId("chapter-science")).toContainText("2");
 
     // The cover story is not duplicated in the list.
     const list = page.getByTestId("story-list").locator("li");
-    await expect(list).toHaveCount(2);
+    await expect(list).toHaveCount(3);
     await expect(page.getByTestId("story-science-1")).toBeVisible();
     await expect(page.getByTestId("story-tech-2")).toBeVisible();
     await expect(page.getByTestId("story-tech-1")).toHaveCount(0);
@@ -76,7 +77,7 @@ test.describe("edition cover", () => {
     // Chapter filtering narrows the list to one topic.
     await page.getByTestId("chapter-science").click();
     await expect(page.getByTestId("chapter-science")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByTestId("story-list").locator("li")).toHaveCount(1);
+    await expect(page.getByTestId("story-list").locator("li")).toHaveCount(2);
     await expect(page.getByTestId("story-science-1")).toBeVisible();
     await expect(page.getByTestId("story-tech-2")).toHaveCount(0);
 
@@ -84,13 +85,13 @@ test.describe("edition cover", () => {
     expect(selected.props).toMatchObject({ topicId: "science" });
 
     await page.getByTestId("chapter-all").click();
-    await expect(page.getByTestId("story-list").locator("li")).toHaveCount(2);
+    await expect(page.getByTestId("story-list").locator("li")).toHaveCount(3);
 
     // Finishing a story dims it and takes its minutes off the clock.
     await page.getByTestId("mark-read-science-1").click();
     await expect(page.getByTestId("story-science-1")).toHaveAttribute("data-read", "true");
     await expect(page.getByTestId("mark-read-science-1")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByTestId("edition-time-left")).toContainText("28m");
+    await expect(page.getByTestId("edition-time-left")).toContainText("42m");
     await expect(page.getByTestId("edition-summary")).toContainText("1 read");
 
     const marked = await waitForAnalyticsEvent(page, "story_marked_read");
@@ -100,7 +101,7 @@ test.describe("edition cover", () => {
     await page.getByTestId("hide-read").click();
     await expect(page.getByTestId("hide-read")).toHaveAttribute("aria-checked", "true");
     await expect(page.getByTestId("story-science-1")).toHaveCount(0);
-    await expect(page.getByTestId("story-list").locator("li")).toHaveCount(1);
+    await expect(page.getByTestId("story-list").locator("li")).toHaveCount(2);
 
     const hidden = await waitForAnalyticsEvent(page, "hide_read_toggled");
     expect(hidden.props).toMatchObject({ hidden: true });
@@ -141,22 +142,22 @@ test.describe("edition cover", () => {
     await page.getByTestId("search-toggle").click();
     await expect(page.getByTestId("search-input")).toBeFocused();
 
-    // A word that only appears in one packed excerpt.
+    // A word that appears in both long-read excerpts (tech-2, science-2).
     await page.getByTestId("search-input").fill("ocean");
-    await expect(page.getByTestId("search-count")).toContainText("1 story found");
-    await expect(page.getByTestId("story-list").locator("li")).toHaveCount(1);
+    await expect(page.getByTestId("search-count")).toContainText("2 stories found");
+    await expect(page.getByTestId("story-list").locator("li")).toHaveCount(2);
     await expect(page.getByTestId("story-tech-2")).toBeVisible();
     await expect(page.getByTestId("story-science-1")).toHaveCount(0);
 
     const searched = await waitForAnalyticsEvent(page, "offline_search");
-    expect(searched.props).toEqual({ queryLength: 5, results: 1 });
+    expect(searched.props).toEqual({ queryLength: 5, results: 2 });
     expect(searched.isOffline).toBe(true);
     // The query itself must never be reported.
     expect(JSON.stringify(searched.props)).not.toContain("ocean");
 
     // Sources are searchable too.
     await page.getByTestId("search-input").fill("quanta");
-    await expect(page.getByTestId("search-count")).toContainText("1 story found");
+    await expect(page.getByTestId("search-count")).toContainText("2 stories found");
     await expect(page.getByTestId("story-science-1")).toBeVisible();
 
     // A miss is honest rather than an empty list with no explanation.
@@ -165,7 +166,7 @@ test.describe("edition cover", () => {
 
     // Closing search restores the full edition.
     await page.getByRole("button", { name: "Close search" }).click();
-    await expect(page.getByTestId("story-list").locator("li")).toHaveCount(2);
+    await expect(page.getByTestId("story-list").locator("li")).toHaveCount(3);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

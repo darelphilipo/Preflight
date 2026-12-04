@@ -37,11 +37,12 @@ async function openPackedEdition(page: Page): Promise<void> {
   await packAndOpenMagazine(page);
 }
 
-/** The mocked 1-hour pack is exactly three 14-minute stories. */
+/** The mocked 1-hour pack is exactly four 14-minute stories (T21b buffer). */
 async function finishEdition(page: Page): Promise<void> {
   await page.getByTestId("mark-read-tech-1").click();
   await page.getByTestId("mark-read-science-1").click();
   await page.getByTestId("mark-read-tech-2").click();
+  await page.getByTestId("mark-read-science-2").click();
   await expect(page.getByTestId("edition-time-left")).toContainText("0m");
 }
 
@@ -76,13 +77,13 @@ test.describe("end of edition colophon", () => {
     await expect(page.getByTestId("edition-all-read")).toBeVisible();
     await expect(page.getByTestId("edition-colophon")).toBeVisible();
     await expect(page.getByText("End of Edition")).toBeVisible();
-    await expect(page.getByTestId("colophon-stories")).toHaveText("3");
-    await expect(page.getByTestId("colophon-minutes")).toHaveText("42m");
+    await expect(page.getByTestId("colophon-stories")).toHaveText("4");
+    await expect(page.getByTestId("colophon-minutes")).toHaveText("56m");
     await expect(page.getByTestId("colophon-highlights")).toHaveText("0");
 
     // One anonymous receipt per edition: counts only.
     const completed = await waitForAnalyticsEvent(page, "edition_completed");
-    expect(completed.props).toMatchObject({ stories: 3, minutes: 42, highlights: 0 });
+    expect(completed.props).toMatchObject({ stories: 4, minutes: 56, highlights: 0 });
     expect(JSON.stringify(completed.props)).not.toContain("tech story");
 
     // Leaving and returning must not re-send the finished-flight receipt, even
@@ -184,7 +185,7 @@ test.describe("end of edition colophon", () => {
 
     await expect(page.getByTestId("colophon-highlights")).toHaveText("1");
     const completed = await waitForAnalyticsEvent(page, "edition_completed");
-    expect(completed.props).toMatchObject({ stories: 3, highlights: 1 });
+    expect(completed.props).toMatchObject({ stories: 4, highlights: 1 });
 
     // The action opens the Saved tab and lands on the kept passages.
     await page.getByTestId("open-saved-highlights").click();

@@ -19,9 +19,9 @@ import {
  * browser: the helper every selection path uses, the packer's round-robin draw
  * under a buffer, and the boarding card's estimate staying in step with it.
  *
- * T21b flips the shipped defaults from 1 (today) to `FLIGHT_BUFFER` and
- * migrates the fixture-dependent specs; the "defaults are still 1:1" case below
- * is deliberately the one assertion that must change then.
+ * T21b flipped the shipped defaults from 1 to `FLIGHT_BUFFER`: every caller
+ * that omits a buffer now packs the generous target. A strict 1:1 budget is
+ * still available by passing `1` explicitly, which these cases keep proving.
  */
 
 const FLIGHT_ONE_HOUR = 60 as const;
@@ -54,21 +54,20 @@ test.describe("flight buffer (pure)", () => {
   test("sizes a buffered word budget from the flight duration", () => {
     expect(FLIGHT_BUFFER).toBe(1.75);
 
-    // A strict 1:1 budget is unchanged, so existing callers keep their meaning.
-    expect(flightWordBudget(60)).toBe(WORDS_PER_FLIGHT_HOUR);
-    expect(flightWordBudget(180)).toBe(3 * WORDS_PER_FLIGHT_HOUR);
-    expect(flightWordBudget(360)).toBe(6 * WORDS_PER_FLIGHT_HOUR);
-
-    // The generous target really is 1.75×, and the UI label never changes.
-    expect(flightWordBudget(60, FLIGHT_BUFFER)).toBe(
-      Math.round(WORDS_PER_FLIGHT_HOUR * FLIGHT_BUFFER)
-    );
-    expect(flightWordBudget(180, FLIGHT_BUFFER)).toBe(
+    // The shipped default is now the generous 1.75× target. The UI label never
+    // changes: a 1-hour flight still reads `1h`, it just carries extra reading.
+    expect(flightWordBudget(60)).toBe(Math.round(WORDS_PER_FLIGHT_HOUR * FLIGHT_BUFFER));
+    expect(flightWordBudget(180)).toBe(
       Math.round(3 * WORDS_PER_FLIGHT_HOUR * FLIGHT_BUFFER)
     );
-    expect(flightWordBudget(360, FLIGHT_BUFFER)).toBe(
+    expect(flightWordBudget(360)).toBe(
       Math.round(6 * WORDS_PER_FLIGHT_HOUR * FLIGHT_BUFFER)
     );
+
+    // A strict 1:1 budget is still available by asking for it explicitly.
+    expect(flightWordBudget(60, 1)).toBe(WORDS_PER_FLIGHT_HOUR);
+    expect(flightWordBudget(180, 1)).toBe(3 * WORDS_PER_FLIGHT_HOUR);
+    expect(flightWordBudget(360, 1)).toBe(6 * WORDS_PER_FLIGHT_HOUR);
 
     // Junk in, honest numbers out: never a negative or NaN budget.
     expect(flightWordBudget(60, 0)).toBe(WORDS_PER_FLIGHT_HOUR);
@@ -80,8 +79,10 @@ test.describe("flight buffer (pure)", () => {
   test("packs past the flight duration without breaking the 45 MB or dedupe rules", () => {
     const payloads = [payload("tech", 50, 500)];
 
-    const base = planPack(payloads, FLIGHT_ONE_HOUR);
+    const base = planPack(payloads, FLIGHT_ONE_HOUR, undefined, 1);
     const buffered = planPack(payloads, FLIGHT_ONE_HOUR, undefined, FLIGHT_BUFFER);
+    // The shipped default is the buffered plan, with no argument at all.
+    expect(planPack(payloads, FLIGHT_ONE_HOUR).articles).toHaveLength(38);
 
     // 11,000 words / 500 per story = 22 stories; 1.75× holds 38.
     expect(base.articles).toHaveLength(22);
@@ -125,8 +126,10 @@ test.describe("flight buffer (pure)", () => {
       estimatedBytes: 2_000,
     }));
 
-    const base = estimatePack(topics, FLIGHT_ONE_HOUR);
+    const base = estimatePack(topics, FLIGHT_ONE_HOUR, { buffer: 1 });
     const buffered = estimatePack(topics, FLIGHT_ONE_HOUR, { buffer: FLIGHT_BUFFER });
+    // The shipped default promises the buffered count too.
+    expect(estimatePack(topics, FLIGHT_ONE_HOUR).stories).toBe(buffered.stories);
 
     expect(base.stories).toBe(
       Math.floor(WORDS_PER_FLIGHT_HOUR / ESTIMATE_WORDS_PER_STORY)
@@ -151,14 +154,13 @@ test.describe("flight buffer (pure)", () => {
     expect(packed.articles).toHaveLength(2);
   });
 
-  test("shipped defaults are still 1:1 until T21b flips them", () => {
+  test("shipped defaults carry the buffer in both the packer and the card", () => {
     const payloads = [payload("tech", 50, 500)];
 
-    // No buffer argument anywhere in the app yet: the packer and the card must
-    // still agree on the same strict flight duration (T21b changes both).
-    expect(planPack(payloads, FLIGHT_ONE_HOUR).wordCount).toBe(11_000);
+    // No buffer argument anywhere in the app: both paths already promise 1.75×.
+    expect(planPack(payloads, FLIGHT_ONE_HOUR).wordCount).toBe(19_000);
     expect(
       estimatePack([{ articleCount: 12, estimatedBytes: 24_000 }], FLIGHT_ONE_HOUR).stories
-    ).toBe(7);
+    ).toBe(12);
   });
 });

@@ -62,9 +62,10 @@ test.describe("one clear action per story", () => {
 
     await page.getByTestId("hide-read").click();
     await expect(page.getByTestId("story-science-1")).toHaveCount(0);
-    await expect(page.getByTestId("chapter-science")).toContainText("0");
+    // science-2 is still unread, so the chapter keeps one story to show.
+    await expect(page.getByTestId("chapter-science")).toContainText("1");
     // The masthead keeps telling the truth about the edition's packed size.
-    await expect(page.getByTestId("edition-summary")).toContainText("3 stories");
+    await expect(page.getByTestId("edition-summary")).toContainText("4 stories");
     await expect(page.getByTestId("edition-summary")).not.toContainText("dismissed");
 
     // Both the read state and Hide read survive a reload, with no dismiss chrome.
@@ -124,7 +125,7 @@ test.describe("one clear action per story", () => {
 
     // The stale flag neither hides the story nor invents a "dismissed" lens.
     await expect(page.getByTestId("story-science-1")).toBeVisible();
-    await expect(page.getByTestId("edition-summary")).toContainText("3 stories");
+    await expect(page.getByTestId("edition-summary")).toContainText("4 stories");
     await expect(page.getByTestId("edition-summary")).not.toContainText("dismissed");
     await expect(page.getByTestId("restore-science-1")).toHaveCount(0);
     await expect(page.getByTestId("show-dismissed")).toHaveCount(0);

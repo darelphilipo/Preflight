@@ -127,7 +127,7 @@ test.describe("live regression fixes", () => {
     await bootOnArticleHash(page, "not-on-this-device");
 
     // The edition is the honest answer: no error page, no empty dialog.
-    await expect(page.getByTestId("edition-summary")).toContainText("3 stories");
+    await expect(page.getByTestId("edition-summary")).toContainText("4 stories");
     await expect(page.getByTestId("reader-title")).toHaveCount(0);
     expect(page.url()).toContain("#edition");
   });

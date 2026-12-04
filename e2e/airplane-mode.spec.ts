@@ -113,11 +113,11 @@ test.describe("airplane mode", () => {
     // The edition is genuinely on the device before the radios go off …
     const editions = (await readTable<EditionRow>(page, "editions")) ?? [];
     expect(editions).toHaveLength(1);
-    expect(editions[0]).toMatchObject({ status: "ready", articleCount: 3 });
+    expect(editions[0]).toMatchObject({ status: "ready", articleCount: 4 });
 
     const cachesBefore = await readCachePaths(page);
-    // Three story heroes + the two Wikimedia Commons gallery photos.
-    expect(cachesBefore.images).toHaveLength(5);
+    // Four story heroes + the two Wikimedia Commons gallery photos.
+    expect(cachesBefore.images).toHaveLength(6);
     expect(cachesBefore.catalog.length).toBeGreaterThanOrEqual(3);
 
     // … and the shell is in the worker's precache, so a reload can boot alone.
@@ -167,14 +167,14 @@ test.describe("airplane mode", () => {
     // Instant offline search still works with no network.
     await page.getByTestId("search-toggle").click();
     await page.getByTestId("search-input").fill("ocean");
-    await expect(page.getByTestId("search-count")).toContainText("1 story found");
+    await expect(page.getByTestId("search-count")).toContainText("2 stories found");
     await expect(page.getByTestId("story-tech-2")).toBeVisible();
 
     const searched = await waitForAnalyticsEvent(page, "offline_search");
     expect(searched.isOffline).toBe(true);
 
     await page.getByRole("button", { name: "Close search" }).click();
-    await expect(page.getByTestId("story-list").locator("li")).toHaveCount(2);
+    await expect(page.getByTestId("story-list").locator("li")).toHaveCount(3);
 
     // Read halfway through the cover story so there is a position to resume.
     await page.getByTestId("open-cover-story").click();

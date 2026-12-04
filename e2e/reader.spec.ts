@@ -107,7 +107,7 @@ test.describe("cabin reader", () => {
     await page.getByTestId("reader-back").click();
     await expect(page.getByTestId("article-reader")).toHaveCount(0);
     await expect(page.getByTestId("cover-story")).toBeVisible();
-    await expect(page.getByTestId("edition-time-left")).toContainText("28m");
+    await expect(page.getByTestId("edition-time-left")).toContainText("42m");
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

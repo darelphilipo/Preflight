@@ -396,11 +396,14 @@ function newestFirst(a: CatalogArticle, b: CatalogArticle): number {
  * T21 — the word budget for one flight, with an optional generosity buffer.
  *
  * One helper so the packer and the boarding card's estimate can never disagree
- * about what "a 3-hour flight" is worth. `buffer` defaults to 1 (a strict 1:1
- * budget); pass `FLIGHT_BUFFER` for the generous target. Junk values fall back
- * to 1 rather than inventing a budget.
+ * about what "a 3-hour flight" is worth. `buffer` defaults to `FLIGHT_BUFFER`
+ * (the shipped generous target); pass 1 for a strict 1:1 budget. Junk values
+ * fall back to 1 rather than inventing a budget.
  */
-export function flightWordBudget(flightMinutes: number, buffer: number = 1): number {
+export function flightWordBudget(
+  flightMinutes: number,
+  buffer: number = FLIGHT_BUFFER
+): number {
   const safeMinutes = Number.isFinite(flightMinutes) && flightMinutes > 0 ? flightMinutes : 0;
   const safeBuffer = Number.isFinite(buffer) && buffer > 0 ? buffer : 1;
   return Math.round((safeMinutes / 60) * WORDS_PER_FLIGHT_HOUR * safeBuffer);
@@ -415,7 +418,7 @@ export function planPack(
   flightMinutes: FlightMinutes,
   maxBytes: number = MAX_PACK_BYTES,
   /** T21: >1 carries extra reading past the flight so stories can be skipped. */
-  buffer: number = 1
+  buffer: number = FLIGHT_BUFFER
 ): PackPlan {
   const targetWords = flightWordBudget(flightMinutes, buffer);
   const queues = payloads.map((payload) => [...(payload.articles ?? [])].sort(newestFirst));
@@ -561,7 +564,7 @@ export function estimatePack(
   }
 
   const maxBytes = options.maxBytes ?? MAX_PACK_BYTES;
-  const targetWords = flightWordBudget(flightMinutes, options.buffer ?? 1);
+  const targetWords = flightWordBudget(flightMinutes, options.buffer ?? FLIGHT_BUFFER);
   const stories = Math.min(
     available,
     Math.max(1, Math.floor(targetWords / ESTIMATE_WORDS_PER_STORY))
@@ -1021,7 +1024,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       );
     }
 
-    const plan = planPack(payloads, flightMinutes, maxBytes, options.flightBuffer ?? 1);
+    const plan = planPack(payloads, flightMinutes, maxBytes, options.flightBuffer ?? FLIGHT_BUFFER);
     const encoder = new TextEncoder();
     const jsonBytes = plan.articles.reduce(
       (sum, article) => sum + encoder.encode(JSON.stringify(article)).byteLength,
@@ -1206,7 +1209,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       flightMinutes,
       // T21: the same buffer the plan was sized with, so a later analysis can
       // tell a 1:1 pack from a generous one (a number, never a preference).
-      flightBuffer: options.flightBuffer ?? 1,
+      flightBuffer: options.flightBuffer ?? FLIGHT_BUFFER,
       imageMode,
       packDurationMs: durationMs,
       prunedImages,

@@ -133,7 +133,7 @@ test.describe("reader & photos UX fixes", () => {
 
     const summary = page.getByTestId("packed-summary");
     await expect(summary).toContainText("Flight ready", { timeout: 20_000 });
-    await expect(summary).toContainText("3 stories");
+    await expect(summary).toContainText("4 stories");
     await expect(summary).toContainText("offline");
     await expect(page.getByTestId("open-edition")).toBeVisible();
 

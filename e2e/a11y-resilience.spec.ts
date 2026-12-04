@@ -81,10 +81,11 @@ test.describe("edition accessibility", () => {
 
     await openPackedEdition(page);
 
-    // Finish the whole edition: cover story first, then both list cards.
+    // Finish the whole edition: cover story first, then every list card.
     await page.getByTestId("mark-read-tech-1").click();
     await page.getByTestId("mark-read-science-1").click();
     await page.getByTestId("mark-read-tech-2").click();
+    await page.getByTestId("mark-read-science-2").click();
     await expect(page.getByTestId("edition-time-left")).toContainText("0m");
 
     await page.getByTestId("hide-read").click();

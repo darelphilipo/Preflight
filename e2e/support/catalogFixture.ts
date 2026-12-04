@@ -1315,10 +1315,12 @@ export async function waitForLongInterludeBoardingCard(page: Page): Promise<void
 const MINUTE_MS = 60_000;
 
 /**
- * The shared three-story edition with honest publication times:
+ * The shared four-story edition with honest publication times (T21b packs the
+ * whole fixture):
  *
  *  - `tech-1` (the cover) — 30 minutes old → `30m ago`
  *  - `science-1`          — 3 hours old    → `3h ago`
+ *  - `science-2`          — 5 days old     → `5d ago`
  *  - `tech-2`             — 9 days old     → a short calendar date (`24 NOV`)
  *
  * Times are measured back from the moment the page asks for the catalog, so the
@@ -1334,6 +1336,7 @@ export async function mockFreshnessCatalog(
   const publishedAgo: Record<string, string> = {
     "tech-1": new Date(now - 30 * MINUTE_MS).toISOString(),
     "science-1": new Date(now - 3 * 60 * MINUTE_MS).toISOString(),
+    "science-2": new Date(now - 5 * 24 * 60 * MINUTE_MS).toISOString(),
     "tech-2": options.undated ? "" : new Date(now - 9 * 24 * 60 * MINUTE_MS).toISOString(),
   };
 

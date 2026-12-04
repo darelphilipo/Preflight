@@ -46,7 +46,7 @@ test.describe("open edition CTA", () => {
     await expect(openEdition).toBeVisible();
     await expect(openEdition).toContainText("Open Edition");
     await expect(page.getByTestId("packed-summary")).toContainText("Flight ready");
-    await expect(page.getByTestId("packed-summary")).toContainText("3 stories");
+    await expect(page.getByTestId("packed-summary")).toContainText("4 stories");
     await expect(page.getByTestId("packed-summary")).toContainText("offline");
     await expect(page.getByTestId("repack")).toBeVisible();
     await expect(page.getByRole("button", { name: "Pack for flight" })).toHaveCount(0);
@@ -62,7 +62,7 @@ test.describe("open edition CTA", () => {
     );
 
     const opened = await waitForAnalyticsEvent(page, "magazine_opened");
-    expect(opened.props).toMatchObject({ articleCount: 3, flightMinutes: 60 });
+    expect(opened.props).toMatchObject({ articleCount: 4, flightMinutes: 60 });
 
     // Coming back to Pre-Flight keeps the handoff: the edition is still there.
     await primaryNav(page).getByRole("button", { name: "Pre-Flight" }).click();
@@ -125,7 +125,7 @@ test.describe("open edition CTA", () => {
     // The edition on the device is unchanged, so the primary action is "open".
     const openEdition = page.getByTestId("open-edition");
     await expect(openEdition).toBeVisible();
-    await expect(page.getByTestId("packed-summary")).toContainText("3 stories");
+    await expect(page.getByTestId("packed-summary")).toContainText("4 stories");
     await expect(page.getByTestId("packed-summary")).toContainText("Flight ready");
 
     await openEdition.click();

@@ -136,9 +136,9 @@ test.describe("reading pace in the cabin reader", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    // Uncalibrated: the cover still promises the packed 42 minutes.
+    // Uncalibrated: the cover still promises the packed 56 minutes.
     await packAndOpenMagazine(page);
-    await expect(page.getByTestId("edition-time-left")).toContainText("42m");
+    await expect(page.getByTestId("edition-time-left")).toContainText("56m");
 
     await page.getByTestId("open-cover-story").click();
     await expect(page.getByTestId("article-reader")).toBeVisible();
@@ -161,7 +161,7 @@ test.describe("reading pace in the cabin reader", () => {
     // Back on the cover, the uncalibrated numbers are exactly today's.
     await revealReaderBar(page);
     await page.getByTestId("reader-back").click();
-    await expect(page.getByTestId("edition-time-left")).toContainText("28m");
+    await expect(page.getByTestId("edition-time-left")).toContainText("42m");
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

@@ -203,10 +203,11 @@ test.describe("live UI bug fixes", () => {
 
     // Before hiding anything the pills describe the whole edition.
     await expect(page.getByTestId("chapter-tech").locator("span")).toHaveText("2");
-    await expect(page.getByTestId("chapter-science").locator("span")).toHaveText("1");
+    await expect(page.getByTestId("chapter-science").locator("span")).toHaveText("2");
 
-    // Finish the only Science story, then hide read stories.
+    // Finish both Science stories, then hide read stories.
     await page.getByTestId("mark-read-science-1").click();
+    await page.getByTestId("mark-read-science-2").click();
     await page.getByTestId("hide-read").click();
 
     await expect(page.getByTestId("chapter-science").locator("span")).toHaveText("0");

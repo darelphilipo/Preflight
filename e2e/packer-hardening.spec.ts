@@ -166,7 +166,7 @@ test.describe("packer hardening", () => {
     expect(editions[0].status).toBe("ready");
 
     const cached = await readCachePaths(page);
-    expect(cached.images.filter((path) => path.endsWith(".webp"))).toHaveLength(3);
+    expect(cached.images.filter((path) => path.endsWith(".webp"))).toHaveLength(4);
     expect(cached.images.every((path) => path.startsWith(`${basePath}data/images/`))).toBe(true);
 
     await expectNoHorizontalOverflow(page);
@@ -190,7 +190,7 @@ test.describe("packer hardening", () => {
     await expect(page.getByTestId("catalog-summary")).toContainText("4 stories");
 
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("3 images missing", {
+    await expect(page.getByTestId("flight-ready")).toContainText("4 images missing", {
       timeout: 20_000,
     });
 
@@ -207,7 +207,7 @@ test.describe("packer hardening", () => {
     expect(completed.props).toMatchObject({
       status: "partial",
       verifiedImageCount: 0,
-      totalImages: 3,
+      totalImages: 4,
     });
 
     await expectNoHorizontalOverflow(page);
@@ -247,11 +247,11 @@ test.describe("packer hardening", () => {
     });
 
     const editions = (await readTable<TestEdition>(page, "editions")) ?? [];
-    expect(editions[0]).toMatchObject({ status: "partial", verifiedImageCount: 2 });
+    expect(editions[0]).toMatchObject({ status: "partial", verifiedImageCount: 3 });
 
     const cached = await readCachePaths(page);
     expect(cached.images.some((path) => path === new URL(poisoned).pathname)).toBe(false);
-    expect(cached.images.filter((path) => path.endsWith(".webp"))).toHaveLength(2);
+    expect(cached.images.filter((path) => path.endsWith(".webp"))).toHaveLength(3);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
@@ -273,7 +273,7 @@ test.describe("packer hardening", () => {
     });
 
     const first = await readCachePaths(page);
-    expect(first.images.filter((path) => path.endsWith("-a.webp"))).toHaveLength(3);
+    expect(first.images.filter((path) => path.endsWith("-a.webp"))).toHaveLength(4);
 
     // Flight 2 — a different catalog generation, so every image is new.
     // T5e: after a verified pack the primary action reads "Open Edition →", so
@@ -292,6 +292,7 @@ test.describe("packer hardening", () => {
       })
       .toEqual([
         `${basePath}data/images/science-1-b.webp`,
+        `${basePath}data/images/science-2-b.webp`,
         `${basePath}data/images/tech-1-b.webp`,
         `${basePath}data/images/tech-2-b.webp`,
       ]);

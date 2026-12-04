@@ -8,20 +8,17 @@
 
 ## In Progress
 
-_(none — next up is **T21b**, flipping the buffered budget live)_
+_(none — next up is **T19b-d**, in-article zoom polish)_
 
 ## Queue
-
-- [ ] **T21b: Ship the 1.75x buffer (flip defaults + migrate specs)**
-  - `src/lib/flightPacker.ts` already exports `FLIGHT_BUFFER` + `flightWordBudget()` and both `planPack()`/`estimatePack()` accept a `buffer` (and `packEdition({ flightBuffer })`). Default is still 1 so the suite stays green.
-  - Flip the default to `FLIGHT_BUFFER` in `planPack()`/`estimatePack()`, pass `flightBuffer: FLIGHT_BUFFER` from `packEdition()` and from `PreflightSetup.tsx`'s `estimatePack(...)` call, and reword the card's estimate line to say the flight carries extra reading.
-  - Migrate the 1-hour shared-fixture specs (they now pack 4 stories, not 3): `airplane-mode`, `boarding-card`, `edition-cover`, `edition-colophon`, `offline-simulation`, `open-edition-cta`, `reading-pace-pricing`, `reading-pace`, `regression-fixes`, `sticky-pack-dock`, `story-actions`, `story-freshness`, `ui-feed-regression`; also `pack-estimate`'s pure expectations (7 -> 12 stories) and the "defaults are still 1:1" case in `e2e/t21-flight-buffer.spec.ts`.
 
 - [ ] **T19b-d — In-Article Tap-to-Zoom polish (follow-up of T16b):** remember the last zoom level per flight and add a swipe between pictures inside the viewer.
 
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **T21b — Ship the generous flight buffer:** a 1h flight now packs ~1.75× reading, the card says extra reading, and every shared-fixture spec moved to 4 stories.
 
 - [x] **T21a — Buffered-budget engine seam:** `FLIGHT_BUFFER`/`flightWordBudget()` + `buffer` args on `planPack`/`estimatePack`/`packEdition`, gated by `e2e/t21-flight-buffer.spec.ts`.
 

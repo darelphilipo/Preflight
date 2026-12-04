@@ -101,7 +101,7 @@ test.describe("story freshness stamps", () => {
 
     // Counts only: how many labels are relative, dated, or impossible.
     const receipt = await waitForAnalyticsEvent(page, "story_dates_shown");
-    expect(receipt.props).toMatchObject({ relative: 2, dated: 1, undated: 0 });
+    expect(receipt.props).toMatchObject({ relative: 3, dated: 1, undated: 0 });
 
     const rows = (await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? [];
     for (const row of rows.filter((entry) => entry.name === "story_dates_shown")) {
@@ -123,13 +123,13 @@ test.describe("story freshness stamps", () => {
     await packAndOpenMagazine(page);
 
     // The story is still in the edition…
-    await expect(page.locator('[data-testid^="story-date-"]')).toHaveCount(2);
+    await expect(page.locator('[data-testid^="story-date-"]')).toHaveCount(3);
     await expect(page.getByTestId("story-date-tech-2")).toHaveCount(0);
     await expect(page.getByText("tech story 2", { exact: true })).toBeVisible();
 
     // …and the blank one is counted as undated, never approximated.
     const receipt = await waitForAnalyticsEvent(page, "story_dates_shown");
-    expect(receipt.props).toMatchObject({ relative: 2, dated: 0, undated: 1 });
+    expect(receipt.props).toMatchObject({ relative: 3, dated: 0, undated: 1 });
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

@@ -141,7 +141,7 @@ test.describe("sticky pack dock", () => {
 
     const ready = page.getByTestId("dock-ready");
     await expect(ready).toBeVisible();
-    await expect(ready).toContainText("3 stories offline");
+    await expect(ready).toContainText("4 stories offline");
     await expect(ready).toHaveAttribute("aria-live", "polite");
 
     const dockCta = page.getByTestId("dock-open-edition");

@@ -137,12 +137,12 @@ test.describe("offline simulation", () => {
     );
     // T4: the handoff lands on the real magazine cover, not a placeholder.
     await expect(page.getByTestId("cover-story")).toContainText("tech story 1");
-    await expect(page.getByTestId("edition-time-left")).toContainText("42m");
+    await expect(page.getByTestId("edition-time-left")).toContainText("56m");
     // The simulation follows the shell, not just the boarding card.
     await expect(page.getByTestId("offline-banner")).toBeVisible();
 
     const opened = await waitForAnalyticsEvent(page, "magazine_opened");
-    expect(opened.props).toMatchObject({ articleCount: 3, flightMinutes: 60 });
+    expect(opened.props).toMatchObject({ articleCount: 4, flightMinutes: 60 });
     expect(opened.isOffline).toBe(true);
 
     await expectNoHorizontalOverflow(page);

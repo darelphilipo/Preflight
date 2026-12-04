@@ -171,8 +171,8 @@ test.describe("boarding card", () => {
     const editions = (await readTable<TestEdition>(page, "editions")) ?? [];
     expect(editions).toHaveLength(1);
     expect(editions[0]).toMatchObject({
-      // 1h ≈ 11k words, 3k per story: three stories fit, the fourth is skipped.
-      articleCount: 3,
+      // T21b: 1h carries 1.75× reading, so all four 3k-word stories fit.
+      articleCount: 4,
       verifiedImageCount: 0,
       status: "ready",
     });
