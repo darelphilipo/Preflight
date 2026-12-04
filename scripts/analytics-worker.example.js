@@ -45,6 +45,7 @@ export const KNOWN_EVENTS = new Set([
   "highlight_removed",
   "highlights_exported",
   "image_mode_changed",
+  "install_prompt_clicked",
   "ios_tip_dismissed",
   "load_retried",
   "magazine_opened",

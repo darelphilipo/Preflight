@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { mockCatalog, waitForBoardingCard } from "./support/catalogFixture";
 import {
+  armInstallPrompt,
   expectNoErrors,
   expectNoHorizontalOverflow,
   gotoApp,
@@ -11,16 +12,18 @@ import {
 } from "./support/harness";
 
 /**
- * T6b-c — the iOS "Add to Home Screen" persistence tip.
+ * T6b-c / Issue — the "keep your edition on the home screen" tip.
  *
  * iOS Safari may sweep a site's IndexedDB + Cache Storage after about seven days
- * without a visit, which would quietly delete a packed edition. The tip is the
- * one durable fix, so it must appear on iOS Safari outside standalone mode, and
- * stay gone once dismissed.
+ * without a visit, which would quietly delete a packed edition. Android cannot
+ * install from a Share sheet, so it gets either a one-tap **Install app** (when
+ * the browser handed us `beforeinstallprompt`) or the ⋮ → **Add app to Home
+ * screen** line. The tip only appears after a pack, and never on iOS Chrome or
+ * an already-installed (standalone) launch.
  *
  * Both viewports run the exact same assertions (`mobile` 390x844 and `desktop`
  * 1280x800); the user agent is overridden per test because the default projects
- * are Chromium-on-Android and Chromium-on-Linux, neither of which needs the tip.
+ * are Chromium-on-Android and Chromium-on-Linux.
  */
 
 const IOS_SAFARI_UA =
@@ -32,12 +35,15 @@ const IOS_CHROME_UA =
 const ANDROID_CHROME_UA =
   "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.6478.122 Mobile Safari/537.36";
 
+const ANDROID_FIREFOX_UA =
+  "Mozilla/5.0 (Android 14; Mobile; rv:127.0) Gecko/127.0 Firefox/127.0";
+
 type PreferenceRecord = { key: string; value: unknown };
 
 /**
- * T17 — the tip now waits for a packed edition on the boarding card, so every
- * case packs first. That is the real moment the advice matters: there is now
- * something worth losing to iOS's storage sweep.
+ * T17 — the tip waits for a packed edition on the boarding card, so every case
+ * packs first. That is the real moment the advice matters: there is now
+ * something worth losing to a browser's storage sweep.
  */
 async function packEdition(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Pack for flight" }).click();
@@ -52,7 +58,7 @@ async function readPreference(page: Page, key: string): Promise<unknown> {
   return rows.find((row) => row.key === key)?.value;
 }
 
-test.describe("iOS install tip", () => {
+test.describe("install tip", () => {
   test.describe("iOS Safari", () => {
     test.use({ userAgent: IOS_SAFARI_UA, serviceWorkers: "block" });
 
@@ -68,10 +74,11 @@ test.describe("iOS install tip", () => {
 
       // …it appears once an edition is packed…
       await packEdition(page);
-      await expect(page.getByTestId("ios-install-tip-preflight")).toBeVisible();
-      await expect(page.getByTestId("ios-install-tip-preflight")).toContainText(
-        "Add to Home Screen"
-      );
+      const tip = page.getByTestId("ios-install-tip-preflight");
+      await expect(tip).toBeVisible();
+      await expect(tip).toHaveAttribute("data-install-mode", "ios");
+      await expect(tip).toContainText("Add to Home Screen");
+      await expect(tip.getByTestId("install-app")).toHaveCount(0);
 
       // …and so does the Saved tab, from the same piece of state.
       await primaryNav(page).getByRole("button", { name: "Saved" }).click();
@@ -163,12 +170,36 @@ test.describe("iOS install tip", () => {
       await expectNoHorizontalOverflow(page);
       expectNoErrors(errors);
     });
+
+    test("is absent when launched from the home screen", async ({ page }) => {
+      const errors = watchForErrors(page);
+
+      // Legacy iOS Safari exposes the install flag this way; the standards
+      // `display-mode: standalone` media query is checked as well.
+      await page.addInitScript(() => {
+        Object.defineProperty(window.navigator, "standalone", { get: () => true });
+      });
+
+      await mockCatalog(page);
+      await gotoApp(page);
+      await waitForBoardingCard(page);
+      await packEdition(page);
+
+      await expect(page.getByTestId("ios-install-tip-preflight")).toHaveCount(0);
+      await primaryNav(page).getByRole("button", { name: "Saved" }).click();
+      await expect(page.getByTestId("ios-install-tip-saved")).toHaveCount(0);
+
+      await expectNoHorizontalOverflow(page);
+      expectNoErrors(errors);
+    });
   });
 
-  test.describe("non-iOS browsers", () => {
+  test.describe("Android Chrome", () => {
     test.use({ userAgent: ANDROID_CHROME_UA, serviceWorkers: "block" });
 
-    test("never appears on Android, and nothing is written for it", async ({ page }) => {
+    test("offers the ⋮ menu line when no install prompt is ready, and dismisses cleanly", async ({
+      page,
+    }) => {
       const errors = watchForErrors(page);
 
       await mockCatalog(page);
@@ -176,15 +207,87 @@ test.describe("iOS install tip", () => {
       await waitForBoardingCard(page);
       await expect(page.getByTestId("ios-install-tip-preflight")).toHaveCount(0);
 
-      // Even with a packed edition the Android browser gets no iOS advice.
       await packEdition(page);
+      const tip = page.getByTestId("ios-install-tip-preflight");
+      await expect(tip).toBeVisible();
+      await expect(tip).toHaveAttribute("data-install-mode", "manual");
+      await expect(tip.getByTestId("install-manual-tip")).toContainText(
+        "Add app to Home screen"
+      );
+      await expect(tip.getByTestId("install-app")).toHaveCount(0);
+
+      // The Saved tab shares the same state and the same dismissal.
+      await primaryNav(page).getByRole("button", { name: "Saved" }).click();
+      await expect(page.getByTestId("ios-install-tip-saved")).toBeVisible();
+      await page.getByTestId("dismiss-ios-tip").click();
+      await expect(page.getByTestId("ios-install-tip-saved")).toHaveCount(0);
+
+      await expect
+        .poll(async () => readPreference(page, "iosTipDismissed"))
+        .toBe(true);
+      const event = await waitForAnalyticsEvent(page, "ios_tip_dismissed");
+      expect(event.props).toEqual({ surface: "saved" });
+
+      await primaryNav(page).getByRole("button", { name: "Pre-Flight" }).click();
       await expect(page.getByTestId("ios-install-tip-preflight")).toHaveCount(0);
 
+      await expectNoHorizontalOverflow(page);
+      expectNoErrors(errors);
+    });
+
+    test("one tap installs when the browser offered beforeinstallprompt", async ({ page }) => {
+      const errors = watchForErrors(page);
+      const harness = await armInstallPrompt(page);
+
+      await mockCatalog(page);
+      await gotoApp(page);
+      await waitForBoardingCard(page);
+      await packEdition(page);
+
+      // A captured prompt upgrades the same card from advice to one tap.
+      await harness.fireInstallPrompt();
+      const tip = page.getByTestId("ios-install-tip-preflight");
+      await expect(tip).toHaveAttribute("data-install-mode", "prompt");
+      const install = page.getByTestId("install-app");
+      await expect(install).toBeVisible();
+      const box = await install.boundingBox();
+      expect(box!.height).toBeGreaterThanOrEqual(43.5);
+      expect(box!.width).toBeGreaterThanOrEqual(43.5);
+      // Got it is still there beside it.
+      await expect(page.getByTestId("dismiss-ios-tip")).toBeVisible();
+
+      await install.click();
+
+      // The real prompt was replayed exactly once, the app reported installed,
+      // and every install surface retires immediately.
+      await expect.poll(() => harness.installCalls()).toBe(1);
+      await expect(page.getByTestId("ios-install-tip-preflight")).toHaveCount(0);
       await primaryNav(page).getByRole("button", { name: "Saved" }).click();
       await expect(page.getByTestId("ios-install-tip-saved")).toHaveCount(0);
 
-      // The tip is not merely hidden: the preference was never touched.
-      expect(await readPreference(page, "iosTipDismissed")).toBeUndefined();
+      const event = await waitForAnalyticsEvent(page, "install_prompt_clicked");
+      expect(event.props).toEqual({ surface: "preflight", outcome: "accepted" });
+
+      await expectNoHorizontalOverflow(page);
+      expectNoErrors(errors);
+    });
+  });
+
+  test.describe("Android Firefox", () => {
+    test.use({ userAgent: ANDROID_FIREFOX_UA, serviceWorkers: "block" });
+
+    test("names the Firefox menu instead of a one-tap install", async ({ page }) => {
+      const errors = watchForErrors(page);
+
+      await mockCatalog(page);
+      await gotoApp(page);
+      await waitForBoardingCard(page);
+      await packEdition(page);
+
+      const tip = page.getByTestId("ios-install-tip-preflight");
+      await expect(tip).toHaveAttribute("data-install-mode", "manual");
+      await expect(tip).toContainText("Add app to Home screen");
+      await expect(tip.getByTestId("install-app")).toHaveCount(0);
 
       await expectNoHorizontalOverflow(page);
       expectNoErrors(errors);
@@ -203,13 +306,16 @@ test.describe("iOS install tip", () => {
       await packEdition(page);
       await expect(page.getByTestId("ios-install-tip-preflight")).toHaveCount(0);
 
+      await primaryNav(page).getByRole("button", { name: "Saved" }).click();
+      await expect(page.getByTestId("ios-install-tip-saved")).toHaveCount(0);
+
       await expectNoHorizontalOverflow(page);
       expectNoErrors(errors);
     });
   });
 
-  test.describe("already installed on iOS", () => {
-    test.use({ userAgent: IOS_SAFARI_UA, serviceWorkers: "block" });
+  test.describe("already installed", () => {
+    test.use({ userAgent: ANDROID_CHROME_UA, serviceWorkers: "block" });
 
     test("is absent when launched from the home screen", async ({ page }) => {
       const errors = watchForErrors(page);
@@ -225,7 +331,7 @@ test.describe("iOS install tip", () => {
       await waitForBoardingCard(page);
       await expect(page.getByTestId("ios-install-tip-preflight")).toHaveCount(0);
 
-      // Even with a packed edition the Android browser gets no iOS advice.
+      // Even with a packed edition an installed launch gets no install advice.
       await packEdition(page);
       await expect(page.getByTestId("ios-install-tip-preflight")).toHaveCount(0);
 

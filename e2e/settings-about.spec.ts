@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  armInstallPrompt,
   expectNoErrors,
   expectNoHorizontalOverflow,
   gotoApp,
@@ -322,5 +323,76 @@ test.describe("settings & about sheet", () => {
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
+  });
+});
+
+/**
+ * Issue — the quiet "Install on this phone" row inside the About card.
+ *
+ * It follows the same platform signals as the post-pack tip: Android gets the ⋮
+ * line (or a one-tap button when the browser offered `beforeinstallprompt`),
+ * iOS Safari names Share, and a standalone launch gets no row at all. The
+ * Android user agent is pinned so the row is provable on both viewports.
+ */
+const ANDROID_CHROME_UA =
+  "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.6478.122 Mobile Safari/537.36";
+
+test.describe("install row", () => {
+  test.use({ userAgent: ANDROID_CHROME_UA });
+
+  test("names the Android menu in the About card", async ({ page }) => {
+    const errors = watchForErrors(page);
+    await gotoApp(page);
+
+    const dialog = await openSettings(page);
+    const row = dialog.getByTestId("settings-install");
+    await expect(row).toBeVisible();
+    await expect(row).toHaveAttribute("data-install-mode", "manual");
+    await expect(row).toContainText("Install on this phone");
+    await expect(row).toContainText("Add app to Home screen");
+    await expect(row.getByTestId("settings-install-app")).toHaveCount(0);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("installs in one tap when the browser offered beforeinstallprompt", async ({ page }) => {
+    const errors = watchForErrors(page);
+    const harness = await armInstallPrompt(page);
+
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    await harness.fireInstallPrompt();
+    const dialog = await openSettings(page);
+    const row = dialog.getByTestId("settings-install");
+    await expect(row).toHaveAttribute("data-install-mode", "prompt");
+
+    await dialog.getByTestId("settings-install-app").click();
+    await expect.poll(() => harness.installCalls()).toBe(1);
+
+    // Installed → the row retires from the sheet immediately.
+    await expect(dialog.getByTestId("settings-install")).toHaveCount(0);
+
+    const event = await waitForAnalyticsEvent(page, "install_prompt_clicked");
+    expect(event.props).toEqual({ surface: "settings", outcome: "accepted" });
+
+    await expectNoErrors(errors);
+  });
+
+  test("hides the row when the app is already installed", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await page.addInitScript(() => {
+      Object.defineProperty(window.navigator, "standalone", { get: () => true });
+    });
+
+    await gotoApp(page);
+    const dialog = await openSettings(page);
+    await expect(dialog.getByTestId("settings-about-copy")).toBeVisible();
+    await expect(dialog.getByTestId("settings-install")).toHaveCount(0);
+
+    await expectNoErrors(errors);
   });
 });
