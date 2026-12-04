@@ -168,7 +168,7 @@ test.describe("T14b-b helper text contrast", () => {
     const BOARDING_LABELS = [
       '[data-testid="storage-meter"] p',
       '[data-testid="boarding-pass-header"] p',
-      '[data-testid="catalog-summary"]',
+      '[data-testid="pack-estimate"]',
       ".eyebrow",
     ];
 

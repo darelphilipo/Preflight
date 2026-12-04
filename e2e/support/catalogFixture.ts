@@ -175,9 +175,21 @@ export async function mockDuplicateCatalog(page: Page): Promise<void> {
   );
 }
 
+/**
+ * Issue — the boarding-pass header no longer prints a catalog total, so the
+ * readiness gate is the header's own `data-catalog-state` marker (the loading
+ * and failure lines still render `catalog-summary`).
+ */
+export async function waitForCatalogReady(page: Page): Promise<void> {
+  await expect(page.getByTestId("boarding-pass-header")).toHaveAttribute(
+    "data-catalog-state",
+    "ready"
+  );
+}
+
 /** Wait for the card to have read the catalog and lit every topic pill. */
 export async function waitForBoardingCard(page: Page): Promise<void> {
-  await expect(page.getByTestId("catalog-summary")).toContainText("4 stories");
+  await waitForCatalogReady(page);
   await expect(page.getByTestId("topic-pill-tech")).toHaveAttribute("aria-pressed", "true");
 }
 
@@ -312,7 +324,7 @@ export async function mockVibeCatalog(page: Page): Promise<{ imageRequests: () =
 
 /** Wait for the six-topic boarding card, with every topic chip ready. */
 export async function waitForSixTopicBoardingCard(page: Page): Promise<void> {
-  await expect(page.getByTestId("catalog-summary")).toContainText("12 stories");
+  await waitForCatalogReady(page);
   for (const topic of VIBE_TOPICS) {
     await expect(page.getByTestId(`topic-pill-${topic.id}`)).toBeVisible();
   }
@@ -470,7 +482,7 @@ export async function mockLengthCatalog(page: Page): Promise<void> {
 }
 
 export async function waitForLengthBoardingCard(page: Page): Promise<void> {
-  await expect(page.getByTestId("catalog-summary")).toContainText("6 stories");
+  await waitForCatalogReady(page);
   await expect(page.getByTestId("topic-pill-tech")).toHaveAttribute("aria-pressed", "true");
 }
 
@@ -833,7 +845,7 @@ export async function mockCuriosityCatalog(page: Page): Promise<void> {
 
 /** Wait for the single-topic boarding card with the Wikipedia chapter lit. */
 export async function waitForCuriosityBoardingCard(page: Page): Promise<void> {
-  await expect(page.getByTestId("catalog-summary")).toContainText("3 stories");
+  await waitForCatalogReady(page);
   await expect(page.getByTestId("topic-pill-curiosity")).toHaveAttribute(
     "aria-pressed",
     "true"
@@ -998,7 +1010,7 @@ export async function mockVisualGalleryCatalog(
 
 /** Wait for the two-topic boarding card (visuals + breaks). */
 export async function waitForVisualBoardingCard(page: Page): Promise<void> {
-  await expect(page.getByTestId("catalog-summary")).toContainText("4 stories");
+  await waitForCatalogReady(page);
   await expect(page.getByTestId("topic-pill-visuals")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("topic-pill-breaks")).toHaveAttribute("aria-pressed", "true");
 }
@@ -1077,7 +1089,7 @@ export async function mockLandingCatalog(page: Page): Promise<void> {
 
 /** Wait for the nine-topic landing card, with the curated six chapters lit. */
 export async function waitForLandingBoardingCard(page: Page): Promise<void> {
-  await expect(page.getByTestId("catalog-summary")).toContainText("18 stories");
+  await waitForCatalogReady(page);
   for (const topic of LANDING_PRIMARY_TOPICS) {
     await expect(page.getByTestId(`topic-pill-${topic.id}`)).toHaveAttribute(
       "aria-pressed",
@@ -1220,7 +1232,7 @@ export async function mockInterludeCatalog(page: Page): Promise<void> {
 
 /** Wait for the 14-story boarding card (both chapters lit by default). */
 export async function waitForInterludeBoardingCard(page: Page): Promise<void> {
-  await expect(page.getByTestId("catalog-summary")).toContainText("14 stories");
+  await waitForCatalogReady(page);
   await expect(page.getByTestId("topic-pill-tech")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("topic-pill-science")).toHaveAttribute("aria-pressed", "true");
 }
@@ -1368,7 +1380,7 @@ export async function mockLongInterludeCatalog(page: Page): Promise<void> {
 
 /** Wait for the 30-story boarding card (both chapters lit by default). */
 export async function waitForLongInterludeBoardingCard(page: Page): Promise<void> {
-  await expect(page.getByTestId("catalog-summary")).toContainText("30 stories");
+  await waitForCatalogReady(page);
   await expect(page.getByTestId("topic-pill-tech")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("topic-pill-science")).toHaveAttribute("aria-pressed", "true");
 }

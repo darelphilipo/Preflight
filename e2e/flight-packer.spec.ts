@@ -22,6 +22,7 @@ import {
   packAndOpenMagazine,
   toggleSimulatedOffline,
   waitForBoardingCard,
+  waitForCatalogReady,
 } from "./support/catalogFixture";
 
 /**
@@ -206,7 +207,7 @@ test.describe("flight packer", () => {
     );
 
     await gotoApp(page);
-    await expect(page.getByTestId("catalog-summary")).toContainText("5 stories");
+    await waitForCatalogReady(page);
 
     // The database is created on boot; seed the traveller's topic choice, then
     // reload so the packer reads it like a real second visit.

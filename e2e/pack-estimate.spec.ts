@@ -192,6 +192,10 @@ test.describe("pack estimate on the boarding card", () => {
     // T21b: a 1h buffered budget (23,100 words ≈ 15 slots) carries the whole
     // twelve-story catalog, so availability — not the budget — is the cap.
     await expect(estimate).toContainText("≈ 12 stories");
+    // Issue — the estimate is just the promise: stories and megabytes. The old
+    // `· extra reading` suffix asked travellers to decode the buffer.
+    await expect(estimate).not.toContainText("extra reading");
+    await expect(estimate).not.toContainText("Text only");
 
     // The estimate sits above the primary action, never below the fold.
     const packButton = page.getByRole("button", { name: "Pack for flight" });
@@ -245,11 +249,14 @@ test.describe("pack estimate on the boarding card", () => {
     const estimate = page.getByTestId("pack-estimate");
     // The shared four-story catalog: the word budget holds more than exists.
     await expect(estimate).toContainText("≈ 4 stories");
+    await expect(estimate).not.toContainText("extra reading");
 
-    // Image-lite changes the bytes, never the number of stories promised.
+    // Image-lite changes the bytes, never the number of stories promised, and
+    // says so in two words instead of a decoded suffix.
     await expandMoreOptions(page);
     await page.getByRole("switch", { name: "Text only" }).click();
     await expect(estimate).toContainText("≈ 4 stories");
+    await expect(estimate).toContainText("Text only");
 
     await page.getByRole("button", { name: "Pack for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {

@@ -7,6 +7,7 @@ import {
   closeSettingsSheet,
   expandMoreOptions,
   openSettingsSheet,
+  waitForCatalogReady,
   type TestTopicPayload,
 } from "./support/catalogFixture";
 import {
@@ -146,7 +147,7 @@ test.describe("packer hardening", () => {
     // `document.baseURI` is now the nested route; the packer must ignore it.
     expect(await page.evaluate(() => document.baseURI)).toContain("/nested/route/");
 
-    await expect(page.getByTestId("catalog-summary")).toContainText("4 stories");
+    await waitForCatalogReady(page);
 
     await page.getByRole("button", { name: "Pack for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
@@ -187,7 +188,7 @@ test.describe("packer hardening", () => {
     );
 
     await gotoApp(page);
-    await expect(page.getByTestId("catalog-summary")).toContainText("4 stories");
+    await waitForCatalogReady(page);
 
     await page.getByRole("button", { name: "Pack for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("4 photos missing", {
@@ -227,7 +228,7 @@ test.describe("packer hardening", () => {
     );
 
     await gotoApp(page);
-    await expect(page.getByTestId("catalog-summary")).toContainText("4 stories");
+    await waitForCatalogReady(page);
 
     // Poison the cache the way a previous portal visit would have: a cache HIT
     // must still be content-type validated, not trusted blindly.
@@ -264,7 +265,7 @@ test.describe("packer hardening", () => {
     await mockSuffixedCatalog(page, () => suffix);
     await gotoApp(page);
     const basePath = new URL(page.url()).pathname;
-    await expect(page.getByTestId("catalog-summary")).toContainText("4 stories");
+    await waitForCatalogReady(page);
 
     // Flight 1 — images `-a.webp`.
     await page.getByRole("button", { name: "Pack for flight" }).click();
@@ -351,7 +352,7 @@ test.describe("packer hardening", () => {
     );
 
     await gotoApp(page);
-    await expect(page.getByTestId("catalog-summary")).toContainText("4 stories");
+    await waitForCatalogReady(page);
 
     await page.getByRole("button", { name: "Pack for flight" }).click();
 
@@ -386,7 +387,7 @@ test.describe("packer hardening", () => {
     });
 
     await gotoApp(page);
-    await expect(page.getByTestId("catalog-summary")).toContainText("4 stories");
+    await waitForCatalogReady(page);
 
     await page.getByRole("button", { name: "Pack for flight" }).click();
 
@@ -514,7 +515,7 @@ test.describe("packer hardening", () => {
     await gotoApp(page);
 
     // The boarding card still renders on documented defaults.
-    await expect(page.getByTestId("catalog-summary")).toContainText("4 stories");
+    await waitForCatalogReady(page);
     await expect(page.getByTestId("topic-pill-tech")).toHaveAttribute("aria-pressed", "true");
     // T17b: the length lives in the `1h | 3h | 6h+` segment only.
     await expect(page.getByTestId("flight-length-60")).toHaveAttribute("aria-pressed", "true");
