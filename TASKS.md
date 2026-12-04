@@ -8,21 +8,22 @@
 
 ## In Progress
 
-_(none — next up is **T21**, the generous flight-duration buffer)_
+_(none — next up is **T21b**, flipping the buffered budget live)_
 
 ## Queue
 
-- [ ] **T21: Generous Flight-Duration Variety Buffer (~1.75x)**
-  - **Goal:** Pack ~1.75x the selected flight duration in reading time (e.g. 1h -> ~105m, 3h -> ~315m, 6h -> ~630m) so travellers can skip stories that don't fit their mood without running out of material.
-  - **Guardrails:**
-    - Keep the UI flight-length labels (`1h`, `3h`, `6h`, etc.) unchanged, and keep packing fast by capping per-pack cached images reasonably if needed (text articles are tiny and should pack freely up to the buffer target).
-    - Update any boarding-card estimate copy and existing E2E assertions that expect exact 1:1 packed reading-time bounds, plus add/update a targeted E2E check verifying the buffered pack exceeds the base flight duration.
+- [ ] **T21b: Ship the 1.75x buffer (flip defaults + migrate specs)**
+  - `src/lib/flightPacker.ts` already exports `FLIGHT_BUFFER` + `flightWordBudget()` and both `planPack()`/`estimatePack()` accept a `buffer` (and `packEdition({ flightBuffer })`). Default is still 1 so the suite stays green.
+  - Flip the default to `FLIGHT_BUFFER` in `planPack()`/`estimatePack()`, pass `flightBuffer: FLIGHT_BUFFER` from `packEdition()` and from `PreflightSetup.tsx`'s `estimatePack(...)` call, and reword the card's estimate line to say the flight carries extra reading.
+  - Migrate the 1-hour shared-fixture specs (they now pack 4 stories, not 3): `airplane-mode`, `boarding-card`, `edition-cover`, `edition-colophon`, `offline-simulation`, `open-edition-cta`, `reading-pace-pricing`, `reading-pace`, `regression-fixes`, `sticky-pack-dock`, `story-actions`, `story-freshness`, `ui-feed-regression`; also `pack-estimate`'s pure expectations (7 -> 12 stories) and the "defaults are still 1:1" case in `e2e/t21-flight-buffer.spec.ts`.
 
 - [ ] **T19b-d — In-Article Tap-to-Zoom polish (follow-up of T16b):** remember the last zoom level per flight and add a swipe between pictures inside the viewer.
 
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **T21a — Buffered-budget engine seam:** `FLIGHT_BUFFER`/`flightWordBudget()` + `buffer` args on `planPack`/`estimatePack`/`packEdition`, gated by `e2e/t21-flight-buffer.spec.ts`.
 
 - [x] **Issue #35** — Flight-path plane is upright `PlaneTakeoff` (no 90° nose-dive) and packing progress copy is `sr-only` unless a pack fails.
 

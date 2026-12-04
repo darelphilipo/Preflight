@@ -42,6 +42,15 @@ export const CATALOG_CACHE_NAME = "preflight-catalog-v1";
 export const MAX_PACK_BYTES = 45 * 1024 * 1024;
 /** The product's reading-speed assumption for sizing an edition. */
 export const WORDS_PER_FLIGHT_HOUR = 11_000;
+/**
+ * T21 — how much extra reading a flight carries beyond the flight itself.
+ *
+ * A 1:1 pack runs dry the moment the traveller skips a story that does not fit
+ * their mood, so the generous target is 1.75× the selected duration. The word
+ * budget (not the UI label) carries the buffer: `1h` still reads `1h`, it just
+ * packs ~105 minutes of material.
+ */
+export const FLIGHT_BUFFER = 1.75;
 const FALLBACK_WORDS_PER_MINUTE = 220;
 /**
  * T15c-a: how many image downloads may be in flight at once.
@@ -384,15 +393,31 @@ function newestFirst(a: CatalogArticle, b: CatalogArticle): number {
 }
 
 /**
+ * T21 — the word budget for one flight, with an optional generosity buffer.
+ *
+ * One helper so the packer and the boarding card's estimate can never disagree
+ * about what "a 3-hour flight" is worth. `buffer` defaults to 1 (a strict 1:1
+ * budget); pass `FLIGHT_BUFFER` for the generous target. Junk values fall back
+ * to 1 rather than inventing a budget.
+ */
+export function flightWordBudget(flightMinutes: number, buffer: number = 1): number {
+  const safeMinutes = Number.isFinite(flightMinutes) && flightMinutes > 0 ? flightMinutes : 0;
+  const safeBuffer = Number.isFinite(buffer) && buffer > 0 ? buffer : 1;
+  return Math.round((safeMinutes / 60) * WORDS_PER_FLIGHT_HOUR * safeBuffer);
+}
+
+/**
  * Round-robin across topics so a 3-topic pack never becomes one long topic.
  * Deterministic for a given payload: same input, same edition.
  */
 export function planPack(
   payloads: TopicPayload[],
   flightMinutes: FlightMinutes,
-  maxBytes: number = MAX_PACK_BYTES
+  maxBytes: number = MAX_PACK_BYTES,
+  /** T21: >1 carries extra reading past the flight so stories can be skipped. */
+  buffer: number = 1
 ): PackPlan {
-  const targetWords = Math.round((flightMinutes / 60) * WORDS_PER_FLIGHT_HOUR);
+  const targetWords = flightWordBudget(flightMinutes, buffer);
   const queues = payloads.map((payload) => [...(payload.articles ?? [])].sort(newestFirst));
 
   const articles: CatalogArticle[] = [];
@@ -518,7 +543,13 @@ function storyBytesForTopic(
 export function estimatePack(
   topics: Pick<CatalogTopic, "articleCount" | "estimatedBytes">[],
   flightMinutes: FlightMinutes,
-  options: { imageMode?: ImageMode; imageShare?: number; maxBytes?: number } = {}
+  options: {
+    imageMode?: ImageMode;
+    imageShare?: number;
+    maxBytes?: number;
+    /** T21: the same generosity buffer `planPack()` is given. */
+    buffer?: number;
+  } = {}
 ): PackEstimate {
   const available = topics.reduce(
     (sum, topic) => sum + Math.max(0, topic.articleCount || 0),
@@ -530,7 +561,7 @@ export function estimatePack(
   }
 
   const maxBytes = options.maxBytes ?? MAX_PACK_BYTES;
-  const targetWords = Math.round((flightMinutes / 60) * WORDS_PER_FLIGHT_HOUR);
+  const targetWords = flightWordBudget(flightMinutes, options.buffer ?? 1);
   const stories = Math.min(
     available,
     Math.max(1, Math.floor(targetWords / ESTIMATE_WORDS_PER_STORY))
@@ -874,6 +905,12 @@ export interface PackOptions {
   topicIds?: string[];
   flightMinutes?: FlightMinutes;
   imageMode?: ImageMode;
+  /**
+   * T21: reading carried past the flight duration (1 = a strict 1:1 pack).
+   * The boarding card and `packEdition()` must be given the same value so the
+   * estimate can never promise less than the edition really holds.
+   */
+  flightBuffer?: number;
   onProgress?: (progress: PackProgress) => void;
   /** Overridable for tests; never exposed in the UI. */
   maxBytes?: number;
@@ -984,7 +1021,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       );
     }
 
-    const plan = planPack(payloads, flightMinutes, maxBytes);
+    const plan = planPack(payloads, flightMinutes, maxBytes, options.flightBuffer ?? 1);
     const encoder = new TextEncoder();
     const jsonBytes = plan.articles.reduce(
       (sum, article) => sum + encoder.encode(JSON.stringify(article)).byteLength,
@@ -1167,6 +1204,9 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       totalBytes: edition.totalBytes,
       wordCount: plan.wordCount,
       flightMinutes,
+      // T21: the same buffer the plan was sized with, so a later analysis can
+      // tell a 1:1 pack from a generous one (a number, never a preference).
+      flightBuffer: options.flightBuffer ?? 1,
       imageMode,
       packDurationMs: durationMs,
       prunedImages,
