@@ -45,6 +45,12 @@ jobs:
       - name: Build ephemeral static RSS catalog (never committed to Git)
         run: npm run sync:feeds
 
+      - name: Filter promos & broken stubs (non-blocking LLM pass)
+        continue-on-error: true
+        env:
+          OPENCODE_KEY: ${{ secrets.OPENCODE_KEY }}
+        run: timeout 90s npm run filter:promos
+
       - name: Build static PWA
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
