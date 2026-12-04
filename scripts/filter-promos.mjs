@@ -1,13 +1,24 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 
 const DATA_DIR = path.resolve("public/data");
 const TOPICS_DIR = path.join(DATA_DIR, "topics");
 const INDEX_FILE = path.join(DATA_DIR, "index.json");
 
-const API_URL = process.env.OPENCODE_ZEN_URL || "https://opencode.ai/zen/v1/chat/completions";
-const MODEL = process.env.FILTER_MODEL || "deepseek-v4.1-flash-free";
+const MODEL = process.env.FILTER_MODEL || "opencode/deepseek-v4.1-flash-free";
 const SKIP_TOPICS = new Set(["curiosity"]);
+const COMIC_FEEDS = new Set([
+  "xkcd",
+  "smbc",
+  "existential-comics",
+  "poorly-drawn-lines",
+  "war-and-peas",
+  "loading-artist",
+]);
+const OBVIOUS_PROMO_RE =
+  /\b(store is back|end-of-year fundraiser|annual fundraiser|last order dates|holiday shipping|merch store|shirts,\s*stickers,\s*and posters)\b/i;
+
 const MAX_DROP_SHARE_PER_TOPIC = 0.15;
 const MAX_TOTAL_DROPS = 20;
 
@@ -16,23 +27,39 @@ async function readJson(file) {
 }
 
 function extractJson(text) {
-  const cleaned = String(text || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-  const start = cleaned.indexOf("{");
-  const end = cleaned.lastIndexOf("}");
-  if (start === -1 || end <= start) throw new Error("No JSON object in model response");
-  return JSON.parse(cleaned.slice(start, end + 1));
+  const cleaned = String(text || "").replace(/\x1B\[[0-9;]*m/g, "").trim();
+  const matches = cleaned.match(/\{[\s\S]*?"drops"\s*:\s*\[[\s\S]*?\][\s\S]*?\}/g);
+  if (!matches || matches.length === 0) throw new Error("No drops JSON object in CLI output");
+  return JSON.parse(matches[matches.length - 1]);
+}
+
+function callOpencodeCli(candidates) {
+  const prompt =
+    "Do NOT read or edit any files and do NOT run any tools. " +
+    "You are an editorial quality filter for an offline reading magazine. " +
+    "Review the JSON list of article metadata below and identify ONLY unmistakable non-article junk: " +
+    "publisher fundraisers, merch/shop/holiday shipping announcements, affiliate deal roundups, " +
+    "podcast-only promos with no written story, broken comic posts where hasImage is false, or garbled/broken stubs. " +
+    "NEVER drop real news, essays, analysis, culture, science, or opinion articles. " +
+    'Reply with strict JSON ONLY and nothing else: {"drops":[{"id":"...","reason":"3-5 word reason"}]}. ' +
+    'If nothing should be dropped, reply: {"drops":[]}.\n\n' +
+    JSON.stringify(candidates);
+
+  const stdout = execFileSync("opencode", ["run", "--model", MODEL, prompt], {
+    encoding: "utf-8",
+    timeout: 75_000,
+    maxBuffer: 4 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const parsed = extractJson(stdout);
+  return Array.isArray(parsed?.drops) ? parsed.drops : [];
 }
 
 async function main() {
-  const apiKey = process.env.OPENCODE_KEY;
-  if (!apiKey) {
-    console.log("[filter-promos] OPENCODE_KEY unset — skipping LLM filter.");
-    return;
-  }
-
   const index = await readJson(INDEX_FILE);
   const candidates = [];
   const topicPayloads = new Map();
+  const dropMap = new Map();
 
   for (const t of index.topics) {
     if (SKIP_TOPICS.has(t.id)) continue;
@@ -40,65 +67,42 @@ async function main() {
     const payload = await readJson(file);
     topicPayloads.set(t.id, { file, payload });
     for (const a of payload.articles ?? []) {
+      const hasImage = Boolean(a.heroImage || (a.imageUrls && a.imageUrls.length));
+      if (COMIC_FEEDS.has(a.sourceId) && !hasImage) {
+        dropMap.set(a.id, "broken comic (no image)");
+        continue;
+      }
+      if (OBVIOUS_PROMO_RE.test(`${a.title || ""} ${a.excerpt || ""}`)) {
+        dropMap.set(a.id, "obvious store/fundraiser promo");
+        continue;
+      }
       candidates.push({
         id: a.id,
         topic: t.id,
         source: a.sourceName || a.sourceId,
         title: (a.title || "").slice(0, 120),
         excerpt: (a.excerpt || "").slice(0, 140),
-        hasImage: Boolean(a.heroImage || (a.imageUrls && a.imageUrls.length)),
+        hasImage,
       });
     }
   }
 
-  if (candidates.length === 0) return;
-
-  const systemPrompt =
-    "You are an editorial quality filter for an offline reading magazine. " +
-    "Review the article metadata list and identify ONLY unmistakable non-article junk: " +
-    "publisher fundraisers, merch/shop/holiday shipping announcements, affiliate deal roundups, " +
-    "podcast-only promos with no written story, broken comic posts (xkcd/SMBC/etc.) where hasImage is false, or garbled/broken stubs. " +
-    "NEVER drop real news, essays, analysis, culture, science, or opinion articles. " +
-    'Return strict JSON only: {"drops":[{"id":"...","reason":"3-5 word reason"}]}. ' +
-    'If nothing should be dropped, return {"drops":[]}.';
-
-  const res = await fetch(API_URL, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: MODEL,
-      temperature: 0,
-      max_tokens: 1500,
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: JSON.stringify(candidates) },
-      ],
-    }),
-    signal: AbortSignal.timeout(45_000),
-  });
-
-  if (!res.ok) {
-    console.warn(`[filter-promos] API returned HTTP ${res.status} — failing open.`);
-    return;
-  }
-
-  const data = await res.json();
-  const content = data?.choices?.[0]?.message?.content;
-  const parsed = extractJson(content);
-  const rawDrops = Array.isArray(parsed?.drops) ? parsed.drops : [];
-
-  if (rawDrops.length > MAX_TOTAL_DROPS) {
-    console.warn(`[filter-promos] Model tried to drop ${rawDrops.length} items (> ${MAX_TOTAL_DROPS} cap) — aborting.`);
-    return;
-  }
-
-  const dropMap = new Map();
-  for (const d of rawDrops) {
-    if (d && typeof d.id === "string") {
-      dropMap.set(d.id, String(d.reason || "promo/junk").slice(0, 60));
+  let usedModel = "deterministic-only";
+  if (process.env.OPENCODE_KEY && candidates.length > 0) {
+    try {
+      const aiDrops = callOpencodeCli(candidates);
+      usedModel = MODEL;
+      if (aiDrops.length <= MAX_TOTAL_DROPS) {
+        for (const d of aiDrops) {
+          if (d && typeof d.id === "string" && !dropMap.has(d.id)) {
+            dropMap.set(d.id, String(d.reason || "promo/junk").slice(0, 60));
+          }
+        }
+      } else {
+        console.warn(`[filter-promos] ${MODEL} tried to drop ${aiDrops.length} items (> ${MAX_TOTAL_DROPS}) — ignoring LLM drops.`);
+      }
+    } catch (err) {
+      console.warn(`[filter-promos] OpenCode CLI failed (${err?.message || err}) — keeping deterministic drops only.`);
     }
   }
 
@@ -108,7 +112,6 @@ async function main() {
     const toDrop = orig.filter((a) => dropMap.has(a.id));
     if (toDrop.length === 0) continue;
 
-    // Circuit-breaker: never drop >15% of a chapter or leave it empty
     if (toDrop.length / Math.max(orig.length, 1) > MAX_DROP_SHARE_PER_TOPIC || orig.length - toDrop.length < 1) {
       console.warn(`[filter-promos] Skipping ${topicId}: ${toDrop.length}/${orig.length} exceeds 15% cap.`);
       continue;
@@ -133,10 +136,10 @@ async function main() {
   }
 
   const summary = [
-    `### Promo & Junk Filter (${MODEL})`,
+    `### Promo & Junk Filter (${usedModel})`,
     droppedLog.length === 0
-      ? `- Dropped **0** articles (all ${candidates.length} checked looked clean).`
-      : `- Dropped **${droppedLog.length}** of ${candidates.length} articles:\n` +
+      ? `- Dropped **0** articles (${candidates.length} checked).`
+      : `- Dropped **${droppedLog.length}** article(s):\n` +
         droppedLog.map((d) => `  - \`${d.topicId}\` **${d.source}** — ${d.title} _(${d.reason})_`).join("\n"),
   ].join("\n");
 
