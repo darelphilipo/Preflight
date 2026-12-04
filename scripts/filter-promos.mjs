@@ -7,7 +7,7 @@ const INDEX_FILE = path.join(DATA_DIR, "index.json");
 
 const API_URL = process.env.OPENCODE_ZEN_URL || "https://opencode.ai/zen/v1/chat/completions";
 const MODEL = process.env.FILTER_MODEL || "deepseek-v4.1-flash-free";
-const SKIP_TOPICS = new Set(["curiosity", "breaks", "visuals"]);
+const SKIP_TOPICS = new Set(["curiosity"]);
 const MAX_DROP_SHARE_PER_TOPIC = 0.15;
 const MAX_TOTAL_DROPS = 20;
 
@@ -46,6 +46,7 @@ async function main() {
         source: a.sourceName || a.sourceId,
         title: (a.title || "").slice(0, 120),
         excerpt: (a.excerpt || "").slice(0, 140),
+        hasImage: Boolean(a.heroImage || (a.imageUrls && a.imageUrls.length)),
       });
     }
   }
@@ -56,7 +57,7 @@ async function main() {
     "You are an editorial quality filter for an offline reading magazine. " +
     "Review the article metadata list and identify ONLY unmistakable non-article junk: " +
     "publisher fundraisers, merch/shop/holiday shipping announcements, affiliate deal roundups, " +
-    "podcast-only promos with no written story, or garbled/broken stubs. " +
+    "podcast-only promos with no written story, broken comic posts (xkcd/SMBC/etc.) where hasImage is false, or garbled/broken stubs. " +
     "NEVER drop real news, essays, analysis, culture, science, or opinion articles. " +
     'Return strict JSON only: {"drops":[{"id":"...","reason":"3-5 word reason"}]}. ' +
     'If nothing should be dropped, return {"drops":[]}.';
