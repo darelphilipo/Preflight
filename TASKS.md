@@ -8,16 +8,14 @@
 
 ## In Progress
 
-_(none — next up is **T16b+T19b-c**, the in-article tap-to-zoom image viewer and timeless gallery tiles)_
+_(none — next up is **T16b**, the in-article tap-to-zoom image viewer)_
 
 ## Queue
 
-- [ ] **T16b+T19b-c — In-Article Tap-to-Zoom Image Viewer & Timeless Photo Gallery Tiles (`src/components/ArticleReader.tsx`, `src/components/PhotoGallery.tsx`, `src/lib/useOverlayHistory.ts`)**
-  - **Goal:** Make science diagrams and webcomics (`xkcd`, SMBC) effortless to inspect on phones, and finish the timeless Photo Gallery tile labels in the same photo-focused pass.
-  - **Scope:**
-    1. **Tap-to-Zoom on Article Images (`ArticleReader.tsx`):** Tapping any `<img>` inside `reader-body` opens a full-screen OLED dark image viewer (`role="dialog"`, `aria-modal="true"`, Escape + Browser Back via `useOverlayHistory`, `44x44px` close `X` button) displaying the full image with its `alt`/caption text below and a 1-tap `1x / 2x` zoom toggle. Emit anonymous `article_image_zoomed` (`{ topicId }` only).
-    2. **Timeless Photo Gallery Tiles (`PhotoGallery.tsx`):** Show the source (`WIKIMEDIA COMMONS` / `LEMMY`) on masonry tiles instead of the POTD date (`29 NOV 2026`), keeping the full date & credit inside the lightbox viewer.
-  - **Acceptance:** Targeted Playwright specs on `mobile` (`390x844`) and `desktop` (`1280x800`) verify tapping an article image opens the zoom viewer with alt/caption, `1x/2x` zoom works, Escape + `page.goBack()` close it without leaving the article, and Photo Gallery tiles show source labels without stale date headers; `npm run build`, `npm run typecheck:e2e`, and targeted specs pass; `CONTEXT.md` + `README.md` updated.
+- [ ] **T16b — In-Article Tap-to-Zoom Image Viewer (`src/components/ArticleReader.tsx`, `src/lib/useOverlayHistory.ts`)**
+  - **Goal:** Make science diagrams and webcomics (`xkcd`, SMBC) effortless to inspect on phones.
+  - **Scope:** Tapping any `<img>` inside `reader-body` opens a full-screen OLED dark image viewer (`role="dialog"`, `aria-modal="true"`, Escape + Browser Back via `useOverlayHistory`, `44x44px` close `X` button) showing the full image with its `alt`/caption below and a 1-tap `1x / 2x` zoom toggle. Emit anonymous `article_image_zoomed` (`{ topicId }` only).
+  - **Acceptance:** Targeted Playwright spec on both viewports verifies tap-to-open with alt/caption, `1x/2x` zoom, and Escape + `page.goBack()` closing without leaving the article.
 
 ### T21: Generous Flight-Duration Variety Buffer (~1.75x)
 - **Goal:** Pack ~1.75x the selected flight duration in reading time (e.g. 1h -> ~105m, 3h -> ~315m, 6h -> ~630m) so travellers can skip stories that don't fit their mood without running out of material.
@@ -27,6 +25,8 @@ _(none — next up is **T16b+T19b-c**, the in-article tap-to-zoom image viewer a
 
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **T19b-c — Timeless gallery tiles:** wall tiles now name their source (`Wikimedia Commons` / `Lemmy Memes` / `xkcd`) instead of the featured date, with the full date and credit still in the lightbox.
 
 - [x] **T16a+c-b — Live `~Xm left` / `% read` pill:** the bar's middle control counts minutes down, says **Done** at 90%, and one tap flips to percent (persisted); five 44px controls still fit a 375px phone.
 

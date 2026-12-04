@@ -6,6 +6,7 @@ import {
   formatGalleryDate,
   galleryCaption,
   galleryCredit,
+  gallerySourceLabel,
   type GalleryEntry,
 } from "../lib/gallery";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
@@ -261,8 +262,10 @@ export default function PhotoGallery({
                 data-testid={`gallery-meta-${entry.id}`}
                 className={`mt-2 block ${GALLERY_META_CLASS}`}
               >
-                {entry.source?.trim() ? `${entry.source.trim()} · ` : ""}
-                {formatGalleryDate(entry.date)}
+                {/* T19b-c — the timeless tile label: where it came from, not the
+                    day it was featured. The full date and credit stay in the
+                    lightbox (see `galleryCredit`). */}
+                {gallerySourceLabel(entry)}
               </span>
               <span
                 data-testid={`gallery-title-${entry.id}`}
@@ -582,7 +585,7 @@ export function PhotoInterlude({
                 />
               </span>
               <span className={INTERLUDE_META_CLASS}>
-                {entry.source?.trim() || "Wikimedia Commons"}
+                {gallerySourceLabel(entry)}
               </span>
               <span className="mt-0.5 line-clamp-2 block font-serif text-[0.85rem] leading-snug font-semibold tracking-tight">
                 {entry.title}

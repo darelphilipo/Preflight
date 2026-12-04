@@ -151,11 +151,25 @@ export function formatGalleryDate(date: string): string {
 }
 
 /**
+ * T19b-c — the timeless tile label.
+ *
+ * A wall tile names *where* the picture came from, never the day it was featured:
+ * a `29 NOV 2026` stamp made a favourites wall read like a stale archive, and
+ * several packed memes and comics share one date, so the stamp said nothing the
+ * traveller could use. Wikimedia entries carry no `source` field (they are the
+ * default), so they fall back to the Commons label; the full date and credit are
+ * still shown inside the lightbox viewer.
+ */
+export function gallerySourceLabel(entry: GalleryEntry): string {
+  return entry.source?.trim() || "Wikimedia Commons";
+}
+
+/**
  * The line under a photo. A missing description falls back to a calm, honest
  * sentence instead of leaving the picture unexplained.
  */
 export function galleryCaption(entry: GalleryEntry): string {
-  const source = entry.source?.trim() || "Wikimedia Commons";
+  const source = gallerySourceLabel(entry);
   return (
     entry.caption?.trim() ||
     `A freely licensed picture published by ${source}${
@@ -166,7 +180,7 @@ export function galleryCaption(entry: GalleryEntry): string {
 
 /** `Jane Doe · CC BY-SA 4.0 · Wikimedia Commons`, without duplicate parts. */
 export function galleryCredit(entry: GalleryEntry): string {
-  const parts = [entry.artist, entry.credit, entry.source?.trim() || "Wikimedia Commons"]
+  const parts = [entry.artist, entry.credit, gallerySourceLabel(entry)]
     .map((part) => (part ?? "").trim())
     .filter((part, index, all) => part.length > 0 && all.indexOf(part) === index);
   return parts.join(" · ");

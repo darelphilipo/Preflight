@@ -83,9 +83,13 @@ test.describe("photo gallery spread", () => {
     await expect(
       page.getByTestId("gallery-photo-commons-sunset-over-the-baltic-sea")
     ).toContainText("Sunset over the Baltic Sea");
+    // T19b-c — the tile names the source, never the day it was featured.
     await expect(
-      page.getByTestId("gallery-photo-commons-sunset-over-the-baltic-sea")
-    ).toContainText("30 Nov 2026");
+      page.getByTestId("gallery-meta-commons-sunset-over-the-baltic-sea")
+    ).toHaveText("Wikimedia Commons");
+    await expect(
+      page.getByTestId("gallery-meta-commons-sunset-over-the-baltic-sea")
+    ).not.toContainText("30 Nov 2026");
 
     await page.getByTestId("gallery-photo-commons-sunset-over-the-baltic-sea").click();
 
@@ -229,11 +233,13 @@ test.describe("photo gallery spread", () => {
     // The text-only story from the same visual chapter must not appear.
     await expect(page.getByTestId("gallery-photo-visual-breaks-2")).toHaveCount(0);
 
-    // A meme keeps its own title, date and source — never a Wikimedia credit.
+    // A meme keeps its own title and source — never a Wikimedia credit, and
+    // never the shared featured date on the tile (T19b-c).
     await expect(page.getByTestId("gallery-photo-visual-visuals-1")).toContainText(
       "Cats on a keyboard"
     );
-    await expect(page.getByTestId("gallery-photo-visual-visuals-1")).toContainText(
+    await expect(page.getByTestId("gallery-meta-visual-visuals-1")).toHaveText("Lemmy Memes");
+    await expect(page.getByTestId("gallery-meta-visual-visuals-1")).not.toContainText(
       "30 Nov 2026"
     );
     await page.getByTestId("gallery-photo-visual-visuals-1").click();
@@ -270,6 +276,50 @@ test.describe("photo gallery spread", () => {
       expect(serialized).not.toContain("lemmy.world");
       expect(serialized).not.toContain("xkcd");
     }
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("labels every tile with its source and keeps the date in the viewer", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await mockVisualGalleryCatalog(page);
+    await gotoApp(page);
+    await waitForVisualBoardingCard(page);
+    await packAndOpenMagazine(page);
+
+    await page.getByTestId("photo-gallery").scrollIntoViewIfNeeded();
+    await expect(page.getByTestId("photo-gallery")).toBeVisible();
+
+    // A Commons photo names Commons; a packed meme names its own feed.
+    await expect(page.getByTestId("gallery-meta-commons-sunset-over-the-baltic-sea")).toHaveText(
+      "Wikimedia Commons"
+    );
+    await expect(page.getByTestId("gallery-meta-visual-visuals-1")).toHaveText("Lemmy Memes");
+    await expect(page.getByTestId("gallery-meta-visual-breaks-1")).toHaveText("xkcd");
+
+    // No tile carries a featured-date stamp: the wall is timeless, and several
+    // packed pictures would otherwise repeat the same day.
+    const tileLabels = await page.locator('[data-testid^="gallery-meta-"]').allTextContents();
+    expect(tileLabels.length).toBeGreaterThan(0);
+    for (const label of tileLabels) {
+      expect(label.trim().length).toBeGreaterThan(0);
+      expect(label).not.toMatch(/\d{1,4}/);
+      expect(label).not.toContain("Nov");
+    }
+
+    // The full credit and date are still one tap away inside the viewer.
+    await page.getByTestId("gallery-photo-commons-sunset-over-the-baltic-sea").click();
+    await expect(page.getByTestId("gallery-viewer")).toBeVisible();
+    await expect(page.getByTestId("gallery-viewer-credit")).toContainText("Wikimedia Commons");
+    await expect(page.getByTestId("gallery-viewer-credit")).toContainText("30 Nov 2026");
+    await expect(page.getByTestId("gallery-viewer-caption")).toContainText("The Baltic at dusk");
+
+    // Escape closes it and leaves the wall (and the article list) exactly there.
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("gallery-viewer")).toHaveCount(0);
+    await expect(page.getByTestId("photo-gallery")).toBeVisible();
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
@@ -367,10 +417,9 @@ test.describe("photo gallery spread", () => {
       expect(measured.boxRatio).toBeCloseTo(ratio, 1);
     }
 
-    // A meme brings its own source, so the tile credits Lemmy, not Wikimedia.
-    await expect(page.getByTestId("gallery-photo-visual-visuals-1")).toContainText(
-      "Lemmy Memes · 30 Nov 2026"
-    );
+    // A meme brings its own source, so the tile credits Lemmy, not Wikimedia —
+    // and the wall stays timeless: no featured-date stamp on any tile.
+    await expect(page.getByTestId("gallery-meta-visual-visuals-1")).toHaveText("Lemmy Memes");
 
     // Only an ultra-tall strip is capped (and the lightbox still shows it whole).
     await waitForDecodedImage(page, "gallery-thumb-visual-breaks-1");
