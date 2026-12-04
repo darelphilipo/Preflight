@@ -61,7 +61,7 @@ test.describe("flight buffer (pure)", () => {
   });
 
   test("sizes a buffered word budget from the flight duration", () => {
-    expect(FLIGHT_BUFFER).toBe(1.75);
+    expect(FLIGHT_BUFFER).toBe(2.5);
 
     // The shipped default is now the generous 1.75× target. The UI label never
     // changes: a 1-hour flight still reads `1h`, it just carries extra reading.

@@ -58,7 +58,7 @@ export const WORDS_PER_FLIGHT_HOUR = DEFAULT_WPM * 60;
  * budget (not the UI label) carries the buffer: `1h` still reads `1h`, it just
  * packs ~105 minutes of material.
  */
-export const FLIGHT_BUFFER = 1.75;
+export const FLIGHT_BUFFER = 2.5;
 /**
  * T15c-a: how many image downloads may be in flight at once.
  *
