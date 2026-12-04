@@ -1,0 +1,74 @@
+name: Evaluate & Add Candidate Feed
+
+on:
+  workflow_dispatch:
+    inputs:
+      feed_url:
+        description: "Candidate RSS / Atom / JSON Feed URL"
+        required: true
+        type: string
+      suggested_topic:
+        description: "Optional preferred topic id (e.g. longreads, tech, business, visuals)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci || npm install
+
+      - name: Deterministic feed validation (fails fast before AI)
+        id: validate
+        env:
+          FEED_URL: ${{ inputs.feed_url }}
+        run: |
+          npm run validate:feed -- "$FEED_URL" | tee /tmp/feed-check.txt
+          echo "## Deterministic Validation" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat /tmp/feed-check.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: DeepSeek variety, category & PR integration
+        env:
+          OPENCODE_KEY: ${{ secrets.OPENCODE_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FEED_URL: ${{ inputs.feed_url }}
+          SUGGESTED_TOPIC: ${{ inputs.suggested_topic }}
+        run: |
+          npm install -g @opencode/cli@latest
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          SLUG=$(echo "$FEED_URL" | sed -E 's#https?://##; s/[^a-zA-Z0-9]+/-/g' | cut -c1-32 | tr '[:upper:]' '[:lower:]')
+          BRANCH="feeds/add-${SLUG}"
+          git checkout -B "$BRANCH"
+
+          VALIDATION=$(cat /tmp/feed-check.txt)
+          PROMPT="Evaluate adding candidate feed ${FEED_URL} (suggested topic: ${SUGGESTED_TOPIC:-none}) to feeds.json. Deterministic validation output: ${VALIDATION}. Inspect feeds.json to avoid duplicates and check content variety. If it is genuinely non-paywalled, readable offline, and adds variety: (1) pick the best existing topic id and sensible maxItems, (2) add it cleanly to feeds.json, and (3) if it is a pure-image/comic feed, add its id to skipFullFetch/hasComicImage in scripts/build-feeds.mjs. If it is duplicate, paywalled, or low-value, make NO file edits and explain why."
+
+          timeout 6m opencode run --model opencode/deepseek-v4.1-flash-free "$PROMPT" | tee /tmp/add-feed-ai.log
+
+          if git status --porcelain | grep -q .; then
+            git checkout -- .github/workflows/ 2>/dev/null || true
+            git add feeds.json scripts/build-feeds.mjs 2>/dev/null || true
+            git commit -m "chore(feeds): evaluate & add ${SLUG}"
+            git push -f origin "$BRANCH"
+            gh pr create --base main --head "$BRANCH" \
+              --title "Add feed: ${SLUG}" \
+              --body "Automated candidate feed evaluation for \`${FEED_URL}\`. Review the diff and merge to include in the next catalog build." \
+              || gh pr view "$BRANCH" --json url -q .url
+          else
+            echo "DeepSeek declined to add this feed (duplicate, low variety, or unsuitable). See logs." >> "$GITHUB_STEP_SUMMARY"
+          fi

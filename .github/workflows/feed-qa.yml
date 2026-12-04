@@ -1,0 +1,51 @@
+name: Feed QA & Variety Audit
+
+on:
+  schedule:
+    - cron: "0 4 * * 1" # Weekly Monday 04:00 UTC
+  workflow_dispatch:
+    inputs:
+      run_ai_review:
+        description: "Ask DeepSeek to review content variety & categorization"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci || npm install
+
+      - name: Sync live feeds
+        run: npm run sync:feeds
+
+      - name: Audit rendered articles, images & chapter balance
+        run: npm run audit:feeds
+
+      - name: Optional DeepSeek variety & categorization review
+        if: ${{ inputs.run_ai_review == true }}
+        env:
+          OPENCODE_KEY: ${{ secrets.OPENCODE_KEY }}
+        run: |
+          npm install -g @opencode/cli@latest
+          REPORT=$(cat feed-qa-report.md)
+          PROMPT="Read feeds.json and this live Feed QA report. Do NOT modify any files. Output a concise Markdown critique covering: (1) any dead/weak feeds to drop or fix, (2) categorization issues (e.g. evergreen feeds under tight maxAgeDays), and (3) concrete gaps in 1h/3h/6h reading variety. Report: ${REPORT}"
+          echo "## 5. DeepSeek Editorial & Categorization Review" >> "$GITHUB_STEP_SUMMARY"
+          timeout 4m opencode run --model opencode/deepseek-v4.1-flash-free "$PROMPT" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload QA report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: feed-qa-report
+          path: feed-qa-report.md
+          retention-days: 14
