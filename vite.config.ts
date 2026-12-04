@@ -71,7 +71,7 @@ export default defineConfig({
               cacheName: IMAGE_CACHE,
               cacheableResponse: { statuses: [0, 200] },
               expiration: {
-                maxEntries: 300,
+                maxEntries: 1500,
                 maxAgeSeconds: 60 * 60 * 24 * 90,
               },
             },
@@ -86,7 +86,7 @@ export default defineConfig({
               cacheName: CATALOG_CACHE,
               networkTimeoutSeconds: 6,
               cacheableResponse: { statuses: [0, 200] },
-              expiration: { maxEntries: 4, maxAgeSeconds: 60 * 60 * 24 * 14 },
+              expiration: { maxEntries: 32, maxAgeSeconds: 60 * 60 * 24 * 14 },
             },
           },
         ],
