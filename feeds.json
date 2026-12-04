@@ -384,6 +384,12 @@
           "name": "Poorly Drawn Lines",
           "url": "https://poorlydrawnlines.com/feed",
           "maxItems": 6
+        },
+        {
+          "id": "nasa-iotd",
+          "name": "NASA Image of the Day",
+          "url": "https://www.nasa.gov/rss/dyn/lg_image_of_the_day.rss",
+          "maxItems": 8
         }
       ]
     }

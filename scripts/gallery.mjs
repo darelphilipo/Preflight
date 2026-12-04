@@ -28,7 +28,7 @@ export const GALLERY_API_URL = "https://api.wikimedia.org/feed/v1/wikipedia/en/f
 /** Attribution shown under every photo (no publisher branding in the way). */
 export const GALLERY_SOURCE_NAME = "Wikimedia Commons";
 /** How many pictures one flight's gallery can carry. */
-export const GALLERY_MAX_ENTRIES = 6;
+export const GALLERY_MAX_ENTRIES = 18;
 export const GALLERY_MAX_TITLE_CHARS = 120;
 export const GALLERY_MAX_CAPTION_CHARS = 240;
 export const GALLERY_MAX_CREDIT_CHARS = 120;
