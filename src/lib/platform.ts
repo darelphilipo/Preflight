@@ -28,6 +28,20 @@ export function isIosSafariUserAgent(userAgent: string): boolean {
   return !IOS_ALTERNATE_BROWSER.test(userAgent);
 }
 
+/** "Some Android device" — the only place a manual Add-to-Home-Screen tip helps. */
+export function isAndroidUserAgent(userAgent: string): boolean {
+  return Boolean(userAgent) && /android/i.test(userAgent);
+}
+
+/**
+ * Firefox on Android never fires `beforeinstallprompt`, and its menu item is
+ * called **Add app to Home screen** rather than Chrome's install sheet.
+ */
+export function isAndroidFirefoxUserAgent(userAgent: string): boolean {
+  if (!isAndroidUserAgent(userAgent)) return false;
+  return /firefox|fxios/i.test(userAgent) && !/chrome|crios|edg/i.test(userAgent);
+}
+
 export type IosInstallSignals = {
   userAgent: string;
   /** Launched from a home-screen icon (standalone display mode). */
@@ -51,6 +65,42 @@ export function shouldShowIosInstallTip({
   if (dismissed || standalone) return false;
   return isIosSafariUserAgent(userAgent);
 }
+
+/**
+ * Issue — how (if at all) this launch can be installed.
+ *
+ * - `"ios"` — iOS Safari: the traveller must use Share → Add to Home Screen.
+ * - `"prompt"` — the browser handed us `beforeinstallprompt`, so one tap works.
+ * - `"manual"` — Android without a captured prompt (Firefox, or Chrome before
+ *   it offers one): the ⋮ menu names **Add app to Home screen**.
+ * - `null` — nothing helpful to say (already installed, iOS Chrome, desktop
+ *   without an install offer).
+ */
+export type InstallMode = "ios" | "prompt" | "manual";
+
+export type InstallSignals = {
+  userAgent: string;
+  /** Launched from a home-screen icon (`display-mode: standalone`). */
+  standalone: boolean;
+  /** The browser fired `appinstalled` during this visit. */
+  installed?: boolean;
+  /** A deferred `beforeinstallprompt` event is ready for one tap. */
+  canPrompt?: boolean;
+};
+
+export function resolveInstallMode({
+  userAgent,
+  standalone,
+  installed = false,
+  canPrompt = false,
+}: InstallSignals): InstallMode | null {
+  if (standalone || installed) return null;
+  if (isIosSafariUserAgent(userAgent)) return "ios";
+  if (canPrompt) return "prompt";
+  if (isAndroidUserAgent(userAgent)) return "manual";
+  return null;
+}
+
 
 /**
  * Is this page running as an installed app?

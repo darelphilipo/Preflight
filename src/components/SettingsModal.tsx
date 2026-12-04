@@ -1,9 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Coffee, ExternalLink, HardDrive, Loader2, ShieldCheck, Trash2, X } from "lucide-react";
+import {
+  Coffee,
+  Download,
+  ExternalLink,
+  HardDrive,
+  Loader2,
+  MoreVertical,
+  Share,
+  ShieldCheck,
+  Trash2,
+  X,
+} from "lucide-react";
 import { isAnalyticsOptOut, setAnalyticsOptOut, trackEvent } from "../lib/analytics";
 import { db } from "../db/preflightDb";
 import { formatBytes } from "../lib/format";
 import { isPackInFlight, MAX_PACK_BYTES } from "../lib/flightPacker";
+import { promptInstall } from "../lib/installPrompt";
+import { isStandaloneWebApp, resolveInstallMode } from "../lib/platform";
+import { useInstallPrompt } from "../lib/useInstallPrompt";
 import { clearCachedEdition, resetAllLocalData, subscribeStorageCleared } from "../lib/localData";
 import {
   isSimulatedOffline,
@@ -60,6 +74,23 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
   // T18c-a: the support link logic is shared with the End of Edition footer.
   const { supportUrl, message: supportMessage, onTap: handleSupportTap } =
     useSupportLink("settings");
+  // Issue — one quiet "Install on this phone" row. It follows the same platform
+  // signals as the post-pack card: iOS Safari names Share, Android names the ⋮
+  // menu, and a captured `beforeinstallprompt` becomes a one-tap button. It is
+  // absent once the app is already installed (standalone) or has nothing to
+  // offer (e.g. iOS Chrome).
+  const { canPrompt, installed } = useInstallPrompt();
+  const installMode = resolveInstallMode({
+    userAgent: typeof navigator === "undefined" ? "" : navigator.userAgent,
+    standalone: isStandaloneWebApp(),
+    installed,
+    canPrompt,
+  });
+
+  const handleInstall = useCallback(async () => {
+    const outcome = await promptInstall();
+    void trackEvent("install_prompt_clicked", { surface: "settings", outcome });
+  }, []);
 
   const refreshStorage = useCallback(async () => {
     try {
@@ -586,6 +617,44 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
               Preflight packs a magazine into your browser on Wi-Fi, then works without
               internet — no account, no ads, nothing to buy.
             </p>
+
+            {installMode && (
+              <div
+                data-testid="settings-install"
+                data-install-mode={installMode}
+                className="mt-3 rounded-xl border border-line bg-surface-2 px-3 py-3"
+              >
+                <p className="text-sm font-semibold">Install on this phone</p>
+                {installMode === "prompt" ? (
+                  <button
+                    type="button"
+                    data-testid="settings-install-app"
+                    onClick={() => void handleInstall()}
+                    className="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-accent bg-accent px-4 text-[0.78rem] font-semibold text-accent-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    <Download className="size-3.5" aria-hidden />
+                    Install Preflight
+                  </button>
+                ) : (
+                  <p className="mt-1 text-[0.78rem] leading-relaxed text-muted">
+                    {installMode === "ios" ? (
+                      <>
+                        Tap <Share className="inline size-3.5 -translate-y-px" aria-hidden />{" "}
+                        <span className="font-semibold text-ink">Share</span>, then{" "}
+                        <span className="font-semibold text-ink">Add to Home Screen</span>.
+                      </>
+                    ) : (
+                      <>
+                        Tap{" "}
+                        <MoreVertical className="inline size-3.5 -translate-y-px" aria-hidden />{" "}
+                        <span className="font-semibold text-ink">⋮</span>, then{" "}
+                        <span className="font-semibold text-ink">Add app to Home screen</span>.
+                      </>
+                    )}
+                  </p>
+                )}
+              </div>
+            )}
 
             {supportUrl && (
               <a

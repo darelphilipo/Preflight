@@ -248,8 +248,59 @@ export async function readStoreNames(page: Page): Promise<string[] | null> {
   }, DB_NAME);
 }
 
-/** Poll until an event with `name` is queued, then return the newest one. */
-export async function waitForAnalyticsEvent(
+/* -------------------------------------------------------------------------- */
+/*  Install-prompt helper (Issue)                                              */
+/* -------------------------------------------------------------------------- */
+
+export type InstallPromptHarness = {
+  /** Dispatch a `beforeinstallprompt` shaped like the browser's own. */
+  fireInstallPrompt: () => Promise<void>;
+  /** How many times the app replayed the deferred prompt. */
+  installCalls: () => Promise<number>;
+};
+
+/**
+ * A synthetic `beforeinstallprompt` stand-in.
+ *
+ * Playwright's Chromium never fires the real event (the test server is not a
+ * qualifying installable origin), so a spec dispatches the same shape the
+ * browser does and records how often the app replays it. Accepting also fires
+ * `appinstalled`, exactly like a real install.
+ */
+export async function armInstallPrompt(page: Page): Promise<InstallPromptHarness> {
+  await page.addInitScript(() => {
+    const scope = window as unknown as {
+      __firePreflightInstall?: () => void;
+      __preflightInstallCalls?: number;
+    };
+    scope.__preflightInstallCalls = 0;
+    scope.__firePreflightInstall = () => {
+      const event = new Event("beforeinstallprompt");
+      Object.assign(event, {
+        prompt: async () => {
+          scope.__preflightInstallCalls = (scope.__preflightInstallCalls ?? 0) + 1;
+          window.dispatchEvent(new Event("appinstalled"));
+        },
+        userChoice: Promise.resolve({ outcome: "accepted", platform: "web" }),
+      });
+      window.dispatchEvent(event);
+    };
+  });
+
+  return {
+    fireInstallPrompt: async () => {
+      await page.evaluate(() =>
+        (window as unknown as { __firePreflightInstall?: () => void }).__firePreflightInstall?.()
+      );
+    },
+    installCalls: () =>
+      page.evaluate(
+        () => (window as unknown as { __preflightInstallCalls?: number }).__preflightInstallCalls ?? 0
+      ),
+  };
+}
+
+/** Poll until an event with `name` is queued, then return the newest one. */export async function waitForAnalyticsEvent(
   page: Page,
   name: string
 ): Promise<AnalyticsEventRow> {
