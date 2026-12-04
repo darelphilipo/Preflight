@@ -93,31 +93,32 @@ test.describe("issue 47 polish", () => {
 
     if (onMobile()) await page.setViewportSize({ width: 390, height: 720 });
 
-    // The nine-chapter production shape is the widest summary the strip shows.
+    // The nine-chapter production shape is the widest card the strip sits on.
     await mockLandingCatalog(page);
     await gotoApp(page);
     await waitForLandingBoardingCard(page);
 
     const header = page.getByTestId("boarding-pass-header");
-    const summary = header.getByTestId("catalog-summary");
     await expect(header).toBeVisible();
-    await expect(summary).toContainText("stories");
+    await expect(header).toContainText(/boarding pass/i);
+    // Issue — the strip no longer prints a catalog total (`302 stories` read
+    // like a downloaded edition), so the header is one short line by design.
+    await expect(header).toHaveAttribute("data-catalog-state", "ready");
+    await expect(header.getByTestId("catalog-summary")).toHaveCount(0);
 
-    // One text line: `scrollHeight` equal to one line box, and no wrapping.
-    const oneLine = await summary.evaluate((element) => {
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      const rects = Array.from(range.getClientRects()).filter((rect) => rect.height > 0);
-      const style = getComputedStyle(element);
+    const strip = await header.evaluate((element) => {
+      const title = element.querySelector("h2");
       return {
-        lineBoxes: rects.length,
-        whiteSpace: style.whiteSpace,
-        textOverflow: style.textOverflow,
+        headerHeight: element.getBoundingClientRect().height,
+        titleHeight: title ? title.getBoundingClientRect().height : 0,
+        whiteSpace: getComputedStyle(element).whiteSpace,
+        text: (element.textContent ?? "").replace(/\s+/g, " ").trim(),
       };
     });
-    expect(oneLine.lineBoxes, "the summary must occupy exactly one line box").toBe(1);
-    expect(oneLine.whiteSpace).toBe("nowrap");
-    expect(oneLine.textOverflow).toBe("ellipsis");
+    expect(strip.text).toBe("Boarding pass");
+    expect(strip.whiteSpace).toBe("nowrap");
+    // One line box: the strip is never taller than its own title.
+    expect(strip.headerHeight).toBeLessThanOrEqual(strip.titleHeight + 1);
 
     if (onMobile()) {
       const navTop = (await primaryNav(page).boundingBox())!.y;

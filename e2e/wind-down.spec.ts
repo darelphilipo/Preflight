@@ -279,7 +279,7 @@ test.describe("wind down", () => {
     // The overlay left no stray entry: the next Back returns to the boarding card.
     await page.goBack();
     await expect(page).toHaveURL(/#preflight$/);
-    await expect(page.getByTestId("catalog-summary")).toBeVisible();
+    await expect(page.getByTestId("boarding-pass-header")).toBeVisible();
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

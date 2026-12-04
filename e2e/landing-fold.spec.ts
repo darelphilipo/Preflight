@@ -108,8 +108,11 @@ test.describe("pre-flight landing", () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
     // Short chip labels keep six chapters (and the toggle) inside three rows.
-    await expect(page.getByTestId("topic-pill-world")).toContainText("World");
-    await expect(page.getByTestId("topic-pill-breaks")).toContainText("Travel");
+    // Issue — each pill is the chapter name alone; the old count badge (`World
+    // 45`) read like downloaded stories, so the total stays in the aria-label.
+    await expect(page.getByTestId("topic-pill-world")).toHaveText("World");
+    await expect(page.getByTestId("topic-pill-breaks")).toHaveText("Travel");
+    await expect(page.getByTestId("boarding-pass-header")).not.toContainText(/\d+ stories?/);
     await expect(page.getByTestId("topics-toggle")).toContainText(
       "+ Culture, Visuals & 1 more"
     );

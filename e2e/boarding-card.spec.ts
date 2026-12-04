@@ -49,6 +49,14 @@ test.describe("boarding card", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
+    // Issue — a pill is the chapter's name, not the size of the whole catalog.
+    // The story total survives only in the accessible label.
+    const tech = page.getByTestId("topic-pill-tech");
+    await expect(tech).toHaveText("Tech");
+    await expect(tech).toHaveAttribute("aria-label", "Tech & Engineering — 2 stories");
+    // The estimate reads stories + megabytes only; `· extra reading` is gone.
+    await expect(page.getByTestId("pack-estimate")).not.toContainText("extra reading");
+
     // Tap 1 — drop the topic we do not want this flight.
     const science = page.getByTestId("topic-pill-science");
     await science.click();

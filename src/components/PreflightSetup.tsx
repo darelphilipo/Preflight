@@ -560,12 +560,13 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     });
   }, [estimate, flightMinutes, imageMode]);
 
-  // Issue #47 — the ticket strip is one line, so the right side says only how
-  // many stories the flight carries. The chapter count is already printed by
-  // the chips underneath, and the old "N topics · M stories available" wrapped
-  // onto a second line on a phone.
+  // Issue — a catalog total is not a flight. `302 stories` in the ticket header
+  // read like an already-downloaded edition, so the strip now stays silent once
+  // the catalog is known and only speaks while loading or when it cannot load.
+  // `data-catalog-state` remains the honest readiness marker for the E2E suite.
+  const catalogState = catalog ? "ready" : catalogFailed ? "failed" : "loading";
   const catalogSummary = catalog
-    ? `${catalog.totalArticles} ${plural(catalog.totalArticles, "story", "stories")}`
+    ? ""
     : catalogFailed
       ? "Catalog unavailable — reconnect to pack."
       : "Reading the catalog…";
@@ -678,16 +679,19 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         */}
         <div
           data-testid="boarding-pass-header"
+          data-catalog-state={catalogState}
           className="flex items-baseline justify-between gap-3 whitespace-nowrap"
         >
           <h2 className="eyebrow shrink-0">Boarding pass</h2>
-          <p
-            data-testid="catalog-summary"
-            title={catalogSummary}
-            className="min-w-0 truncate text-right text-[0.78rem] leading-relaxed text-muted"
-          >
-            {catalogSummary}
-          </p>
+          {catalogSummary && (
+            <p
+              data-testid="catalog-summary"
+              title={catalogSummary}
+              className="min-w-0 truncate text-right text-[0.78rem] leading-relaxed text-muted"
+            >
+              {catalogSummary}
+            </p>
+          )}
         </div>
 
         <fieldset className="mt-2 min-w-0 border-0 p-0">
@@ -716,14 +720,6 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                   }`}
                 >
                   <span>{shortName}</span>
-                  <span
-                    aria-hidden
-                    className={`rounded-full px-1 py-0.5 text-[0.75rem] font-semibold tabular-nums ${
-                      active ? "bg-accent/15 text-accent" : "bg-surface-2 text-muted"
-                    }`}
-                  >
-                    {topic.articleCount}
-                  </span>
                 </button>
               );
             })}
@@ -863,7 +859,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                     {plural(estimate.stories, "story", "stories")} ·{" "}
                     {formatBytes(estimate.bytes)}
                     {estimate.cappedByBytes ? " · 45 MB cap" : ""}
-                    {" · extra reading"}
+                    {imageMode === "lite" ? " · Text only" : ""}
                   </span>
                 </p>
               )}

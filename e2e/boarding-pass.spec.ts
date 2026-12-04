@@ -84,11 +84,29 @@ test.describe("boarding pass silhouette", () => {
     await expect(page.getByText("Ready when you are.")).toHaveCount(0);
     await expect(page.getByTestId("pack-status")).toHaveCount(0);
 
-    // The slim ticket strip: document type left, honest flight size right.
+    // The slim ticket strip: document type left. Issue fix — once the catalog
+    // is known the strip prints no total (`302 stories` read like an already
+    // downloaded edition), so only the loading/failure line can appear.
     const header = page.getByTestId("boarding-pass-header");
     await expect(header).toBeVisible();
     await expect(header).toContainText(/boarding pass/i);
-    await expect(header.getByTestId("catalog-summary")).toContainText("4 stories");
+    await expect(header).toHaveAttribute("data-catalog-state", "ready");
+    await expect(header.getByTestId("catalog-summary")).toHaveCount(0);
+    await expect(header).not.toContainText(/\d+ stories?/);
+
+    // Topic pills are a name, not a count: the chapter's story total stays in
+    // the accessible label only.
+    await expect(page.getByTestId("topic-pill-tech")).toHaveText("Tech");
+    await expect(page.getByTestId("topic-pill-tech")).toHaveAttribute(
+      "aria-label",
+      "Tech & Engineering — 2 stories"
+    );
+
+    // The pre-pack estimate is just stories and megabytes — the old
+    // `· extra reading` suffix is gone.
+    const estimate = page.getByTestId("pack-estimate");
+    await expect(estimate).toContainText("≈ 4 stories");
+    await expect(estimate).not.toContainText("extra reading");
 
     // The perforation is a real dashed line with two clipped, edged notches —
     // not a picture: computed styles are the contract. Issue fix: the old 16px
