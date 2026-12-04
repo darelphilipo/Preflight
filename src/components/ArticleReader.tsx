@@ -203,6 +203,11 @@ export default function ArticleReader({
   // T16b — the picture currently lifted onto its own screen, if any.
   const [viewedImage, setViewedImage] = useState<ViewedImage | null>(null);
   const lastViewedImage = useRef<ViewedImage | null>(null);
+  // T19b-d-b — every packed picture in this story, in reading order, plus the
+  // one on screen, so a swipe/arrow key can step through them in place.
+  const [storyImages, setStoryImages] = useState<ViewedImage[]>([]);
+  const [imageIndex, setImageIndex] = useState(0);
+  const lastViewedIndex = useRef(0);
 
   const articleId = story.article.id;
   const topicId = content?.topicId ?? story.article.topicId;
@@ -365,6 +370,7 @@ export default function ArticleReader({
     stateKey: "preflightImageViewer",
     onOpen: () => {
       if (lastViewedImage.current) setViewedImage(lastViewedImage.current);
+      setImageIndex(lastViewedIndex.current);
     },
     onClose: () => setViewedImage(null),
   });
@@ -773,6 +779,30 @@ export default function ArticleReader({
   }, [theme, setTheme]);
 
   /**
+   * T19b-d-b — every packed `<img>` the story actually rendered, in reading
+   * order. Reading the live DOM (rather than the HTML string) means a picture
+   * hidden by the sanitiser or missing its `src` simply is not in the list, so
+   * a swipe can never land on an empty frame.
+   */
+  const collectStoryImages = useCallback((): ViewedImage[] => {
+    const root = bodyRef.current;
+    if (!root) return [];
+
+    return Array.from(root.querySelectorAll("img")).flatMap((image) => {
+      const src = image.currentSrc || image.getAttribute("src") || "";
+      if (!src) return [];
+      return [
+        {
+          src,
+          alt: image.getAttribute("alt")?.trim() ?? "",
+          caption:
+            image.closest("figure")?.querySelector("figcaption")?.textContent?.trim() || null,
+        },
+      ];
+    });
+  }, []);
+
+  /**
    * T16b — lift one packed picture onto the full-screen viewer.
    *
    * The `alt` and the nearest `figcaption` travel with it, so a diagram that is
@@ -790,11 +820,47 @@ export default function ArticleReader({
         image.closest("figure")?.querySelector("figcaption")?.textContent?.trim() || null;
 
       const next = { src, alt, caption };
+      const images = collectStoryImages();
+      const index = Math.max(
+        0,
+        images.findIndex((entry) => entry.src === src)
+      );
+
+      setStoryImages(images);
+      setImageIndex(index);
+      lastViewedIndex.current = index;
       lastViewedImage.current = next;
       setViewedImage(next);
       void trackEvent("article_image_zoomed", { topicId });
     },
-    [topicId]
+    [topicId, collectStoryImages]
+  );
+
+  /**
+   * T19b-d-b — step to the previous/next picture without closing the viewer.
+   *
+   * A swipe or arrow key at either end simply stops; it never wraps around, and
+   * it never dismisses the viewer. Only the direction is counted, never the
+   * picture, its URL or its text.
+   */
+  const navigateImage = useCallback(
+    (delta: -1 | 1) => {
+      const total = storyImages.length;
+      if (total < 2) return;
+
+      const nextIndex = Math.min(total - 1, Math.max(0, imageIndex + delta));
+      if (nextIndex === imageIndex) return;
+
+      const next = storyImages[nextIndex];
+      if (!next) return;
+
+      setImageIndex(nextIndex);
+      lastViewedIndex.current = nextIndex;
+      lastViewedImage.current = next;
+      setViewedImage(next);
+      void trackEvent("article_image_navigated", { direction: delta > 0 ? "next" : "prev" });
+    },
+    [imageIndex, storyImages]
   );
 
   /**
@@ -1136,6 +1202,10 @@ export default function ArticleReader({
         <ReaderImageViewer
           image={viewedImage}
           zoomed={imageZoom === 2}
+          index={imageIndex}
+          total={storyImages.length}
+          onPrevious={() => navigateImage(-1)}
+          onNext={() => navigateImage(1)}
           onToggleZoom={toggleImageZoom}
           onClose={() => setViewedImage(null)}
         />

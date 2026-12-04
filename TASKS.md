@@ -8,15 +8,14 @@
 
 ## In Progress
 
-_(none — next up is **T19b-d-b**, swiping between pictures in the viewer)_
+_(none — next up is a horizontal swipe between stories inside a Topic Chapter)_
 
 ## Queue
 
-- [ ] **T19b-d-b — Swipe between pictures inside the viewer (part 2/2 of T19b-d):** horizontal swipe / arrow keys move to the previous/next packed picture in the story without closing the viewer.
-
-
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
+
+- [x] **T19b-d-b — Swipe between pictures in the reader viewer:** a sideways swipe, the arrow keys or 44px chevrons step through a story's pictures in place (no wrap, no close), counted as `article_image_navigated { direction }`.
 
 - [x] **Live visual-regression pack** — Stripped inline SVG player icons (plus a reader size cap), Back-safe Wind Down/Photos history, instant Settings theme ring, dark OLED/PICTURE scrollbars, aligned interlude tiles and clean Commons titles.
 

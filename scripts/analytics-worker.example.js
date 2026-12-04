@@ -30,6 +30,7 @@ export const KNOWN_EVENTS = new Set([
   "article_abandoned",
   "article_bookmarked",
   "article_completed",
+  "article_image_navigated",
   "article_image_zoomed",
   "article_opened",
   "cache_cleared",

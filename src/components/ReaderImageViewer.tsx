@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
-import { X, ZoomIn } from "lucide-react";
+import type { PointerEvent as ReactPointerEvent } from "react";
+import { ChevronLeft, ChevronRight, X, ZoomIn } from "lucide-react";
 
 /**
  * T16b — the cabin reader's tap-to-zoom picture viewer.
@@ -20,6 +21,12 @@ import { X, ZoomIn } from "lucide-react";
  * itself stays a stateless set of props. T19b-d-a moved the zoom flag up into
  * `ArticleReader` too, so the level a traveller picked is remembered for the
  * next picture instead of snapping back to `1x`.
+ *
+ * T19b-d-b — a story with several pictures no longer needs the viewer closed
+ * and reopened: a horizontal swipe, the arrow keys, or either 44px chevron
+ * steps to the previous/next picture in place. At `2x` the stage is a pannable
+ * scroll surface, so swipe is left to panning; the chevrons and arrow keys
+ * still move between pictures.
  */
 
 export type ViewedImage = {
@@ -28,25 +35,82 @@ export type ViewedImage = {
   caption: string | null;
 };
 
+/** How far a finger must travel sideways before it counts as a swipe. */
+const SWIPE_THRESHOLD_PX = 56;
+
 export default function ReaderImageViewer({
   image,
   zoomed,
+  index,
+  total,
+  onPrevious,
+  onNext,
   onToggleZoom,
   onClose,
 }: {
   image: ViewedImage;
   /** T19b-d-a: the zoom lives above the viewer so it survives a close. */
   zoomed: boolean;
+  /** T19b-d-b: where this picture sits in the story, and how many there are. */
+  index: number;
+  total: number;
+  onPrevious: () => void;
+  onNext: () => void;
   onToggleZoom: () => void;
   onClose: () => void;
 }) {
   const closeRef = useRef<HTMLButtonElement | null>(null);
+  const swipeStart = useRef<{ x: number; y: number } | null>(null);
+
+  const hasMultiple = total > 1;
+  const canPrevious = hasMultiple && index > 0;
+  const canNext = hasMultiple && index < total - 1;
 
   // Focus the close control so a keyboard/screen-reader traveller lands inside
   // the viewer rather than on the story behind it.
   useEffect(() => {
     closeRef.current?.focus();
   }, []);
+
+  // T19b-d-b — the arrow keys step through the story's pictures. Escape stays
+  // with `ArticleReader`'s layered handler, which closes this viewer.
+  useEffect(() => {
+    if (!hasMultiple) return;
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        onPrevious();
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        onNext();
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [hasMultiple, onPrevious, onNext]);
+
+  // A drag that is mostly sideways and long enough steps one picture. Starting
+  // inside the top bar's buttons is ignored so taps stay taps.
+  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (zoomed || !hasMultiple) return;
+    swipeStart.current = { x: event.clientX, y: event.clientY };
+  };
+
+  const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const start = swipeStart.current;
+    swipeStart.current = null;
+    if (!start || zoomed) return;
+
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (Math.abs(dx) < SWIPE_THRESHOLD_PX) return;
+    if (Math.abs(dx) < Math.abs(dy) * 1.5) return;
+
+    if (dx < 0) onNext();
+    else onPrevious();
+  };
 
   return (
     <div
@@ -55,12 +119,30 @@ export default function ReaderImageViewer({
       aria-label={image.alt || "Picture from the story"}
       data-testid="reader-image-viewer"
       data-zoom={zoomed ? "2" : "1"}
-      className="picture-viewer fixed inset-0 z-[60] flex flex-col bg-black text-white"
+      data-index={index}
+      data-total={total}
+      onPointerDown={handlePointerDown}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={() => {
+        swipeStart.current = null;
+      }}
+      className="picture-viewer fixed inset-0 z-[60] flex flex-col touch-pan-y bg-black text-white"
     >
       <div className="flex items-center justify-between gap-3 px-3 pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] pb-1">
-        <span className="text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-white/70">
-          Picture
-        </span>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-white/70">
+            Picture
+          </span>
+          {hasMultiple && (
+            <span
+              data-testid="reader-image-counter"
+              aria-live="polite"
+              className="text-[0.75rem] font-semibold text-white/50"
+            >
+              {index + 1} / {total}
+            </span>
+          )}
+        </div>
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -88,33 +170,62 @@ export default function ReaderImageViewer({
         </div>
       </div>
 
-      <div
-        data-testid="reader-image-stage"
-        className="min-h-0 flex-1 overflow-auto overscroll-contain"
-      >
+      <div className="relative min-h-0 flex-1">
         <div
-          className={
-            zoomed
-              ? "flex min-h-full min-w-full items-start justify-start"
-              : "flex h-full w-full items-center justify-center"
-          }
+          data-testid="reader-image-stage"
+          className="h-full w-full overflow-auto overscroll-contain"
         >
-          <img
-            data-testid="reader-image-full"
-            src={image.src}
-            alt={image.alt}
-            // 2x widens the picture past the viewport so the stage scrolls;
-            // 1x fits it inside the available box without cropping.
-            style={
+          <div
+            className={
               zoomed
-                ? { width: "200%", maxWidth: "none", height: "auto" }
-                : { maxWidth: "100%", maxHeight: "100%", width: "auto", height: "auto" }
+                ? "flex min-h-full min-w-full items-start justify-start"
+                : "flex h-full w-full items-center justify-center"
             }
-            // A flex child would shrink the 2x picture straight back to the
-            // column width, which is exactly what zooming must not do.
-            className={zoomed ? "block shrink-0" : "block"}
-          />
+          >
+            <img
+              data-testid="reader-image-full"
+              src={image.src}
+              alt={image.alt}
+              draggable={false}
+              // 2x widens the picture past the viewport so the stage scrolls;
+              // 1x fits it inside the available box without cropping.
+              style={
+                zoomed
+                  ? { width: "200%", maxWidth: "none", height: "auto" }
+                  : { maxWidth: "100%", maxHeight: "100%", width: "auto", height: "auto" }
+              }
+              // A flex child would shrink the 2x picture straight back to the
+              // column width, which is exactly what zooming must not do.
+              className={zoomed ? "block shrink-0 select-none" : "block select-none"}
+            />
+          </div>
         </div>
+
+        {canPrevious && (
+          <button
+            type="button"
+            data-testid="reader-image-prev"
+            aria-label="Previous picture"
+            title="Previous picture"
+            onClick={onPrevious}
+            className="absolute top-1/2 left-2 z-10 flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-black/40 text-white transition-colors hover:border-white/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            <ChevronLeft className="size-5" aria-hidden />
+          </button>
+        )}
+
+        {canNext && (
+          <button
+            type="button"
+            data-testid="reader-image-next"
+            aria-label="Next picture"
+            title="Next picture"
+            onClick={onNext}
+            className="absolute top-1/2 right-2 z-10 flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/25 bg-black/40 text-white transition-colors hover:border-white/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            <ChevronRight className="size-5" aria-hidden />
+          </button>
+        )}
       </div>
 
       {(image.alt || image.caption) && (

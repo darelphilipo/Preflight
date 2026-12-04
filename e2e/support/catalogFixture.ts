@@ -1178,12 +1178,13 @@ export async function waitForInterludeBoardingCard(page: Page): Promise<void> {
 /* -------------------------------------------------------------------------- */
 
 /**
- * The shared three-story edition, except `tech-1` (the cover) carries a real
- * `<figure>` inside its text — an `alt`-labelled diagram with a caption.
+ * The shared three-story edition, except `tech-1` (the cover) carries three real
+ * `<figure>` elements inside its text — `alt`-labelled diagrams with captions.
  *
  * A feed's own markup is what the reader receives after sanitising, so the
  * fixture copies that shape: `<figure><img alt><figcaption>` and a long enough
  * column that the picture is genuinely in the story rather than the hero.
+ * T19b-d-b needs more than one picture so swipe/arrow navigation is provable.
  */
 export async function mockReaderImageCatalog(page: Page): Promise<void> {
   const topics: Record<string, TestTopicPayload> = {
@@ -1202,6 +1203,16 @@ export async function mockReaderImageCatalog(page: Page): Promise<void> {
                 "<figcaption>Figure 1 — the bypass air never touches the core.</figcaption>",
                 "</figure>",
                 `<p>${"word ".repeat(220)}</p>`,
+                "<figure>",
+                '<img src="./data/images/reader-diagram-2.webp" alt="A cutaway of a turbofan combustor" />',
+                "<figcaption>Figure 2 — fuel burns only inside the liner.</figcaption>",
+                "</figure>",
+                `<p>${"word ".repeat(220)}</p>`,
+                "<figure>",
+                '<img src="./data/images/reader-diagram-3.webp" alt="A close-up of a turbine blade" />',
+                "<figcaption>Figure 3 — the blade tip runs hotter than its root.</figcaption>",
+                "</figure>",
+                `<p>${"word ".repeat(220)}</p>`,
                 '<p><a href="https://example.com/report/tech/1">Read the full report</a></p>',
               ].join(""),
             }
@@ -1217,11 +1228,13 @@ export async function mockReaderImageCatalog(page: Page): Promise<void> {
   await page.route("**/data/images/**", (route) =>
     route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES })
   );
-  // Registered last, so the diagram really decodes at a landscape size and the
+  // Registered last, so the diagrams really decode at a landscape size and the
   // 1x/2x width comparison in the spec is meaningful.
-  await page.route("**/data/images/reader-diagram.webp", (route) =>
-    route.fulfill({ status: 200, contentType: "image/png", body: pngBytes(640, 360) })
-  );
+  for (const name of ["reader-diagram", "reader-diagram-2", "reader-diagram-3"]) {
+    await page.route(`**/data/images/${name}.webp`, (route) =>
+      route.fulfill({ status: 200, contentType: "image/png", body: pngBytes(640, 360) })
+    );
+  }
 }
 
 /* -------------------------------------------------------------------------- */
