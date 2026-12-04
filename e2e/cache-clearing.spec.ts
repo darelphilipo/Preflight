@@ -66,7 +66,7 @@ test.describe("cache clearing", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
 
@@ -88,7 +88,7 @@ test.describe("cache clearing", () => {
     await expect(page.getByTestId("reader-bookmark")).toHaveAttribute("aria-pressed", "true");
 
     await page.getByTestId("reader-body").getByRole("link", { name: "Read the full report" }).click();
-    await expect(page.getByTestId("reader-toast")).toHaveText("Saved to Read After Landing");
+    await expect(page.getByTestId("reader-toast")).toHaveText("Saved for later");
 
     // Tapping the link scrolls the column and hides the bar; scroll back up so
     // the Back control returns before closing.
@@ -187,7 +187,7 @@ test.describe("cache clearing", () => {
 
     // The escape hatch really disarms it.
     await page.getByTestId("reset-all-cancel").click();
-    await expect(page.getByTestId("reset-all")).toHaveText("Reset all local data");
+    await expect(page.getByTestId("reset-all")).toHaveText("Erase everything");
 
     // Second attempt, then confirm for real.
     await page.getByTestId("reset-all").click();

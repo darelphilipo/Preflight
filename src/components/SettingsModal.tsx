@@ -21,8 +21,8 @@ import ToggleRow from "./ToggleRow";
  * The header used to answer every settings question with three theme buttons
  * and nothing else, while the mission statement lived in the README. This sheet
  * is the home for T18: Appearance (the full three-way selector), Privacy (the
- * analytics switch and its explainer, moved out of `#saved`), Diagnostics (the
- * offline simulator, moved out of the boarding card), Storage (the meter plus
+ * analytics switch and its explainer, moved out of `#saved`), Test offline mode
+ * (the offline preview, moved out of the boarding card), Storage (the meter plus
  * the two two-tap destructive actions, moved out of `#preflight` and `#saved`),
  * and About & Support — so `#preflight` and `#saved` keep their focus without
  * adding a fourth bottom tab.
@@ -172,7 +172,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
                 ? `${keptBookmarks} ${keptBookmarks === 1 ? "bookmark" : "bookmarks"} and your saved links kept.`
                 : "your saved links are untouched."
             }`
-          : "Nothing cached to clear."
+          : "Nothing downloaded to remove."
       );
       await refreshStorage();
 
@@ -182,7 +182,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
         keptBookmarks,
       });
     } catch {
-      setClearMessage("Could not clear the cached edition on this device.");
+      setClearMessage("Could not remove the downloaded stories from this phone.");
     } finally {
       setClearing(false);
     }
@@ -206,15 +206,15 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
       setTheme("light");
       setResetMessage(
         freedBytes > 0
-          ? `Erased ${formatBytes(freedBytes)} from this device. The edition, bookmarks, passages, saved links and settings are gone.`
-          : "Nothing was stored on this device to erase."
+          ? `Erased ${formatBytes(freedBytes)} from this phone. The downloaded edition, bookmarks, highlights, links and settings are gone.`
+          : "There was nothing saved on this phone to erase."
       );
       await refreshStorage();
 
       // Emitted after the wipe so the event itself is not deleted with the queue.
       void trackEvent("cache_cleared", { scope: "all", freedBytes, keptBookmarks: 0 });
     } catch {
-      setResetMessage("Could not reset this device.");
+      setResetMessage("Could not erase this phone's data.");
     } finally {
       setResetting(false);
     }
@@ -320,7 +320,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
           >
             Appearance
           </h3>
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface-2/60 px-3 py-2">
+          <div className="mt-2 flex flex-col gap-3 rounded-2xl border border-line bg-surface-2/60 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <p className="text-sm font-semibold">Reading theme</p>
               <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
@@ -439,10 +439,9 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
           </div>
 
           <div className="mt-2 rounded-2xl border border-line bg-surface p-4">
-            <p className="text-sm font-semibold">Clear cached edition</p>
+            <p className="text-sm font-semibold">Remove downloaded stories</p>
             <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
-              Frees the packed stories and images. Bookmarked stories and your saved links
-              stay on the device.
+              Keeps your bookmarks and highlights.
             </p>
 
             {confirmingClear ? (
@@ -479,7 +478,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
                 className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-[0.78rem] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 <Trash2 className="size-3.5" aria-hidden />
-                Clear cached edition
+                Remove downloaded stories
               </button>
             )}
 
@@ -496,10 +495,10 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
           </div>
 
           <div className="mt-2 rounded-2xl border border-dashed border-line bg-surface p-4">
-            <p className="text-sm font-semibold">Reset all local data</p>
+            <p className="text-sm font-semibold">Erase everything</p>
             <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
-              Erase the packed edition, bookmarks, highlights, saved links and reading moments
-              from this device. Your anonymous-analytics choice is kept.
+              Removes the downloaded edition, bookmarks, highlights, saved links and reading
+              stats from this phone. Your privacy choice is kept.
             </p>
 
             {confirmingReset ? (
@@ -531,7 +530,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
                 className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-[0.78rem] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 <Trash2 className="size-3.5" aria-hidden />
-                Reset all local data
+                Erase everything
               </button>
             )}
 
@@ -548,30 +547,26 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
           </div>
         </section>
 
-        {/* Diagnostics ---------------------------------------------------- */}
+        {/* Test offline mode --------------------------------------------- */}
         <section aria-labelledby="settings-diagnostics-heading" className="mt-5">
           <h3
             id="settings-diagnostics-heading"
             className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-muted"
           >
-            Diagnostics
+            Test offline mode
           </h3>
           <div className="mt-2" data-testid="settings-diagnostics">
             <ToggleRow
               checked={simulatedOffline}
-              label="Simulate offline"
-              title="Simulate offline"
-              description="Prove this edition works with the radios off — before you fly."
+              label="Preview offline mode"
+              title="Preview offline mode"
+              description="Try airplane mode inside this app without turning off your Wi-Fi."
               rowTestId="simulate-offline-row"
               testId="simulate-offline"
               className="rounded-2xl border border-dashed border-line bg-surface"
               onChange={handleSimulateOffline}
             />
           </div>
-          <p className="mt-2 text-[0.78rem] leading-relaxed text-muted">
-            In-memory only: it resets on reload, so you can never get stuck in airplane
-            mode.
-          </p>
         </section>
 
         {/* About --------------------------------------------------------- */}
@@ -588,8 +583,8 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
               100% free, ad-free, and fully offline
             </p>
             <p data-testid="settings-about-copy" className="mt-2 text-[0.82rem] leading-relaxed text-muted">
-              Preflight packs a magazine into your browser on Wi-Fi, then reads with the
-              radios off — no account, no backend, nothing to buy.
+              Preflight packs a magazine into your browser on Wi-Fi, then works without
+              internet — no account, no ads, nothing to buy.
             </p>
 
             {supportUrl && (

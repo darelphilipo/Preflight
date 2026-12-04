@@ -238,7 +238,7 @@ test.describe("boarding pass silhouette", () => {
 
   /**
    * Issue fix — "Repack" used to sit half-clipped under the fixed tab bar once
-   * `Flight ready` replaced the idle CTA, because the ready stub is taller and
+   * `Ready offline` replaced the idle CTA, because the ready stub is taller and
    * the production card carries 6 + `+ 3 more` chapter chips. The full stub now
    * clears the nav on a phone: 390x844 fits without moving, while 390x720 and
    * 375x667 (real browser chrome) scroll only as far as they must.
@@ -251,7 +251,7 @@ test.describe("boarding pass silhouette", () => {
     await waitForLandingBoardingCard(page);
 
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
 
@@ -282,7 +282,7 @@ test.describe("boarding pass silhouette", () => {
       await waitForLandingBoardingCard(page);
 
       await page.getByRole("button", { name: "Pack for flight" }).click();
-      await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+      await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
         timeout: 20_000,
       });
 
@@ -310,8 +310,10 @@ test.describe("boarding pass silhouette", () => {
   }) => {
     const errors = watchForErrors(page);
 
-    // A short phone is where the action stub can genuinely leave the viewport.
-    await page.setViewportSize({ width: 375, height: 667 });
+    // A 375x480 handset (small screen plus browser chrome) is short enough that
+    // the action stub genuinely leaves the viewport; on a 667-tall phone the
+    // one-line ready card now fits, so the dock would rightly stay away.
+    await page.setViewportSize({ width: 375, height: 480 });
     await mockSlowCatalog(page, 1_500);
     await gotoApp(page);
     await waitForBoardingCard(page);

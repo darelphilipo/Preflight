@@ -101,7 +101,7 @@ test.describe("saved library", () => {
 
     // Pack on Wi-Fi, then fly.
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
     // T18b-c: the simulator now lives in the ⚙ sheet's Diagnostics section.
@@ -114,12 +114,12 @@ test.describe("saved library", () => {
     await page.getByTestId("open-cover-story").click();
     await expect(page.getByTestId("article-reader")).toBeVisible();
     await page.getByTestId("reader-body").getByRole("link", { name: "Read the full report" }).click();
-    await expect(page.getByTestId("reader-toast")).toHaveText("Saved to Read After Landing");
+    await expect(page.getByTestId("reader-toast")).toHaveText("Saved for later");
 
     await page.getByTestId("reader-next").click();
     await expect(page.getByTestId("reader-title")).toHaveText("science story 1");
     await page.getByTestId("reader-body").getByRole("link", { name: "Read the full report" }).click();
-    await expect(page.getByTestId("reader-toast")).toHaveText("Saved to Read After Landing");
+    await expect(page.getByTestId("reader-toast")).toHaveText("Saved for later");
 
     // Tapping a link scrolls the column down, which hides the bar: scroll back
     // up so it returns before closing (same behaviour the traveller sees).
@@ -182,7 +182,7 @@ test.describe("saved library", () => {
 
     // Pack on Wi-Fi, then fly: the in-body link is caught by the reader.
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
     // T18b-c: the simulator now lives in the ⚙ sheet's Diagnostics section.
@@ -194,7 +194,7 @@ test.describe("saved library", () => {
     await page.getByTestId("open-cover-story").click();
     await expect(page.getByTestId("article-reader")).toBeVisible();
     await page.getByTestId("reader-body").getByRole("link", { name: "Read the full report" }).click();
-    await expect(page.getByTestId("reader-toast")).toHaveText("Saved to Read After Landing");
+    await expect(page.getByTestId("reader-toast")).toHaveText("Saved for later");
 
     await page.getByTestId("reader-scroll").evaluate((element) => {
       element.scrollTop = 0;

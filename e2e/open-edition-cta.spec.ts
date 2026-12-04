@@ -37,7 +37,7 @@ test.describe("open edition CTA", () => {
     await expect(packButton).toBeVisible();
 
     await packButton.click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
 
@@ -45,7 +45,7 @@ test.describe("open edition CTA", () => {
     const openEdition = page.getByTestId("open-edition");
     await expect(openEdition).toBeVisible();
     await expect(openEdition).toContainText("Open Edition");
-    await expect(page.getByTestId("packed-summary")).toContainText("Flight ready");
+    await expect(page.getByTestId("packed-summary")).toContainText("Ready offline");
     await expect(page.getByTestId("packed-summary")).toContainText("4 stories");
     await expect(page.getByTestId("packed-summary")).toContainText("offline");
     await expect(page.getByTestId("repack")).toBeVisible();
@@ -126,7 +126,7 @@ test.describe("open edition CTA", () => {
     const openEdition = page.getByTestId("open-edition");
     await expect(openEdition).toBeVisible();
     await expect(page.getByTestId("packed-summary")).toContainText("4 stories");
-    await expect(page.getByTestId("packed-summary")).toContainText("Flight ready");
+    await expect(page.getByTestId("packed-summary")).toContainText("Ready offline");
 
     await openEdition.click();
     await expect(page.getByTestId("cover-story")).toBeVisible();

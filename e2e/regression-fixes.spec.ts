@@ -160,7 +160,7 @@ test.describe("live regression fixes", () => {
     await page.getByRole("button", { name: "Pack for flight" }).click();
 
     const ready = page.getByTestId("flight-ready");
-    await expect(ready).toContainText("Flight ready", { timeout: 20_000 });
+    await expect(ready).toContainText("Ready offline", { timeout: 20_000 });
     // tech-1 appears in both `tech` and `science`; it must not be counted twice.
     await expect(ready).toContainText("3 stories");
 
@@ -245,7 +245,7 @@ test.describe("live regression fixes", () => {
     await waitForBoardingCard(page);
 
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
 

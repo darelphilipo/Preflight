@@ -70,13 +70,13 @@ const FEATURES = [
   },
   {
     icon: ImageOff,
-    title: "Image-lite packing",
-    copy: "Drop to text-first packing when the airport Wi-Fi is crawling.",
+    title: "Text only",
+    copy: "Skip photos when airport Wi-Fi is slow.",
   },
   {
     icon: ShieldCheck,
-    title: "45 MB flight-safe cap",
-    copy: "A hard ceiling keeps the edition comfortably inside mobile browser storage.",
+    title: "Light on phone storage",
+    copy: "Stays small so it never clogs up your phone.",
   },
 ];
 
@@ -762,25 +762,13 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                       icon now always sits beside the first line. */}
                   <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />
                   <span>
+                    Ready offline · {packed.articleCount}{" "}
+                    {plural(packed.articleCount, "story", "stories")}
                     {result && result.status === "partial"
-                      ? `Packed with ${missingImages} ${plural(
-                          missingImages,
-                          "image",
-                          "images"
-                        )} missing`
+                      ? ` · ${missingImages} ${plural(missingImages, "photo", "photos")} missing`
                       : packed.status === "partial"
-                        ? "Packed — some images missing"
-                        : "Flight ready"}{" "}
-                    · {packed.articleCount}{" "}
-                    {plural(packed.articleCount, "story", "stories")} ·{" "}
-                    {formatBytes(packed.totalBytes)} offline
-                    {result
-                      ? ` · ${result.verifiedImageCount} ${plural(
-                          result.verifiedImageCount,
-                          "image",
-                          "images"
-                        )} verified offline`
-                      : ""}
+                        ? " · some photos missing"
+                        : ""}
                   </span>
                 </p>
               </div>
@@ -921,7 +909,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         {/*
           T15a-b — one disclosure, below the primary action.
           The traveller's path stays Topics → Flight length → Pack for flight;
-          Image-lite is maintenance, not configuration, so it waits here until
+          Text only is maintenance, not configuration, so it waits here until
           asked for. T18c-b: the storage meter and its clear control moved into
           the ⚙ sheet's Storage section, so `#preflight` stays a packing card.
         */}
@@ -949,9 +937,9 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
             >
               <ToggleRow
                 checked={imageMode === "lite"}
-                label="Image-lite"
-                title="Image-lite"
-                description="Text-first packing for slow airport Wi-Fi."
+                label="Text only"
+                title="Text only"
+                description="Skip photos when airport Wi-Fi is slow."
                 rowTestId="image-lite-row"
                 className="rounded-2xl border border-line bg-surface-2/60"
                 onChange={handleImageMode}

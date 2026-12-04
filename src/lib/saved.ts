@@ -248,9 +248,9 @@ export function buildSavedMarkdown(
     });
   }
 
-  lines.push(`## Kept passages (${view.highlights.length})`, "");
+  lines.push(`## Highlights (${view.highlights.length})`, "");
   if (view.highlights.length === 0) {
-    lines.push("_No passages kept yet._", "");
+    lines.push("_No highlights yet._", "");
   } else {
     view.highlights.forEach((entry) => {
       const quote = entry.highlight.text.replace(/\s+/g, " ").trim();
@@ -266,9 +266,9 @@ export function buildSavedMarkdown(
     });
   }
 
-  lines.push(`## Read after landing (${view.links.length})`, "");
+  lines.push(`## Links for later (${view.links.length})`, "");
   if (view.links.length === 0) {
-    lines.push("_No links waiting for landing._", "");
+    lines.push("_No links saved for later._", "");
   } else {
     view.links.forEach((link) => {
       const label = link.title || "Saved link";

@@ -101,7 +101,7 @@ export const TABS = [
 export const THEMES = [
   { label: "Light", id: "light" },
   { label: "Sepia", id: "sepia" },
-  { label: "Cabin dim", id: "oled" },
+  { label: "Dark", id: "oled" },
 ] as const;
 
 /* -------------------------------------------------------------------------- */

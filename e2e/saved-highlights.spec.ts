@@ -18,7 +18,7 @@ import {
 } from "./support/harness";
 
 /**
- * T6b-b — the kept passages list, one-tap delete and the Markdown export.
+ * T6b-b — the highlights list, one-tap delete and the saved-copy download.
  *
  * Runs on BOTH viewports (`mobile` 390x844 and `desktop` 1280x800) against the
  * production build. The service worker is blocked so `page.route` can serve the
@@ -143,16 +143,16 @@ test.describe("saved highlights & markdown export", () => {
     expectNoErrors(errors);
   });
 
-  test("exports bookmarks, passages and landing links as one Markdown file", async ({ page }) => {
+  test("exports bookmarks, highlights and links as one text file", async ({ page }) => {
     const errors = watchForErrors(page);
 
     await mockCatalog(page);
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    // Pack on Wi-Fi, then fly, so a tapped link lands in Read after landing.
+    // Pack on Wi-Fi, then fly, so a tapped link lands in Links for later.
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
     // T18b-c: the simulator now lives in the ⚙ sheet's Diagnostics section.
@@ -170,7 +170,7 @@ test.describe("saved highlights & markdown export", () => {
     const quote = await keepPassage(page, "Exported from row 12.");
 
     await page.getByTestId("reader-body").getByRole("link", { name: "Read the full report" }).click();
-    await expect(page.getByTestId("reader-toast")).toHaveText("Saved to Read After Landing");
+    await expect(page.getByTestId("reader-toast")).toHaveText("Saved for later");
 
     // Tapping the link scrolls the column and hides the bar: scroll back first.
     await page.getByTestId("reader-scroll").evaluate((element) => {
@@ -195,16 +195,16 @@ test.describe("saved highlights & markdown export", () => {
     expect(markdown).toContain("## Bookmarked stories (1)");
     expect(markdown).toContain("tech story 1");
     expect(markdown).toContain("Ars Technica");
-    expect(markdown).toContain("## Kept passages (1)");
+    expect(markdown).toContain("## Highlights (1)");
     expect(markdown).toContain(`> ${quote}`);
     expect(markdown).toContain("**Note:** Exported from row 12.");
     expect(markdown).toContain("_From: tech story 1 — Ars Technica_");
-    expect(markdown).toContain("## Read after landing (1)");
+    expect(markdown).toContain("## Links for later (1)");
     expect(markdown).toContain("Read the full report");
     expect(markdown).toContain("example.com");
 
     await expect(page.getByTestId("export-status")).toHaveText(
-      "Markdown file saved to your downloads."
+      "Saved to your downloads."
     );
 
     const exported = await waitForAnalyticsEvent(page, "highlights_exported");

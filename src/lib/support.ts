@@ -65,7 +65,7 @@ export function useSupportLink(surface: SupportSurface): SupportLinkState {
       void queueLink({ url: supportUrl, title: "Support Preflight" }).then((saved) => {
         setMessage(
           saved
-            ? "Saved to Read After Landing — it opens once you are back on Wi-Fi."
+            ? "Saved for later — it opens once you are back on Wi-Fi."
             : "This browser blocked the save. Try again once you are back online."
         );
       });

@@ -110,7 +110,7 @@ test.describe("reading theme", () => {
     await page.getByTestId("open-settings").click();
     const dialog = page.getByTestId("settings-modal");
     await expect(dialog.getByRole("group", { name: "Reading theme" })).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "Cabin dim theme" })).toHaveAttribute(
+    await expect(dialog.getByRole("button", { name: "Dark theme" })).toHaveAttribute(
       "aria-pressed",
       "true"
     );

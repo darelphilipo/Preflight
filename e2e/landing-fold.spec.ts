@@ -169,7 +169,7 @@ test.describe("pre-flight landing", () => {
     await waitForLandingBoardingCard(page);
 
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
 

@@ -149,7 +149,7 @@ test.describe("packer hardening", () => {
     await expect(page.getByTestId("catalog-summary")).toContainText("4 stories");
 
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
 
@@ -190,7 +190,7 @@ test.describe("packer hardening", () => {
     await expect(page.getByTestId("catalog-summary")).toContainText("4 stories");
 
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("4 images missing", {
+    await expect(page.getByTestId("flight-ready")).toContainText("4 photos missing", {
       timeout: 20_000,
     });
 
@@ -242,7 +242,7 @@ test.describe("packer hardening", () => {
     }, IMAGE_CACHE);
 
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("1 image missing", {
+    await expect(page.getByTestId("flight-ready")).toContainText("1 photo missing", {
       timeout: 20_000,
     });
 
@@ -268,7 +268,7 @@ test.describe("packer hardening", () => {
 
     // Flight 1 — images `-a.webp`.
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
 
@@ -281,7 +281,7 @@ test.describe("packer hardening", () => {
     suffix = "b";
     await page.getByTestId("repack").click();
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
 
@@ -306,12 +306,12 @@ test.describe("packer hardening", () => {
 
     // Flight 3 — image-lite owns no images at all, so the bucket is emptied.
     await expandMoreOptions(page);
-    await page.getByRole("switch", { name: "Image-lite" }).click();
+    await page.getByRole("switch", { name: "Text only" }).click();
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("0 images verified offline", {
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
-
+    await expect(page.getByTestId("flight-ready")).not.toContainText("missing");
     await expect
       .poll(async () => (await readCachePaths(page)).images.filter((path) => path.endsWith(".webp")))
       .toEqual([]);

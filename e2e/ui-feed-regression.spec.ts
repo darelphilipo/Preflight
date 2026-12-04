@@ -22,7 +22,7 @@ import { cleanArticleHtml, stripTags } from "../scripts/feed-cleanup.mjs";
  *  2. The `LENGTH` strip and `Hide read` toggle step aside on the Photos chapter.
  *  3. Leaving Photos (Browser Back or the All stories pill) restores the exact
  *     `All stories` scroll offset, so the traveller lands on the interlude again.
- *  4. A packed `#preflight` shows one `Flight ready` summary, not three.
+ *  4. A packed `#preflight` shows one `Ready offline` summary, not three.
  *
  * Both `mobile` (390x844) and `desktop` (1280x800) run every case.
  */
@@ -122,7 +122,7 @@ test.describe("reader & photos UX fixes", () => {
     expectNoErrors(errors);
   });
 
-  test("shows one concise Flight ready summary after packing", async ({ page }) => {
+  test("shows one concise Ready offline summary after packing", async ({ page }) => {
     const errors = watchForErrors(page);
 
     await mockCatalog(page);
@@ -132,7 +132,7 @@ test.describe("reader & photos UX fixes", () => {
     await page.getByRole("button", { name: "Pack for flight" }).click();
 
     const summary = page.getByTestId("packed-summary");
-    await expect(summary).toContainText("Flight ready", { timeout: 20_000 });
+    await expect(summary).toContainText("Ready offline", { timeout: 20_000 });
     await expect(summary).toContainText("4 stories");
     await expect(summary).toContainText("offline");
     await expect(page.getByTestId("open-edition")).toBeVisible();

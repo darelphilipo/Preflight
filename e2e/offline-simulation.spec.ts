@@ -105,7 +105,7 @@ test.describe("offline simulation", () => {
     await expect(page.getByTestId("offline-pack-hint")).toHaveCount(0);
 
     await packButton.click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
 
@@ -121,7 +121,7 @@ test.describe("offline simulation", () => {
     await waitForBoardingCard(page);
 
     await page.getByRole("button", { name: "Pack for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
 

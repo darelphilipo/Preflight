@@ -163,7 +163,7 @@ test.describe("story cards", () => {
 
     // T15a-b: Image-lite lives behind the technical disclosure.
     await expandMoreOptions(page);
-    await page.getByRole("switch", { name: "Image-lite" }).click();
+    await page.getByRole("switch", { name: "Text only" }).click();
     await packAndOpenMagazine(page);
 
     // The edition is readable…
