@@ -24,6 +24,8 @@ _(none — next up is **T21**, the generous flight-duration buffer)_
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue #35** — Flight-path plane is upright `PlaneTakeoff` (no 90° nose-dive) and packing progress copy is `sr-only` unless a pack fails.
+
 - [x] **T16b — In-article tap-to-zoom pictures:** any `<img>` in the reader opens a dark full-screen viewer with alt/caption, 1x/2x zoom, and X/Escape/Back dismissal; counted as `article_image_zoomed { topicId }`.
 
 - [x] **T19b-c — Timeless gallery tiles:** wall tiles now name their source (`Wikimedia Commons` / `Lemmy Memes` / `xkcd`) instead of the featured date, with the full date and credit still in the lightbox.

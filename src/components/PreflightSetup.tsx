@@ -7,7 +7,6 @@ import {
   HardDrive,
   ImageOff,
   Loader2,
-  Plane,
   PlaneTakeoff,
   ShieldCheck,
   WifiOff,
@@ -880,8 +879,9 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                     className="flight-path-plane"
                     style={{ left: `${progressPercent(progress)}%` }}
                   >
-                    {/* The plane faces the direction of travel. */}
-                    <Plane className="size-4 rotate-90" strokeWidth={2.25} />
+                    {/* Lucide's takeoff icon already climbs to the right, which
+                        is the direction of travel — rotating it would nose-dive. */}
+                    <PlaneTakeoff className="size-4" strokeWidth={2.25} />
                   </span>
                 </div>
                 <span
@@ -896,14 +896,20 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
 
           {/* While the edition is ready, the summary above the handoff is the one
               status line; this live region only narrates packing and failures.
-              T20: at idle there is nothing to say, so it is not painted at all. */}
+              T20: at idle there is nothing to say, so it is not painted at all.
+              Issue fix: technical progress ("Verifying images offline — 60/115")
+              is not traveller-facing and got clipped behind the tab bar on a
+              phone, so it now stays `sr-only` while packing — the flight path
+              and dock carry the visible progress — and only failures paint. */}
           {!showPacked && message && (
             <p
               aria-live="polite"
               data-testid="pack-status"
-              className={`mt-3 text-[0.82rem] leading-relaxed ${
-                state === "error" ? "text-accent" : "text-muted"
-              }`}
+              className={
+                state === "error"
+                  ? "mt-3 text-[0.82rem] leading-relaxed text-accent"
+                  : "sr-only text-[0.82rem] leading-relaxed text-muted"
+              }
             >
               {message}
             </p>

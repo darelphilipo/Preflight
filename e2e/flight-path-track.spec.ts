@@ -30,6 +30,9 @@ test.use({ serviceWorkers: "block" });
 
 const onMobile = () => test.info().project.name === "mobile";
 
+/** A captive portal answering a topic request with HTML instead of JSON. */
+const PORTAL_HTML = "<!doctype html><html><body><h1>Airport Wi-Fi sign-in</h1></body></html>";
+
 /**
  * The shared fixture answers instantly, which would flash the packing state
  * past the browser. Topic *and* image payloads are delayed here so the plane
@@ -150,6 +153,39 @@ test.describe("flight-path packing track", () => {
     await expect(bar).toHaveAttribute("role", "progressbar");
     const valuenow = Number(await bar.getAttribute("aria-valuenow"));
     expect(valuenow).toBeGreaterThan(0);
+
+    // Issue fix — the plane is Lucide's takeoff icon and travels left-to-right
+    // on its own. Rotating the older `Plane` by 90° pointed it nose-down, which
+    // read as a crash rather than a departure.
+    const planeIcon = page.getByTestId("flight-path-plane").locator("svg");
+    await expect(planeIcon).toHaveClass(/lucide-plane-takeoff/);
+    await expect(planeIcon).not.toHaveClass(/rotate-90/);
+    expect(await planeIcon.evaluate((node) => getComputedStyle(node).transform)).toBe("none");
+
+    // Issue fix — the technical narration ("Verifying images offline — 60/115")
+    // is not traveller-facing and used to clip behind the tab bar on a phone.
+    // It stays in the accessibility tree (1×1px, clipped) while packing, so a
+    // screen reader still hears progress; only failures are painted.
+    const status = page.getByTestId("pack-status");
+    await expect(status).toHaveCount(1);
+    await expect(status).toHaveAttribute("aria-live", "polite");
+    await expect(status).toHaveClass(/sr-only/);
+    await expect(status).toContainText(
+      /Checking the catalog|Downloading topics|Verifying images|Saving your edition/
+    );
+    const statusStyle = await status.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return {
+        position: style.position,
+        width: style.width,
+        height: style.height,
+        overflow: style.overflow,
+      };
+    });
+    expect(statusStyle.position).toBe("absolute");
+    expect(statusStyle.width).toBe("1px");
+    expect(statusStyle.height).toBe("1px");
+    expect(statusStyle.overflow).toBe("hidden");
 
     const first = await expectPlaneOnProgress(page);
 
@@ -275,6 +311,40 @@ test.describe("flight-path packing track", () => {
 
     // Still one progress indicator: the in-card track, never the dock too.
     await expect(page.getByTestId("sticky-pack-dock")).toHaveCount(0);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  /**
+   * Issue fix — quieting the technical narration must not silence a real
+   * failure. When the pack cannot produce an edition, `pack-status` comes back
+   * as painted, readable copy so the traveller knows to try again.
+   */
+  test("paints the failure message when a pack cannot finish", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await page.route("**/data/index.json", (route) => route.fulfill({ json: CATALOG_INDEX }));
+    await page.route("**/data/topics/*.json", (route) =>
+      route.fulfill({ status: 200, contentType: "text/html", body: PORTAL_HTML })
+    );
+
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+    await page.getByRole("button", { name: "Pack for flight" }).click();
+
+    const status = page.getByTestId("pack-status");
+    await expect(status).toContainText("No topic data could be loaded", { timeout: 20_000 });
+    await expect(status).not.toHaveClass(/sr-only/);
+    await expect(status).toHaveAttribute("aria-live", "polite");
+
+    // Painted means a real box a traveller can read — not the 1×1px clipped
+    // copy that belongs to a running pack.
+    const box = await status.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.height).toBeGreaterThanOrEqual(12);
+    const fontSize = await status.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
+    expect(fontSize).toBeGreaterThanOrEqual(12);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
