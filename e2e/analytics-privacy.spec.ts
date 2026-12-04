@@ -273,3 +273,91 @@ test.describe("zero-PII analytics receipts", () => {
     expectNoErrors(errors);
   });
 });
+
+/**
+ * Issue — anonymous PWA install counting.
+ *
+ * Chromium reports an install with `appinstalled`; iOS Safari and Android
+ * Firefox only reveal it on the next home-screen launch. Both paths must queue
+ * exactly one `pwa_installed` receipt carrying only the coarse `via` bucket.
+ */
+test.describe("anonymous PWA install receipts", () => {
+  test("counts a Chromium install once and keeps it zero-PII", async ({ page }, testInfo) => {
+    const errors = watchForErrors(page);
+
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    // Chromium's own signal for a finished install.
+    await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
+
+    const installed = await waitForAnalyticsEvent(page, "pwa_installed");
+    expect(installed.props).toEqual({ via: "browser_prompt" });
+    expect(installed.viewport).toBe(testInfo.project.name);
+    expect(installed.isOffline).toBe(false);
+    expectPrimitiveProps(installed);
+
+    // The durable one-time claim is a flag, never an identifier.
+    expect(
+      await page.evaluate(() => localStorage.getItem("preflight:pwa-installed-tracked"))
+    ).toBe("1");
+
+    // A repeated event cannot double-count the same device.
+    await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
+    await page.waitForTimeout(300);
+
+    const rows = (await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? [];
+    const receipts = rows.filter((row) => row.name === "pwa_installed");
+    expect(receipts).toHaveLength(1);
+    expectNoPayloadLeak(receipts);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("counts the first home-screen launch once and marks app_opened standalone", async ({
+    page,
+  }, testInfo) => {
+    const errors = watchForErrors(page);
+
+    // Legacy iOS Safari exposes install state as `navigator.standalone`.
+    await page.addInitScript(() => {
+      Object.defineProperty(window.navigator, "standalone", { get: () => true });
+    });
+
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    const opened = await waitForAnalyticsEvent(page, "app_opened");
+    expect(opened.props).toMatchObject({ standalone: true });
+    expect(opened.viewport).toBe(testInfo.project.name);
+
+    const installed = await waitForAnalyticsEvent(page, "pwa_installed");
+    expect(installed.props).toEqual({ via: "homescreen_launch" });
+    expectPrimitiveProps(installed);
+
+    expect(
+      await page.evaluate(() => localStorage.getItem("preflight:pwa-installed-tracked"))
+    ).toBe("1");
+
+    // A second home-screen launch still reports `app_opened`, but the install is
+    // never counted again — the flag already claimed the receipt.
+    const appOpenedRows = async () =>
+      ((await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? []).filter(
+        (row) => row.name === "app_opened"
+      ).length;
+    const before = await appOpenedRows();
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
+    await expect.poll(appOpenedRows).toBeGreaterThan(before);
+
+    const rows = (await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? [];
+    expect(rows.filter((row) => row.name === "pwa_installed")).toHaveLength(1);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+});

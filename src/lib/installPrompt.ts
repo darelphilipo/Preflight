@@ -1,3 +1,5 @@
+import { trackPwaInstalledOnce } from "./installTracking";
+
 /**
  * Issue — the browser's one-tap install offer.
  *
@@ -71,6 +73,9 @@ export function startInstallPromptWatch(): void {
     deferred = null;
     installed = true;
     publish();
+    // Issue — one anonymous receipt for a Chromium install. The helper owns the
+    // one-time flag, so a later home-screen launch is not counted again.
+    void trackPwaInstalledOnce("browser_prompt");
   });
 }
 

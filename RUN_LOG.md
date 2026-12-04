@@ -123,3 +123,4 @@ Tracks wall-clock duration, timeouts, token usage, build/E2E health, and outcome
 | 2026-12-04 18:44 | #37 | bot (#59) | 1080s | yes | n/a | pass | pass | pr | issue #59 |
 | 2026-12-04 19:22 | #38 | bot (#61) | 414s | no | n/a | pass | pass | pr | issue #61 |
 | 2026-12-04 19:48 | #39 | bot (#63) | 590s | no | n/a | pass | pass | pr | issue #63 |
+| 2026-12-04 21:24 | #41 | bot (#66) | 174s | no | n/a | pass | fail | pr | issue #66 |
