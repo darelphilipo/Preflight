@@ -254,6 +254,18 @@
           "name": "The Marginalian",
           "url": "https://www.themarginalian.org/feed",
           "maxItems": 6
+        },
+        {
+          "id": "guardian-books",
+          "name": "The Guardian Books",
+          "url": "https://www.theguardian.com/books/rss",
+          "maxItems": 6
+        },
+        {
+          "id": "guardian-film",
+          "name": "The Guardian Film",
+          "url": "https://www.theguardian.com/uk/film/rss",
+          "maxItems": 6
         }
       ]
     },
@@ -316,6 +328,12 @@
           "id": "loading-artist",
           "name": "Loading Artist",
           "url": "https://loadingartist.com/index.xml",
+          "maxItems": 6
+        },
+        {
+          "id": "guardian-travel",
+          "name": "The Guardian Travel",
+          "url": "https://www.theguardian.com/uk/travel/rss",
           "maxItems": 6
         }
       ]
@@ -432,6 +450,37 @@
           "id": "derek-sivers-books",
           "name": "Derek Sivers Book Notes",
           "url": "https://sive.rs/book.xml",
+          "maxItems": 6
+        }
+      ]
+    },
+    {
+      "id": "food",
+      "name": "Food & Style",
+      "minWords": 150,
+      "feeds": [
+        {
+          "id": "david-lebovitz",
+          "name": "David Lebovitz",
+          "url": "https://www.davidlebovitz.com/feed/",
+          "maxItems": 4
+        },
+        {
+          "id": "smitten-kitchen",
+          "name": "Smitten Kitchen",
+          "url": "https://smittenkitchen.com/feed/",
+          "maxItems": 4
+        },
+        {
+          "id": "guardian-food",
+          "name": "The Guardian Food",
+          "url": "https://www.theguardian.com/food/rss",
+          "maxItems": 6
+        },
+        {
+          "id": "guardian-fashion",
+          "name": "The Guardian Fashion",
+          "url": "https://www.theguardian.com/fashion/rss",
           "maxItems": 6
         }
       ]
