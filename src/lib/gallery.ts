@@ -18,18 +18,19 @@
  * import app TS, and the browser must not bundle a Node script), so
  * `e2e/gallery.spec.ts` asserts the two values stay equal.
  */
-export const MAX_GALLERY_ENTRIES = 6;
+export const MAX_GALLERY_ENTRIES = 18;
 
 /**
  * T9d — how many pictures the back-of-the-magazine spread can carry once the
  * Wikimedia photos are joined by the flight's memes and comics.
  *
  * Deliberately larger than `MAX_GALLERY_ENTRIES`: that cap protects the
- * Wikimedia payload, while this one keeps the combined rail a pleasant scroll
- * rather than an endless strip. Wikimedia photos come first so the bonus photo
- * spread is never pushed out by a chatty meme chapter.
+ * Wikimedia payload (18 featured photos), while this one leaves room for the
+ * flight's comics and memes on top without letting the rail become an endless
+ * strip. Wikimedia photos come first so the bonus photo spread is never pushed
+ * out by a chatty meme chapter.
  */
-export const MAX_SPREAD_ENTRIES = 12;
+export const MAX_SPREAD_ENTRIES = 24;
 
 export interface GalleryEntry {
   id: string;
@@ -185,9 +186,18 @@ const VISUAL_TOPIC_ID = "visuals";
 
 /**
  * Comic feeds that belong in the photo spread. Matched by source name because
- * the packed body keeps the display name, not the feed id.
+ * the packed body keeps the display name, not the feed id. The list mirrors
+ * `scripts/comic-feeds.mjs`: every image-first chapter feed should be viewable
+ * as a picture, not only as a card.
  */
-const COMIC_SOURCE_NAMES = new Set(["xkcd", "smbc", "existential comics"]);
+const COMIC_SOURCE_NAMES = new Set([
+  "xkcd",
+  "smbc",
+  "existential comics",
+  "war and peas",
+  "loading artist",
+  "poorly drawn lines",
+]);
 
 /** The slice of an edition story the gallery needs (keeps this module pure). */
 export interface GalleryStoryContent {

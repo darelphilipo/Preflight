@@ -36,6 +36,21 @@ export const CURIOSITY_MAX_EXCERPT_CHARS = 220;
 /** Below this a Wikipedia stub is not worth a chapter slot. */
 export const CURIOSITY_MIN_WORDS = 150;
 
+/**
+ * How many reads a build may keep in total.
+ *
+ * `feeds.json` calls the knob `maxArticles`; older configs (and the per-day
+ * picker) call it `maxItems`. Reading only `maxItems` silently ignored the
+ * declared 10 and fell back to the 6 default, so both names are honoured before
+ * the shared fallback. Non-positive junk is treated as "not set".
+ */
+export function resolveCuriosityLimit(settings) {
+  const requested = Number(settings?.maxArticles ?? settings?.maxItems);
+  return Number.isFinite(requested) && requested > 0
+    ? Math.round(requested)
+    : CURIOSITY_MAX_ARTICLES;
+}
+
 function clampText(value, max) {
   const text = String(value ?? "")
     .replace(/\s+/g, " ")

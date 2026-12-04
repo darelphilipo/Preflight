@@ -41,6 +41,10 @@
      including the warm `--pf-chip` wash where it used to land at 4.49:1. */
   --pf-muted: #5a626e;
   --pf-line: #e2dcd0;
+  /* Issue fix — the boarding-pass perforation. A hairline `--pf-line` vanished
+     against the card on phones, so the tear is lifted toward ink once, here,
+     and every theme resolves its own readable stub edge. */
+  --pf-tear: color-mix(in oklab, var(--pf-ink) 26%, var(--pf-line));
   --pf-accent: #b3451d;
   --pf-accent-ink: #fff8f2;
   /* T14b — one pair for every filled/selected control (theme pill, primary CTA,
@@ -130,31 +134,39 @@
     canvas-coloured circles centred on the edge so the card reads as a ticket
     stub. Pure CSS: no image, no SVG, and each theme resolves the notch to its
     own page colour because `--pf-canvas` follows the theme.
+
+    Issue fix — the 16px notches were invisible on real phones (no edge to see
+    against the card, especially in Light and Cabin Dim), so the card now clips
+    them half-out, the notch is 20px with a crisp 1px edge, and the perforation
+    is a dashed `--pf-tear` line. Chromium floors fractional border widths to
+    whole CSS pixels (1.5px computes and paints as 1px), so the tear is 2px —
+    the requested 1.5px would have looked exactly like the old hairline.
   */
   .boarding-tear {
     position: relative;
     height: 0;
     margin-inline: -0.875rem;
-    border-top: 1px dashed var(--pf-line);
+    border-top: 2px dashed var(--pf-tear);
   }
 
   .boarding-tear::before,
   .boarding-tear::after {
     content: "";
     position: absolute;
-    top: -0.5rem;
-    width: 1rem;
-    height: 1rem;
+    top: -0.625rem;
+    width: 1.25rem;
+    height: 1.25rem;
     border-radius: 9999px;
+    border: 1px solid var(--pf-tear);
     background: var(--pf-canvas);
   }
 
   .boarding-tear::before {
-    left: -0.5rem;
+    left: -0.625rem;
   }
 
   .boarding-tear::after {
-    right: -0.5rem;
+    right: -0.625rem;
   }
 
   /*

@@ -154,6 +154,44 @@ test.describe("pre-flight landing", () => {
     expectNoErrors(errors);
   });
 
+  /**
+   * Issue fix — packing from the production-shaped landing card must not leave
+   * the ready handoff (or the quiet Repack link) under the tab bar at 390x720.
+   */
+  test("packs without hiding the handoff under the tab bar at 390x720", async ({ page }) => {
+    test.skip(!onMobile(), "390x720 models mobile browser chrome; desktop has room to spare");
+
+    const errors = watchForErrors(page);
+    await page.setViewportSize({ width: 390, height: 720 });
+
+    await mockLandingCatalog(page);
+    await gotoApp(page);
+    await waitForLandingBoardingCard(page);
+
+    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await expect(page.getByTestId("flight-ready")).toContainText("Flight ready", {
+      timeout: 20_000,
+    });
+
+    const navTop = (await primaryNav(page).boundingBox())!.y;
+    for (const testId of ["open-edition", "repack"] as const) {
+      const box = await page.getByTestId(testId).boundingBox();
+      expect(box, `${testId} has a layout box`).not.toBeNull();
+      expect(
+        box!.y + box!.height,
+        `${testId} must clear the tab bar at 390x720`
+      ).toBeLessThanOrEqual(navTop - 4);
+    }
+
+    // The handoff still says what landed, in one line, and the chapter rail is
+    // still on screen — the correction did not scroll past the card.
+    await expect(page.getByTestId("packed-summary")).toContainText("stories");
+    await expect(page.getByTestId("topic-pills")).toBeInViewport();
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
   test("folds topics behind + N more and never hides a chosen chapter", async ({ page }) => {
     const errors = watchForErrors(page);
 
