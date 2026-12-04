@@ -612,6 +612,18 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
                 {supportMessage}
               </p>
             )}
+
+            <p className="mt-3 border-t border-line pt-2 text-[0.78rem] leading-relaxed text-muted">
+              Made with love by{" "}
+              <a
+                href="https://www.reddit.com/u/darelphilip"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center font-medium text-accent underline decoration-line underline-offset-4 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                u/darelphilip
+              </a>
+            </p>
           </div>
         </section>
       </div>
