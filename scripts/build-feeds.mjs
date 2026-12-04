@@ -6,6 +6,7 @@ import { Readability } from "@mozilla/readability";
 import createDOMPurify from "dompurify";
 import sharp from "sharp";
 import {
+  clampExcerpt,
   cleanArticleHtml,
   decodeEntities,
   normalizeBylineText,
@@ -27,6 +28,7 @@ import {
   curiosityIndexEntry,
   curiosityTitle,
   curiosityTopicPayload,
+  isCuriosityTooLong,
   isFeaturedPayload,
   pickCuriosityItems,
   resolveCuriosityLimit,
@@ -41,7 +43,7 @@ import {
 } from "./gallery.mjs";
 import { acceptHeaderForType, parseAdaptedFeed, resolveAdapterType } from "./adapters/index.mjs";
 import { isRemoteTarget } from "./adapters/static.mjs";
-import { isImageOnlyFeed } from "./comic-feeds.mjs";
+import { comicHeroImage, isImageOnlyFeed } from "./comic-feeds.mjs";
 import { isStaleArticle, resolveMaxAgeDays } from "./freshness.mjs";
 
 const ROOT = process.cwd();
@@ -205,6 +207,34 @@ async function downloadAndCompressImage(imgUrl, maxWidthPx, budgetState) {
   }
 }
 
+/**
+ * The best picture URL an `<img>` advertises.
+ *
+ * Most feeds put it in `src`, but a responsive publisher may ship a `data:`
+ * placeholder in `src` and the real file in `srcset` or a sibling `<source>`.
+ * A comic strip is often wrapped exactly like that, so the builder must look
+ * past the placeholder or the strip arrives with no thumbnail at all.
+ */
+function srcsetFirstUrl(value) {
+  const first = String(value ?? "").split(",")[0]?.trim() ?? "";
+  return first.split(/\s+/)[0] || "";
+}
+
+function imageSourceOf(img) {
+  const src = (img.getAttribute("src") || "").trim();
+  if (src && !src.startsWith("data:")) return src;
+
+  const dataSrc = (img.getAttribute("data-src") || "").trim();
+  if (dataSrc) return dataSrc;
+
+  const set = img.getAttribute("data-srcset") || img.getAttribute("srcset");
+  if (set) return srcsetFirstUrl(set);
+
+  const source = img.closest("picture")?.querySelector("source");
+  const sourceSet = source?.getAttribute("data-srcset") || source?.getAttribute("srcset");
+  return sourceSet ? srcsetFirstUrl(sourceSet) : "";
+}
+
 async function localizeImages(cleanHtml, articleUrl, maxWidthPx, budgetState) {
   const dom = new JSDOM(`<!doctype html><html><body>${cleanHtml}</body></html>`, { url: articleUrl });
   const imgs = Array.from(dom.window.document.querySelectorAll("img"));
@@ -212,7 +242,7 @@ async function localizeImages(cleanHtml, articleUrl, maxWidthPx, budgetState) {
   let imageBytes = 0;
 
   for (const img of imgs.slice(0, 6)) {
-    const rawSrc = img.getAttribute("src") || img.getAttribute("data-src");
+    const rawSrc = imageSourceOf(img);
     if (!rawSrc) {
       img.remove();
       continue;
@@ -370,7 +400,8 @@ async function buildCuriosity({ generatedAt, settings, maxWidthPx, budgetState }
   }
 
   const articles = [];
-  for (const item of items.slice(0, maxArticles)) {
+  for (const item of items) {
+    if (articles.length >= maxArticles) break;
     try {
       const res = await fetchWithTimeout(curiosityArticleHtmlUrl(item.title), {
         headers: { Accept: "text/html" },
@@ -391,6 +422,13 @@ async function buildCuriosity({ generatedAt, settings, maxWidthPx, budgetState }
       const wordCount = plainText.split(/\s+/).filter(Boolean).length;
       // A Wikipedia stub is not worth a chapter slot; a dead page is not a story.
       if (wordCount < CURIOSITY_MIN_WORDS) continue;
+      // Issue fix — a 44-minute Featured Article used to swallow a whole short
+      // flight. Anything past ~14 minutes is skipped, and the loop keeps
+      // looking at the next item instead of ending the chapter early.
+      if (isCuriosityTooLong(wordCount)) {
+        console.warn(`  [curiosity-too-long] ${item.title}: ${wordCount} words skipped.`);
+        continue;
+      }
 
       const excerptSource = item.summary || plainText;
       articles.push({
@@ -614,6 +652,10 @@ async function main() {
             ? generatedAt
             : new Date(publishedRaw).toISOString();
 
+          // A comic's strip *is* the story, so the first packed picture is always
+          // its card thumbnail; every other feed keeps the verified hero.
+          const heroImage = comicHeroImage(feed.id, localized.imageUrls, localized.heroImage);
+
           topicArticles.push({
             id: shortHash(link),
             topicId: topic.id,
@@ -623,10 +665,9 @@ async function main() {
             byline: normalizeBylineText(byline || item.byline || ""),
             publishedAt,
             url: link,
-            excerpt:
-              excerptSource.slice(0, 220).trim() + (excerptSource.length > 220 ? "..." : ""),
+            excerpt: clampExcerpt(excerptSource, 220),
             html: localized.html,
-            heroImage: localized.heroImage,
+            heroImage,
             imageUrls: localized.imageUrls,
             wordCount,
             readMinutes,

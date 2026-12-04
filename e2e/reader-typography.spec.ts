@@ -75,6 +75,12 @@ test.describe("reader typography popover", () => {
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
     await expect(page.getByTestId("reader-font-size")).toHaveText("18");
 
+    // Issue fix — the default (Calm) leading is 1.6: tighter than the old 1.72
+    // so more of a phone story fits on screen without crowding the lines.
+    const calm = await bodyType(page);
+    expect(calm.lineHeightRatio).toBeGreaterThan(1.58);
+    expect(calm.lineHeightRatio).toBeLessThan(1.62);
+
     // Font size.
     await page.getByTestId("reader-font-up").click();
     await expect(page.getByTestId("reader-font-size")).toHaveText("19");
@@ -90,7 +96,17 @@ test.describe("reader typography popover", () => {
       .poll(async () => (await bodyType(page)).fontFamily)
       .toContain("sans-serif");
 
-    // Line spacing — an airy body sits well above the 1.72 default.
+    // Line spacing — Compact tightens below the 1.6 default, Airy opens well
+    // above it. Both are 44px segmented choices.
+    await page.getByTestId("reader-spacing-compact").click();
+    await expect(page.getByTestId("reader-spacing-compact")).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await expect
+      .poll(async () => (await bodyType(page)).lineHeightRatio)
+      .toBeLessThan(1.5);
+
     await page.getByTestId("reader-spacing-airy").click();
     await expect(page.getByTestId("reader-spacing-airy")).toHaveAttribute(
       "aria-pressed",

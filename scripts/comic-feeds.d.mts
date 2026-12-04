@@ -7,3 +7,8 @@
 export declare const IMAGE_ONLY_FEED_IDS: readonly string[];
 
 export declare function isImageOnlyFeed(feedId: unknown): boolean;
+export declare function comicHeroImage(
+  feedId: unknown,
+  imageUrls?: string[],
+  heroImage?: string | null
+): string | null;

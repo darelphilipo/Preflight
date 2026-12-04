@@ -75,6 +75,38 @@ test.describe("edition cover", () => {
     expectNoErrors(errors);
   });
 
+  /**
+   * Issue fix — a bright hero photo used to wash out the COVER STORY pill and
+   * headline at the top of the card. The scrim now runs 85% → 45% → 15% black,
+   * so every line keeps its contrast on both viewports.
+   */
+  test("keeps a strong scrim over the cover photo", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await openPackedEdition(page);
+
+    const scrim = page.getByTestId("cover-scrim");
+    await expect(scrim).toHaveCount(1);
+
+    const gradient = await scrim.evaluate((element) => getComputedStyle(element).backgroundImage);
+    expect(gradient).toContain("linear-gradient");
+    // Chromium serializes Tailwind's alpha stops as either rgba(0, 0, 0, 0.85)
+    // or color-mix(... 85% ...), so both shapes are accepted.
+    expect(gradient).toMatch(/0\.85\b|85%/);
+    expect(gradient).toMatch(/0\.45\b|45%/);
+    expect(gradient).toMatch(/0\.15\b|15%/);
+    // The old 10% top stop is what let a bright sky win.
+    expect(gradient).not.toMatch(/0\.1\b|10%/);
+
+    // The cover title and pill really sit inside the scrimmed area.
+    const cover = page.getByTestId("cover-story");
+    await expect(cover.getByTestId("cover-title")).toBeVisible();
+    await expect(cover).toContainText("Cover story");
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
   test("leads with the newest story that really has a photo", async ({ page }) => {
     const errors = watchForErrors(page);
 

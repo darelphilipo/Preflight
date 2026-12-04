@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue #55** — Stronger cover scrim, SMBC/comic cleanup with always-on thumbnails, a ~3,000-word Curiosity cap, 1.6 Calm leading and single-ellipsis excerpts.
+
 - [x] **Issue #53** — The Cover Story is now the newest story with a packer-verified `heroImage` (newest story when a flight has no photos) and never repeats in the list.
 
 - [x] **Issue #51** — Aviation Editorial palette with an OS-matched first visit, a blue flight trail, real `~overlay` URLs for Back, gutter-free dark viewers and a 4:3 interlude crop.
