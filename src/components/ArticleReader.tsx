@@ -591,6 +591,7 @@ export default function ArticleReader({
 
       void trackEvent("article_abandoned", {
         topicId,
+        sourceId: content?.sourceId ?? "unknown",
         activeSeconds: Math.round(activeMs / 1000),
         scrollPercent: Math.round(progressRef.current * 100),
       });
@@ -626,6 +627,7 @@ export default function ArticleReader({
       // the analytics queue.
       await trackEvent("article_completed", {
         topicId,
+        sourceId: content?.sourceId ?? "unknown",
         readMinutes,
         activeSeconds: Math.round(activeMs / 1000),
         ...(pace ? { wpmBucket: pace.bucket } : {}),

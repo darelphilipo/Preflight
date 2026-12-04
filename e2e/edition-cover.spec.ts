@@ -95,7 +95,11 @@ test.describe("edition cover", () => {
     await expect(page.getByTestId("edition-summary")).toContainText("1 read");
 
     const marked = await waitForAnalyticsEvent(page, "story_marked_read");
-    expect(marked.props).toMatchObject({ read: true, topicId: "science" });
+    expect(marked.props).toMatchObject({
+      read: true,
+      topicId: "science",
+      sourceId: "quanta",
+    });
 
     // Hide read actually removes it from the edition.
     await page.getByTestId("hide-read").click();

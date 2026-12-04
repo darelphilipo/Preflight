@@ -142,6 +142,10 @@ function topicIdOf(story: EditionStory): string {
   return story.content?.topicId ?? story.article.topicId;
 }
 
+function sourceIdOf(story: EditionStory): string {
+  return story.content?.sourceId ?? "unknown";
+}
+
 function plural(count: number, one: string, many: string): string {
   return count === 1 ? one : many;
 }
@@ -840,7 +844,11 @@ export default function EditionHome({
     );
 
     void setArticleRead(story.article.id, nextRead);
-    void trackEvent("story_marked_read", { read: nextRead, topicId: topicIdOf(story) });
+    void trackEvent("story_marked_read", {
+      read: nextRead,
+      topicId: topicIdOf(story),
+      sourceId: sourceIdOf(story),
+    });
   }, []);
 
   const toggleHideRead = useCallback(() => {

@@ -187,6 +187,17 @@ test.describe("zero-PII analytics receipts", () => {
     expect(queued.props).toMatchObject({ host: "example.com" });
     expect(queued.isOffline).toBe(true);
 
+    // Finishing the story keeps the feed slug and counts — never the title.
+    await page.getByTestId("reader-scroll").evaluate((element) => {
+      element.scrollTop = element.scrollHeight - element.clientHeight;
+    });
+    const completed = await waitForAnalyticsEvent(page, "article_completed");
+    expect(completed.props).toMatchObject({
+      topicId: "tech",
+      sourceId: "ars-technica",
+    });
+    expect(typeof completed.props.activeSeconds).toBe("number");
+
     // The length filter still reports its bucket after landing.
     await showReaderBar(page);
     await page.getByTestId("reader-back").click();
@@ -195,7 +206,16 @@ test.describe("zero-PII analytics receipts", () => {
     const filtered = await waitForAnalyticsEvent(page, "filter_used");
     expect(filtered.props).toMatchObject({ filter: "quick" });
 
-    const receipts = [packed, opened, resized, bookmarked, highlighted, queued, filtered];
+    const receipts = [
+      packed,
+      opened,
+      resized,
+      bookmarked,
+      highlighted,
+      queued,
+      completed,
+      filtered,
+    ];
     receipts.forEach(expectPrimitiveProps);
     expectNoPayloadLeak(receipts);
 
