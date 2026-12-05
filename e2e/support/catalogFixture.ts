@@ -35,6 +35,8 @@ export type TestArticle = {
   wordCount: number;
   readMinutes: number;
   estimatedBytes: number;
+  /** Coarse feed regions (`IN`, `US`, …); absent means global. */
+  regions?: string[];
 };
 
 export type TestTopic = {
