@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Two-tier promo protection** — deploy drops body-regex promo CTAs (LLM sees only the closing ~60 words) and weekly Feed QA reports any feed at ≥25% promo; `e2e/promo-filter.spec.ts` is the gate.
+
 - [x] **Anonymous PWA install analytics** — `pwa_installed { via }` fires once per device on Chromium `appinstalled` or first standalone launch, and `app_opened` reports `standalone`.
 
 - [x] **Issue #63** — Android Chrome/Edge get a one-tap **Install app** (captured `beforeinstallprompt`), Android Firefox the `⋮ → Add app to Home screen` line, and Settings → About an Install row that hides once installed.

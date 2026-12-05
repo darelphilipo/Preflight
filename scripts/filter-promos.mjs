@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { findPromoSignals, lastWords, toPlainText } from "./promo-patterns.mjs";
 
 const DATA_DIR = path.resolve("public/data");
 const TOPICS_DIR = path.join(DATA_DIR, "topics");
@@ -37,8 +38,9 @@ function callOpencodeCli(candidates) {
   const prompt =
     "Do NOT read or edit any files and do NOT run any tools. " +
     "You are an editorial quality filter for an offline reading magazine. " +
-    "Review the JSON list of article metadata below and identify ONLY unmistakable non-article junk: " +
+    "Review the JSON list of article metadata below (each item carries a `closing` field: the last ~60 words of the body) and identify ONLY unmistakable non-article junk: " +
     "publisher fundraisers, merch/shop/holiday shipping announcements, affiliate deal roundups, " +
+    "closing sales or paid-coaching pitches appended to an otherwise normal post (paid academy, workshop or course funnels), " +
     "podcast-only promos with no written story, broken comic posts where hasImage is false, or garbled/broken stubs. " +
     "NEVER drop real news, essays, analysis, culture, science, or opinion articles. " +
     'Reply with strict JSON ONLY and nothing else: {"drops":[{"id":"...","reason":"3-5 word reason"}]}. ' +
@@ -76,12 +78,26 @@ async function main() {
         dropMap.set(a.id, "obvious store/fundraiser promo");
         continue;
       }
+
+      // Tier 1 — the full stripped body, not just the card text. Flagship feeds
+      // bury a paid-academy or workshop pitch in the closing paragraphs, where
+      // the headline and excerpt never show it.
+      const plainText = toPlainText(a.html || a.excerpt || "");
+      const promoSignals = findPromoSignals(plainText);
+      if (promoSignals.length > 0) {
+        dropMap.set(a.id, `promo CTA: ${promoSignals[0].label}`.slice(0, 60));
+        continue;
+      }
+
       candidates.push({
         id: a.id,
         topic: t.id,
         source: a.sourceName || a.sourceId,
         title: (a.title || "").slice(0, 120),
         excerpt: (a.excerpt || "").slice(0, 140),
+        // Tier 1 keeps the LLM pass lean: a closing sales pitch lives in the
+        // last paragraph, so only the tail travels with the metadata.
+        closing: lastWords(plainText),
         hasImage,
       });
     }

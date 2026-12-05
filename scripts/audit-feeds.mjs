@@ -1,5 +1,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import {
+  aggregatePromoRates,
+  findPromoSignals,
+  formatPromoRate,
+  toPlainText,
+} from "./promo-patterns.mjs";
 
 const DATA_DIR = path.resolve("public/data");
 const TOPICS_DIR = path.join(DATA_DIR, "topics");
@@ -38,6 +44,7 @@ async function main() {
   const byFeed = new Map();
   const topicRows = [];
   const flaggedArticles = [];
+  const promoArticles = [];
 
   for (const t of config.topics) {
     for (const f of t.feeds) {
@@ -82,6 +89,16 @@ async function main() {
         if (entry) problems.forEach((p) => entry.issues.add(p));
         flaggedArticles.push({ topicId: t.id, source: a.sourceName, title: a.title, problems });
       }
+
+      // Tier 2 — deep scan of the full body on the weekly run. Nothing is
+      // dropped: the per-feed hit rate below is a manual-review signal.
+      const promoSignals = findPromoSignals(toPlainText(html || excerpt));
+      promoArticles.push({
+        sourceId: a.sourceId || "unknown",
+        title: a.title || "",
+        url: a.url || "",
+        flagged: promoSignals.length > 0,
+      });
     }
 
     const topSource = [...sourceCounts.entries()].sort((a, b) => b[1] - a[1])[0];
@@ -116,13 +133,15 @@ async function main() {
     }
   }
 
+  const promoAudit = aggregatePromoRates(promoArticles);
+
   const lines = [
     `# Preflight Feed QA Report`,
     ``,
     `- **Generated:** ${index.generatedAt}`,
     `- **Catalog:** ${index.totalArticles} articles across ${index.topics.length} topics | **Images:** ${(index.totalImagesBytes / (1024 * 1024)).toFixed(2)} MB / ${config.maxTotalImageMB} MB`,
     `- **Wikimedia Photo Gallery:** ${gallery.entries?.length ?? 0} photo(s)`,
-    `- **Dead / 0-article feeds:** ${deadFeeds.length} | **Feeds with warnings:** ${warningFeeds.length} | **Flagged articles:** ${flaggedArticles.length}`,
+    `- **Dead / 0-article feeds:** ${deadFeeds.length} | **Feeds with warnings:** ${warningFeeds.length} | **Flagged articles:** ${flaggedArticles.length} | **Promo suspects:** ${promoAudit.offenders.length}`,
     ``,
     `## 1. Chapter Balance & Length Rhythm`,
     `| Chapter | Articles | Total Read | Quick (<5m) | Medium (5–15m) | Deep (15m+) | Top Source Share |`,
@@ -154,6 +173,26 @@ async function main() {
     lines.push(`## 4. Sample Flagged Articles (up to 15)`);
     for (const a of flaggedArticles.slice(0, 15)) {
       lines.push(`- \`${a.topicId}\` **${a.source}** — ${a.title} _(${a.problems.join(", ")})_`);
+    }
+    lines.push("");
+  }
+
+  if (promoAudit.offenders.length) {
+    lines.push(
+      `## 5. Promotional / Advertorial Feeds (${promoAudit.offenders.length})`,
+      ``,
+      `Feeds at or above **${formatPromoRate(promoAudit.minRate)}** promotional articles ` +
+        `(minimum ${promoAudit.minCount} flagged). Review manually — nothing is auto-removed from \`feeds.json\`.`,
+      ``,
+    );
+    for (const f of promoAudit.offenders) {
+      lines.push(
+        `- \`${f.sourceId}\` — **${formatPromoRate(f.rate)}** (${f.flagged}/${f.total} articles)`,
+      );
+      for (const sample of f.samples) {
+        const title = sample.title || "(untitled)";
+        lines.push(`  - ${title}${sample.url ? ` — ${sample.url}` : ""}`);
+      }
     }
     lines.push("");
   }
