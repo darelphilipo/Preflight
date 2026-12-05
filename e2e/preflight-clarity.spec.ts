@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 import {
-  LANDING_PRIMARY_TOPICS,
   mockCatalog,
   mockLandingCatalog,
   waitForBoardingCard,
@@ -32,16 +31,22 @@ test.describe("pre-flight clarity", () => {
     await gotoApp(page);
     await waitForLandingBoardingCard(page);
 
-    // The curated list leads with world, longreads, tech, science, breaks and
-    // curiosity rather than the catalog's news-first order.
-    for (const topic of LANDING_PRIMARY_TOPICS) {
-      await expect(page.getByTestId(`topic-pill-${topic.id}`)).toHaveAttribute(
+    // A first visit starts on the news desk plus the three calmest reader
+    // chapters: world, longreads, science and health.
+    for (const id of ["world", "longreads", "science", "health"]) {
+      await expect(page.getByTestId(`topic-pill-${id}`)).toHaveAttribute(
         "aria-pressed",
         "true"
       );
     }
-    // Culture is no longer one of the six primary chapters, so it waits behind
-    // the toggle instead of being silently selected on a first visit.
+    // The remaining compact chapters are visible but not selected; Culture is
+    // no longer one of the six primary chapters, so it waits behind the toggle.
+    for (const id of ["tech", "breaks", "curiosity"]) {
+      await expect(page.getByTestId(`topic-pill-${id}`)).toHaveAttribute(
+        "aria-pressed",
+        "false"
+      );
+    }
     await expect(page.getByTestId("topic-pill-culture")).toHaveCount(0);
 
     const toggle = page.getByTestId("topics-toggle");

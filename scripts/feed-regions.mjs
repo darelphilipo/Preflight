@@ -49,3 +49,49 @@ export function regionFields(feed) {
   const regions = normalizeRegions(feed?.regions);
   return regions ? { regions } : {};
 }
+
+/**
+ * Aggregate one chapter for the catalog index.
+ *
+ * The boarding card's pre-pack estimate only sees the index, so it needs the
+ * chapter's real word total and one count/word/byte slice per coarse region.
+ * Every slice mirrors `filterArticlesByRegion()`: global stories count in every
+ * region, a regional story counts only for its own codes, and the explicit
+ * `global` choice shows global stories alone.
+ */
+export function summariseTopicStats(articles) {
+  const list = Array.isArray(articles) ? articles : [];
+  const regions = {};
+
+  for (const code of REGION_CODES) {
+    let articleCount = 0;
+    let wordCount = 0;
+    let estimatedBytes = 0;
+
+    for (const article of list) {
+      const tags = Array.isArray(article?.regions) ? article.regions : [];
+      const global = tags.length === 0 || tags.includes("global");
+      const keep = code === "global" ? global : global || tags.includes(code);
+      if (!keep) continue;
+
+      articleCount += 1;
+      wordCount += Math.max(0, Number(article?.wordCount) || 0);
+      estimatedBytes += Math.max(0, Number(article?.estimatedBytes) || 0);
+    }
+
+    regions[code] = { articleCount, wordCount, estimatedBytes };
+  }
+
+  return {
+    articleCount: list.length,
+    wordCount: list.reduce(
+      (sum, article) => sum + Math.max(0, Number(article?.wordCount) || 0),
+      0
+    ),
+    estimatedBytes: list.reduce(
+      (sum, article) => sum + Math.max(0, Number(article?.estimatedBytes) || 0),
+      0
+    ),
+    regions,
+  };
+}

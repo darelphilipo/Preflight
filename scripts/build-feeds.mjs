@@ -56,7 +56,7 @@ import { acceptHeaderForType, parseAdaptedFeed, resolveAdapterType } from "./ada
 import { isRemoteTarget } from "./adapters/static.mjs";
 import { comicHeroImage, isImageOnlyFeed } from "./comic-feeds.mjs";
 import { isStaleArticle, resolveMaxAgeDays } from "./freshness.mjs";
-import { regionFields } from "./feed-regions.mjs";
+import { regionFields, summariseTopicStats } from "./feed-regions.mjs";
 
 const ROOT = process.cwd();
 const FEEDS_FILE = path.join(ROOT, "feeds.json");
@@ -770,12 +770,14 @@ async function main() {
       "utf-8"
     );
 
-    const estimatedBytes = topicArticles.reduce((sum, a) => sum + a.estimatedBytes, 0);
+    const stats = summariseTopicStats(topicArticles);
     topicIndex.push({
       id: topic.id,
       name: topic.name,
-      articleCount: topicArticles.length,
-      estimatedBytes,
+      articleCount: stats.articleCount,
+      wordCount: stats.wordCount,
+      estimatedBytes: stats.estimatedBytes,
+      regions: stats.regions,
       file: topicFileRel,
     });
     totalArticles += topicArticles.length;

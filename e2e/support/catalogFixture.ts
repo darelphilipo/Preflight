@@ -44,6 +44,8 @@ export type TestTopic = {
   name: string;
   articleCount: number;
   estimatedBytes: number;
+  /** Optional in older fixtures; the estimate falls back to 1,500 words. */
+  wordCount?: number;
   file: string;
 };
 
@@ -1022,17 +1024,31 @@ export async function waitForVisualBoardingCard(page: Page): Promise<void> {
 /* -------------------------------------------------------------------------- */
 
 /**
- * Three chapters beyond the six primary ones. With nine topics the boarding
+ * Three chapters beyond the six primary ones (plus `health`, which is selected
+ * by default but sits outside the compact six). With ten topics the boarding
  * card has to fold three behind `+ 3 more` on a phone, while any extra the
  * traveller actually selects still stays on screen.
  */
 export const LANDING_EXTRA_TOPICS = [
+  { id: "health", name: "Health & Mind" },
   { id: "visuals", name: "Memes & Visuals" },
   { id: "curiosity", name: "Curiosity Reads" },
   { id: "sports", name: "Sport & the Outdoors" },
 ] as const;
 
 export const LANDING_TOPICS = [...VIBE_TOPICS, ...LANDING_EXTRA_TOPICS];
+
+/**
+ * Issue — first visits start on the news desk plus the three calmest reader
+ * chapters. `health` is one of them, so this fixture carries it even though it
+ * sits outside the six compact chips.
+ */
+export const LANDING_DEFAULT_TOPIC_IDS = [
+  "world",
+  "longreads",
+  "science",
+  "health",
+] as const;
 
 /**
  * Issue — a first visit opens on the curated magazine six, not catalog order.
@@ -1089,15 +1105,63 @@ export async function mockLandingCatalog(page: Page): Promise<void> {
   );
 }
 
-/** Wait for the nine-topic landing card, with the curated six chapters lit. */
+/** Wait for the ten-topic landing card, with the four first-visit chapters lit. */
 export async function waitForLandingBoardingCard(page: Page): Promise<void> {
   await waitForCatalogReady(page);
-  for (const topic of LANDING_PRIMARY_TOPICS) {
-    await expect(page.getByTestId(`topic-pill-${topic.id}`)).toHaveAttribute(
+  for (const id of LANDING_DEFAULT_TOPIC_IDS) {
+    await expect(page.getByTestId(`topic-pill-${id}`)).toHaveAttribute(
       "aria-pressed",
       "true"
     );
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Issue — a production-shaped 14-chapter catalog, so pill stability is real. */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The 13 `feeds.json` chapters plus the generated curiosity read. Each carries
+ * a real average length (~700 words) so the pre-pack estimate can be compared
+ * with `planPack()` instead of the old flat 1,500-word longread assumption.
+ */
+export const PILL_TOPICS = [
+  { id: "longreads", name: "Deep Longreads" },
+  { id: "world", name: "World News" },
+  { id: "business", name: "Business & Economy" },
+  { id: "tech", name: "Tech & AI" },
+  { id: "science", name: "Science & Planet" },
+  { id: "health", name: "Health & Mind" },
+  { id: "culture", name: "Culture, Art & History" },
+  { id: "sports", name: "Sports" },
+  { id: "breaks", name: "Travel & Light Breaks" },
+  { id: "indie", name: "Indie Web" },
+  { id: "visuals", name: "Memes & Visuals" },
+  { id: "life", name: "Stories & Life" },
+  { id: "food", name: "Food & Style" },
+  { id: "curiosity", name: "Curiosity Reads" },
+] as const;
+
+export const PILL_CATALOG_INDEX: TestIndex = {
+  version: 2,
+  generatedAt: GENERATED_AT,
+  totalArticles: PILL_TOPICS.length * 20,
+  totalImagesBytes: 0,
+  topics: PILL_TOPICS.map((topic) => ({
+    id: topic.id,
+    name: topic.name,
+    articleCount: 20,
+    wordCount: 14_000,
+    estimatedBytes: 160_000,
+    file: `./data/topics/${topic.id}.json`,
+  })),
+};
+
+/** Serve only the index: these specs exercise the topic rail, never a pack. */
+export async function mockPillCatalog(page: Page): Promise<void> {
+  await page.route("**/data/index.json", (route) =>
+    route.fulfill({ json: PILL_CATALOG_INDEX })
+  );
 }
 
 /* -------------------------------------------------------------------------- */

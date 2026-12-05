@@ -15,3 +15,21 @@ export declare function normalizeRegions(
 export declare function regionFields(feed: { regions?: unknown } | null | undefined): {
   regions?: Array<"IN" | "US" | "UK" | "EU" | "AU" | "CA" | "APAC" | "global">;
 };
+
+export interface TopicStats {
+  articleCount: number;
+  wordCount: number;
+  estimatedBytes: number;
+  regions: Record<
+    "IN" | "US" | "UK" | "EU" | "AU" | "CA" | "APAC" | "global",
+    { articleCount: number; wordCount: number; estimatedBytes: number }
+  >;
+}
+
+export declare function summariseTopicStats(
+  articles: Array<{
+    regions?: string[];
+    wordCount?: number;
+    estimatedBytes?: number;
+  }> | null | undefined
+): TopicStats;
