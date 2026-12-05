@@ -221,6 +221,49 @@
       ]
     },
     {
+      "id": "health",
+      "name": "Health & Mind",
+      "minWords": 150,
+      "feeds": [
+        {
+          "id": "npr-shots",
+          "name": "NPR Shots",
+          "url": "https://feeds.npr.org/103537970/rss.xml",
+          "maxItems": 8
+        },
+        {
+          "id": "kff-health",
+          "name": "KFF Health News",
+          "url": "https://kffhealthnews.org/feed",
+          "maxItems": 8
+        },
+        {
+          "id": "bbc-health",
+          "name": "BBC Health",
+          "url": "https://feeds.bbci.co.uk/news/health/rss.xml",
+          "maxItems": 8
+        },
+        {
+          "id": "medical-xpress",
+          "name": "Medical Xpress",
+          "url": "https://medicalxpress.com/rss-feed",
+          "maxItems": 8
+        },
+        {
+          "id": "mindful",
+          "name": "Mindful",
+          "url": "https://www.mindful.org/feed",
+          "maxItems": 6
+        },
+        {
+          "id": "zen-habits",
+          "name": "Zen Habits",
+          "url": "https://zenhabits.net/feed",
+          "maxItems": 6
+        }
+      ]
+    },
+    {
       "id": "culture",
       "name": "Culture, Art & History",
       "minWords": 150,
