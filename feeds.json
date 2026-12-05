@@ -116,21 +116,29 @@
           "name": "CNA Asia",
           "url": "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml&category=6511",
           "maxItems": 8,
-          "regions": ["APAC", "IN", "AU"]
+          "regions": [
+            "APAC",
+            "IN",
+            "AU"
+          ]
         },
         {
           "id": "the-hindu",
           "name": "The Hindu",
           "url": "https://www.thehindu.com/feeder/default.rss",
           "maxItems": 8,
-          "regions": ["IN"]
+          "regions": [
+            "IN"
+          ]
         },
         {
           "id": "abc-australia",
           "name": "ABC News Australia",
           "url": "https://www.abc.net.au/news/feed/46182/rss.xml",
           "maxItems": 8,
-          "regions": ["AU"]
+          "regions": [
+            "AU"
+          ]
         }
       ]
     },
@@ -326,12 +334,6 @@
           "maxItems": 6
         },
         {
-          "id": "variety",
-          "name": "Variety",
-          "url": "https://variety.com/feed/",
-          "maxItems": 6
-        },
-        {
           "id": "polygon",
           "name": "Polygon",
           "url": "https://www.polygon.com/rss/index.xml",
@@ -358,25 +360,25 @@
           "maxItems": 8
         },
         {
-          "id": "espn-news",
-          "name": "ESPN",
-          "url": "https://www.espn.com/espn/rss/news",
-          "maxItems": 8,
-          "regions": ["US", "CA"]
-        },
-        {
           "id": "yahoo-sports",
           "name": "Yahoo Sports",
           "url": "https://sports.yahoo.com/rss/",
           "maxItems": 8,
-          "regions": ["US", "CA"]
+          "regions": [
+            "US",
+            "CA"
+          ]
         },
         {
           "id": "cna-sport",
           "name": "CNA Sport",
           "url": "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml&category=10296",
           "maxItems": 6,
-          "regions": ["APAC", "IN", "AU"]
+          "regions": [
+            "APAC",
+            "IN",
+            "AU"
+          ]
         },
         {
           "id": "the-race",
@@ -389,7 +391,11 @@
           "name": "BBC Cricket",
           "url": "https://feeds.bbci.co.uk/sport/cricket/rss.xml",
           "maxItems": 6,
-          "regions": ["IN", "UK", "AU"]
+          "regions": [
+            "IN",
+            "UK",
+            "AU"
+          ]
         }
       ]
     },
@@ -518,12 +524,6 @@
           "id": "lithub",
           "name": "Literary Hub",
           "url": "https://lithub.com/feed/",
-          "maxItems": 6
-        },
-        {
-          "id": "book-riot",
-          "name": "Book Riot",
-          "url": "https://bookriot.com/feed",
           "maxItems": 6
         },
         {
