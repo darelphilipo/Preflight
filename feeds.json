@@ -122,6 +122,12 @@
           "name": "The Hindu",
           "url": "https://www.thehindu.com/feeder/default.rss",
           "maxItems": 8
+        },
+        {
+          "id": "abc-australia",
+          "name": "ABC News Australia",
+          "url": "https://www.abc.net.au/news/feed/46182/rss.xml",
+          "maxItems": 8
         }
       ]
     },
@@ -370,6 +376,18 @@
           "id": "cna-sport",
           "name": "CNA Sport",
           "url": "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml&category=10296",
+          "maxItems": 6
+        },
+        {
+          "id": "the-race",
+          "name": "The Race",
+          "url": "https://the-race.com/feed/",
+          "maxItems": 8
+        },
+        {
+          "id": "bbc-cricket",
+          "name": "BBC Cricket",
+          "url": "https://feeds.bbci.co.uk/sport/cricket/rss.xml",
           "maxItems": 6
         }
       ]
