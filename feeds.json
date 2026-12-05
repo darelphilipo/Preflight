@@ -266,12 +266,6 @@
           "name": "Mindful",
           "url": "https://www.mindful.org/feed",
           "maxItems": 6
-        },
-        {
-          "id": "zen-habits",
-          "name": "Zen Habits",
-          "url": "https://zenhabits.net/feed",
-          "maxItems": 6
         }
       ]
     },
