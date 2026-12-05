@@ -5,11 +5,14 @@ import {
   MAX_PACK_BYTES,
   WORDS_PER_FLIGHT_HOUR,
   estimatePack,
+  planPack,
+  type CatalogArticle,
 } from "../src/lib/flightPacker";
 import { formatBytes } from "../src/lib/format";
 import {
   expandMoreOptions,
   mockCatalog,
+  mockPillCatalog,
   mockVibeCatalog,
   waitForBoardingCard,
   waitForSixTopicBoardingCard,
@@ -47,14 +50,32 @@ const topic = (articleCount: number, estimatedBytes: number) => ({
   estimatedBytes,
 });
 
+/** A minimally valid catalog story for the pure `planPack()` comparison. */
+function storyForEstimate(id: string, topicId: string): CatalogArticle {
+  return {
+    id,
+    topicId,
+    sourceId: topicId,
+    sourceName: topicId,
+    title: `${topicId} story ${id}`,
+    publishedAt: "2026-11-29T00:00:00.000Z",
+    url: `https://example.com/${id}`,
+    excerpt: "A calm offline story.",
+    html: "<p>word</p>",
+    wordCount: 700,
+    readMinutes: 3,
+    estimatedBytes: 8_000,
+  };
+}
+
 test.describe("pack estimate (pure)", () => {
   test("sizes stories from the flight-length word budget and never over-promises", () => {
     // Six chapters of two stories each: 12 available, 24 KB per story.
     const twelve = Array.from({ length: 6 }, () => topic(2, 48_000));
 
-    // T21b: a 1h flight carries 1.75× reading = 23,100 words. At 1,500 words
-    // per story that is 15 slots — the ceiling here is what the chapters hold,
-    // not the word budget, so 3h and 6h promise the same 12.
+    // T21b: a 1h flight carries 2.5× reading = 33,000 words. At the fallback
+    // 1,500 words per story that is 22 slots — the ceiling here is what the
+    // chapters hold, not the word budget, so 3h and 6h promise the same 12.
     const oneHour = estimatePack(twelve, 60);
     expect(oneHour).toMatchObject({
       stories: 12,
@@ -104,18 +125,79 @@ test.describe("pack estimate (pure)", () => {
 
   test("prices each chapter at its own bytes per story, not one global average", () => {
     // A small, cheap chapter beside a large one. A selection-wide average would
-    // charge all fifteen promised stories at the blended cost, over-promising
-    // the long chapter's bytes because of a chapter the flight barely draws from.
-    const mixed = [topic(2, 10_000), topic(18, 900_000)];
+    // charge all promised stories at the blended cost, over-promising the long
+    // chapter's bytes because of a chapter the flight barely draws from.
+    const mixed = [topic(2, 10_000), topic(30, 900_000)];
     const estimate = estimatePack(mixed, 60);
 
-    expect(estimate.stories).toBe(15);
-    // Round-robin takes both cheap stories, then thirteen long ones.
-    expect(estimate.bytes).toBe(2 * 5_000 + 13 * 50_000);
+    // 33,000 buffered words / 1,500 fallback words = 22 slots: both cheap
+    // stories, then twenty from the long chapter.
+    expect(estimate.stories).toBe(22);
+    expect(estimate.bytes).toBe(2 * 5_000 + 20 * 30_000);
 
-    const flatAverage = Math.round(((10_000 + 900_000) / 20) * 15);
+    const flatAverage = Math.round(((10_000 + 900_000) / 32) * 22);
     expect(estimate.bytes).not.toBe(flatAverage);
     expect(estimate.bytes).toBeLessThan(flatAverage);
+  });
+
+  test("uses real average story length and mirrors planPack's draw", () => {
+    // World + Sports on a 1-hour flight: 50 short 700-word stories each. The
+    // old flat 1,500-word assumption promised 22 stories; the real edition
+    // holds ~48. Both paths must draw the same plan.
+    const topics = [
+      { articleCount: 50, wordCount: 50 * 700, estimatedBytes: 50 * 8_000 },
+      { articleCount: 50, wordCount: 50 * 700, estimatedBytes: 50 * 8_000 },
+    ];
+    const estimate = estimatePack(topics, 60);
+
+    expect(estimate.stories).toBeGreaterThanOrEqual(44);
+    expect(estimate.stories).toBeLessThanOrEqual(51);
+
+    const packed = planPack(
+      [
+        {
+          topic: { id: "world", name: "World" },
+          articles: Array.from({ length: 50 }, (_, i) => ({
+            ...storyForEstimate(`world-${i}`, "world"),
+            topicId: "world",
+            wordCount: 700,
+          })),
+        },
+        {
+          topic: { id: "sports", name: "Sports" },
+          articles: Array.from({ length: 50 }, (_, i) => ({
+            ...storyForEstimate(`sports-${i}`, "sports"),
+            topicId: "sports",
+            wordCount: 700,
+          })),
+        },
+      ],
+      60
+    );
+
+    expect(estimate.stories).toBe(packed.articles.length);
+  });
+
+  test("draws from the active region's slice of each chapter", () => {
+    const world = {
+      articleCount: 50,
+      wordCount: 50 * 700,
+      estimatedBytes: 50 * 8_000,
+      regions: {
+        global: { articleCount: 20, wordCount: 20 * 700, estimatedBytes: 20 * 8_000 },
+        IN: { articleCount: 30, wordCount: 30 * 700, estimatedBytes: 30 * 8_000 },
+      },
+    };
+
+    const everywhere = estimatePack([world], 60);
+    const india = estimatePack([world], 60, { region: "IN" });
+    const globalOnly = estimatePack([world], 60, { region: "global" });
+
+    // 33,000 words / 700 = 47 whole stories; each region then caps its pool.
+    expect(everywhere.stories).toBe(47);
+    expect(india.stories).toBe(30);
+    expect(globalOnly.stories).toBe(20);
+    expect(globalOnly.available).toBe(20);
   });
 
   test("falls back to the known flat rate when a chapter reports no bytes", () => {
@@ -134,7 +216,7 @@ test.describe("pack estimate with mixed chapters", () => {
     const mixedIndex = {
       version: 2,
       generatedAt: "2026-11-29T00:00:00.000Z",
-      totalArticles: 20,
+      totalArticles: 32,
       totalImagesBytes: 0,
       topics: [
         {
@@ -147,7 +229,7 @@ test.describe("pack estimate with mixed chapters", () => {
         {
           id: "longreads",
           name: "Deep Longreads",
-          articleCount: 18,
+          articleCount: 30,
           estimatedBytes: 900_000,
           file: "./data/topics/longreads.json",
         },
@@ -164,7 +246,7 @@ test.describe("pack estimate with mixed chapters", () => {
     );
 
     const expected = estimatePack(mixedIndex.topics, 60);
-    const flatAverage = Math.round(((10_000 + 900_000) / 20) * expected.stories);
+    const flatAverage = Math.round(((10_000 + 900_000) / 32) * expected.stories);
     // The two prices really differ, or the assertion below proves nothing.
     expect(expected.bytes).not.toBe(flatAverage);
 
@@ -173,6 +255,29 @@ test.describe("pack estimate with mixed chapters", () => {
       `≈ ${expected.stories} stories · ${formatBytes(expected.bytes)}`
     );
     await expect(estimate).not.toContainText(formatBytes(flatAverage));
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("uses real story lengths from the index, not a flat longread rate", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+
+    await mockPillCatalog(page);
+    await gotoApp(page);
+    await expect(page.getByTestId("topic-pill-health")).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+
+    // Four default chapters × 20 stories × 700 words, with the shipped 2.5×
+    // buffer: ~47 stories fit the 1-hour flight. The old flat 1,500-word
+    // assumption promised far fewer.
+    const estimate = page.getByTestId("pack-estimate");
+    await expect(estimate).toContainText("≈ 47 stories");
+    await expect(estimate).not.toContainText("≈ 22 stories");
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
@@ -189,8 +294,8 @@ test.describe("pack estimate on the boarding card", () => {
 
     const estimate = page.getByTestId("pack-estimate");
     await expect(estimate).toBeVisible();
-    // T21b: a 1h buffered budget (23,100 words ≈ 15 slots) carries the whole
-    // twelve-story catalog, so availability — not the budget — is the cap.
+    // T21b: a 1h buffered budget (33,000 words ≈ 22 fallback slots) carries the
+    // whole twelve-story catalog, so availability — not the budget — is the cap.
     await expect(estimate).toContainText("≈ 12 stories");
     // Issue — the estimate is just the promise: stories and megabytes. The old
     // `· extra reading` suffix asked travellers to decode the buffer.

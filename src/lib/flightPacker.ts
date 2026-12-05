@@ -97,11 +97,29 @@ const GALLERY_PATH = "./data/gallery.json";
 /*  Catalog contracts (mirrors `scripts/build-feeds.mjs`)                      */
 /* -------------------------------------------------------------------------- */
 
+/** One region's slice of a chapter, including global stories in every region. */
+export interface CatalogTopicRegion {
+  articleCount: number;
+  wordCount: number;
+  estimatedBytes: number;
+}
+
 export interface CatalogTopic {
   id: string;
   name: string;
   articleCount: number;
   estimatedBytes: number;
+  /**
+   * Total words across the chapter. Optional because an older deployed index
+   * predates it; `estimatePack()` then falls back to the flat longread rate.
+   */
+  wordCount?: number;
+  /**
+   * Region-filtered counts, keyed by the same coarse codes the packer uses.
+   * A region's slice keeps global stories plus stories tagged for that region,
+   * mirroring `filterArticlesByRegion()` exactly.
+   */
+  regions?: Partial<Record<Region, CatalogTopicRegion>>;
   /** Relative path, e.g. `./data/topics/tech.json`. */
   file: string;
 }
@@ -588,24 +606,63 @@ function storyBytesForTopic(
 }
 
 /**
+ * The slice of a chapter the active region may actually draw from.
+ *
+ * A build that declares `regions` gives the estimate the same pool
+ * `planPack()` filters at pack time; an older build has no slices and keeps its
+ * whole chapter, which is the only honest fallback available offline.
+ */
+export type EstimateTopic = Pick<CatalogTopic, "articleCount" | "estimatedBytes"> &
+  Partial<Pick<CatalogTopic, "wordCount" | "regions">>;
+
+function topicForRegion(
+  topic: EstimateTopic,
+  region: Region | undefined
+): Pick<CatalogTopic, "articleCount" | "estimatedBytes" | "wordCount"> {
+  if (!region || !topic.regions) return topic;
+  return topic.regions[region] ?? topic;
+}
+
+/**
+ * The typical words per story for one chapter.
+ *
+ * The builder now stamps a chapter's real total `wordCount`, which is what
+ * turns a 2.5× flight into the 40–50 short stories a news chapter really holds
+ * instead of the 22 a flat 1,500-word longread assumption promised. Old
+ * indexes without the field fall back to the known selection-wide rate.
+ */
+function storyWordsForTopic(
+  topic: Pick<CatalogTopic, "articleCount" | "wordCount">,
+  fallbackPerStory: number
+): number {
+  const count = Math.max(0, topic.articleCount || 0);
+  const words = Math.max(0, topic.wordCount || 0);
+  if (count > 0 && words > 0) return words / count;
+  return fallbackPerStory;
+}
+
+/**
  * T5d/T15c-b — what the boarding card can honestly promise before packing.
  *
- * Derived only from the catalog index (`articleCount` + `estimatedBytes`), the
- * same `WORDS_PER_FLIGHT_HOUR` budget `planPack()` sizes an edition with, and
- * the 45 MB ceiling. It is deliberately an estimate: the real article lengths
- * are not known until each topic payload arrives, so the card says "≈".
+ * Derived only from the catalog index (`articleCount`, `wordCount`,
+ * `estimatedBytes`, plus the active region's slice), the same
+ * `WORDS_PER_FLIGHT_HOUR × FLIGHT_BUFFER` budget `planPack()` sizes an edition
+ * with, and the 45 MB ceiling. It is deliberately an estimate: exact article
+ * lengths are not known until each topic payload arrives, so the card says "≈".
  *
- * Story slots are drawn round-robin across the selected chapters exactly the way
- * `planPack()` fills an edition, and each slot is priced at its own chapter's
- * bytes-per-story (T15c-b). A single selection-wide average would let a small
- * chapter's size distort every story in the flight.
+ * Issue fix — the estimate now draws the *same* round-robin plan as
+ * `planPack()`: one story per chapter per pass, a story that would overflow the
+ * word budget is skipped rather than ending the draw, and each chapter is
+ * charged its own words/bytes per story. A chapter's real average length (the
+ * builder's `wordCount`) replaces the old flat 1,500-word longread assumption,
+ * which is what made `World + Sports` promise 22 stories but pack 44–51.
  *
  * `imageShare` is the build's own image fraction (measured from
  * `index.totalImagesBytes`), which is how an Image-lite flight can promise a
  * smaller download without inventing a magic "images are 60%" constant.
  */
 export function estimatePack(
-  topics: Pick<CatalogTopic, "articleCount" | "estimatedBytes">[],
+  topics: EstimateTopic[],
   flightMinutes: FlightMinutes,
   options: {
     imageMode?: ImageMode;
@@ -613,9 +670,12 @@ export function estimatePack(
     maxBytes?: number;
     /** T21: the same generosity buffer `planPack()` is given. */
     buffer?: number;
+    /** The active region, so the estimate draws from the packer's real pool. */
+    region?: Region;
   } = {}
 ): PackEstimate {
-  const available = topics.reduce(
+  const scoped = topics.map((topic) => topicForRegion(topic, options.region));
+  const available = scoped.reduce(
     (sum, topic) => sum + Math.max(0, topic.articleCount || 0),
     0
   );
@@ -626,43 +686,66 @@ export function estimatePack(
 
   const maxBytes = options.maxBytes ?? MAX_PACK_BYTES;
   const targetWords = flightWordBudget(flightMinutes, options.buffer ?? FLIGHT_BUFFER);
-  const stories = Math.min(
-    available,
-    Math.max(1, Math.floor(targetWords / ESTIMATE_WORDS_PER_STORY))
-  );
 
-  const known = topics.reduce(
+  const known = scoped.reduce(
     (sum, topic) => {
       const count = Math.max(0, topic.articleCount || 0);
+      const words = Math.max(0, topic.wordCount || 0);
       const bytes = Math.max(0, topic.estimatedBytes || 0);
+      if (count > 0 && words > 0) {
+        sum.words += words;
+        sum.stories += count;
+      }
       if (count > 0 && bytes > 0) {
         sum.bytes += bytes;
-        sum.stories += count;
+        sum.bytesStories += count;
       }
       return sum;
     },
-    { bytes: 0, stories: 0 }
+    { words: 0, stories: 0, bytes: 0, bytesStories: 0 }
   );
-  const fallbackPerStory = known.stories > 0 ? known.bytes / known.stories : 0;
-  const perStoryBytes = topics.map((topic) =>
-    storyBytesForTopic(topic, fallbackPerStory)
+  const fallbackWords =
+    known.stories > 0 ? known.words / known.stories : ESTIMATE_WORDS_PER_STORY;
+  const fallbackBytes = known.bytesStories > 0 ? known.bytes / known.bytesStories : 0;
+  const perStoryWords = scoped.map((topic) =>
+    storyWordsForTopic(topic, fallbackWords)
   );
-  const remaining = topics.map((topic) => Math.max(0, topic.articleCount || 0));
+  const perStoryBytes = scoped.map((topic) =>
+    storyBytesForTopic(topic, fallbackBytes)
+  );
+  const remaining = scoped.map((topic) => Math.max(0, topic.articleCount || 0));
 
-  // Same round-robin draw as planPack(): one story per chapter per pass, so a
-  // chapter that runs dry stops being charged instead of diluting the average.
+  // Same round-robin draw as planPack(): scan past a story that does not fit the
+  // word budget, but always hand back at least one story when the pool is not
+  // empty. Clamping to `available` falls out of `remaining` running dry.
   let picked = 0;
+  let drawnWords = 0;
   let rawBytes = 0;
-  while (picked < stories) {
-    let progressed = false;
-    for (let index = 0; index < topics.length && picked < stories; index += 1) {
-      if (remaining[index] <= 0) continue;
-      remaining[index] -= 1;
-      picked += 1;
-      rawBytes += perStoryBytes[index];
-      progressed = true;
+  let progressed = true;
+
+  while (progressed && drawnWords < targetWords) {
+    progressed = false;
+    for (let index = 0; index < scoped.length; index += 1) {
+      while (remaining[index] > 0) {
+        const nextWords = perStoryWords[index];
+        const fitsWords =
+          picked === 0 || drawnWords + nextWords <= targetWords;
+
+        if (!fitsWords) {
+          // planPack() skips this story rather than ending the whole draw; the
+          // chapter is effectively dry for this estimate.
+          remaining[index] = 0;
+          break;
+        }
+
+        remaining[index] -= 1;
+        picked += 1;
+        drawnWords += nextWords;
+        rawBytes += perStoryBytes[index];
+        progressed = true;
+        break;
+      }
     }
-    if (!progressed) break;
   }
 
   const share =

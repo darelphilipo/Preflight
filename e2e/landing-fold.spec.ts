@@ -99,8 +99,9 @@ test.describe("pre-flight landing", () => {
     const errors = watchForErrors(page);
     await page.setViewportSize({ width: 390, height: 720 });
 
-    // The nine-chapter catalog is the production shape: six curated chips and a
-    // toggle that names what is tucked behind it.
+    // The ten-chapter catalog is the production shape: six curated chips, the
+    // selected `Health` chapter pinned beside them, and a toggle that names what
+    // is tucked behind it.
     await mockLandingCatalog(page);
     await gotoApp(page);
     await waitForLandingBoardingCard(page);
@@ -208,7 +209,20 @@ test.describe("pre-flight landing", () => {
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(toggle).toContainText("+ Culture, Visuals & 1 more");
 
-    // First visit: the curated six chapters are on screen, the rest are folded.
+    // First visit: the four default chapters are lit and the rest are not.
+    for (const id of ["world", "longreads", "science", "health"]) {
+      await expect(page.getByTestId(`topic-pill-${id}`)).toHaveAttribute(
+        "aria-pressed",
+        "true"
+      );
+    }
+    for (const id of ["tech", "breaks", "curiosity"]) {
+      await expect(page.getByTestId(`topic-pill-${id}`)).toHaveAttribute(
+        "aria-pressed",
+        "false"
+      );
+    }
+    // The compact six still lead the rail, the rest are folded.
     for (const topic of LANDING_PRIMARY_TOPICS) {
       await expect(page.getByTestId(`topic-pill-${topic.id}`)).toBeVisible();
     }
@@ -247,7 +261,7 @@ test.describe("pre-flight landing", () => {
 
     // Anonymous receipt: booleans and a count only — never topic names.
     const event = await waitForAnalyticsEvent(page, "topic_list_toggled");
-    expect(event.props).toMatchObject({ total: 9 });
+    expect(event.props).toMatchObject({ total: 10 });
     expect(Object.keys(event.props).sort()).toEqual(["expanded", "total"]);
 
     await expectNoHorizontalOverflow(page);

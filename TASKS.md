@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue #75** — Topic pills stay put and never draw an empty chip, first visits start on World/Longreads/Science/Health, and the estimate prices real regional story lengths.
+
 - [x] **Regional feed localization** — feeds can declare `regions`; the packer keeps global + matching stories, Settings offers Auto/Global/8 regions, and `e2e/region*.spec.ts` gates both viewports.
 
 - [x] **Two-tier promo protection** — deploy drops body-regex promo CTAs (LLM sees only the closing ~60 words) and weekly Feed QA reports any feed at ≥25% promo; `e2e/promo-filter.spec.ts` is the gate.

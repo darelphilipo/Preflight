@@ -1,4 +1,5 @@
 import { clampExcerpt, decodeEntities, stripTags } from "./feed-cleanup.mjs";
+import { summariseTopicStats } from "./feed-regions.mjs";
 import { galleryDayKeys } from "./gallery.mjs";
 
 /**
@@ -235,11 +236,14 @@ export function curiosityTopicPayload(articles, generatedAt) {
 /** The index entry that makes the chapter an ordinary boarding-card pill. */
 export function curiosityIndexEntry(articles) {
   const list = Array.isArray(articles) ? articles : [];
+  const stats = summariseTopicStats(list);
   return {
     id: CURIOSITY_TOPIC_ID,
     name: CURIOSITY_TOPIC_NAME,
-    articleCount: list.length,
-    estimatedBytes: list.reduce((sum, article) => sum + (Number(article?.estimatedBytes) || 0), 0),
+    articleCount: stats.articleCount,
+    wordCount: stats.wordCount,
+    estimatedBytes: stats.estimatedBytes,
+    regions: stats.regions,
     file: `./data/topics/${CURIOSITY_TOPIC_ID}.json`,
   };
 }

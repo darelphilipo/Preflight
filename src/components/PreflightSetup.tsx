@@ -31,6 +31,7 @@ import {
   type PackResult,
 } from "../lib/flightPacker";
 import { useOnlineStatus, useSimulatedOffline } from "../lib/useOnlineStatus";
+import { effectiveRegion } from "../lib/region";
 import IosInstallTip from "./IosInstallTip";
 import ToggleRow from "./ToggleRow";
 
@@ -109,6 +110,18 @@ const PRIMARY_TOPIC_IDS = [
   "curiosity",
 ] as const;
 
+/**
+ * Issue — a first visit leads with the news desk plus the three calmest reader
+ * chapters, not six chapters the traveller has to narrow before packing. A
+ * saved list still wins, so nobody's existing choice is rewritten.
+ */
+export const DEFAULT_SELECTED_TOPIC_IDS = [
+  "world",
+  "longreads",
+  "science",
+  "health",
+] as const;
+
 function primaryTopicList<T extends { id: string; name: string }>(topics: T[]): T[] {
   const curated = PRIMARY_TOPIC_IDS.map((id) =>
     topics.find((topic) => topic.id === id)
@@ -116,6 +129,25 @@ function primaryTopicList<T extends { id: string; name: string }>(topics: T[]): 
   const rest = topics.filter((topic) => !curated.includes(topic));
 
   return [...curated, ...rest].slice(0, COMPACT_TOPIC_COUNT);
+}
+
+/**
+ * The topic ids a brand-new traveller starts with.
+ *
+ * A tiny catalog (six chapters or fewer — an offline preview or a minimal build)
+ * has nothing worth folding, so it starts fully selected rather than packing a
+ * single chapter. A full magazine-shaped catalog starts on the four defaults,
+ * then falls back to the curated primary six if none of them shipped.
+ */
+function defaultTopicSelection<T extends { id: string; name: string }>(topics: T[]): string[] {
+  if (topics.length <= COMPACT_TOPIC_COUNT) return topics.map((topic) => topic.id);
+
+  const preferred = DEFAULT_SELECTED_TOPIC_IDS.filter((id) =>
+    topics.some((topic) => topic.id === id)
+  );
+  if (preferred.length > 0) return [...preferred];
+
+  return primaryTopicList(topics).map((topic) => topic.id);
 }
 
 type PackState = "idle" | "packing" | "done" | "error";
@@ -286,6 +318,11 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // phone screen. Session-only, like the options disclosure: a reload returns
   // to the calm first-visit view.
   const [showAllTopics, setShowAllTopics] = useState(false);
+  // Issue — pills stay put while the traveller is tapping. A chapter revealed by
+  // a selection (or by expanding the list) stays visible for the session even
+  // after it is deselected, so the row cannot reflow under a thumb mid-tap.
+  // An explicit collapse or leaving the screen retires the latch.
+  const [stickyTopics, setStickyTopics] = useState<string[]>([]);
   // T15b: the sticky dock is armed by an actual pack on this screen and stays
   // armed until the edition is cleared, so a reload that merely finds an older
   // edition on the device shows the calm card, not a floating "Open Edition".
@@ -358,7 +395,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         const next =
           saved.length > 0
             ? saved
-            : primaryTopicList(index.topics ?? []).map((topic) => topic.id);
+            : defaultTopicSelection(index.topics ?? []);
 
         setCatalog(index);
         setSelectedTopics(next);
@@ -395,6 +432,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         setState("idle");
         setDirty(false);
         setDockArmed(false);
+        setStickyTopics([]);
         setMessage("");
         void refreshStoredEdition();
       }),
@@ -408,6 +446,11 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         : [...selectedTopics, topicId];
 
       setSelectedTopics(next);
+      // Keep the pill visible even when this tap deselects it: collapsing the
+      // row under the finger is what made a quick multi-tap miss the next chip.
+      setStickyTopics((current) =>
+        current.includes(topicId) ? current : [...current, topicId]
+      );
       setDirty(true);
       void setPreference("selectedTopics", next).catch(() => {});
       void trackEvent("topics_selected", {
@@ -458,6 +501,9 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   const handleTopicsToggle = useCallback(() => {
     const expanded = !showAllTopics;
     setShowAllTopics(expanded);
+    // An explicit collapse is the traveller asking for the calm six again, so
+    // the session latch retires (saved selections are still pinned below).
+    if (!expanded) setStickyTopics([]);
     void trackEvent("topic_list_toggled", {
       expanded,
       total: catalog?.topics.length ?? 0,
@@ -530,6 +576,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
    * fetched. `imageShare` is the build's own image fraction, which is what lets
    * an Image-lite flight promise a smaller download.
    */
+  const activeRegion = effectiveRegion();
   const estimate = useMemo(() => {
     if (!catalog || selectedTopics.length === 0) return null;
 
@@ -543,8 +590,14 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         ? Math.min(1, catalog.totalImagesBytes / totalBytes)
         : 0;
 
-    return estimatePack(chosen, flightMinutes, { imageMode, imageShare, buffer: FLIGHT_BUFFER });
-  }, [catalog, selectedTopics, flightMinutes, imageMode]);
+    return estimatePack(chosen, flightMinutes, {
+      imageMode,
+      imageShare,
+      buffer: FLIGHT_BUFFER,
+      // The estimate draws from the same region-filtered pool the packer will.
+      region: activeRegion,
+    });
+  }, [catalog, selectedTopics, flightMinutes, imageMode, activeRegion]);
 
   // Anonymous, once per boarding card: the size of the promise, counts only.
   const estimateReported = useRef(false);
@@ -581,10 +634,12 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
 
     const primary = primaryTopicList(topics);
     const pinned = topics.filter(
-      (topic) => !primary.includes(topic) && selectedTopics.includes(topic.id)
+      (topic) =>
+        !primary.includes(topic) &&
+        (selectedTopics.includes(topic.id) || stickyTopics.includes(topic.id))
     );
     return [...primary, ...pinned];
-  }, [showAllTopics, topics, selectedTopics]);
+  }, [showAllTopics, topics, selectedTopics, stickyTopics]);
   const hiddenTopics = useMemo(
     () => topics.filter((topic) => !visibleTopics.includes(topic)),
     [topics, visibleTopics]
@@ -723,7 +778,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                 </button>
               );
             })}
-            {topics.length > COMPACT_TOPIC_COUNT && (
+            {(showAllTopics || hiddenTopics.length > 0) && (
               <button
                 type="button"
                 data-testid="topics-toggle"

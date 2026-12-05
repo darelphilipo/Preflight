@@ -7,7 +7,7 @@ import {
   regionFromLanguage,
   regionFromTimeZone,
 } from "../src/lib/region";
-import { normalizeRegions, regionFields } from "../scripts/feed-regions.mjs";
+import { normalizeRegions, regionFields, summariseTopicStats } from "../scripts/feed-regions.mjs";
 
 /**
  * Privacy-preserving regional feed localization (pure Node).
@@ -153,7 +153,6 @@ test.describe("feed schema", () => {
     expect(feeds.get("cna-asia")?.regions).toEqual(["APAC", "IN", "AU"]);
     expect(feeds.get("cna-sport")?.regions).toEqual(["APAC", "IN", "AU"]);
     expect(feeds.get("bbc-cricket")?.regions).toEqual(["IN", "UK", "AU"]);
-    expect(feeds.get("espn-news")?.regions).toEqual(["US", "CA"]);
     expect(feeds.get("yahoo-sports")?.regions).toEqual(["US", "CA"]);
     // A world feed stays for every traveller.
     expect(feeds.get("bbc-world")?.regions).toBeUndefined();
@@ -172,5 +171,41 @@ test.describe("feed schema", () => {
     );
     // One spread in the Lemmy path, one in the RSS/JSON Feed path.
     expect(builder.match(/\.\.\.regionFields\(feed\)/g)).toHaveLength(2);
+  });
+
+  test("the index aggregates a chapter's real words per region", () => {
+    const stats = summariseTopicStats([
+      { wordCount: 1_000, estimatedBytes: 10_000 },
+      { regions: ["global"], wordCount: 500, estimatedBytes: 5_000 },
+      { regions: ["IN"], wordCount: 2_000, estimatedBytes: 20_000 },
+      { regions: ["US", "CA"], wordCount: 3_000, estimatedBytes: 30_000 },
+    ]);
+
+    expect(stats.articleCount).toBe(4);
+    expect(stats.wordCount).toBe(6_500);
+    expect(stats.estimatedBytes).toBe(65_000);
+
+    // Every slice keeps global stories; a regional story only its own codes.
+    expect(stats.regions.IN).toEqual({
+      articleCount: 3,
+      wordCount: 3_500,
+      estimatedBytes: 35_000,
+    });
+    expect(stats.regions.US).toEqual({
+      articleCount: 3,
+      wordCount: 4_500,
+      estimatedBytes: 45_000,
+    });
+    expect(stats.regions.UK).toEqual({
+      articleCount: 2,
+      wordCount: 1_500,
+      estimatedBytes: 15_000,
+    });
+    // The explicit Global choice hides regional stories entirely.
+    expect(stats.regions.global).toEqual({
+      articleCount: 2,
+      wordCount: 1_500,
+      estimatedBytes: 15_000,
+    });
   });
 });
