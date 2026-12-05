@@ -56,6 +56,7 @@ import { acceptHeaderForType, parseAdaptedFeed, resolveAdapterType } from "./ada
 import { isRemoteTarget } from "./adapters/static.mjs";
 import { comicHeroImage, isImageOnlyFeed } from "./comic-feeds.mjs";
 import { isStaleArticle, resolveMaxAgeDays } from "./freshness.mjs";
+import { regionFields } from "./feed-regions.mjs";
 
 const ROOT = process.cwd();
 const FEEDS_FILE = path.join(ROOT, "feeds.json");
@@ -569,6 +570,7 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
           topicId: topic.id,
           sourceId: feed.id,
           sourceName: feed.name,
+          ...regionFields(feed),
           title: cleanTitle,
           byline: entry?.creator?.name ? `@${entry.creator.name}` : "",
           publishedAt: post.published || generatedAt,
@@ -677,6 +679,7 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
         topicId: topic.id,
         sourceId: feed.id,
         sourceName: feed.name,
+        ...regionFields(feed),
         title,
         byline: normalizeBylineText(byline || item.byline || ""),
         publishedAt,

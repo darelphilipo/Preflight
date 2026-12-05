@@ -86,18 +86,21 @@ test.describe("flight buffer (pure)", () => {
   });
 
   test("packs past the flight duration without breaking the 45 MB or dedupe rules", () => {
-    const payloads = [payload("tech", 50, 500)];
+    // Enough stories that the 2.5× target is reachable rather than clamped by
+    // the chapter running dry.
+    const payloads = [payload("tech", 80, 500)];
 
     const base = planPack(payloads, FLIGHT_ONE_HOUR, undefined, 1);
     const buffered = planPack(payloads, FLIGHT_ONE_HOUR, undefined, FLIGHT_BUFFER);
     // The shipped default is the buffered plan, with no argument at all.
-    expect(planPack(payloads, FLIGHT_ONE_HOUR).articles).toHaveLength(46);
+    expect(planPack(payloads, FLIGHT_ONE_HOUR).articles).toHaveLength(66);
 
-    // Issue #45: 13,200 words (220 wpm) / 500 per story = 26 stories; 1.75× holds 46.
+    // Issue #45: 13,200 words (220 wpm) / 500 per story = 26 stories; the 2.5×
+    // shipped buffer holds 66 stories (33,000 words).
     expect(base.articles).toHaveLength(26);
     expect(base.wordCount).toBe(13_000);
-    expect(buffered.articles).toHaveLength(46);
-    expect(buffered.wordCount).toBe(23_000);
+    expect(buffered.articles).toHaveLength(66);
+    expect(buffered.wordCount).toBe(33_000);
 
     // The buffer really buys more reading, and lands within one story of target.
     expect(buffered.wordCount).toBeGreaterThan(base.wordCount);
@@ -166,8 +169,8 @@ test.describe("flight buffer (pure)", () => {
   test("shipped defaults carry the buffer in both the packer and the card", () => {
     const payloads = [payload("tech", 50, 500)];
 
-    // No buffer argument anywhere in the app: both paths already promise 1.75×.
-    expect(planPack(payloads, FLIGHT_ONE_HOUR).wordCount).toBe(23_000);
+    // No buffer argument anywhere in the app: both paths already promise 2.5×.
+    expect(planPack(payloads, FLIGHT_ONE_HOUR).wordCount).toBe(25_000);
     expect(
       estimatePack([{ articleCount: 12, estimatedBytes: 24_000 }], FLIGHT_ONE_HOUR).stories
     ).toBe(12);
