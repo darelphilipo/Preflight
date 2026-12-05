@@ -124,6 +124,37 @@ const IMAGE_CAPTION_PREFIX = /^\s*image\s+caption\s*[,:;–—-]\s*/i;
  * navigation chrome, never the article, and its empty items leave dead bullets. */
 const MORE_ON_THIS_STORY = /^more on this story\b/i;
 
+/* NPR renders every photo caption with a "hide caption" / "toggle caption"
+ * button. Readability keeps the button's label as a plain text run, so a packed
+ * caption ships as "Hulton Archive/Getty Images hide caption". The label is UI
+ * chrome, never the caption's own words: only a phrase that leads or trails a
+ * text run is removed, so ordinary prose ("you can hide caption text") stays. */
+const NPR_CAPTION_CHROME = /\b(?:hide|toggle)\s+caption\b/gi;
+const NPR_CAPTION_CHROME_TEST = /\b(?:hide|toggle)\s+caption\b/i;
+const NPR_CAPTION_CHROME_LINE = /^(?:hide|toggle)\s+caption\b[\s:.,;!?…–—-]*$/i;
+const NPR_CAPTION_TRAILING = /\s*\b(?:hide|toggle)\s+caption\b[\s:.,;!?…–—-]*$/i;
+const NPR_CAPTION_LEADING = /^(?:hide|toggle)\s+caption\b[\s:.,;!?…–—-]*\s*/i;
+
+/**
+ * Remove NPR's caption-button chrome from a text run or card preview.
+ *
+ * Pure and text-level so the E2E suite can prove it without a live feed. Looping
+ * handles a caption that kept both labels ("… hide caption toggle caption").
+ */
+export function stripCaptionChrome(value) {
+  let out = String(value ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  for (let guard = 0; guard < 4; guard += 1) {
+    const next = out.replace(NPR_CAPTION_TRAILING, "").replace(NPR_CAPTION_LEADING, "").trim();
+    if (next === out) break;
+    out = next;
+  }
+
+  return out;
+}
+
 /* NPR's Up First newsletter opens every story with the same lead-in:
  * "Good morning. You're reading the Up First newsletter. Subscribe here to get
  * it delivered to your inbox, and listen to the Up First podcast for all the
@@ -318,7 +349,7 @@ export function clampExcerpt(value, max = 220) {
  * a live feed.
  */
 export function stripExcerptChrome(value) {
-  let out = stripComicChrome(stripMarkdown(value));
+  let out = stripCaptionChrome(stripComicChrome(stripMarkdown(value)));
 
   out = out
     .replace(/\s+/g, " ")
@@ -331,7 +362,9 @@ export function stripExcerptChrome(value) {
     .replace(/\s*[-–—|·:,;]\s*$/, "")
     .trim();
 
-  return out;
+  // A caption label can sit before a trailing "Read more" suffix, so trim it
+  // once more after the publisher chrome is gone.
+  return stripCaptionChrome(out);
 }
 
 /**
@@ -461,6 +494,14 @@ export function cleanArticleHtml(html, baseUrl, dek = "", title = "") {
   // stay intact) before the empty-shell sweep below.
   // Issue fix — BBC's "Image source, Getty Images" credit line is dropped
   // entirely, and "Image caption," loses its label while keeping the words.
+  // NPR's "hide caption" / "toggle caption" buttons are UI chrome: the whole
+  // button/span goes, then any label left inside a caption text run is trimmed.
+  for (const node of Array.from(doc.querySelectorAll("button, span, a"))) {
+    if (node.querySelector("img, picture, p, div, section, figure, ul, ol")) continue;
+    const text = (node.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (text && text.length <= 40 && NPR_CAPTION_CHROME_LINE.test(text)) node.remove();
+  }
+
   const walker = doc.createTreeWalker(doc.body, dom.window.NodeFilter.SHOW_TEXT);
   for (let textNode = walker.nextNode(); textNode; textNode = walker.nextNode()) {
     const data = textNode.data;
@@ -479,6 +520,18 @@ export function cleanArticleHtml(html, baseUrl, dek = "", title = "") {
     // SMBC's strip body carries a "Hovertext:" label above the alt joke.
     if (COMIC_HOVERTEXT_TEST.test(textNode.data)) {
       textNode.data = textNode.data.replace(COMIC_HOVERTEXT_LABEL, "").trimStart();
+    }
+
+    // NPR's caption button label, e.g. "Hulton Archive/Getty Images hide caption".
+    // Inside a real caption wrapper the label can also sit mid-sentence, so the
+    // whole phrase goes there; elsewhere only a leading/trailing label is chrome.
+    if (NPR_CAPTION_CHROME_TEST.test(textNode.data)) {
+      const caption = textNode.parentElement?.closest(
+        "figcaption, [class*='caption'], [class*='credit']"
+      );
+      textNode.data = caption
+        ? textNode.data.replace(NPR_CAPTION_CHROME, " ").replace(/\s+/g, " ").trim()
+        : stripCaptionChrome(textNode.data);
     }
   }
 
