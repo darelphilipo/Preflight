@@ -17,6 +17,15 @@ import { formatBytes } from "../lib/format";
 import { isPackInFlight, MAX_PACK_BYTES } from "../lib/flightPacker";
 import { promptInstall } from "../lib/installPrompt";
 import { isStandaloneWebApp, resolveInstallMode } from "../lib/platform";
+import {
+  REGION_LABELS,
+  REGION_PREFERENCE_OPTIONS,
+  autoRegionLabel,
+  detectUserRegion,
+  readRegionPreference,
+  writeRegionPreference,
+  type RegionPreference,
+} from "../lib/region";
 import { useInstallPrompt } from "../lib/useInstallPrompt";
 import { clearCachedEdition, resetAllLocalData, subscribeStorageCleared } from "../lib/localData";
 import {
@@ -55,6 +64,13 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
   // T18b-b: the analytics switch moved here with its explainer, so the Saved
   // tab stays a library and privacy has one discoverable home.
   const [optedOut, setOptedOut] = useState(false);
+  // Regional news follows the device's own time zone unless the traveller picks
+  // a region. `detectedRegion` is read once so the `Auto (India)` label cannot
+  // change while the sheet is open.
+  const [regionPreference, setRegionPreference] = useState<RegionPreference>(() =>
+    readRegionPreference()
+  );
+  const detectedRegion = detectUserRegion();
   // T18c-b: the storage meter and both destructive actions live here now, so
   // the boarding card and the Saved tab stay focused on reading.
   // Issue #27 — `null` means "not read yet", so the sheet can never flash a
@@ -139,6 +155,18 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
 
     setOptedOut(next);
   }, [optedOut]);
+
+  /**
+   * Regional news is a local preference, so the write is synchronous and the
+   * receipt carries only the coarse region code (never a time zone or place).
+   */
+  const handleRegionChange = useCallback((next: RegionPreference) => {
+    setRegionPreference(next);
+    writeRegionPreference(next);
+    void trackEvent("region_changed", {
+      region: next === "auto" ? detectUserRegion() : next,
+    });
+  }, []);
 
   /**
    * T18b-c — the simulator moved here from the boarding card.
@@ -359,6 +387,42 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
               </p>
             </div>
             <ThemeSwitcher />
+          </div>
+        </section>
+
+        {/* News region ---------------------------------------------------- */}
+        <section aria-labelledby="settings-region-heading" className="mt-5">
+          <h3
+            id="settings-region-heading"
+            className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-muted"
+          >
+            News region
+          </h3>
+          <div className="mt-2 rounded-2xl border border-line bg-surface-2 px-3 py-3">
+            <label htmlFor="settings-region" className="text-sm font-semibold">
+              Regional headlines &amp; sport
+            </label>
+            <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
+              Detected from this phone&rsquo;s clock — never GPS or a server. Your phone
+              suggests {REGION_LABELS[detectedRegion]}.
+            </p>
+            <select
+              id="settings-region"
+              data-testid="region-select"
+              value={regionPreference}
+              onChange={(event) =>
+                handleRegionChange(event.target.value as RegionPreference)
+              }
+              className="mt-2 min-h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              {REGION_PREFERENCE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.value === "auto"
+                    ? autoRegionLabel(detectedRegion)
+                    : option.label}
+                </option>
+              ))}
+            </select>
           </div>
         </section>
 

@@ -69,6 +69,7 @@ export const KNOWN_EVENTS = new Set([
   "reader_image_zoom_changed",
   "reader_progress_mode_changed",
   "reading_insights_viewed",
+  "region_changed",
   "saved_bookmark_removed",
   "saved_link_opened",
   "saved_opened",

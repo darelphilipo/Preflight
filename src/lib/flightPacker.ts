@@ -13,6 +13,12 @@ import { trackEvent } from "./analytics";
 import { textByteLength } from "./format";
 import { galleryEntriesFrom, isGalleryPayload, type GalleryEntry } from "./gallery";
 import { DEFAULT_WPM } from "./readingSpeed";
+import {
+  effectiveRegion,
+  filterArticlesByRegion,
+  isGlobalArticle,
+  type Region,
+} from "./region";
 import { noteNetworkReachable, noteNetworkUnreachable } from "./useOnlineStatus";
 
 /**
@@ -126,6 +132,11 @@ export interface CatalogArticle {
   wordCount?: number;
   readMinutes?: number;
   estimatedBytes?: number;
+  /**
+   * Optional coarse regions this feed serves (`IN`, `US`, `UK`, `EU`, `AU`,
+   * `CA`, `APAC`, `global`). Omitted or `["global"]` means every traveller.
+   */
+  regions?: string[];
 }
 
 export interface TopicPayload {
@@ -400,6 +411,34 @@ function newestFirst(a: CatalogArticle, b: CatalogArticle): number {
 }
 
 /**
+ * Alternate regional and global stories inside one chapter.
+ *
+ * A regional feed can publish more often than a global one, so sorting the
+ * merged chapter newest-first would let India (or US) sport fill the whole
+ * chapter before a single world story appears. Both lanes keep their own
+ * newest-first order, and the draw alternates so neither dominates. When one
+ * lane runs dry the rest of the other is appended unchanged.
+ */
+function interleaveRegionLanes(articles: CatalogArticle[]): CatalogArticle[] {
+  const global: CatalogArticle[] = [];
+  const regional: CatalogArticle[] = [];
+
+  for (const article of articles) {
+    (isGlobalArticle(article) ? global : regional).push(article);
+  }
+
+  if (global.length === 0 || regional.length === 0) return articles;
+
+  const merged: CatalogArticle[] = [];
+  const longest = Math.max(global.length, regional.length);
+  for (let index = 0; index < longest; index += 1) {
+    if (global[index]) merged.push(global[index]);
+    if (regional[index]) merged.push(regional[index]);
+  }
+  return merged;
+}
+
+/**
  * T21 — the word budget for one flight, with an optional generosity buffer.
  *
  * One helper so the packer and the boarding card's estimate can never disagree
@@ -425,10 +464,20 @@ export function planPack(
   flightMinutes: FlightMinutes,
   maxBytes: number = MAX_PACK_BYTES,
   /** T21: >1 carries extra reading past the flight so stories can be skipped. */
-  buffer: number = FLIGHT_BUFFER
+  buffer: number = FLIGHT_BUFFER,
+  /**
+   * Optional coarse region. Omitted means "no regional filtering" (the legacy
+   * behavior used by tests and older callers); `"global"` keeps global stories
+   * only, and a specific code adds the stories tagged for that region.
+   */
+  region?: Region
 ): PackPlan {
   const targetWords = flightWordBudget(flightMinutes, buffer);
-  const queues = payloads.map((payload) => [...(payload.articles ?? [])].sort(newestFirst));
+  const queues = payloads.map((payload) =>
+    interleaveRegionLanes(
+      filterArticlesByRegion(payload.articles ?? [], region).sort(newestFirst)
+    )
+  );
 
   const articles: CatalogArticle[] = [];
   // The same wire story can appear in two chapters. IndexedDB keys `articles`
@@ -475,9 +524,11 @@ export function planPack(
 
   // Always hand the traveller something to read, even if one story alone blows
   // the word budget (images are still capped separately during verification).
+  // Only region-eligible stories are considered, so a Global-only flight can
+  // never fall back to a regional feed.
   if (articles.length === 0) {
-    const smallest = payloads
-      .flatMap((payload) => payload.articles ?? [])
+    const smallest = queues
+      .flat()
       .sort((a, b) => (a.estimatedBytes ?? 0) - (b.estimatedBytes ?? 0))[0];
 
     if (smallest) {
@@ -924,6 +975,12 @@ export interface PackOptions {
    * estimate can never promise less than the edition really holds.
    */
   flightBuffer?: number;
+  /**
+   * Coarse region used to keep regional feeds relevant. Omit to follow the
+   * on-device preference (`preflight:region`, default `auto`). Tests can pass
+   * an explicit code so a pack is deterministic.
+   */
+  region?: Region;
   onProgress?: (progress: PackProgress) => void;
   /** Overridable for tests; never exposed in the UI. */
   maxBytes?: number;
@@ -1036,7 +1093,13 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       );
     }
 
-    const plan = planPack(payloads, flightMinutes, maxBytes, options.flightBuffer ?? FLIGHT_BUFFER);
+    const plan = planPack(
+      payloads,
+      flightMinutes,
+      maxBytes,
+      options.flightBuffer ?? FLIGHT_BUFFER,
+      options.region ?? effectiveRegion()
+    );
     const encoder = new TextEncoder();
     const jsonBytes = plan.articles.reduce(
       (sum, article) => sum + encoder.encode(JSON.stringify(article)).byteLength,
