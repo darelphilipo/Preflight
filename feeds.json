@@ -106,15 +106,21 @@
           "maxItems": 8
         },
         {
-          "id": "al-jazeera",
-          "name": "Al Jazeera",
-          "url": "https://www.aljazeera.com/xml/rss/all.xml",
-          "maxItems": 8
-        },
-        {
           "id": "the-conversation",
           "name": "The Conversation",
           "url": "https://theconversation.com/global/articles.atom",
+          "maxItems": 8
+        },
+        {
+          "id": "cna-asia",
+          "name": "CNA Asia",
+          "url": "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml&category=6511",
+          "maxItems": 8
+        },
+        {
+          "id": "the-hindu",
+          "name": "The Hindu",
+          "url": "https://www.thehindu.com/feeder/default.rss",
           "maxItems": 8
         }
       ]
@@ -309,6 +315,24 @@
           "name": "The Guardian Film",
           "url": "https://www.theguardian.com/uk/film/rss",
           "maxItems": 6
+        },
+        {
+          "id": "indiewire",
+          "name": "IndieWire",
+          "url": "https://www.indiewire.com/feed/",
+          "maxItems": 6
+        },
+        {
+          "id": "variety",
+          "name": "Variety",
+          "url": "https://variety.com/feed/",
+          "maxItems": 6
+        },
+        {
+          "id": "polygon",
+          "name": "Polygon",
+          "url": "https://www.polygon.com/rss/index.xml",
+          "maxItems": 6
         }
       ]
     },
@@ -329,6 +353,24 @@
           "name": "The Guardian Sport",
           "url": "https://www.theguardian.com/uk/sport/rss",
           "maxItems": 8
+        },
+        {
+          "id": "espn-news",
+          "name": "ESPN",
+          "url": "https://www.espn.com/espn/rss/news",
+          "maxItems": 8
+        },
+        {
+          "id": "yahoo-sports",
+          "name": "Yahoo Sports",
+          "url": "https://sports.yahoo.com/rss/",
+          "maxItems": 8
+        },
+        {
+          "id": "cna-sport",
+          "name": "CNA Sport",
+          "url": "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml&category=10296",
+          "maxItems": 6
         }
       ]
     },
