@@ -178,6 +178,109 @@ test.describe("pack estimate (pure)", () => {
     expect(estimate.stories).toBe(packed.articles.length);
   });
 
+  test("keeps World + Sports within 20% of the real packed count in every region", () => {
+    // The live 2026-12-05 catalog: World holds 51 stories / 41,323 words and
+    // Sports 35 / 21,921, with a regional slice per coarse code. These are the
+    // exact numbers that used to read "≈ 22 stories" under the old flat
+    // 1,500-word assumption while the packer handed back ~48.
+    const world = {
+      articleCount: 51,
+      wordCount: 41_323,
+      estimatedBytes: 1_655_519,
+      regions: {
+        IN: { articleCount: 48, wordCount: 38_434, estimatedBytes: 1_446_468 },
+        US: { articleCount: 33, wordCount: 28_826, estimatedBytes: 848_341 },
+        UK: { articleCount: 33, wordCount: 28_826, estimatedBytes: 848_341 },
+        EU: { articleCount: 33, wordCount: 28_826, estimatedBytes: 848_341 },
+        AU: { articleCount: 44, wordCount: 38_831, estimatedBytes: 1_479_045 },
+        CA: { articleCount: 33, wordCount: 28_826, estimatedBytes: 848_341 },
+        APAC: { articleCount: 41, wordCount: 35_942, estimatedBytes: 1_269_994 },
+        global: { articleCount: 33, wordCount: 28_826, estimatedBytes: 848_341 },
+      },
+    };
+    const sports = {
+      articleCount: 35,
+      wordCount: 21_921,
+      estimatedBytes: 743_927,
+      regions: {
+        IN: { articleCount: 28, wordCount: 16_620, estimatedBytes: 476_639 },
+        US: { articleCount: 23, wordCount: 16_833, estimatedBytes: 685_108 },
+        UK: { articleCount: 22, wordCount: 13_927, estimatedBytes: 459_783 },
+        EU: { articleCount: 16, wordCount: 11_532, estimatedBytes: 417_820 },
+        AU: { articleCount: 28, wordCount: 16_620, estimatedBytes: 476_639 },
+        CA: { articleCount: 23, wordCount: 16_833, estimatedBytes: 685_108 },
+        APAC: { articleCount: 22, wordCount: 14_225, estimatedBytes: 434_676 },
+        global: { articleCount: 16, wordCount: 11_532, estimatedBytes: 417_820 },
+      },
+    };
+    type Slice = { articleCount: number; wordCount: number; estimatedBytes: number };
+
+    /** Newest half 10% shorter than the pool average, oldest half 10% longer. */
+    function mixedStories(prefix: string, topicId: string, slice: Slice): CatalogArticle[] {
+      const recent = Math.ceil(slice.articleCount / 2);
+      const older = slice.articleCount - recent;
+      const unit = slice.wordCount / (recent * 0.9 + older * 1.1);
+      const words = [
+        ...Array.from({ length: recent }, () => Math.round(unit * 0.9)),
+        ...Array.from({ length: older }, () => Math.round(unit * 1.1)),
+      ];
+      // Correct rounding drift on the last story so the chapter total is exact.
+      words[words.length - 1] += slice.wordCount - words.reduce((sum, n) => sum + n, 0);
+
+      return words.map((wordCount, index) => ({
+        id: `${prefix}-${index}`,
+        topicId,
+        sourceId: topicId,
+        sourceName: topicId,
+        title: `${topicId} story ${index}`,
+        publishedAt: new Date(
+          Date.parse("2026-12-05T00:00:00.000Z") - index * 3_600_000
+        ).toISOString(),
+        url: `https://example.com/${prefix}/${index}`,
+        excerpt: "A calm offline story.",
+        html: "<p>word</p>",
+        wordCount,
+        readMinutes: Math.max(1, Math.round(wordCount / 220)),
+        estimatedBytes: slice.estimatedBytes / slice.articleCount,
+      }));
+    }
+
+    const codes = ["IN", "US", "UK", "EU", "AU", "CA", "APAC", "global"] as const;
+    for (const region of [undefined, ...codes]) {
+      const estimate = estimatePack([world, sports], 60, region ? { region } : {});
+      const packed = planPack(
+        [
+          {
+            topic: { id: "world", name: "World" },
+            articles: mixedStories(
+              "world",
+              "world",
+              region ? world.regions[region] : world
+            ),
+          },
+          {
+            topic: { id: "sports", name: "Sports" },
+            articles: mixedStories(
+              "sports",
+              "sports",
+              region ? sports.regions[region] : sports
+            ),
+          },
+        ],
+        60
+      );
+
+      // Every region estimates within 20% of what planPack really packs.
+      const ratio = packed.articles.length / estimate.stories;
+      expect(ratio, `region ${region ?? "all"}`).toBeGreaterThanOrEqual(0.8);
+      expect(ratio).toBeLessThanOrEqual(1.2);
+    }
+
+    // The regression itself: the old flat longread rate promised 22 stories.
+    expect(estimatePack([world, sports], 60).stories).toBeGreaterThan(35);
+    expect(estimatePack([world, sports], 60).stories).not.toBe(22);
+  });
+
   test("draws from the active region's slice of each chapter", () => {
     const world = {
       articleCount: 50,

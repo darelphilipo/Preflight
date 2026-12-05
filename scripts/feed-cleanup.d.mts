@@ -6,6 +6,7 @@
 export declare function stripTags(html: string): string;
 export declare function decodeEntities(value: string): string;
 export declare function stripMarkdown(value: string): string;
+export declare function stripCaptionChrome(value: string): string;
 export declare function stripComicChrome(value: string): string;
 export declare function clampExcerpt(value: string, max?: number): string;
 export declare function stripExcerptChrome(value: string): string;

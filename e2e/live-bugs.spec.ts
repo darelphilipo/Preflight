@@ -3,9 +3,11 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 import {
   CATALOG_INDEX,
+  IMAGE_BYTES,
   mockCatalog,
   packAndOpenMagazine,
   waitForBoardingCard,
+  waitForCatalogReady,
 } from "./support/catalogFixture";
 import {
   expectNoErrors,
@@ -20,6 +22,7 @@ import {
   cleanArticleHtml,
   normalizeBylineText,
   stripBoilerplateText,
+  stripCaptionChrome,
   stripComicChrome,
   stripExcerptChrome,
   stripInlineSvg,
@@ -229,6 +232,91 @@ test.describe("live UI bug fixes", () => {
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
   });
+
+  test("renders a packed NPR caption without its hide-caption button", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    // The deployed pipeline's output: Readability kept NPR's caption button
+    // label, so the packed HTML went through `cleanArticleHtml` first.
+    const body = [
+      `<p>First real paragraph, long enough to be the story's opening line.</p>`,
+      `<figure><img src="./data/images/npr-caption.webp" alt="A rocket on a pad"><figcaption>Hulton Archive/Getty Images<span> hide caption</span></figcaption></figure>`,
+      `<p>Closing paragraph.</p>`,
+    ].join("");
+    const packedHtml = cleanArticleHtml(body, "https://www.npr.org/story");
+
+    const index = {
+      version: 2,
+      generatedAt: "2026-11-29T00:00:00.000Z",
+      totalArticles: 1,
+      totalImagesBytes: 0,
+      topics: [
+        {
+          id: "world",
+          name: "World News",
+          articleCount: 1,
+          wordCount: 700,
+          estimatedBytes: 8_000,
+          file: "./data/topics/world.json",
+        },
+      ],
+    };
+    const payload = {
+      generatedAt: "2026-11-29T00:00:00.000Z",
+      topic: { id: "world", name: "World News" },
+      articles: [
+        {
+          id: "npr-caption-1",
+          topicId: "world",
+          sourceId: "npr-news",
+          sourceName: "NPR",
+          title: "NPR caption story",
+          publishedAt: "2026-11-29T00:00:00.000Z",
+          url: "https://www.npr.org/story",
+          excerpt: "A packed caption.",
+          html: packedHtml,
+          heroImage: null,
+          imageUrls: ["./data/images/npr-caption.webp"],
+          wordCount: 700,
+          readMinutes: 3,
+          estimatedBytes: 8_000,
+        },
+      ],
+    };
+
+    await page.route("**/data/index.json", (route) => route.fulfill({ json: index }));
+    await page.route("**/data/topics/*.json", (route) =>
+      route.fulfill({ json: payload })
+    );
+    await page.route("**/data/images/**", (route) =>
+      route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES })
+    );
+
+    await gotoApp(page);
+    await waitForCatalogReady(page);
+    await expect(page.getByTestId("topic-pill-world")).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await packAndOpenMagazine(page);
+
+    await page.getByTestId("open-cover-story").click();
+    await expect(page.getByTestId("reader-title")).toHaveText("NPR caption story");
+
+    const readerBody = page.getByTestId("reader-body");
+    // The credit survives; the button label never reaches the reader.
+    await expect(readerBody).toContainText("Hulton Archive/Getty Images");
+    await expect(readerBody).not.toContainText("hide caption");
+    await expect(readerBody).not.toContainText("toggle caption");
+
+    // Back closes the reader cleanly (no new view is added by this fix).
+    await page.goBack();
+    await expect(page.getByTestId("article-reader")).toHaveCount(0);
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
 });
 
 test.describe("feed scraper clean-up", () => {
@@ -289,6 +377,60 @@ test.describe("feed scraper clean-up", () => {
     expect(text).not.toContain("More on this story");
     expect(text).not.toContain("Another headline");
     expect(cleaned).not.toMatch(/<li>\s*<\/li>/);
+  });
+
+  /**
+   * Issue — NPR's caption UI.
+   *
+   * NPR wraps every image caption in a "hide caption" / "toggle caption"
+   * button. Readability keeps the label, so a packed caption read
+   * "Hulton Archive/Getty Images hide caption". The label is chrome; the credit
+   * and the caption itself must survive.
+   */
+  test("strips NPR hide/toggle caption button chrome from captions", () => {
+    expect(stripCaptionChrome("Hulton Archive/Getty Images hide caption")).toBe(
+      "Hulton Archive/Getty Images"
+    );
+    expect(stripCaptionChrome("hide caption A rocket on the launch pad")).toBe(
+      "A rocket on the launch pad"
+    );
+    expect(stripCaptionChrome("A rocket on the launch pad. toggle caption")).toBe(
+      "A rocket on the launch pad."
+    );
+    // Readability sometimes keeps both labels on one caption.
+    expect(stripCaptionChrome("Getty Images hide caption toggle caption")).toBe(
+      "Getty Images"
+    );
+    // Ordinary prose that happens to contain the words mid-sentence is kept.
+    expect(stripCaptionChrome("You can hide caption text in the template.")).toBe(
+      "You can hide caption text in the template."
+    );
+    // Captions that land in a card preview lose the label too, even when a
+    // "Read more" suffix sat after it.
+    expect(stripExcerptChrome("Hulton Archive/Getty Images hide caption")).toBe(
+      "Hulton Archive/Getty Images"
+    );
+    expect(stripExcerptChrome("Hulton Archive/Getty Images hide caption Read more")).toBe(
+      "Hulton Archive/Getty Images"
+    );
+
+    const html = [
+      `<p>First real paragraph, long enough to be the opening line.</p>`,
+      `<figure><img src="x.jpg"><figcaption><span>Hulton Archive/Getty Images</span><button>hide caption</button></figcaption></figure>`,
+      `<figure><img src="y.jpg"><figcaption>NASA/JPL-Caltech toggle caption</figcaption></figure>`,
+      `<figure><img src="z.jpg"><figcaption>AP hide caption A man walks past the rocket.</figcaption></figure>`,
+      `<p>Closing paragraph.</p>`,
+    ].join("");
+
+    const cleaned = cleanArticleHtml(html, "https://www.npr.org/story");
+    const text = stripTags(cleaned);
+
+    expect(text).toContain("Hulton Archive/Getty Images");
+    expect(text).toContain("NASA/JPL-Caltech");
+    expect(text).toContain("AP A man walks past the rocket.");
+    expect(text).not.toMatch(/hide\s+caption/i);
+    expect(text).not.toMatch(/toggle\s+caption/i);
+    expect(cleaned).not.toContain("<button");
   });
 
   /**
