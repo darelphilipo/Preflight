@@ -369,6 +369,12 @@ test.describe("install row", () => {
     await expect(row).toContainText("Add app to Home screen");
     await expect(row.getByTestId("settings-install-app")).toHaveCount(0);
 
+    // Issue fix — only one menu hint. The row used to render the Lucide icon
+    // *and* a literal "⋮" glyph, so the hint read "Tap ⋮ ⋮, then …".
+    const hint = row.locator("p").last();
+    expect(await hint.innerText()).not.toContain("⋮");
+    await expect(hint.locator("svg")).toHaveCount(1);
+
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
   });

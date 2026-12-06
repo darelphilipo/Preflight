@@ -12,6 +12,8 @@ export declare function clampExcerpt(value: string, max?: number): string;
 export declare function stripExcerptChrome(value: string): string;
 export declare function stripBoilerplateText(text: string): string;
 export declare function normalizeBylineText(value: string): string;
+export declare function isPhotoCreditLine(value: string): boolean;
+export declare function dedupePhotoCredits(html: string): string;
 export declare const LOCAL_IMAGE_PREFIX: string;
 export declare function stripInlineSvg(html: string): string;
 export declare function stripUnlocalizedImages(html: string, localPrefix?: string): string;

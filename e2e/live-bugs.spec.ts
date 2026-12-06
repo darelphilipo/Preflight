@@ -20,6 +20,8 @@ import {
 import {
   clampExcerpt,
   cleanArticleHtml,
+  dedupePhotoCredits,
+  isPhotoCreditLine,
   normalizeBylineText,
   stripBoilerplateText,
   stripCaptionChrome,
@@ -343,6 +345,46 @@ test.describe("feed scraper clean-up", () => {
     expect(stripBoilerplateText("Skip to main content… Real reporting starts here.")).toBe(
       "Real reporting starts here."
     );
+  });
+
+  /**
+   * Issue fix — a photo credit emitted twice.
+   *
+   * NPR can end a caption paragraph with "Michael M. Santiago/Getty Images
+   * North America" and then emit that exact string again as the next standalone
+   * paragraph, so the reader printed the same credit twice in a row. Only a
+   * consecutive duplicate is dropped; a first credit is always kept.
+   */
+  test("drops a photo credit repeated as the next paragraph", () => {
+    const credit = "Michael M. Santiago/Getty Images North America";
+
+    expect(isPhotoCreditLine(credit)).toBe(true);
+    expect(isPhotoCreditLine("NASA/JPL-Caltech")).toBe(true);
+    expect(
+      isPhotoCreditLine("The crew spent the morning checking the engines before takeoff.")
+    ).toBe(false);
+
+    const html = [
+      `<p>New York wakes up after the storm. ${credit}</p>`,
+      `<p>${credit}</p>`,
+      `<p>Another paragraph.</p>`,
+      `<figure><img src="x.jpg"><figcaption>People walk past the terminal. ${credit}</figcaption></figure>`,
+      `<p>${credit}</p>`,
+    ].join("");
+
+    const deduped = dedupePhotoCredits(html);
+    // The end-of-paragraph credit and the caption credit survive; the two
+    // standalone repeats are gone.
+    expect((deduped.match(/Michael M\. Santiago/g) ?? []).length).toBe(2);
+    expect(stripTags(deduped)).toContain("Another paragraph.");
+    expect(stripTags(deduped)).toContain("People walk past the terminal.");
+
+    const cleaned = cleanArticleHtml(html, "https://www.npr.org/story");
+    expect((cleaned.match(/Michael M\. Santiago/g) ?? []).length).toBe(2);
+
+    // A single credit after unrelated prose is not a duplicate.
+    const single = dedupePhotoCredits(`<p>Story text.</p><p>${credit}</p>`);
+    expect(single).toContain(credit);
   });
 
   /**

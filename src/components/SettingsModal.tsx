@@ -705,8 +705,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
                     ) : (
                       <>
                         Tap{" "}
-                        <MoreVertical className="inline size-3.5 -translate-y-px" aria-hidden />{" "}
-                        <span className="font-semibold text-ink">⋮</span>, then{" "}
+                        <MoreVertical className="inline size-3.5 -translate-y-px" aria-hidden />, then{" "}
                         <span className="font-semibold text-ink">Add app to Home screen</span>.
                       </>
                     )}
