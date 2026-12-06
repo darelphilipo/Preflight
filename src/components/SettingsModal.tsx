@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Coffee,
   Download,
-  ExternalLink,
   HardDrive,
   Loader2,
   MoreVertical,
@@ -33,9 +31,9 @@ import {
   setSimulatedOffline,
   useSimulatedOffline,
 } from "../lib/useOnlineStatus";
-import { useSupportLink } from "../lib/support";
 import { useTheme } from "../lib/useTheme";
 import { ThemeSwitcher } from "./ThemeSwitcher";
+import SupportCoffeeLink from "./SupportCoffeeLink";
 import ToggleRow from "./ToggleRow";
 
 /**
@@ -87,9 +85,6 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
   // A pack that was already running when the sheet opened must not have the
   // edition pulled out from under it; read once per render (the sheet is modal).
   const packing = isPackInFlight();
-  // T18c-a: the support link logic is shared with the End of Edition footer.
-  const { supportUrl, message: supportMessage, onTap: handleSupportTap } =
-    useSupportLink("settings");
   // Issue — one quiet "Install on this phone" row. It follows the same platform
   // signals as the post-pack card: iOS Safari names Share, Android names the ⋮
   // menu, and a captured `beforeinstallprompt` becomes a one-tap button. It is
@@ -720,32 +715,6 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
               </div>
             )}
 
-            {supportUrl && (
-              <a
-                href={supportUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid="settings-support"
-                onClick={handleSupportTap}
-                className="mt-3 inline-flex min-h-11 items-center gap-1.5 text-[0.82rem] font-semibold text-accent underline decoration-line underline-offset-4 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              >
-                <Coffee className="size-4" aria-hidden />
-                Buy me an airport coffee
-                <ExternalLink className="size-3.5" aria-hidden />
-              </a>
-            )}
-
-            {supportMessage && (
-              <p
-                role="status"
-                aria-live="polite"
-                data-testid="settings-support-status"
-                className="mt-2 text-[0.78rem] leading-relaxed text-accent"
-              >
-                {supportMessage}
-              </p>
-            )}
-
             <p className="mt-3 border-t border-line pt-2 text-[0.78rem] leading-relaxed text-muted">
               Made with love by{" "}
               <a
@@ -757,6 +726,9 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
                 u/darelphilip
               </a>
             </p>
+
+            {/* The one optional support control, directly below the credit. */}
+            <SupportCoffeeLink surface="settings" className="mt-3" />
           </div>
         </section>
       </div>

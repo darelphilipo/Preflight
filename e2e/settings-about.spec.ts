@@ -300,6 +300,23 @@ test.describe("settings & about sheet", () => {
     const support = dialog.getByTestId("settings-support");
     await expect(support).toHaveAttribute("href", SUPPORT_URL);
     await expect(support).toHaveAttribute("target", "_blank");
+    await expect(support).toHaveAttribute("rel", "noopener noreferrer");
+    await expect(support).toHaveText(/Buy me a coffee/);
+
+    // It sits directly below the "Made with love" credit, and the boarding pass
+    // never carries the back-page line.
+    expect(
+      await dialog.evaluate((root) => {
+        const credit = root.querySelector('a[href="https://www.reddit.com/u/darelphilip"]');
+        const coffee = root.querySelector('[data-testid="settings-support"]');
+        return Boolean(
+          credit &&
+            coffee &&
+            (credit.compareDocumentPosition(coffee) & Node.DOCUMENT_POSITION_FOLLOWING)
+        );
+      })
+    ).toBe(true);
+    await expect(page.getByTestId("edition-support")).toHaveCount(0);
 
     // Fly first: Diagnostics sits in this same sheet, so the simulator is one
     // tap away without closing and hunting through the boarding card (T18b-c).
