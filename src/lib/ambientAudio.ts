@@ -17,17 +17,24 @@
 /** Mono is deliberate: rain and waves have no image, and mono halves the buffer. */
 export const AMBIENT_SAMPLE_RATE = 22050;
 
-/** One loop is ten seconds — long enough that the ear stops counting repeats. */
-export const AMBIENT_LOOP_SECONDS = 10;
+/**
+ * One loop is twenty seconds. Long enough that the ear stops counting repeats,
+ * and cheap enough to synthesize in a fraction of a second on a phone.
+ */
+export const AMBIENT_LOOP_SECONDS = 20;
 
 /**
  * The tail of the rendered buffer is cross-faded back into its head, so the
- * `<audio loop>` restart is continuous rather than a click.
+ * `<audio loop>` restart is continuous rather than a click. Two and a half
+ * seconds is slow enough to be imperceptible at cabin volume.
  */
-export const AMBIENT_CROSSFADE_SECONDS = 1.2;
+export const AMBIENT_CROSSFADE_SECONDS = 2.5;
 
-/** Peak target: headroom under 1.0 so summing two partials can never clip. */
-export const AMBIENT_TARGET_PEAK = 0.82;
+/**
+ * Peak target: deliberately quiet. A sleep sound sits *under* the cabin noise
+ * floor, so it is calm rather than loud; 0.55 leaves plenty of 16-bit headroom.
+ */
+export const AMBIENT_TARGET_PEAK = 0.55;
 
 /** The sleep timer's gentle exit. Silence arrives, it does not cut. */
 export const AMBIENT_FADE_OUT_SECONDS = 30;
@@ -48,17 +55,17 @@ export const SOUNDSCAPES: readonly Soundscape[] = [
   {
     id: "cabin-rain",
     name: "Cabin Rain",
-    blurb: "Soft rain on the window, a few slow drips.",
+    blurb: "Deep rain on the window, soft and low.",
   },
   {
     id: "ocean-waves",
-    name: "Ocean Waves",
-    blurb: "Long swells, the way the shore sounds from a distance.",
+    name: "Deep Sleep",
+    blurb: "Warm, slow-breathing ambient sleep pad.",
   },
   {
     id: "warm-drift",
-    name: "Warm Drift",
-    blurb: "A low, warm chord that never quite resolves.",
+    name: "432 Hz Drift",
+    blurb: "A warm harmonic drone that never quite resolves.",
   },
 ] as const;
 
@@ -126,22 +133,94 @@ export function whiteNoise(length: number, seed: string | number): Float32Array 
   return out;
 }
 
-/** A band of noise: the bright part passes, the rumble below `lowHz` is removed. */
-function bandNoise(source: Float32Array, lowHz: number, highHz: number, sampleRate: number): Float32Array {
-  const bright = onePoleLowpass(source, highHz, sampleRate);
-  const dull = onePoleLowpass(source, lowHz, sampleRate);
-  const out = new Float32Array(source.length);
-  for (let index = 0; index < source.length; index += 1) {
-    out[index] = bright[index] - dull[index];
+/**
+ * Pink noise (~ -3 dB/octave): equal energy per octave, which is what the ear
+ * hears as "natural" rather than white noise's bright TV static. Paul Kellet's
+ * economy filter — three leaky integrators plus the dry signal — is exact
+ * enough for a sleep bed and costs a handful of multiplies per sample.
+ */
+export function pinkNoise(length: number, seed: string | number): Float32Array {
+  const random = createSeededRandom(seed);
+  const out = new Float32Array(length);
+  let b0 = 0;
+  let b1 = 0;
+  let b2 = 0;
+  for (let index = 0; index < length; index += 1) {
+    const white = random() * 2 - 1;
+    b0 = 0.99765 * b0 + white * 0.099046;
+    b1 = 0.963 * b1 + white * 0.2965164;
+    b2 = 0.57 * b2 + white * 1.0526913;
+    out[index] = (b0 + b1 + b2 + white * 0.1848) * 0.25;
   }
   return out;
 }
 
-function mixInto(target: Float32Array, source: Float32Array, gain: number): void {
-  const length = Math.min(target.length, source.length);
+/**
+ * Brown noise (~ -6 dB/octave): the deep, warm rumble of distant traffic or
+ * rain on a fuselage. A leaky integrator keeps it from wandering into DC drift
+ * while preserving the low-frequency tilt that makes it feel soft.
+ */
+export function brownNoise(length: number, seed: string | number): Float32Array {
+  const random = createSeededRandom(seed);
+  const out = new Float32Array(length);
+  let last = 0;
+  let peak = 0;
   for (let index = 0; index < length; index += 1) {
-    target[index] += source[index] * gain;
+    const white = random() * 2 - 1;
+    // 0.04 at 22.05 kHz puts the leak corner near 140 Hz — deep, not muddy.
+    last = (last + 0.04 * white) / 1.04;
+    out[index] = last;
+    peak = Math.max(peak, Math.abs(last));
   }
+  if (peak > 0) {
+    const scale = 0.9 / peak;
+    for (let index = 0; index < length; index += 1) out[index] *= scale;
+  }
+  return out;
+}
+
+/**
+ * Cascaded one-pole low-pass. Three stages give -18 dB/octave, so everything
+ * above the cutoff (the harsh TV-static band) rolls away instead of lingering.
+ */
+export function cascadeLowpass(
+  samples: Float32Array,
+  cutoffHz: number,
+  sampleRate: number,
+  poles = 3
+): Float32Array {
+  const stages = Math.max(1, Math.floor(poles));
+  let out = samples;
+  for (let stage = 0; stage < stages; stage += 1) {
+    out = onePoleLowpass(out, cutoffHz, sampleRate);
+  }
+  return out;
+}
+
+/**
+ * A lightweight multi-tap diffuser: five short, prime-ish delays at falling
+ * gains smear a dry sine pad into a small, soft room. It is feed-forward only
+ * (no feedback loop), so it cannot ring, swell or destabilise over a long
+ * night — it just takes the "pure oscillator" edge off tonal sounds.
+ */
+export const AMBIENT_DIFFUSER_TAPS: readonly number[] = [0.0297, 0.0371, 0.0411, 0.0537, 0.0673];
+
+export function diffuse(
+  samples: Float32Array,
+  sampleRate: number,
+  taps: readonly number[] = AMBIENT_DIFFUSER_TAPS
+): Float32Array {
+  const out = new Float32Array(samples.length);
+  const delays = taps.map((seconds) => Math.max(1, Math.floor(seconds * sampleRate)));
+  for (let index = 0; index < samples.length; index += 1) {
+    let value = samples[index];
+    for (let tap = 0; tap < delays.length; tap += 1) {
+      const delay = delays[tap];
+      if (index >= delay) value += samples[index - delay] * (0.42 / (tap + 1));
+    }
+    out[index] = value;
+  }
+  return out;
 }
 
 /**
@@ -205,30 +284,19 @@ export function normalizePeak(samples: Float32Array, targetPeak: number = AMBIEN
 function renderCabinRain(length: number, sampleRate: number, loopSeconds: number): Float32Array {
   const out = new Float32Array(length);
 
-  // The window: a bright hiss over a soft body of low noise.
-  const hiss = bandNoise(whiteNoise(length, "rain-hiss"), 900, 5200, sampleRate);
-  mixInto(out, hiss, 0.5);
-  const body = onePoleLowpass(whiteNoise(length, "rain-body"), 380, sampleRate);
-  mixInto(out, body, 1.5);
+  // A deep brown bed carries the weight; the pink texture is only a quiet
+  // detail layer, low-passed at 1250 Hz so there is no bright static on top.
+  const bed = cascadeLowpass(brownNoise(length, "rain-bed"), 380, sampleRate, 3);
+  const texture = cascadeLowpass(pinkNoise(length, "rain-texture"), 1250, sampleRate, 3);
 
-  // A handful of slow drips, placed by the seeded generator so the loop is
-  // reproducible (and so they never line up into a rhythm).
-  const random = createSeededRandom("rain-drips");
-  let cursor = 0.35;
-  while (cursor < loopSeconds - 0.4) {
-    const at = Math.floor(cursor * sampleRate);
-    const frequency = 780 + random() * 1400;
-    const decaySeconds = 0.05 + random() * 0.06;
-    const decay = Math.exp(-1 / (decaySeconds * sampleRate));
-    const amplitude = 0.05 + random() * 0.05;
-    let envelope = 1;
-    const span = Math.min(Math.floor(decaySeconds * 5 * sampleRate), length - at);
-    for (let offset = 0; offset < span; offset += 1) {
-      const time = offset / sampleRate;
-      out[at + offset] += Math.sin(2 * Math.PI * frequency * time) * amplitude * envelope;
-      envelope *= decay;
-    }
-    cursor += 0.4 + random() * 0.9;
+  for (let index = 0; index < length; index += 1) {
+    const time = index / sampleRate;
+    // Two whole-cycle LFOs: the rain breathes, but the loop stays periodic.
+    const breathe =
+      0.82 +
+      0.12 * Math.sin((2 * Math.PI * 2 * time) / loopSeconds + 0.4) +
+      0.06 * Math.sin((2 * Math.PI * 3 * time) / loopSeconds + 2.1);
+    out[index] = bed[index] * 1.35 + texture[index] * 0.22 * breathe;
   }
 
   return out;
@@ -236,50 +304,76 @@ function renderCabinRain(length: number, sampleRate: number, loopSeconds: number
 
 function renderOceanWaves(length: number, sampleRate: number, loopSeconds: number): Float32Array {
   const out = new Float32Array(length);
-
-  const rumble = onePoleLowpass(whiteNoise(length, "ocean-rumble"), 520, sampleRate);
-  const spray = onePoleLowpass(whiteNoise(length, "ocean-spray"), 2600, sampleRate);
-
-  for (let index = 0; index < length; index += 1) {
-    const time = index / sampleRate;
-    // Two swells per loop, both whole cycles of the loop length, so the
-    // amplitude envelope is periodic by construction.
-    const swell = 0.5 - 0.5 * Math.cos((2 * Math.PI * time) / loopSeconds);
-    const second = 0.5 - 0.5 * Math.cos((4 * Math.PI * time) / loopSeconds + 0.9);
-    const envelope = 0.12 + 0.88 * Math.pow(swell, 1.7) * (0.75 + 0.25 * second);
-    out[index] = (rumble[index] * 2.4 + spray[index] * 0.55) * envelope;
-  }
-
-  return out;
-}
-
-function renderWarmDrift(length: number, sampleRate: number, loopSeconds: number): Float32Array {
-  const out = new Float32Array(length);
-  // A major-ish stack on A2. Detune is tiny; drift comes from the slow LFOs.
+  // A warm major-9th stack around D. Every note is a chorus pair detuned by a
+  // quarter-hertz so the pad shimmers slowly instead of beating like a test tone.
   const voices = [
-    { frequency: 110, gain: 1, phase: 0, driftRate: 1 },
-    { frequency: 164.81, gain: 0.72, phase: 1.7, driftRate: 2 },
-    { frequency: 220, gain: 0.5, phase: 3.1, driftRate: 1 },
-    { frequency: 329.63, gain: 0.26, phase: 4.6, driftRate: 3 },
+    { frequency: 73.4, gain: 1, rate: 1, phase: 0 },
+    { frequency: 110, gain: 0.72, rate: 2, phase: 1.3 },
+    { frequency: 146.8, gain: 0.5, rate: 1, phase: 2.6 },
+    { frequency: 185, gain: 0.36, rate: 2, phase: 4.1 },
+    { frequency: 220, gain: 0.3, rate: 3, phase: 5.2 },
+    { frequency: 329.6, gain: 0.16, rate: 3, phase: 0.8 },
   ];
+  const detuneHz = 0.25;
 
   for (let index = 0; index < length; index += 1) {
     const time = index / sampleRate;
     let sample = 0;
     for (const voice of voices) {
       const lfo =
-        0.78 + 0.22 * Math.sin((2 * Math.PI * voice.driftRate * time) / loopSeconds + voice.phase);
-      sample +=
-        Math.sin(2 * Math.PI * voice.frequency * time + voice.phase) * voice.gain * lfo;
+        0.7 + 0.3 * Math.sin((2 * Math.PI * voice.rate * time) / loopSeconds + voice.phase);
+      const pair =
+        Math.sin(2 * Math.PI * (voice.frequency - detuneHz) * time + voice.phase) +
+        Math.sin(2 * Math.PI * (voice.frequency + detuneHz) * time + voice.phase + 0.7);
+      sample += pair * 0.5 * voice.gain * lfo;
     }
     out[index] = sample;
   }
 
-  // A whisper of air keeps the pad from sounding synthetic.
-  const air = onePoleLowpass(whiteNoise(length, "drift-air"), 700, sampleRate);
-  mixInto(out, air, 0.35);
+  // Roll the pad off at 620 Hz, then breathe an ultra-soft sub-300 Hz rumble
+  // underneath. No bright spray, no noise above the pad.
+  const pad = cascadeLowpass(out, 620, sampleRate, 3);
+  const sub = cascadeLowpass(brownNoise(length, "ocean-sub"), 300, sampleRate, 3);
 
-  return out;
+  for (let index = 0; index < length; index += 1) {
+    const time = index / sampleRate;
+    const swell = 0.5 - 0.5 * Math.cos((4 * Math.PI * time) / loopSeconds);
+    pad[index] += sub[index] * 0.55 * (0.35 + 0.65 * swell);
+  }
+
+  return pad;
+}
+
+function renderWarmDrift(length: number, sampleRate: number, loopSeconds: number): Float32Array {
+  const out = new Float32Array(length);
+  // A 432 Hz healing stack: A2, A3, E4, A4 and C5-ish, each a gently detuned
+  // pair. The swells move at whole-cycle rates, so the loop breathes forever.
+  const voices = [
+    { frequency: 108, gain: 1, rate: 1, phase: 0 },
+    { frequency: 216, gain: 0.62, rate: 2, phase: 1.1 },
+    { frequency: 324, gain: 0.44, rate: 1, phase: 2.3 },
+    { frequency: 432, gain: 0.26, rate: 2, phase: 3.7 },
+    { frequency: 528, gain: 0.14, rate: 3, phase: 5.1 },
+  ];
+  const detuneHz = 0.18;
+
+  for (let index = 0; index < length; index += 1) {
+    const time = index / sampleRate;
+    let sample = 0;
+    for (const voice of voices) {
+      const lfo =
+        0.72 + 0.28 * Math.sin((2 * Math.PI * voice.rate * time) / loopSeconds + voice.phase);
+      const pair =
+        Math.sin(2 * Math.PI * (voice.frequency - detuneHz) * time + voice.phase) +
+        Math.sin(2 * Math.PI * (voice.frequency + detuneHz) * time + voice.phase + 0.9);
+      sample += pair * 0.5 * voice.gain * lfo;
+    }
+    out[index] = sample;
+  }
+
+  // Roll off at 720 Hz first, then a short diffuser tail widens the drone into
+  // a soft room. No white-noise air — the warmth is entirely harmonic.
+  return diffuse(cascadeLowpass(out, 720, sampleRate, 3), sampleRate);
 }
 
 export type RenderOptions = {
@@ -298,7 +392,10 @@ export function renderSoundscape(id: SoundscapeId, options: RenderOptions = {}):
   const sampleRate = Math.max(8000, Math.floor(options.sampleRate ?? AMBIENT_SAMPLE_RATE));
   const loopSeconds = Math.max(1, options.loopSeconds ?? AMBIENT_LOOP_SECONDS);
   const loopLength = Math.floor(loopSeconds * sampleRate);
-  const renderLength = loopLength + Math.floor(AMBIENT_CROSSFADE_SECONDS * sampleRate);
+  // Short diagnostic renders must still return exactly `loopSeconds`; a
+  // crossfade can never be longer than half the loop it folds.
+  const fadeSeconds = Math.min(AMBIENT_CROSSFADE_SECONDS, loopSeconds / 2);
+  const renderLength = loopLength + Math.floor(fadeSeconds * sampleRate);
 
   const raw =
     id === "cabin-rain"
@@ -309,7 +406,7 @@ export function renderSoundscape(id: SoundscapeId, options: RenderOptions = {}):
 
   // The extra `renderLength - loopLength` samples are the continuation the loop
   // point needs; folding them into the head is what removes the click.
-  return normalizePeak(crossfadeLoop(raw, AMBIENT_CROSSFADE_SECONDS, sampleRate));
+  return normalizePeak(crossfadeLoop(raw, fadeSeconds, sampleRate));
 }
 
 /* ------------------------------------------------------------------ */
