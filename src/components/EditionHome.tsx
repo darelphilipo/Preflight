@@ -13,8 +13,6 @@ import {
   BookOpen,
   Check,
   Clock3,
-  Coffee,
-  ExternalLink,
   EyeOff,
   Highlighter,
   Images,
@@ -23,6 +21,7 @@ import {
 } from "lucide-react";
 import ArticleReader, { type StoryPatch } from "./ArticleReader";
 import PhotoGallery, { GalleryViewer, PhotoInterlude } from "./PhotoGallery";
+import SupportCoffeeLink from "./SupportCoffeeLink";
 
 // T12b — the sound engine (and its synthesis code) is only paid for when the
 // traveller actually asks to wind down. Workbox still precaches the chunk, so it
@@ -51,7 +50,6 @@ import {
 import { resolveCatalogUrl } from "../lib/flightPacker";
 import { ENABLE_PUZZLES } from "../lib/features";
 import { formatStoryDate } from "../lib/format";
-import { useSupportLink } from "../lib/support";
 import { mergeGalleryEntries } from "../lib/gallery";
 import { countHighlights } from "../lib/saved";
 import { requestSavedHighlights } from "../lib/savedNavigation";
@@ -291,40 +289,21 @@ function EndOfEdition({
 /**
  * T18c-a — the quiet back-page line.
  *
- * Only ever rendered when a support URL is configured, so the public build
- * stays a magazine and nothing else. Offline the tap is queued to Read After
- * Landing by the shared `useSupportLink` hook (the ⚙ sheet's About card uses
- * the exact same behaviour).
+ * Only ever rendered when a valid `https://` support URL is configured (the
+ * shared component returns `null` otherwise), so the public build stays a
+ * magazine and nothing else. Offline the tap is queued to Read After Landing by
+ * `useSupportLink` (the ⚙ sheet's About card uses the exact same component).
+ * End of Edition / Wind Down only — never on the boarding pass or in an article.
  */
 function SupportFooter() {
-  const { supportUrl, message, onTap } = useSupportLink("colophon");
-  if (!supportUrl) return null;
-
   return (
-    <footer data-testid="edition-support" className="border-t border-line pt-5">
-      <a
-        href={supportUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        data-testid="edition-support-link"
-        onClick={onTap}
-        className="inline-flex min-h-11 items-center gap-1.5 text-[0.78rem] font-medium text-muted underline decoration-line underline-offset-4 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-      >
-        <Coffee className="size-3.5 text-accent" aria-hidden />
-        Enjoyed the flight? Buy me an airport coffee
-        <ExternalLink className="size-3" aria-hidden />
-      </a>
-      {message && (
-        <p
-          role="status"
-          aria-live="polite"
-          data-testid="edition-support-status"
-          className="mt-1 text-[0.75rem] leading-relaxed text-accent"
-        >
-          {message}
-        </p>
-      )}
-    </footer>
+    <SupportCoffeeLink
+      surface="colophon"
+      variant="quiet"
+      prompt="Enjoyed your flight?"
+      containerTestId="edition-support"
+      className="border-t border-line pt-5"
+    />
   );
 }
 

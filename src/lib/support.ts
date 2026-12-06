@@ -1,37 +1,20 @@
 import { useCallback, useState, type MouseEvent } from "react";
 import { trackEvent } from "./analytics";
 import { queueLink } from "./edition";
+import { resolveSupportUrl } from "./supportUrl";
 import { useOnlineStatus } from "./useOnlineStatus";
 
 /**
  * T18c-a — one optional "buy me a coffee" link, two quiet homes.
  *
  * The ⚙ sheet's About card and the End of Edition footer show the identical
- * link, so the resolve/queue behaviour lives here once. The value is resolved at
- * render time so a self-hosted build can bake in `VITE_SUPPORT_URL`, while E2E
- * can point a single page at a fixture URL through
- * `window.__PREFLIGHT_SUPPORT_URL__`. Anything that is not a plain http(s) URL
- * is ignored, so a malformed value can never become a `javascript:` link on a
- * page a traveller taps in a queue.
+ * link, so the resolve/queue behaviour lives here once. `supportUrl.ts` owns the
+ * URL policy (https only) and is re-exported here for the components that only
+ * need the hook.
  */
-export function resolveSupportUrl(): string | null {
-  const runtime = (globalThis as Record<string, unknown>).__PREFLIGHT_SUPPORT_URL__;
-  const raw =
-    typeof runtime === "string" && runtime.trim()
-      ? runtime.trim()
-      : import.meta.env.VITE_SUPPORT_URL;
+export { resolveSupportUrl } from "./supportUrl";
 
-  if (typeof raw !== "string" || !raw.trim()) return null;
-
-  try {
-    const parsed = new URL(raw.trim());
-    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.toString() : null;
-  } catch {
-    return null;
-  }
-}
-
-type SupportSurface = "settings" | "colophon";
+export type SupportSurface = "settings" | "colophon";
 
 type SupportLinkState = {
   supportUrl: string | null;

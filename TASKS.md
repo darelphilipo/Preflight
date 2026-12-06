@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Buy me a coffee — native theme-aware support link** — one shared https-only Coffee anchor under the Settings credit and at End of Edition, gated by unit + dual-viewport specs.
+
 - [x] **Issue #77** — World + Sports at 1h now estimates within 20% of the packed count in every region, and NPR's `hide caption` / `toggle caption` chrome is stripped from packed captions.
 
 - [x] **Issue #75** — Topic pills stay put and never draw an empty chip, first visits start on World/Longreads/Science/Health, and the estimate prices real regional story lengths.

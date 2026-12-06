@@ -36,6 +36,7 @@ const UNIT_SPEC_FILES = [
   "image-budget.spec.ts",
   "promo-filter.spec.ts",
   "region.spec.ts",
+  "support-url.spec.ts",
   "t21-flight-buffer.spec.ts",
 ];
 
