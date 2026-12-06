@@ -6,6 +6,7 @@ import {
   gotoApp,
   primaryNav,
   readTable,
+  seedTable,
   watchForErrors,
   waitForAnalyticsEvent,
   type AnalyticsEventRow,
@@ -14,12 +15,12 @@ import {
 /**
  * T12b — the Wind Down overlay.
  *
- * The soundscapes themselves are proven in Node (T12a, `wind-down-audio.spec.ts`),
- * so this spec is about the *surface*: it opens from the back of the edition, is
- * a real modal dialog, plays and switches without leaving the page, offers the
- * three sleep-timer choices, dims in one tap, and closes cleanly on Escape with
- * focus handed back. Both viewports must stay free of console errors and
- * horizontal overflow.
+ * The two sound files themselves are proven in Node and Chromium (T12a,
+ * `wind-down-audio.spec.ts`), so this spec is about the *surface*: it opens from
+ * the back of the edition, is a real modal dialog, plays the bundled loop and
+ * switches without leaving the page, offers the three sleep-timer choices, dims
+ * in one tap, and closes cleanly on Escape with focus handed back. Both
+ * viewports must stay free of console errors and horizontal overflow.
  */
 
 test.use({ serviceWorkers: "block" });
@@ -29,7 +30,7 @@ test.describe("wind down", () => {
     await mockCatalog(page);
   });
 
-  test("opens from the edition, plays a synthesized soundscape, switches, and closes on Escape", async ({
+  test("opens from the edition, plays a bundled loop, switches, and closes on Escape", async ({
     page,
   }) => {
     const errors = watchForErrors(page);
@@ -45,16 +46,18 @@ test.describe("wind down", () => {
     await expect(overlay).toHaveAttribute("data-dim", "false");
     await expect(page.getByTestId("winddown-halo")).toBeVisible();
 
-    // The soundscape list is the three T12a recipes, one pressed at a time.
+    // The list is exactly the two bundled loops, one pressed at a time.
     await expect(page.getByTestId("winddown-soundscape-cabin-rain")).toHaveAttribute(
       "aria-pressed",
       "true"
     );
-    await expect(page.getByTestId("winddown-soundscape-ocean-waves")).toBeVisible();
-    await expect(page.getByTestId("winddown-soundscape-warm-drift")).toBeVisible();
+    await expect(page.getByTestId("winddown-soundscape-deep-sleep")).toBeVisible();
+    // The retired synthesized recipes are gone, not just hidden.
+    await expect(page.getByTestId("winddown-soundscape-ocean-waves")).toHaveCount(0);
+    await expect(page.getByTestId("winddown-soundscape-warm-drift")).toHaveCount(0);
 
-    // Play: the button flips to Pause and the <audio> source is a blob built on
-    // this device — never a downloaded asset.
+    // Play: the button flips to Pause and the <audio> points at the bundled file
+    // inside the app's own base path — no blob, no third-party host.
     await page.getByTestId("winddown-play").click();
     await expect(page.getByTestId("winddown-play")).toHaveAttribute("data-playing", "true");
     await expect(page.getByTestId("winddown-play")).toContainText("Pause");
@@ -62,13 +65,14 @@ test.describe("wind down", () => {
     const source = await page
       .getByTestId("winddown-audio")
       .evaluate((element) => (element as HTMLAudioElement).src);
-    expect(source.startsWith("blob:")).toBe(true);
-    expect(source).not.toMatch(/^https?:/);
+    expect(source).toMatch(/\/audio\/cabin-rain\.m4a$/);
+    expect(source.startsWith("blob:")).toBe(false);
+    expect(new URL(source).origin).toBe(new URL(page.url()).origin);
 
-    // Switching soundscape while playing keeps the sound going and moves the
-    // pressed state instead of stacking a second player.
-    await page.getByTestId("winddown-soundscape-warm-drift").click();
-    await expect(page.getByTestId("winddown-soundscape-warm-drift")).toHaveAttribute(
+    // Switching soundscape while playing keeps the sound going, repoints the one
+    // element and moves the pressed state instead of stacking a second player.
+    await page.getByTestId("winddown-soundscape-deep-sleep").click();
+    await expect(page.getByTestId("winddown-soundscape-deep-sleep")).toHaveAttribute(
       "aria-pressed",
       "true"
     );
@@ -77,6 +81,14 @@ test.describe("wind down", () => {
       "false"
     );
     await expect(page.getByTestId("winddown-play")).toHaveAttribute("data-playing", "true");
+    await expect
+      .poll(() =>
+        page
+          .getByTestId("winddown-audio")
+          .evaluate((element) => (element as HTMLAudioElement).src)
+      )
+      .toMatch(/\/audio\/deep-sleep\.m4a$/);
+    await expect(page.getByTestId("winddown-audio")).toHaveCount(1);
 
     // A real volume control, reachable by thumb.
     const volume = page.getByTestId("winddown-volume");
@@ -165,13 +177,13 @@ test.describe("wind down", () => {
     await expect(page.getByTestId("winddown-volume")).toHaveValue("70");
 
     // Choose another sound: the change is reported as an id only.
-    await page.getByTestId("winddown-soundscape-ocean-waves").click();
-    await expect(page.getByTestId("winddown-soundscape-ocean-waves")).toHaveAttribute(
+    await page.getByTestId("winddown-soundscape-deep-sleep").click();
+    await expect(page.getByTestId("winddown-soundscape-deep-sleep")).toHaveAttribute(
       "aria-pressed",
       "true"
     );
     const changed = await waitForAnalyticsEvent(page, "winddown_soundscape_changed");
-    expect(changed.props?.soundscape).toBe("ocean-waves");
+    expect(changed.props?.soundscape).toBe("deep-sleep");
     expect(Object.keys(changed.props ?? {})).toEqual(["soundscape"]);
 
     await page.getByTestId("winddown-volume").fill("42");
@@ -205,7 +217,7 @@ test.describe("wind down", () => {
         const rows = await readTable<{ key: string; value: unknown }>(page, "preferences");
         return rows?.find((row) => row.key === "windDownSoundscape")?.value ?? null;
       })
-      .toBe("ocean-waves");
+      .toBe("deep-sleep");
     await expect
       .poll(async () => {
         const rows = await readTable<{ key: string; value: unknown }>(page, "preferences");
@@ -216,7 +228,7 @@ test.describe("wind down", () => {
 
     // Reopening starts where the last night ended.
     await page.getByTestId("open-winddown").click();
-    await expect(page.getByTestId("winddown-soundscape-ocean-waves")).toHaveAttribute(
+    await expect(page.getByTestId("winddown-soundscape-deep-sleep")).toHaveAttribute(
       "aria-pressed",
       "true"
     );
@@ -225,7 +237,7 @@ test.describe("wind down", () => {
     // …and so does a later launch: reload with the edition still on the device.
     await page.reload();
     await page.getByTestId("open-winddown").click();
-    await expect(page.getByTestId("winddown-soundscape-ocean-waves")).toHaveAttribute(
+    await expect(page.getByTestId("winddown-soundscape-deep-sleep")).toHaveAttribute(
       "aria-pressed",
       "true"
     );
@@ -237,9 +249,74 @@ test.describe("wind down", () => {
         const rows = (await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? [];
         return rows.filter((row) => row.name === "winddown_started").at(-1)?.props?.soundscape ?? null;
       })
-      .toBe("ocean-waves");
+      .toBe("deep-sleep");
 
     await expectNoHorizontalOverflow(page);
+    await page.getByTestId("winddown-close").click();
+    await expect(page.getByTestId("winddown-overlay")).toHaveCount(0);
+
+    expectNoErrors(errors);
+  });
+
+  /**
+   * Issue — two bundled loops: a saved id from the old synthesized build must
+   * still open on a real sound. `ocean-waves` and `warm-drift` both became
+   * **Deep Sleep**, and the stored preference is corrected in place so the next
+   * night never has to migrate again. The one-time
+   * `preflight:windDownSoundscape` localStorage bridge is read and retired the
+   * same way.
+   */
+  test("a saved retired sound opens on Deep Sleep instead of silence", async ({ page }) => {
+    const errors = watchForErrors(page);
+    await gotoApp(page);
+    await packAndOpenMagazine(page);
+
+    const storedSoundscape = async (): Promise<unknown> => {
+      const rows = await readTable<{ key: string; value: unknown }>(page, "preferences");
+      return rows?.find((row) => row.key === "windDownSoundscape")?.value ?? null;
+    };
+
+    // 1. A legacy localStorage value is a real claim: it wins on this open,
+    //    lands on Deep Sleep and is removed so Dexie becomes the only source.
+    await page.evaluate(() => {
+      window.localStorage.setItem("preflight:windDownSoundscape", "warm-drift");
+    });
+    await page.getByTestId("open-winddown").click();
+    await expect(page.getByTestId("winddown-soundscape-deep-sleep")).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await expect(page.getByTestId("winddown-soundscape-cabin-rain")).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+    await expect
+      .poll(() => page.evaluate(() => window.localStorage.getItem("preflight:windDownSoundscape")))
+      .toBeNull();
+    await expect.poll(storedSoundscape).toBe("deep-sleep");
+    await page.getByTestId("winddown-close").click();
+    await expect(page.getByTestId("winddown-overlay")).toHaveCount(0);
+
+    // 2. A Dexie row written by the retired build survives a reload too.
+    await seedTable(page, "preferences", [
+      { key: "windDownSoundscape", value: "ocean-waves", updatedAt: Date.now() },
+    ]);
+    await page.reload();
+    await page.getByTestId("open-winddown").click();
+    await expect(page.getByTestId("winddown-soundscape-deep-sleep")).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await expect.poll(storedSoundscape).toBe("deep-sleep");
+
+    // The open receipt names the sound it actually started on (id only).
+    await expect
+      .poll(async () => {
+        const rows = (await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? [];
+        return rows.filter((row) => row.name === "winddown_started").at(-1)?.props?.soundscape ?? null;
+      })
+      .toBe("deep-sleep");
+
     await page.getByTestId("winddown-close").click();
     await expect(page.getByTestId("winddown-overlay")).toHaveCount(0);
 

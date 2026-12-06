@@ -51,7 +51,9 @@ export default defineConfig({
         // Precache the app shell only. Article images and the generated catalog are
         // runtime-cached so the first load never pulls the whole edition down.
         // Manifest icons and favicon are injected by the plugin from `manifest`.
-        globPatterns: ["**/*.{js,css,html,woff2}"],
+        // `m4a` covers the two ~65 KB Wind Down loops in `public/audio/`, so the
+        // sleep sounds are on the device (and play in airplane mode) from install.
+        globPatterns: ["**/*.{js,css,html,woff2,m4a}"],
         globIgnores: ["data/**"],
         cleanupOutdatedCaches: true,
         clientsClaim: true,

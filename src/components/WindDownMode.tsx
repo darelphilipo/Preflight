@@ -4,16 +4,16 @@ import { trackEvent } from "../lib/analytics";
 import { DEFAULT_PREFERENCES, getPreference, setPreference } from "../db/preflightDb";
 import {
   AMBIENT_FADE_OUT_SECONDS,
-  AMBIENT_LOOP_SECONDS,
   SLEEP_TIMER_MINUTES,
   SOUNDSCAPES,
-  createSoundscapeWav,
   formatCountdown,
-  isSoundscapeId,
+  isKnownSoundscapeId,
   mediaSessionMetadataFor,
   normalizeVolume,
   remainingSeconds,
+  resolveSoundscapeId,
   sleepTimerGain,
+  soundscapeSrc,
   type SleepTimerMinutes,
   type SoundscapeId,
 } from "../lib/ambientAudio";
@@ -21,10 +21,10 @@ import {
 /**
  * T12b — Wind Down: the last page of the in-flight arc (Read → Puzzle → Sleep).
  *
- * A calm, always-OLED-black surface with three soundscapes that are synthesized
- * on the device (T12a): the bytes are built into a WAV Blob at play time, so
- * nothing is downloaded and the sound works in airplane mode and after the
- * plane's Wi-Fi has been switched off.
+ * A calm, always-OLED-black surface with two soundscapes that ship inside the
+ * build (`public/audio/*.m4a`): Workbox precaches both short loops with the app
+ * shell, so play works in airplane mode and after the plane's Wi-Fi has been
+ * switched off — no request, no CDN, no permission prompt.
  *
  * The overlay owns its own `<audio loop>` element rather than a shared player so
  * closing it really stops the sound; the sleep timer's fade is applied as a gain
@@ -52,6 +52,25 @@ const DEFAULT_VOLUME = DEFAULT_PREFERENCES.windDownVolume;
 /** How long the volume slider settles before its choice is written to Dexie. */
 const VOLUME_SAVE_DELAY_MS = 400;
 
+/**
+ * A previous build (or a hand-written config) may have parked the sound choice
+ * in `localStorage`. Read it once, migrate it into the Dexie preference below,
+ * and drop the key so the database stays the single source of truth.
+ */
+const LEGACY_SOUNDSCAPE_STORAGE_KEY = "preflight:windDownSoundscape";
+
+function takeLegacyLocalSoundscape(): SoundscapeId | null {
+  try {
+    const raw = window.localStorage.getItem(LEGACY_SOUNDSCAPE_STORAGE_KEY);
+    if (raw === null) return null;
+    window.localStorage.removeItem(LEGACY_SOUNDSCAPE_STORAGE_KEY);
+    return isKnownSoundscapeId(raw) ? resolveSoundscapeId(raw) : null;
+  } catch {
+    // A blocked localStorage is not a reason to fail: Dexie still has the row.
+    return null;
+  }
+}
+
 function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
 }
@@ -68,7 +87,6 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
   const [status, setStatus] = useState("");
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const sourceRef = useRef<{ id: SoundscapeId; url: string } | null>(null);
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
@@ -117,9 +135,6 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
       // A silent overlay is the point: never leave audio behind the magazine.
       audioRef.current?.pause();
       releaseWakeLock();
-      const source = sourceRef.current;
-      sourceRef.current = null;
-      if (source) URL.revokeObjectURL(source.url);
 
       // T12c: a volume tap that has not settled yet must not be lost on close.
       if (volumeSaveRef.current !== null) {
@@ -147,9 +162,16 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
       ]);
       if (cancelled) return;
 
-      const remembered = isSoundscapeId(storedSoundscape) ? storedSoundscape : DEFAULT_SOUNDSCAPE;
+      // A retired id (`ocean-waves` / `warm-drift`) is a real saved claim, so it
+      // maps onto Deep Sleep and is written back — never silently dropped. A
+      // legacy localStorage value is a one-time bridge and wins over the default.
+      const legacyLocal = takeLegacyLocalSoundscape();
+      const remembered = legacyLocal ?? resolveSoundscapeId(storedSoundscape, DEFAULT_SOUNDSCAPE);
       if (!soundscapeTouchedRef.current) setSoundscape(remembered);
       if (!volumeTouchedRef.current) setVolume(normalizeVolume(storedVolume, DEFAULT_VOLUME));
+      if (remembered !== storedSoundscape && !soundscapeTouchedRef.current) {
+        void setPreference("windDownSoundscape", remembered);
+      }
 
       void trackEvent("winddown_started", { soundscape: remembered });
     })();
@@ -259,23 +281,12 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
     const audio = audioRef.current;
     if (!audio) return;
 
-    if (sourceRef.current?.id === id) {
-      if (!audio.src) audio.src = sourceRef.current.url;
-      return;
-    }
+    // The loops are static files served from the app shell's own precache, so a
+    // plain URL is the whole source — no Blob, no synthesis, nothing to revoke.
+    const src = soundscapeSrc(id, import.meta.env.BASE_URL);
+    if (audio.getAttribute("src") === src) return;
 
-    if (sourceRef.current) URL.revokeObjectURL(sourceRef.current.url);
-    // Synthesized here, on this device: a 10 s seamless WAV, zero bytes downloaded.
-    const wav = createSoundscapeWav(id, { loopSeconds: AMBIENT_LOOP_SECONDS });
-    // `BlobPart` wants a plain ArrayBuffer; copy just this view's bytes.
-    const bytes = wav.bytes;
-    const wavBuffer = bytes.buffer.slice(
-      bytes.byteOffset,
-      bytes.byteOffset + bytes.byteLength
-    ) as ArrayBuffer;
-    const url = URL.createObjectURL(new Blob([wavBuffer], { type: "audio/wav" }));
-    sourceRef.current = { id, url };
-    audio.src = url;
+    audio.src = src;
     audio.load();
   }, []);
 
@@ -433,7 +444,7 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
               Let the cabin go quiet.
             </h2>
             <p className="mt-1 text-[0.8rem] leading-relaxed text-[#9aa2ad]">
-              Three sounds made on this device. Nothing to download, even in the air.
+              Two warm loops, already on this device. Nothing to download, even in the air.
             </p>
           </div>
           <button
@@ -465,7 +476,7 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
           <p className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-[#9aa2ad]">
             Soundscape
           </p>
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="grid gap-2 sm:grid-cols-2">
             {SOUNDSCAPES.map((item) => (
               <button
                 key={item.id}
