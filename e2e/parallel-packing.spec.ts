@@ -122,7 +122,7 @@ async function mockSlowImages(
 }
 
 async function packFromBoardingCard(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Pack for flight" }).click();
+  await page.getByRole("button", { name: "Download for flight" }).click();
   // The packed summary is the single completion line now (ready or partial),
   // and `pack-status` only narrates packing and failures.
   await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 40_000 });

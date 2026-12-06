@@ -90,7 +90,7 @@ test.describe("end of edition colophon", () => {
     // though the Edition view unmounts between tabs.
     await primaryNav(page).getByRole("button", { name: "Saved" }).click();
     await expect(page).toHaveURL(/#saved$/);
-    await primaryNav(page).getByRole("button", { name: "Edition" }).click();
+    await primaryNav(page).getByRole("button", { name: "Read" }).click();
     await expect(page.getByTestId("edition-all-read")).toBeVisible();
 
     const receiptRows = ((await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? []).filter(

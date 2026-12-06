@@ -221,7 +221,7 @@ test.describe("flight packer", () => {
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
 
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
@@ -295,7 +295,7 @@ test.describe("flight packer", () => {
     });
 
     await gotoApp(page);
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("1 photo missing", {
       timeout: 20_000,
     });
@@ -435,7 +435,7 @@ test.describe("flight packer", () => {
       "aria-pressed",
       "false"
     );
-    await page.getByRole("button", { name: "Replace edition" }).click();
+    await page.getByRole("button", { name: "Download a fresh copy" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
@@ -525,7 +525,7 @@ test.describe("flight packer", () => {
     await waitForBoardingCard(page);
 
     // No ghost error: the catalog's own topics are selected instead.
-    await expect(page.getByText("Pick at least one topic to pack.")).toHaveCount(0);
+    await expect(page.getByText("Pick at least one topic to download.")).toHaveCount(0);
     await expect(page.getByTestId("topic-pill-tech")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("topic-pill-science")).toHaveAttribute("aria-pressed", "true");
 
@@ -538,7 +538,7 @@ test.describe("flight packer", () => {
       .toEqual(["tech", "science"]);
 
     // And the card can pack immediately.
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });

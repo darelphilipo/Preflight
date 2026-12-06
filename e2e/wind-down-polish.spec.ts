@@ -278,7 +278,7 @@ test.describe("wind down polish", () => {
     await expect(page.getByTestId("winddown-overlay")).toHaveCount(0);
     await expect(page).toHaveURL(/#edition$/);
     await expect(page.getByTestId("cover-story")).toBeVisible();
-    await expect(primaryNav(page).getByRole("button", { name: "Edition" })).toHaveAttribute(
+    await expect(primaryNav(page).getByRole("button", { name: "Read" })).toHaveAttribute(
       "aria-current",
       "page"
     );

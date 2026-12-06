@@ -167,7 +167,7 @@ test.describe("selected-state accent tokens", () => {
       })
       .toBe(boarding.solidInk);
 
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });

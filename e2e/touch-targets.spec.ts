@@ -227,7 +227,7 @@ test.describe("touch targets", () => {
     await closeSettingsSheet(page);
 
     // Pack so the quiet Pack a new edition link appears beside the handoff.
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });

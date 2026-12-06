@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue — plain-English copy refresh** — hero promise, `Download for flight`, `Start reading`, `Download a fresh copy`, the `READ` tab and index.html metadata all speak plainly, gated on both viewports.
+
 - [x] **Issue — blurry article images** — lazy `data-src`/widest `srcset` is promoted before Readability, WebP now packs 960px/q78, `<280px` sources are dropped, and 9 unit + dual-viewport `live-bugs` cases gate it.
 
 - [x] **Issue #85** — Wind Down opens instantly (no splash) with one highlighted soundscape in Cabin Night blue, Back works while dimmed, and `#edition` no longer trails 160px of blank page.

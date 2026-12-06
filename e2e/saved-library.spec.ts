@@ -100,7 +100,7 @@ test.describe("saved library", () => {
     await waitForBoardingCard(page);
 
     // Pack on Wi-Fi, then fly.
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
@@ -181,7 +181,7 @@ test.describe("saved library", () => {
     await waitForBoardingCard(page);
 
     // Pack on Wi-Fi, then fly: the in-body link is caught by the reader.
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });

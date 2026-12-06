@@ -70,7 +70,7 @@ test.describe("boarding card", () => {
     await expect(page.getByTestId("flight-length-60")).toHaveAttribute("aria-pressed", "false");
 
     // Tap 3 — pack.
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
 
     const ready = page.getByTestId("flight-ready");
     await expect(ready).toContainText("Ready offline", { timeout: 20_000 });
@@ -167,7 +167,7 @@ test.describe("boarding card", () => {
 
     await expandMoreOptions(page);
     await page.getByRole("switch", { name: "Text only" }).click();
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
 
     const ready = page.getByTestId("flight-ready");
     await expect(ready).toContainText("Ready offline", { timeout: 20_000 });
@@ -213,7 +213,7 @@ test.describe("boarding card", () => {
     await expect(longreads).toHaveAttribute("aria-pressed", "true");
     await longreads.click();
     await expect(longreads).toHaveAttribute("aria-pressed", "false");
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
@@ -241,7 +241,7 @@ test.describe("boarding card", () => {
     // The one path is on screen: topics, flight length and the primary action.
     await expect(page.getByTestId("topic-pills")).toBeVisible();
     await expect(page.getByTestId("flight-length-60")).toBeVisible();
-    const packButton = page.getByRole("button", { name: "Pack for flight" });
+    const packButton = page.getByRole("button", { name: "Download for flight" });
     await expect(packButton).toBeVisible();
 
     // ... and nothing technical is painted until it is asked for.
@@ -250,12 +250,12 @@ test.describe("boarding card", () => {
     await expect(page.getByTestId("clear-edition")).toHaveCount(0);
     await expect(page.getByRole("switch", { name: "Text only" })).toHaveCount(0);
     await expect(page.getByRole("switch", { name: "Preview offline mode" })).toHaveCount(0);
-    await expect(page.getByText("How packing works")).toHaveCount(0);
+    await expect(page.getByText("How downloading works")).toHaveCount(0);
 
     // The disclosure sits below the primary button, not above it.
     const geometry = await page.evaluate(() => {
       const button = Array.from(document.querySelectorAll("button")).find(
-        (element) => (element.textContent ?? "").trim() === "Pack for flight"
+        (element) => (element.textContent ?? "").trim() === "Download for flight"
       );
       const trigger = document.querySelector('[data-testid="more-options-toggle"]');
       if (!button || !trigger) return null;
@@ -279,7 +279,7 @@ test.describe("boarding card", () => {
     await expect(page.getByRole("switch", { name: "Text only" })).toBeVisible();
     // T18b-c: the offline simulator moved to the ⚙ sheet's Diagnostics section.
     await expect(page.getByRole("switch", { name: "Preview offline mode" })).toHaveCount(0);
-    await expect(page.getByText("How packing works")).toBeVisible();
+    await expect(page.getByText("How downloading works")).toBeVisible();
 
     // Everything still works when expanded: Image-lite writes through as before.
     await page.getByRole("switch", { name: "Text only" }).click();
@@ -314,8 +314,8 @@ test.describe("boarding card", () => {
     await page.getByTestId("topic-pill-tech").click();
     await page.getByTestId("topic-pill-science").click();
 
-    await expect(page.getByText("Pick at least one topic to pack.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Pack for flight" })).toBeDisabled();
+    await expect(page.getByText("Pick at least one topic to download.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Download for flight" })).toBeDisabled();
 
     const editions = (await readTable<TestEdition>(page, "editions")) ?? [];
     expect(editions).toHaveLength(0);

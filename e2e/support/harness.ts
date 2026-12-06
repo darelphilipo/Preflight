@@ -84,7 +84,7 @@ export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
  *
  * Always click tabs through this: view content can contain the same words
  * (the Edition cover has a "Search this edition" control), so an unscoped
- * `getByRole("button", { name: "Edition" })` is ambiguous.
+ * `getByRole("button", { name: "Read" })` is ambiguous.
  */
 export function primaryNav(page: Page) {
   return page.getByRole("navigation", { name: "Primary" });
@@ -93,7 +93,7 @@ export function primaryNav(page: Page) {
 /** The three primary tabs, keyed by the label rendered in the bottom bar. */
 export const TABS = [
   { label: "Pre-Flight", heading: "Offline reading for your flight." },
-  { label: "Edition", heading: "Your magazine lands here." },
+  { label: "Read", heading: "Your magazine lands here." },
   { label: "Saved", heading: "Keep what stays with you." },
 ] as const;
 

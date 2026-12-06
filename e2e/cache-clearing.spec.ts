@@ -65,7 +65,7 @@ test.describe("cache clearing", () => {
     await mockCatalog(page);
     await gotoApp(page);
     await waitForBoardingCard(page);
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
@@ -147,7 +147,7 @@ test.describe("cache clearing", () => {
     await expect(page.getByTestId("article-reader")).toHaveCount(0);
 
     // The Edition tab honestly says there is no pack any more.
-    await primaryNav(page).getByRole("button", { name: "Edition" }).click();
+    await primaryNav(page).getByRole("button", { name: "Read" }).click();
     await expect(page.getByRole("heading", { name: "Your magazine lands here." })).toBeVisible();
 
     const event = await waitForAnalyticsEvent(page, "cache_cleared");
@@ -235,7 +235,7 @@ test.describe("cache clearing", () => {
     // Nothing comes back on a reload: no edition, still Light.
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("theme-cycle")).toHaveAttribute("data-theme-state", "light");
-    await primaryNav(page).getByRole("button", { name: "Edition" }).click();
+    await primaryNav(page).getByRole("button", { name: "Read" }).click();
     await expect(page.getByRole("heading", { name: "Your magazine lands here." })).toBeVisible();
 
     const event = await waitForAnalyticsEvent(page, "cache_cleared");

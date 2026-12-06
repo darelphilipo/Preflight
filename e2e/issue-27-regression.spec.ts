@@ -37,7 +37,7 @@ import {
 
 test.use({ serviceWorkers: "block" });
 
-function tab(page: Page, name: "Pre-Flight" | "Edition" | "Saved") {
+function tab(page: Page, name: "Pre-Flight" | "Read" | "Saved") {
   return primaryNav(page).getByRole("button", { name });
 }
 
@@ -91,7 +91,7 @@ test.describe("issue #27 regressions", () => {
     await expect(page.getByTestId("photos-chapter")).toBeVisible();
     await expect(page.getByTestId("chapter-photos")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("chapter-all")).toHaveAttribute("aria-pressed", "false");
-    await expect(tab(page, "Edition")).toHaveAttribute("aria-current", "page");
+    await expect(tab(page, "Read")).toHaveAttribute("aria-current", "page");
     await expect(primaryNav(page).locator('[aria-current="page"]')).toHaveCount(1);
 
     // A lightbox on the Photos entry is one more level: Back closes the viewer
@@ -113,7 +113,7 @@ test.describe("issue #27 regressions", () => {
     await expect(page.getByTestId("story-list")).toBeVisible();
     await expect(page.getByTestId("chapter-all")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("chapter-photos")).toHaveAttribute("aria-pressed", "false");
-    await expect(tab(page, "Edition")).toHaveAttribute("aria-current", "page");
+    await expect(tab(page, "Read")).toHaveAttribute("aria-current", "page");
 
     // Wind Down owns its own entry too: Back closes the overlay, not the app.
     const windDown = page.getByTestId("open-winddown");
@@ -124,7 +124,7 @@ test.describe("issue #27 regressions", () => {
     await expect(page.getByTestId("winddown-overlay")).toHaveCount(0);
     await expect(page).toHaveURL(/#edition$/);
     await expect(page.getByTestId("cover-story")).toBeVisible();
-    await expect(tab(page, "Edition")).toHaveAttribute("aria-current", "page");
+    await expect(tab(page, "Read")).toHaveAttribute("aria-current", "page");
     await expect(primaryNav(page).locator('[aria-current="page"]')).toHaveCount(1);
 
     // And nothing was left behind: one more Back reaches Pre-Flight normally.

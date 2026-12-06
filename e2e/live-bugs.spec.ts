@@ -87,7 +87,7 @@ test.describe("live UI bug fixes", () => {
     // A live catalog response settles the probe: still no banner, and Pack opens.
     await expect(page.getByTestId("offline-banner")).toHaveCount(0);
     await expect(page.getByTestId("offline-pack-hint")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Pack for flight" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Download for flight" })).toBeEnabled();
 
     // The launch event was never stamped offline, so Saved's counter stays at 0.
     const opened = await waitForAnalyticsEvent(page, "app_opened");

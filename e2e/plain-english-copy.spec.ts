@@ -77,6 +77,68 @@ test.describe("plain-English copy", () => {
     expectNoErrors(errors);
   });
 
+  test("names downloads, reading and the READ tab in first-time words", async ({ page }) => {
+    const errors = watchForErrors(page);
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    // The promise names what actually lands on the phone: articles, essays and
+    // short stories — not "pack" or "edition".
+    await expect(
+      page.getByText(
+        /Pick your topics and download on Wi-Fi\. Read articles, essays, and short stories in airplane mode\./
+      )
+    ).toBeVisible();
+
+    // Every share card repeats the same two sentences.
+    for (const selector of [
+      'meta[name="description"]',
+      'meta[property="og:description"]',
+      'meta[name="twitter:description"]',
+    ]) {
+      await expect(page.locator(selector)).toHaveAttribute(
+        "content",
+        "Pick your topics and download on Wi-Fi. Read articles, essays, and short stories in airplane mode. Free, ad-free, no login, zero tracking."
+      );
+    }
+
+    // One plain download action, and no insider verbs anywhere on the card.
+    await expect(page.getByRole("button", { name: "Download for flight" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Pack|Edition/ })).toHaveCount(0);
+
+    // The middle tab reads READ while the route keeps its long-standing
+    // `#edition` hash, so saved links and history never break.
+    await expect(primaryNav(page).getByTestId("nav-label-edition")).toHaveText("Read");
+    await expect(primaryNav(page).getByRole("button", { name: "Edition" })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Download for flight" }).click();
+    await expect(page.getByTestId("packed-summary")).toContainText("Ready offline", {
+      timeout: 20_000,
+    });
+    await expect(page.getByTestId("open-edition")).toHaveText(/Start reading/);
+    await expect(page.getByTestId("repack")).toHaveText("Download a fresh copy");
+
+    await page.getByTestId("open-edition").click();
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+    expect(new URL(page.url()).hash).toBe("#edition");
+    await expect(primaryNav(page).getByRole("button", { name: "Read" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+
+    // Browser / Android Back still hands the READ tab back to PRE-FLIGHT.
+    await page.goBack();
+    await expect(page.getByTestId("boarding-pass-header")).toBeVisible();
+    await expect(primaryNav(page).getByRole("button", { name: "Pre-Flight" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
   test("the boarding card, edition and saved tabs read in plain English", async ({ page }) => {
     const errors = watchForErrors(page);
     await mockCatalog(page);
@@ -84,7 +146,7 @@ test.describe("plain-English copy", () => {
     await waitForBoardingCard(page);
 
     // The ready receipt is stories, not megabytes or verified images.
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     const summary = page.getByTestId("packed-summary");
     await expect(summary).toContainText("Ready offline", { timeout: 20_000 });
     await expect(summary).toContainText("stories");

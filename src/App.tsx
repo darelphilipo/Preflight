@@ -48,7 +48,7 @@ function readBootArticleId(): string | null {
 
 const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: "preflight", label: "Pre-Flight", icon: PlaneTakeoff },
-  { id: "edition", label: "Edition", icon: BookOpen },
+  { id: "edition", label: "Read", icon: BookOpen },
   { id: "saved", label: "Saved", icon: Bookmark },
 ];
 

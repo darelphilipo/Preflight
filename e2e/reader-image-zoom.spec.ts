@@ -223,7 +223,7 @@ test.describe("reader image zoom", () => {
     await expect(page.getByTestId("article-reader")).toHaveCount(0);
     await expect(page.getByTestId("cover-story")).toBeVisible();
     await expect(
-      primaryNav(page).getByRole("button", { name: "Edition" })
+      primaryNav(page).getByRole("button", { name: "Read" })
     ).toHaveAttribute("aria-current", "page");
 
     // One event per open — four opens, four rows.
@@ -272,7 +272,7 @@ test.describe("reader image zoom", () => {
       .toBe(2);
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    await primaryNav(page).getByRole("button", { name: "Edition" }).click();
+    await primaryNav(page).getByRole("button", { name: "Read" }).click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
     await openCoverStory(page);
 

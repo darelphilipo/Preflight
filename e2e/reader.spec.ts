@@ -131,7 +131,7 @@ test.describe("cabin reader", () => {
       .toBeGreaterThan(0.5);
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    await primaryNav(page).getByRole("button", { name: "Edition" }).click();
+    await primaryNav(page).getByRole("button", { name: "Read" }).click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
     await openCoverStory(page);
 
@@ -158,7 +158,7 @@ test.describe("cabin reader", () => {
     await waitForBoardingCard(page);
 
     // Pack on Wi-Fi, then fly.
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
@@ -231,7 +231,7 @@ test.describe("cabin reader", () => {
     ]);
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    await primaryNav(page).getByRole("button", { name: "Edition" }).click();
+    await primaryNav(page).getByRole("button", { name: "Read" }).click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
     await openCoverStory(page);
 
@@ -273,7 +273,7 @@ test.describe("live network confirmation", () => {
     await waitForBoardingCard(page);
     await expect(page.getByTestId("offline-pack-hint")).toHaveCount(0);
 
-    const packButton = page.getByRole("button", { name: "Pack for flight" });
+    const packButton = page.getByRole("button", { name: "Download for flight" });
     await expect(packButton).toBeEnabled();
     await packButton.click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {

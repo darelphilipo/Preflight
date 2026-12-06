@@ -39,7 +39,7 @@ import {
  *     previous flight's images must be pruned after every pack (including a
  *     switch to image-lite).
  *  4. **Honest failure copy.** A pack with nothing in it must say so, not
- *     "Edition saved".
+ *     "Stories saved".
  *
  * Service workers stay blocked so `page.route` can serve every byte itself.
  */
@@ -149,7 +149,7 @@ test.describe("packer hardening", () => {
 
     await waitForCatalogReady(page);
 
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
@@ -190,7 +190,7 @@ test.describe("packer hardening", () => {
     await gotoApp(page);
     await waitForCatalogReady(page);
 
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("4 photos missing", {
       timeout: 20_000,
     });
@@ -242,7 +242,7 @@ test.describe("packer hardening", () => {
       return url;
     }, IMAGE_CACHE);
 
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("1 photo missing", {
       timeout: 20_000,
     });
@@ -268,7 +268,7 @@ test.describe("packer hardening", () => {
     await waitForCatalogReady(page);
 
     // Flight 1 — images `-a.webp`.
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
@@ -281,7 +281,7 @@ test.describe("packer hardening", () => {
     // repacking the same choices starts from the quiet new-edition control.
     suffix = "b";
     await page.getByTestId("repack").click();
-    await page.getByRole("button", { name: "Replace edition" }).click();
+    await page.getByRole("button", { name: "Download a fresh copy" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
@@ -308,7 +308,7 @@ test.describe("packer hardening", () => {
     // Flight 3 — image-lite owns no images at all, so the bucket is emptied.
     await expandMoreOptions(page);
     await page.getByRole("switch", { name: "Text only" }).click();
-    await page.getByRole("button", { name: "Replace edition" }).click();
+    await page.getByRole("button", { name: "Download a fresh copy" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
@@ -330,7 +330,7 @@ test.describe("packer hardening", () => {
 
     await gotoApp(page);
     await expect(page.getByTestId("catalog-summary")).toContainText(
-      "Catalog unavailable — reconnect to pack."
+      "Catalog unavailable — reconnect to download."
     );
 
     // A `SyntaxError` escaping here would surface as a page error / broken card.
@@ -354,7 +354,7 @@ test.describe("packer hardening", () => {
     await gotoApp(page);
     await waitForCatalogReady(page);
 
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
 
     await expect(page.getByTestId("pack-status")).toContainText(
       "No topic data could be loaded. Try again on Wi-Fi.",
@@ -389,11 +389,11 @@ test.describe("packer hardening", () => {
     await gotoApp(page);
     await waitForCatalogReady(page);
 
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
 
     const status = page.getByTestId("pack-status");
-    await expect(status).toContainText("Nothing could be packed", { timeout: 20_000 });
-    await expect(status).not.toContainText("Edition saved");
+    await expect(status).toContainText("Nothing could be downloaded", { timeout: 20_000 });
+    await expect(status).not.toContainText("Stories saved");
     await expect(page.getByTestId("flight-ready")).toHaveCount(0);
 
     const completed = await waitForAnalyticsEvent(page, "pack_completed");

@@ -73,7 +73,7 @@ async function submitGuess(page: Page, word: string): Promise<void> {
 
 async function reopenWord(page: Page): Promise<void> {
   await page.reload({ waitUntil: "domcontentloaded" });
-  await primaryNav(page).getByRole("button", { name: "Edition" }).click();
+  await primaryNav(page).getByRole("button", { name: "Read" }).click();
   await expect(page.getByTestId("puzzle-section")).toBeVisible();
   await page.getByTestId("open-word").click();
   await expect(page.getByTestId("word-board")).toBeVisible();

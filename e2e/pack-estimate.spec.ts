@@ -406,7 +406,7 @@ test.describe("pack estimate on the boarding card", () => {
     await expect(estimate).not.toContainText("Text only");
 
     // The estimate sits above the primary action, never below the fold.
-    const packButton = page.getByRole("button", { name: "Pack for flight" });
+    const packButton = page.getByRole("button", { name: "Download for flight" });
     const estimateBox = await estimate.boundingBox();
     const packBox = await packButton.boundingBox();
     expect(estimateBox).not.toBeNull();
@@ -430,7 +430,7 @@ test.describe("pack estimate on the boarding card", () => {
     // No topics at all: the card stops promising anything.
     await page.getByTestId("topic-pill-tech").click();
     await expect(estimate).toBeHidden();
-    await expect(page.getByText("Pick at least one topic to pack.")).toBeVisible();
+    await expect(page.getByText("Pick at least one topic to download.")).toBeVisible();
 
     // Anonymous analytics: counts only, emitted once per boarding card.
     const shown = await waitForAnalyticsEvent(page, "pack_estimate_shown");
@@ -466,7 +466,7 @@ test.describe("pack estimate on the boarding card", () => {
     await expect(estimate).toContainText("≈ 4 stories");
     await expect(estimate).toContainText("Text only");
 
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });

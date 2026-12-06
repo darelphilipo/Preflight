@@ -122,7 +122,7 @@ test.describe("issue 47 polish", () => {
 
     if (onMobile()) {
       const navTop = (await primaryNav(page).boundingBox())!.y;
-      const cta = await page.getByRole("button", { name: "Pack for flight" }).boundingBox();
+      const cta = await page.getByRole("button", { name: "Download for flight" }).boundingBox();
       expect(cta).not.toBeNull();
       expect(
         cta!.y + cta!.height,
@@ -229,7 +229,7 @@ test.describe("issue 47 polish", () => {
     // Back returns to the edition (the reader is a history-owned overlay).
     await page.goBack();
     await expect(page.getByTestId("article-reader")).toHaveCount(0);
-    await expect(primaryNav(page).getByRole("button", { name: "Edition" })).toHaveAttribute(
+    await expect(primaryNav(page).getByRole("button", { name: "Read" })).toHaveAttribute(
       "aria-current",
       "page"
     );
@@ -327,7 +327,7 @@ test.describe("issue 47 polish", () => {
 
     await page.goBack();
     await expect(page.getByTestId("gallery-viewer")).toHaveCount(0);
-    await expect(primaryNav(page).getByRole("button", { name: "Edition" })).toHaveAttribute(
+    await expect(primaryNav(page).getByRole("button", { name: "Read" })).toHaveAttribute(
       "aria-current",
       "page"
     );

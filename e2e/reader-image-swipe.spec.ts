@@ -213,7 +213,7 @@ test.describe("reader picture swipe", () => {
     await expect(page.getByTestId("article-reader")).toHaveCount(0);
     await expect(page.getByTestId("cover-story")).toBeVisible();
     await expect(
-      primaryNav(page).getByRole("button", { name: "Edition" })
+      primaryNav(page).getByRole("button", { name: "Read" })
     ).toHaveAttribute("aria-current", "page");
 
     await expectNoHorizontalOverflow(page);

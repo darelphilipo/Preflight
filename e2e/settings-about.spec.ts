@@ -213,7 +213,7 @@ test.describe("settings & about sheet", () => {
     await page.getByTestId("settings-close").click();
     await expect(page.getByTestId("settings-modal")).toHaveCount(0);
     await expect(page.getByTestId("offline-banner")).toContainText("Airplane mode");
-    await expect(page.getByRole("button", { name: "Pack for flight" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Download for flight" })).toBeDisabled();
     await expect(page.getByTestId("offline-pack-hint")).toContainText(
       "Simulated airplane mode"
     );

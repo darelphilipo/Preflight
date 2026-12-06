@@ -150,7 +150,7 @@ test.describe("compact phone shell", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
 
     const summary = page.getByTestId("packed-summary");
     await expect(summary).toContainText("Ready offline", { timeout: 20_000 });

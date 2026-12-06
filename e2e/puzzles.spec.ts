@@ -45,7 +45,7 @@ async function openPuzzle(page: Page): Promise<void> {
 
 async function reopenPuzzle(page: Page): Promise<void> {
   await page.reload({ waitUntil: "domcontentloaded" });
-  await primaryNav(page).getByRole("button", { name: "Edition" }).click();
+  await primaryNav(page).getByRole("button", { name: "Read" }).click();
   await expect(page.getByTestId("puzzle-section")).toBeVisible();
   await page.getByTestId("open-puzzle").click();
   await expect(page.getByTestId("tango-board")).toBeVisible();
