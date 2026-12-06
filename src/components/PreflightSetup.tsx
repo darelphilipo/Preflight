@@ -5,7 +5,6 @@ import {
   ChevronDown,
   Clock3,
   HardDrive,
-  ImageOff,
   Loader2,
   PlaneTakeoff,
   ShieldCheck,
@@ -67,12 +66,7 @@ const FEATURES = [
   {
     icon: Clock3,
     title: "Flight-length reading",
-    copy: "One, three or six-plus hours of reading, sized at roughly 13,200 words per hour.",
-  },
-  {
-    icon: ImageOff,
-    title: "Text only",
-    copy: "Skip photos when airport Wi-Fi is slow.",
+    copy: "Pick 1, 3, or 6+ hours of reading to match your flight.",
   },
   {
     icon: ShieldCheck,

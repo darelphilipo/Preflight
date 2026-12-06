@@ -260,7 +260,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
       setTheme("light");
       setResetMessage(
         freedBytes > 0
-          ? `Erased ${formatBytes(freedBytes)} from this phone. The downloaded edition, bookmarks, highlights, links and settings are gone.`
+          ? `Erased ${formatBytes(freedBytes)} from this phone. The downloaded stories, bookmarks, highlights, links and settings are gone.`
           : "There was nothing saved on this phone to erase."
       );
       await refreshStorage();
@@ -468,8 +468,8 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
               <div data-testid="analytics-sent">
                 <p className="font-semibold text-ink">Counted, never quoted</p>
                 <p>
-                  Chapters packed, stories opened, minutes read, images verified, and the
-                  text size or theme you chose — plain numbers and buckets.
+                  Topics downloaded, stories opened, minutes read, and your display settings —
+                  just basic counts.
                 </p>
               </div>
               <div data-testid="analytics-never-sent">
@@ -587,7 +587,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
           <div className="mt-2 rounded-2xl border border-dashed border-line bg-surface p-4">
             <p className="text-sm font-semibold">Erase everything</p>
             <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
-              Removes the downloaded edition, bookmarks, highlights, saved links and reading
+              Removes the downloaded stories, bookmarks, highlights, saved links and reading
               stats from this phone. Your privacy choice is kept.
             </p>
 
@@ -673,7 +673,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
               100% free, ad-free, and fully offline
             </p>
             <p data-testid="settings-about-copy" className="mt-2 text-[0.82rem] leading-relaxed text-muted">
-              Preflight packs a magazine into your browser on Wi-Fi, then works without
+              Preflight saves stories to your browser on Wi-Fi, then works without
               internet — no account, no ads, nothing to buy.
             </p>
 

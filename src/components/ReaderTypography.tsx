@@ -132,7 +132,7 @@ export default function ReaderTypography({
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <SectionLabel>Typeface</SectionLabel>
+          <SectionLabel>Font</SectionLabel>
           <div className="flex gap-1.5">
             {TYPEFACE_OPTIONS.map((option) => (
               <Segment

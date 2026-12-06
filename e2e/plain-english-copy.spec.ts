@@ -166,8 +166,8 @@ test.describe("plain-English copy", () => {
     await page.getByTestId("open-edition").click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
 
-    // No fake step numbers, and no duplicate eyebrow: the edition names itself.
-    await expect(page.getByRole("heading", { name: "Your flight edition" })).toBeVisible();
+    // No fake step numbers, and no duplicate eyebrow: the reading list names itself.
+    await expect(page.getByRole("heading", { name: "Your reading list" })).toBeVisible();
     await expect(page.getByText("Your edition", { exact: true })).toHaveCount(0);
     await expect(page.getByText(/Step 0\d/)).toHaveCount(0);
 
@@ -187,6 +187,75 @@ test.describe("plain-English copy", () => {
       "All reading stats stay private on your phone. Nothing is ever sent out."
     );
     await expect(page.getByText(/receipts from the air/)).toHaveCount(0);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("leftover jargon reads in plain English from header to cabin", async ({ page }) => {
+    const errors = watchForErrors(page);
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    // The masthead names what the app holds, not a publishing term.
+    await expect(page.getByTestId("header-subtitle")).toHaveText("Offline reading");
+
+    // Pre-flight: the flight-length line speaks in hours, and the Text-only
+    // explanation exists once — on the switch that actually toggles it.
+    await expandMoreOptions(page);
+    await expect(
+      page.getByText("Pick 1, 3, or 6+ hours of reading to match your flight.")
+    ).toBeVisible();
+    await expect(page.getByText(/13,200 words per hour/)).toHaveCount(0);
+    await expect(page.getByText("Skip photos when airport Wi-Fi is slow.")).toHaveCount(1);
+
+    // Read screen: a reading list with topics, a search that says what it
+    // searches, and a Wind Down line made of weather and music — not "pads".
+    await page.getByRole("button", { name: "Download for flight" }).click();
+    await expect(page.getByTestId("open-edition")).toHaveText(/Start reading/, {
+      timeout: 20_000,
+    });
+    await page.getByTestId("open-edition").click();
+    await expect(page.getByRole("heading", { name: "Your reading list" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Search downloaded stories — works offline" })
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Topics" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Chapters" })).toHaveCount(0);
+    await expect(
+      page.getByText(/soft ambient music, already saved on this device/)
+    ).toBeVisible();
+
+    // The reader calls the Aa choice a font, not a typeface.
+    await page.getByTestId("open-cover-story").click();
+    await expect(page.getByTestId("article-reader")).toBeVisible();
+    await page.getByTestId("reader-typography").click();
+    const popover = page.getByTestId("reader-typography-popover");
+    await expect(popover.getByText("Font", { exact: true })).toBeVisible();
+    await expect(popover.getByText("Typeface")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.getByTestId("reader-back").click();
+
+    // Wind Down: two calming sounds saved on the device, soft ambient music.
+    await page.getByTestId("open-winddown").click();
+    const overlay = page.getByTestId("winddown-overlay");
+    await expect(overlay).toContainText("Two calming sounds, already saved on this device.");
+    await expect(overlay).toContainText("Soft, slow ambient music for night flights.");
+    await expect(overlay).not.toContainText("pads");
+    await overlay.getByTestId("winddown-close").click();
+
+    // Settings: plain counts for privacy, stories in storage, stories saved.
+    await openSettingsSheet(page);
+    const dialog = page.getByTestId("settings-modal");
+    await expect(dialog.getByTestId("analytics-sent")).toContainText("Topics downloaded");
+    await expect(dialog.getByTestId("analytics-sent")).toContainText("just basic counts");
+    await expect(dialog.getByText(/Removes the downloaded stories/)).toBeVisible();
+    await expect(dialog.getByTestId("settings-about-copy")).toContainText(
+      "Preflight saves stories to your browser on Wi-Fi"
+    );
+    await expect(dialog).not.toContainText("downloaded edition");
+    await closeSettingsSheet(page);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

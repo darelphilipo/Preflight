@@ -469,7 +469,8 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
               Let the cabin go quiet.
             </h2>
             <p className="mt-1 text-[0.8rem] leading-relaxed text-[#9aa2ad]">
-              Two warm loops, already on this device. Nothing to download, even in the air.
+              Two calming sounds, already saved on this device. Nothing to download, even in
+              the air.
             </p>
           </div>
           <button

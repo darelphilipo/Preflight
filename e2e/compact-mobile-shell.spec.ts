@@ -15,7 +15,7 @@ import {
  * A five-device screenshot sweep caught three visual bugs at `375x667`
  * (iPhone SE) that the wider 390px pass never showed:
  *   1. `PRE-FLIGHT` wrapped at its hyphen, making the active tab taller;
- *   2. `OFFLINE EDITION` clipped to `OFFLINE EDIT…` in the masthead;
+ *   2. `OFFLINE READING` clipped to `OFFLINE READ…` in the masthead;
  *   3. the `✓` on `Ready offline` floated onto a line above its text.
  *
  * The default projects still prove 390x844 (mobile) and 1280x800 (desktop);
@@ -56,7 +56,7 @@ async function tabGeometry(page: Parameters<typeof primaryNav>[0]) {
 /** The masthead subtitle must render in full, never as an ellipsis. */
 async function expectSubtitleIntact(page: Parameters<typeof primaryNav>[0]): Promise<void> {
   const subtitle = page.getByTestId("header-subtitle");
-  await expect(subtitle).toHaveText("Offline edition");
+  await expect(subtitle).toHaveText("Offline reading");
 
   const metrics = await subtitle.evaluate((node) => ({
     clientWidth: node.clientWidth,
@@ -67,7 +67,7 @@ async function expectSubtitleIntact(page: Parameters<typeof primaryNav>[0]): Pro
   expect(metrics.whiteSpace).toBe("nowrap");
   expect(
     metrics.scrollWidth,
-    "the OFFLINE EDITION subtitle must not truncate"
+    "the OFFLINE READING subtitle must not truncate"
   ).toBeLessThanOrEqual(metrics.clientWidth + 1);
 }
 

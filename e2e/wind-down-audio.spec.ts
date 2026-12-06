@@ -64,7 +64,7 @@ test.describe("wind down audio library", () => {
     });
     expect(soundscapeById("deep-sleep")).toMatchObject({
       name: "Deep Sleep",
-      blurb: "Slow, velvety ambient pads for night flights.",
+      blurb: "Soft, slow ambient music for night flights.",
       file: "deep-sleep.m4a",
     });
 

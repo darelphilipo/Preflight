@@ -101,7 +101,7 @@ export default function IosInstallTip({ surface = "preflight" }: IosInstallTipPr
             className="font-serif text-[1.02rem] leading-snug font-semibold text-balance"
           >
             {mode === "ios"
-              ? "Keep your edition on the home screen"
+              ? "Keep your stories on the home screen"
               : "Install Preflight as an app"}
           </p>
 
@@ -110,13 +110,13 @@ export default function IosInstallTip({ surface = "preflight" }: IosInstallTipPr
               Safari can clear a site&rsquo;s storage after a week away. Tap{" "}
               <Share className="inline size-3.5 -translate-y-px" aria-hidden />{" "}
               <span className="font-semibold text-ink">Share</span>, then{" "}
-              <span className="font-semibold text-ink">Add to Home Screen</span> so your packed
-              edition is still there when you board.
+              <span className="font-semibold text-ink">Add to Home Screen</span> so your stories
+              are still there when you board.
             </p>
           ) : mode === "prompt" ? (
             <p className="mt-1 text-[0.82rem] leading-relaxed text-muted">
-              Your packed edition opens like an app — one tap from the home screen, and no
-              browser tab to lose at the gate.
+              Your stories open like an app — one tap from the home screen, and no browser tab
+              to lose at the gate.
             </p>
           ) : (
             <p
@@ -127,7 +127,7 @@ export default function IosInstallTip({ surface = "preflight" }: IosInstallTipPr
               <MoreVertical className="inline size-3.5 -translate-y-px" aria-hidden />{" "}
               <span className="font-semibold text-ink"></span>, then{" "}
               <span className="font-semibold text-ink">Add app to Home screen</span> so your
-              packed edition is one tap away.
+              stories are one tap away.
             </p>
           )}
 
