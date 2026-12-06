@@ -18,6 +18,12 @@ import {
 } from "./feed-cleanup.mjs";
 import { describeImagePipeline, IMAGE_MAX_WIDTH_PX } from "./image-budget.mjs";
 import {
+  MIN_IMAGE_WIDTH_PX,
+  isImageWideEnough,
+  promoteImageSources,
+  resolveImageSource,
+} from "./image-source.mjs";
+import {
   FEED_CONCURRENCY,
   GALLERY_CONCURRENCY,
   collectTopicArticles,
@@ -161,6 +167,11 @@ async function extractFullArticle(url, fallbackHtml, skipFullFetch) {
     const res = await fetchWithTimeout(url);
     const pageHtml = (await res.text()).replace(/<style[\s\S]*?<\/style>/gi, "");
     const dom = new JSDOM(pageHtml, { url });
+    // Issue fix — lazy-loading publishers put a 1x1 / ~150px placeholder in
+    // `src` and the real photograph in `data-src` or a responsive `srcset`.
+    // Readability only reads `src`, so promote the sharpest URL first or the
+    // extracted story keeps the blurry thumbnail.
+    promoteImageSources(dom.window.document);
     const reader = new Readability(dom.window.document);
     const parsed = reader.parse();
     if (parsed?.content && stripTags(parsed.content).length > stripTags(fallbackHtml || "").length) {
@@ -172,8 +183,14 @@ async function extractFullArticle(url, fallbackHtml, skipFullFetch) {
   return { html: fallbackHtml || "", byline: "" };
 }
 
-async function downloadAndCompressImage(imgUrl, maxWidthPx, budgetState) {
+async function downloadAndCompressImage(imgUrl, maxWidthPx, budgetState, options = {}) {
   if (!imgUrl || imgUrl.startsWith("data:")) return null;
+
+  // Issue fix — a source picture narrower than 280px cannot fill a phone
+  // column without stretching into mush, so it never reaches an article.
+  // Comics/visuals and the Commons gallery pass 0 to opt out.
+  const minWidthPx =
+    options.minWidthPx === undefined ? MIN_IMAGE_WIDTH_PX : Number(options.minWidthPx);
 
   const hash = shortHash(imgUrl);
   const filename = `${hash}.webp`;
@@ -201,8 +218,19 @@ async function downloadAndCompressImage(imgUrl, maxWidthPx, budgetState) {
       const rawBuf = Buffer.from(await res.arrayBuffer());
       if (rawBuf.byteLength < 1024) return null;
 
-      // T5b-d: one shared, tightened pipeline (640px / quality 62) so the
-      // builder and `e2e/image-budget.spec.ts` can never disagree.
+      // Issue fix — inspect real pixels before spending budget. A feed that
+      // hands back a 150px thumbnail (or a decoded 1x1 spacer) is dropped here
+      // instead of being stretched full-width in the reader.
+      const meta = await sharp(rawBuf)
+        .metadata()
+        .catch(() => null);
+      if (!meta?.width || !isImageWideEnough(meta.width, minWidthPx)) {
+        console.warn(`  [image-too-small] ${imgUrl}: ${meta?.width ?? 0}px wide`);
+        return null;
+      }
+
+      // One shared clarity pipeline (960px / quality 78) so the builder and
+      // `e2e/image-budget.spec.ts` can never disagree.
       const pipeline = describeImagePipeline(maxWidthPx);
       const outBuf = await sharp(rawBuf)
         .rotate()
@@ -238,41 +266,18 @@ async function downloadAndCompressImage(imgUrl, maxWidthPx, budgetState) {
 }
 
 /**
- * The best picture URL an `<img>` advertises.
- *
- * Most feeds put it in `src`, but a responsive publisher may ship a `data:`
- * placeholder in `src` and the real file in `srcset` or a sibling `<source>`.
- * A comic strip is often wrapped exactly like that, so the builder must look
- * past the placeholder or the strip arrives with no thumbnail at all.
+ * The best picture URL an `<img>` advertises — `src` when it is real, otherwise
+ * the sharpest lazy/responsive alternative (`data-src`, `data-original`,
+ * `data-srcset`, `srcset`, `<picture><source>`). Shared with the unit spec.
  */
-function srcsetFirstUrl(value) {
-  const first = String(value ?? "").split(",")[0]?.trim() ?? "";
-  return first.split(/\s+/)[0] || "";
-}
-
-function imageSourceOf(img) {
-  const src = (img.getAttribute("src") || "").trim();
-  if (src && !src.startsWith("data:")) return src;
-
-  const dataSrc = (img.getAttribute("data-src") || "").trim();
-  if (dataSrc) return dataSrc;
-
-  const set = img.getAttribute("data-srcset") || img.getAttribute("srcset");
-  if (set) return srcsetFirstUrl(set);
-
-  const source = img.closest("picture")?.querySelector("source");
-  const sourceSet = source?.getAttribute("data-srcset") || source?.getAttribute("srcset");
-  return sourceSet ? srcsetFirstUrl(sourceSet) : "";
-}
-
-async function localizeImages(cleanHtml, articleUrl, maxWidthPx, budgetState) {
+async function localizeImages(cleanHtml, articleUrl, maxWidthPx, budgetState, options = {}) {
   const dom = new JSDOM(`<!doctype html><html><body>${cleanHtml}</body></html>`, { url: articleUrl });
   const imgs = Array.from(dom.window.document.querySelectorAll("img"));
   const imageUrls = [];
   let imageBytes = 0;
 
   for (const img of imgs.slice(0, 6)) {
-    const rawSrc = imageSourceOf(img);
+    const rawSrc = resolveImageSource(img);
     if (!rawSrc) {
       img.remove();
       continue;
@@ -284,7 +289,7 @@ async function localizeImages(cleanHtml, articleUrl, maxWidthPx, budgetState) {
       img.remove();
       continue;
     }
-    const saved = await downloadAndCompressImage(resolved, maxWidthPx, budgetState);
+    const saved = await downloadAndCompressImage(resolved, maxWidthPx, budgetState, options);
     if (!saved) {
       img.remove();
       continue;
@@ -320,7 +325,7 @@ async function localizeImages(cleanHtml, articleUrl, maxWidthPx, budgetState) {
  *
  * Wikimedia's featured-content feed (English Wikipedia) is free, keyless and
  * archives every day, so six small requests give the flight a week of Commons
- * Picture of the Day photographs. Each one is re-encoded through the same 640px
+ * Picture of the Day photographs. Each one is re-encoded through the same 960px
  * WebP pipeline the stories use before it is written to `public/data/gallery.json`.
  *
  * Deliberately best-effort: a Commons outage (or one unreadable photo) must
@@ -351,7 +356,8 @@ async function buildGallery({ generatedAt, maxWidthPx, budgetState }) {
   const normalized = normalizeGalleryEntries(payloads);
   const packed = await runPool(
     normalized,
-    (entry) => downloadAndCompressImage(entry.src, maxWidthPx, budgetState),
+    (entry) =>
+      downloadAndCompressImage(entry.src, maxWidthPx, budgetState, { minWidthPx: 0 }),
     GALLERY_CONCURRENCY
   );
 
@@ -404,7 +410,7 @@ async function buildGallery({ generatedAt, maxWidthPx, budgetState }) {
  * Wikimedia's featured-content feed archives a Featured Article and the day's
  * On This Day entries, so a flight never runs dry when news is thin. Each item
  * is fetched as REST HTML, run through Readability + the same sanitize and
- * 640px WebP pipeline as every other story, and written to
+ * 960px WebP pipeline as every other story, and written to
  * `public/data/topics/curiosity.json` — which makes it an ordinary Topic
  * Chapter for the boarding card, packer, cover, reader and offline search.
  *
@@ -453,6 +459,8 @@ async function buildCuriosity({ generatedAt, settings, maxWidthPx, budgetState }
       });
       const pageHtml = (await res.text()).replace(/<style[\s\S]*?<\/style>/gi, "");
       const dom = new JSDOM(pageHtml, { url: item.url });
+      // Issue fix — promote lazy/responsive image URLs before extraction.
+      promoteImageSources(dom.window.document);
       const parsed = new Readability(dom.window.document).parse();
       if (!parsed?.content) continue;
 
@@ -534,6 +542,11 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
   // resolve to `null` and keep everything.
   const maxAgeDays = resolveMaxAgeDays(topic);
   const maxWidthPx = config.maxImageWidthPx || IMAGE_MAX_WIDTH_PX;
+  // Comics and the meme/visuals wall legitimately ship narrow strips, so they
+  // keep the old behaviour; every editorial story rejects stretched thumbnails.
+  const imageOptions = {
+    minWidthPx: isImageOnlyFeed(feed.id) || topic.id === "visuals" ? 0 : MIN_IMAGE_WIDTH_PX,
+  };
 
   console.log(`Fetching [${topic.id}] ${feed.name}...`);
 
@@ -553,7 +566,7 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
         }
         const imgUrl = post.url || post.thumbnail_url || "";
         if (!/\.(jpe?g|png|webp|gif)(\?.*)?$/i.test(imgUrl)) continue;
-        const saved = await downloadAndCompressImage(imgUrl, maxWidthPx, budgetState);
+        const saved = await downloadAndCompressImage(imgUrl, maxWidthPx, budgetState, imageOptions);
         if (!saved) continue;
         const cleanTitle = decodeEntities(post.name || "").replace(/\s+/g, " ").trim();
         if (!cleanTitle) continue;
@@ -629,12 +642,17 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
         cleanArticleHtml(extractedHtml, link, dekText, title),
         link
       );
-      let localized = await localizeImages(cleanHtml, link, maxWidthPx, budgetState);
+      let localized = await localizeImages(cleanHtml, link, maxWidthPx, budgetState, imageOptions);
       // A partner that declares a hero (`_preflight.heroImage` or `image`) but
       // ships a text-only body still gets a photo — re-encoded, budgeted and
       // verified by the same pipeline, so nothing new reaches Cache Storage.
       if (localized.imageUrls.length === 0 && item.imageUrl) {
-        const saved = await downloadAndCompressImage(item.imageUrl, maxWidthPx, budgetState);
+        const saved = await downloadAndCompressImage(
+          item.imageUrl,
+          maxWidthPx,
+          budgetState,
+          imageOptions
+        );
         if (saved) {
           localized = {
             html: `<figure><img src="${saved.publicPath}" alt="" loading="lazy" /></figure>${localized.html}`,

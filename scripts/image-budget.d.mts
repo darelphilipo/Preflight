@@ -1,6 +1,6 @@
 /**
  * Types for the pure image-budget helpers used by `scripts/build-feeds.mjs`.
- * The E2E suite imports the module directly to prove the tightened pipeline.
+ * The E2E suite imports the module directly to prove the clarity pipeline.
  */
 
 export declare const IMAGE_MAX_WIDTH_PX: number;

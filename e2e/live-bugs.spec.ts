@@ -644,8 +644,10 @@ test.describe("feed scraper clean-up", () => {
     expect(builder).toContain(
       "comicHeroImage(feed.id, localized.imageUrls, localized.heroImage)"
     );
-    // A responsive `<picture>` placeholder still resolves to the real file.
-    expect(builder).toContain("function imageSourceOf(img)");
+    // A responsive `<picture>` placeholder still resolves to the real file —
+    // now through the shared high-resolution helper, and before Readability.
+    expect(builder).toContain("resolveImageSource(img)");
+    expect(builder).toContain("promoteImageSources(dom.window.document)");
   });
 
   /**
