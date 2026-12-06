@@ -425,7 +425,7 @@ html[data-theme="oled"] {
 .winddown-screen {
   color-scheme: dark;
   scrollbar-width: thin;
-  scrollbar-color: #2a2e35 #000000;
+  scrollbar-color: #2a2e35 #0b0e14;
 }
 
 .winddown-screen::-webkit-scrollbar {
@@ -433,7 +433,7 @@ html[data-theme="oled"] {
 }
 
 .winddown-screen::-webkit-scrollbar-track {
-  background: #000000;
+  background: #0b0e14;
 }
 
 .winddown-screen::-webkit-scrollbar-thumb {

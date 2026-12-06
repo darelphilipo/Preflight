@@ -366,7 +366,7 @@ test.describe("wind down", () => {
 test.describe("wind down covers the whole viewport", () => {
   test.use({ serviceWorkers: "block" });
 
-  test("the black surface reaches the right edge in Light theme, and gives the page back on close", async ({
+  test("the night surface reaches the right edge in Light theme, and gives the page back on close", async ({
     page,
   }) => {
     const errors = watchForErrors(page);
@@ -406,7 +406,8 @@ test.describe("wind down covers the whole viewport", () => {
     });
 
     expect(geometry).not.toBeNull();
-    expect(geometry!.backgroundColor).toBe("rgb(0, 0, 0)");
+    // Issue #85 — Cabin Night obsidian, not pure black.
+    expect(geometry!.backgroundColor).toBe("rgb(11, 14, 20)");
     expect(Math.abs(geometry!.x)).toBeLessThanOrEqual(1);
     expect(Math.abs(geometry!.y)).toBeLessThanOrEqual(1);
     expect(Math.abs(geometry!.width - geometry!.innerWidth)).toBeLessThanOrEqual(1);

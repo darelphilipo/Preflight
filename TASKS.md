@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue #85** — Wind Down opens instantly (no splash) with one highlighted soundscape in Cabin Night blue, Back works while dimmed, and `#edition` no longer trails 160px of blank page.
+
 - [x] **Wind Down → bundled M4A loops** — two ~65 KB loops play from the Workbox precache and retired ids open on Deep Sleep, gated by dual-viewport specs.
 
 - [x] **Issue #81** — Wind Down ships 20s warm loops (pink/brown noise, 3-pole LPF, soft pads) and every recipe passes a spectral-warmth gate.
