@@ -26,6 +26,7 @@ import {
   stripBoilerplateText,
   stripCaptionChrome,
   stripComicChrome,
+  stripCreditLabel,
   stripExcerptChrome,
   stripInlineSvg,
   stripMarkdown,
@@ -385,6 +386,43 @@ test.describe("feed scraper clean-up", () => {
     // A single credit after unrelated prose is not a duplicate.
     const single = dedupePhotoCredits(`<p>Story text.</p><p>${credit}</p>`);
     expect(single).toContain(credit);
+  });
+
+  /**
+   * Issue fix — Ars Technica repeats a whole caption (with its `Credit:` label)
+   * verbatim, and NPR's bold caption button can survive as inline chrome.
+   *
+   * A consecutive duplicate caption is dropped even when the copy carries a
+   * `Credit: Vantor` label the old agency matcher did not know, and any bold or
+   * inline `hide caption` / `toggle caption` wrapper is removed outright.
+   */
+  test("drops a repeated Ars Technica caption and bold caption chrome", () => {
+    const caption = "A rocket climbs through the fog above the launch pad.";
+    const labelled = `${caption} Credit: Vantor`;
+
+    expect(isPhotoCreditLine("Credit: Vantor")).toBe(true);
+    expect(stripCreditLabel("Photo credit: Vantor")).toBe("Vantor");
+    expect(stripCreditLabel(caption)).toBe(caption);
+
+    const html = [
+      `<figure><img src="x.jpg"><figcaption>${labelled}</figcaption></figure>`,
+      `<p>${labelled}</p>`,
+      `<p><strong>hide caption</strong></p>`,
+      `<p>Ordinary prose with a <strong>toggle caption</strong> label inside.</p>`,
+      `<p>Another paragraph.</p>`,
+    ].join("");
+
+    const deduped = dedupePhotoCredits(html);
+    // Figure caption + duplicate paragraph: only one copy survives.
+    expect((deduped.match(/Credit: Vantor/g) ?? []).length).toBe(1);
+
+    const cleaned = cleanArticleHtml(html, "https://arstechnica.com/story");
+    expect((cleaned.match(/Credit: Vantor/g) ?? []).length).toBe(1);
+    expect(stripTags(cleaned)).toContain(caption);
+    expect(stripTags(cleaned)).toContain("Another paragraph.");
+    // Bold and inline button labels are chrome, never copy.
+    expect(cleaned).not.toMatch(/hide\s+caption/i);
+    expect(cleaned).not.toMatch(/toggle\s+caption/i);
   });
 
   /**

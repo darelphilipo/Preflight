@@ -449,7 +449,12 @@ export default function SavedLibrary() {
                 {view.bookmarks.map((story) => {
                   const title = story.content?.title ?? "Untitled story";
                   const source = story.content?.sourceName ?? story.article.topicId;
-                  const minutes = story.content?.readMinutes ?? story.article.readMinutes;
+                  // Issue fix — `readMinutes` is already priced at the same
+                  // measured pace the Read tab uses; never re-derive it here.
+                  const minutes =
+                    story.readMinutes ??
+                    story.content?.readMinutes ??
+                    story.article.readMinutes;
 
                   return (
                     <li

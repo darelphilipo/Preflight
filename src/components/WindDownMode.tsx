@@ -315,6 +315,20 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
     audio.load();
   }, []);
 
+  /**
+   * Issue fix — the source is ready before the first tap.
+   *
+   * The old overlay left `<audio>` empty until Play, so the first tap had to
+   * `load()` and `play()` in the same gesture. Some browsers resolve that play
+   * promise before the freshly loaded loop really starts, leaving the button on
+   * Play and the next tap pausing silence. Point the element at the selected
+   * loop on mount (and whenever the choice changes) so Play is a plain
+   * `audio.play()` against an already-loaded source.
+   */
+  useEffect(() => {
+    ensureSource(soundscape);
+  }, [ensureSource, soundscape]);
+
   const startPlayback = useCallback(
     async (id: SoundscapeId) => {
       const audio = audioRef.current;
@@ -346,7 +360,12 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
   );
 
   const togglePlay = useCallback(async () => {
-    if (playing) {
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    // The element is the source of truth: a stale `playing` render must never
+    // turn the first tap into a pause of silence (the old 3-tap bug).
+    if (playing || !audio.paused) {
       stopSound();
       setStatus("Paused.");
       try {
@@ -358,9 +377,11 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
     }
 
     setStatus("");
+    // Optimistic: the very first tap flips Play → Pause immediately, then a
+    // refused autoplay rolls it back with an honest line.
+    setPlaying(true);
     try {
       await startPlayback(soundscape);
-      setPlaying(true);
       if (timerMinutes !== null && endsAt === null) {
         setEndsAt(Date.now() + timerMinutes * 60 * 1000);
         setSecondsLeft(timerMinutes * 60);
@@ -449,7 +470,7 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
       data-dim={dim ? "true" : "false"}
       className="winddown-screen fixed inset-0 z-50 overflow-y-auto bg-[#0b0e14] text-[#eceef1]"
     >
-      <audio ref={audioRef} loop preload="none" data-testid="winddown-audio" />
+      <audio ref={audioRef} loop preload="auto" playsInline data-testid="winddown-audio" />
 
       <div
         inert={dim || undefined}

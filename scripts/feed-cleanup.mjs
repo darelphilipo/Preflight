@@ -130,8 +130,17 @@ const MORE_ON_THIS_STORY = /^more on this story\b/i;
  * short and names a person/photographer plus an agency or wire service, so it
  * is safe to drop the second copy while ordinary prose is left untouched. */
 const CREDIT_AGENCY =
-  /\b(?:getty\s+images?|associated\s+press|ap\s+photo|reuters|agence\s+france-presse|afp|epa|shutterstock|alamy|bloomberg|invision|zuma\s+press|icon\s+sportswire|sipa\s+usa|anadolu)\b/i;
+  /\b(?:getty\s+images?|associated\s+press|ap\s+photo|reuters|agence\s+france-presse|afp|epa|shutterstock|alamy|bloomberg|invision|zuma\s+press|icon\s+sportswire|sipa\s+usa|anadolu|vantor)\b/i;
 const CREDIT_NAME_SLASH_AGENCY = /^[^/]{2,80}\/[^/]{2,80}$/;
+/* Ars Technica labels its inline credits "Credit: Vantor"; the label is
+ * furniture, the agency name is not. */
+const CREDIT_LABEL = /^\s*(?:photo\s+)?credit\s*[:–—-]\s*/i;
+const CREDIT_LABEL_TEST = /^\s*(?:photo\s+)?credit\s*[:–—-]\s*\S/i;
+
+/** Drop a leading "Credit:" / "Photo credit:" label; keep the name after it. */
+export function stripCreditLabel(value) {
+  return String(value ?? "").replace(CREDIT_LABEL, "").trim();
+}
 
 /**
  * Is this short text run a photo credit rather than the story? Pure and
@@ -142,6 +151,7 @@ export function isPhotoCreditLine(value) {
     .replace(/\s+/g, " ")
     .trim();
   if (!text || text.length > 140) return false;
+  if (CREDIT_LABEL_TEST.test(text)) return true;
   if (CREDIT_AGENCY.test(text)) {
     return !/[.!?]\s*$/.test(text) && text.split(/\s+/).length <= 12;
   }
@@ -460,16 +470,34 @@ function dedupePhotoCreditsIn(doc) {
     const previous = block.previousElementSibling;
     if (!key || !previous) continue;
 
-    const previousText = normalizeText(previous.textContent);
-    if (!previousText) continue;
+    const previousText = (previous.textContent ?? "").replace(/\s+/g, " ").trim();
+    const previousKey = normalizeText(previousText);
+    if (!previousKey) continue;
 
-    const repeatsCredit =
-      isPhotoCreditLine(text) &&
-      (previousText === key || previousText.endsWith(` ${key}`));
-    const repeatsCaption =
-      previousText === key && Boolean(previous.querySelector("img, picture"));
+    const credit = isPhotoCreditLine(text);
+    const creditLabel = CREDIT_LABEL_TEST.test(text) || CREDIT_LABEL_TEST.test(previousText);
+    const previousHasMedia = Boolean(previous.querySelector("img, picture"));
 
-    if (repeatsCredit || repeatsCaption) block.remove();
+    // A caption/credit copied verbatim, either with or without its "Credit:"
+    // label (Ars Technica emits the full caption twice, the second time with
+    // `Credit: Vantor`). Compare the labelled forms too, so the label can never
+    // make an exact duplicate look like new text.
+    const repeatsPrevious =
+      previousKey === key ||
+      previousKey.endsWith(` ${key}`) ||
+      (normalizeText(stripCreditLabel(previousText)) !== "" &&
+        normalizeText(stripCreditLabel(previousText)) ===
+          normalizeText(stripCreditLabel(text)));
+
+    // Only caption-shaped duplication is removed: an image's own caption, a
+    // credit, a "Credit:" line, or a short block repeating a `figcaption`.
+    const captionShaped =
+      credit ||
+      creditLabel ||
+      previousHasMedia ||
+      (previous.tagName === "FIGCAPTION" && key.split(" ").length <= 120);
+
+    if (repeatsPrevious && captionShaped) block.remove();
   }
 }
 
@@ -559,8 +587,9 @@ export function cleanArticleHtml(html, baseUrl, dek = "", title = "") {
   // Issue fix — BBC's "Image source, Getty Images" credit line is dropped
   // entirely, and "Image caption," loses its label while keeping the words.
   // NPR's "hide caption" / "toggle caption" buttons are UI chrome: the whole
-  // button/span goes, then any label left inside a caption text run is trimmed.
-  for (const node of Array.from(doc.querySelectorAll("button, span, a"))) {
+  // button/span (or inline bold wrapper) goes, then any label left inside a
+  // caption text run is trimmed.
+  for (const node of Array.from(doc.querySelectorAll("button, span, a, strong, em, b, i"))) {
     if (node.querySelector("img, picture, p, div, section, figure, ul, ol")) continue;
     const text = (node.textContent ?? "").replace(/\s+/g, " ").trim();
     if (text && text.length <= 40 && NPR_CAPTION_CHROME_LINE.test(text)) node.remove();
@@ -671,7 +700,9 @@ export function cleanArticleHtml(html, baseUrl, dek = "", title = "") {
 
   // 4. Empty shells left behind by the removals above.
   for (const node of Array.from(
-    doc.body.querySelectorAll("p, div, section, aside, figure, ul, ol, li, h1, h2, h3, h4, h5, h6")
+    doc.body.querySelectorAll(
+      "p, div, section, aside, figure, ul, ol, li, h1, h2, h3, h4, h5, h6, strong, em, b, i"
+    )
   )) {
     if (!node.querySelector("img, picture") && stripTags(node.innerHTML).length === 0) {
       node.remove();

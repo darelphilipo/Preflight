@@ -75,13 +75,30 @@ function subscribe(listener: Listener): () => void {
     if (typeof navigator !== "undefined" && !navigator.onLine) liveNetworkConfirmed = false;
     notify();
   };
+  /**
+   * Issue fix — re-read connectivity when the app comes back to the foreground.
+   *
+   * Some mobile browsers restore a connection while the app is backgrounded
+   * without firing `online`, and a tab woken from bfcache could keep a stale
+   * "Airplane mode" banner (and a disabled download button) until a full reload.
+   * A resume is exactly the moment the shell should trust the live flag again.
+   */
+  const handleResume = () => {
+    networkProbePending = false;
+    if (typeof navigator !== "undefined" && !navigator.onLine) liveNetworkConfirmed = false;
+    notify();
+  };
   window.addEventListener("online", handleRadioChange);
   window.addEventListener("offline", handleRadioChange);
+  window.addEventListener("pageshow", handleResume);
+  document.addEventListener("visibilitychange", handleResume);
 
   return () => {
     listeners.delete(listener);
     window.removeEventListener("online", handleRadioChange);
     window.removeEventListener("offline", handleRadioChange);
+    window.removeEventListener("pageshow", handleResume);
+    document.removeEventListener("visibilitychange", handleResume);
   };
 }
 

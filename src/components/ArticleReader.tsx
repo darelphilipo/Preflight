@@ -81,10 +81,9 @@ const SESSION_TICK_MS = 5_000;
 const THEME_CYCLE: { id: Theme; label: string; short: string; icon: LucideIcon }[] = [
   { id: "light", label: "Light", short: "Light", icon: Sun },
   { id: "sepia", label: "Sepia", short: "Sepia", icon: Coffee },
-  // T16a+c-b: five thumb-sized controls share the bar, so the longest theme
-  // name shows its `Dim` half — the moon icon and the full `aria-label` keep it
-  // unambiguous.
-  { id: "oled", label: "Dark", short: "Dim", icon: MoonStar },
+  // Issue fix — Settings calls the third theme `Dark`, so the reader says the
+  // same word instead of the old `Dim` abbreviation.
+  { id: "oled", label: "Dark", short: "Dark", icon: MoonStar },
 ];
 
 /** Everything a keyboard user can land on inside the dialog. */

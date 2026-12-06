@@ -1,5 +1,6 @@
 import {
   db,
+  getPreference,
   type ArticleContentRow,
   type ArticleRow,
   type HighlightRow,
@@ -12,6 +13,7 @@ import {
   topicNamesOf,
   type ReadingInsights,
 } from "./readingInsights";
+import { normalizePersonalWpm, scaleReadMinutes } from "./readingSpeed";
 
 /**
  * T6a — The Saved library.
@@ -25,6 +27,17 @@ import {
 export interface SavedStory {
   article: ArticleRow;
   content: ArticleContentRow | null;
+  /**
+   * Issue fix — the very same minutes the Read tab shows.
+   *
+   * The Saved tab used to read the packed estimate straight from
+   * `content.readMinutes`, while the edition had already re-priced every story
+   * at the traveller's measured pace. A calibrated story could therefore read
+   * `2 min` on Read and `4 min` in Saved. The library now prices each bookmark
+   * exactly like `getEditionView()` does, so the card, the reader header and
+   * the Markdown export all agree.
+   */
+  readMinutes: number;
 }
 
 /**
@@ -85,19 +98,27 @@ export async function getSavedLibrary(): Promise<SavedLibraryView> {
   let contents: ArticleContentRow[] = [];
 
   try {
-    const [articles, loadedContents, queued, keptPassages] = await Promise.all([
+    const [articles, loadedContents, queued, keptPassages, storedWpm] = await Promise.all([
       db.articles.toArray(),
       db.articleContent.toArray(),
       db.queuedLinks.orderBy("savedAt").reverse().toArray(),
       db.highlights.orderBy("createdAt").reverse().toArray(),
+      getPreference("personalWpm"),
     ]);
     contents = loadedContents;
 
+    // Issue fix — price every bookmark at the same measured pace the edition
+    // uses, so Read and Saved can never disagree about a story's length.
+    const personalWpm = normalizePersonalWpm(storedWpm);
     const contentById = new Map(contents.map((content) => [content.id, content]));
     const articleById = new Map(articles.map((article) => [article.id, article]));
     bookmarks = articles
       .filter((article) => article.isBookmarked)
-      .map((article) => ({ article, content: contentById.get(article.id) ?? null }))
+      .map((article) => {
+        const content = contentById.get(article.id) ?? null;
+        const base = content?.readMinutes ?? article.readMinutes ?? 0;
+        return { article, content, readMinutes: scaleReadMinutes(base, personalWpm) };
+      })
       .sort((a, b) => publishedAtOf(b) - publishedAtOf(a));
 
     highlights = keptPassages.map((highlight) => {
@@ -240,7 +261,8 @@ export function buildSavedMarkdown(
     view.bookmarks.forEach((story) => {
       const title = story.content?.title ?? "Untitled story";
       const source = story.content?.sourceName ?? story.article.topicId;
-      const minutes = story.content?.readMinutes ?? story.article.readMinutes;
+      const minutes =
+        story.readMinutes ?? story.content?.readMinutes ?? story.article.readMinutes;
       lines.push(`### ${title}`, "");
       lines.push(`${source} · ${minutes > 0 ? `${minutes} min read` : "Quick read"}`);
       if (story.content?.url) lines.push("", story.content.url);
