@@ -1645,11 +1645,11 @@ export default function EditionHome({
             id="wind-down-heading"
             className="font-serif text-lg font-semibold tracking-tight"
           >
-            Three sounds for the lights going off.
+            Two sounds for the lights going off.
           </h2>
           <p className="text-[0.85rem] leading-relaxed text-muted">
-            Rain, waves or a warm drift, synthesized on this device. A sleep timer fades it out
-            without downloading a thing.
+            Rain on the window or slow velvety pads, already packed onto this device. A sleep
+            timer fades it out without downloading a thing.
           </p>
           <button
             type="button"

@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Wind Down → bundled M4A loops** — two ~65 KB loops play from the Workbox precache and retired ids open on Deep Sleep, gated by dual-viewport specs.
+
 - [x] **Issue #81** — Wind Down ships 20s warm loops (pink/brown noise, 3-pole LPF, soft pads) and every recipe passes a spectral-warmth gate.
 
 - [x] **Buy me a coffee — native theme-aware support link** — one shared https-only Coffee anchor under the Settings credit and at End of Edition, gated by unit + dual-viewport specs.
