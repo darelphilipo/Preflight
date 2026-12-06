@@ -192,6 +192,43 @@ export async function readTable<T>(page: Page, store: string): Promise<T[] | nul
 }
 
 /**
+ * Write one `preferences` row straight into Dexie (the key-value store the app
+ * reads), so a spec can prove a calibrated pace without waiting for a story.
+ */
+export async function seedPreference(
+  page: Page,
+  key: string,
+  value: unknown
+): Promise<void> {
+  await page.evaluate(
+    async ({ dbName, rowKey, rowValue }) => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(dbName);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const tx = db.transaction("preferences", "readwrite");
+          tx.objectStore("preferences").put({
+            key: rowKey,
+            value: rowValue,
+            updatedAt: Date.now(),
+          });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error);
+        });
+      } finally {
+        db.close();
+      }
+    },
+    { dbName: DB_NAME, rowKey: key, rowValue: value }
+  );
+}
+
+/**
  * Write rows straight into one Dexie store.
  *
  * Some specs need history the UI cannot produce quickly (weeks of reading, a

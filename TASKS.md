@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue #95** — Saved matches Read's pace, offline preview OFF clears at once, reader says DARK, Wind Down's first Play tap works, and repeated captions/credits go.
+
 - [x] **Issue — one install glyph & de-duplicated photo credits** — Settings shows a single menu icon, and a credit repeated by the publisher (e.g. NPR) now prints once; gated on both viewports.
 
 - [x] **Issue — plain-English jargon sweep** — masthead reads `OFFLINE READING`, the Read screen says *Your reading list* / *Topics* / *Search downloaded stories*, the reader says *Font*, and Wind Down/Settings lost "pads", "packed" and "edition" jargon; `e2e/plain-english-copy.spec.ts` gates it on both viewports.
