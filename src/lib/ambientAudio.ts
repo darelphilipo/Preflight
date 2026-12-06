@@ -54,7 +54,7 @@ export const SOUNDSCAPES: readonly Soundscape[] = [
   {
     id: "deep-sleep",
     name: "Deep Sleep",
-    blurb: "Slow, velvety ambient pads for night flights.",
+    blurb: "Soft, slow ambient music for night flights.",
     file: "deep-sleep.m4a",
   },
 ] as const;

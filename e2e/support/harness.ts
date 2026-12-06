@@ -83,7 +83,7 @@ export async function expectNoHorizontalOverflow(page: Page): Promise<void> {
  * The bottom tab bar.
  *
  * Always click tabs through this: view content can contain the same words
- * (the Edition cover has a "Search this edition" control), so an unscoped
+ * (the Edition cover has a "Search downloaded stories" control), so an unscoped
  * `getByRole("button", { name: "Read" })` is ambiguous.
  */
 export function primaryNav(page: Page) {

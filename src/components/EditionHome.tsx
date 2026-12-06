@@ -220,7 +220,7 @@ function EndOfEdition({
     >
       <p className="eyebrow">End of Edition</p>
       <h2 className="mt-2 font-serif text-[1.55rem] leading-[1.1] font-semibold tracking-tight text-balance">
-        You have read this whole edition.
+        You have read every story here.
       </h2>
       <p className="mt-2 text-[0.85rem] leading-relaxed text-muted">
         That is this flight finished. Show the stories again, or keep what you marked on the way.
@@ -595,17 +595,17 @@ function RepackNotice() {
   return (
     <section aria-labelledby="edition-heading" className="space-y-4">
       <div>
-        <p className="eyebrow">Your edition</p>
+        <p className="eyebrow">Your reading list</p>
         <h1
           id="edition-heading"
           className="mt-2 font-serif text-[2rem] leading-[1.08] font-semibold tracking-tight text-balance"
         >
-          One quick repack, then this edition opens.
+          Download once more to read these stories.
         </h1>
       </div>
       <p className="text-[0.95rem] leading-relaxed text-muted">
-        This edition was packed before the magazine cover existed, so its stories are stored without
-        their text. Pack it once more on Wi-Fi and the cover, chapters and offline search fill in.
+        These stories were saved before the magazine cover existed, so their text is missing.
+        Download again on Wi-Fi and the cover, topics and offline search fill in.
       </p>
     </section>
   );
@@ -1221,12 +1221,12 @@ export default function EditionHome({
     return (
       <section aria-labelledby="edition-heading" className="space-y-4">
         <div>
-          <p className="eyebrow">Your edition</p>
+          <p className="eyebrow">Your reading list</p>
           <h1
             id="edition-heading"
             className="mt-2 font-serif text-[2rem] leading-[1.08] font-semibold tracking-tight text-balance"
           >
-            This edition could not open.
+            Your reading list could not open.
           </h1>
         </div>
         <p
@@ -1251,7 +1251,7 @@ export default function EditionHome({
 
   if (loading) {
     return (
-      <section aria-busy="true" aria-label="Loading your edition" className="space-y-4">
+      <section aria-busy="true" aria-label="Loading your reading list" className="space-y-4">
         <div className="h-3 w-24 rounded-full bg-surface-2" />
         <div className="h-9 w-3/4 rounded-xl bg-surface-2" />
         <div className="h-64 rounded-card bg-surface-2" />
@@ -1263,7 +1263,7 @@ export default function EditionHome({
     return (
       <section aria-labelledby="edition-heading" className="space-y-6">
         <div>
-          <p className="eyebrow">Your edition</p>
+          <p className="eyebrow">Your reading list</p>
           <h1
             id="edition-heading"
             className="mt-2 font-serif text-[2rem] leading-[1.08] font-semibold tracking-tight text-balance"
@@ -1271,8 +1271,8 @@ export default function EditionHome({
             Your magazine lands here.
           </h1>
           <p className="mt-3 text-[0.95rem] leading-relaxed text-muted">
-            Once a flight pack is on the device, the newest cover story opens full-bleed with topic
-            chapters underneath.
+            Once stories are downloaded to this device, the newest cover story opens full-bleed
+            with topics underneath.
           </p>
         </div>
 
@@ -1282,23 +1282,23 @@ export default function EditionHome({
               Cover story
             </span>
             <p className="mt-3 max-w-[15ch] font-serif text-3xl leading-[1.04] font-semibold text-balance">
-              No edition packed yet
+              No stories downloaded yet
             </p>
             <p className="mt-2 text-[0.82rem] leading-relaxed text-muted">
-              Pack from the Pre-Flight tab and this hero fills with the highest-value story in your
-              edition.
+              Download from the Pre-Flight tab and this hero fills with the highest-value story in
+              your reading list.
             </p>
           </div>
         </div>
 
         <div>
           <div className="flex items-baseline justify-between gap-3">
-            <h2 className="font-serif text-lg font-semibold">Topic chapters</h2>
+            <h2 className="font-serif text-lg font-semibold">Topics</h2>
             <span className="eyebrow">0 topics</span>
           </div>
           <p className="mt-2 flex items-center gap-2 text-[0.85rem] text-muted">
             <BookOpen className="size-4" aria-hidden />
-            Chapters appear after your first pack.
+            Stories appear after your first download.
           </p>
         </div>
       </section>
@@ -1317,14 +1317,14 @@ export default function EditionHome({
   return (
     <section aria-labelledby="edition-heading" className="space-y-7 md:space-y-8">
       <header>
-        {/* Issue #47 — "Your edition" above "Your flight edition" said the same
-            thing twice, so the masthead opens on its own headline. */}
+        {/* Issue #47 — a second "Your edition" eyebrow said the same thing
+            twice, so the masthead opens on its own headline. */}
         <div className="flex items-end justify-between gap-3">
           <h1
             id="edition-heading"
             className="font-serif text-[1.9rem] leading-[1.08] font-semibold tracking-tight text-balance"
           >
-            Your flight edition
+            Your reading list
           </h1>
           <p data-testid="edition-time-left" className="shrink-0 text-right">
             <span className="block font-serif text-2xl leading-none font-semibold tabular-nums">
@@ -1362,7 +1362,7 @@ export default function EditionHome({
 
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-serif text-lg font-semibold">Chapters</h2>
+              <h2 className="font-serif text-lg font-semibold">Topics</h2>
               {/* Photos have no read state, so the toggle steps aside while the
                   chapter is open and returns with the story list. */}
               {!photosOpen && <HideReadSwitch hidden={hideRead} onToggle={toggleHideRead} />}
@@ -1372,7 +1372,7 @@ export default function EditionHome({
               <div
                 ref={chapterRail.ref}
                 role="group"
-                aria-label="Topic chapters"
+                aria-label="Topics"
                 data-testid="chapter-rail"
                 className="-mx-5 mt-2 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:-mx-8 md:gap-3 md:px-8"
               >
@@ -1506,7 +1506,7 @@ export default function EditionHome({
                       type="search"
                       value={query}
                       data-testid="search-input"
-                      aria-label="Search this edition"
+                      aria-label="Search downloaded stories"
                       placeholder="Title, source or topic"
                       onChange={(event) => setQuery(event.target.value)}
                       className="w-full min-w-0 rounded-sm bg-transparent text-sm placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
@@ -1528,7 +1528,7 @@ export default function EditionHome({
                     className="flex min-h-11 w-full items-center gap-2 border-b border-line pb-2 text-left text-sm text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   >
                     <Search className="size-4 shrink-0" aria-hidden />
-                    Search this edition — works offline
+                    Search downloaded stories — works offline
                   </button>
                 )}
 
@@ -1590,10 +1590,10 @@ export default function EditionHome({
                   {searching
                     ? `No story on this device mentions “${query.trim()}”.`
                     : lengthFilter !== "all"
-                      ? "No story of that length in this chapter. Try All."
+                      ? "No story of that length in this topic. Try All."
                       : hideRead
                         ? "Every story here is read. Turn off Hide read to look back."
-                        : "This chapter is empty."}
+                        : "This topic is empty."}
                 </p>
               )}
             </>
@@ -1649,7 +1649,7 @@ export default function EditionHome({
             Two sounds for the lights going off.
           </h2>
           <p className="text-[0.85rem] leading-relaxed text-muted">
-            Rain on the window or slow velvety pads, already packed onto this device. A sleep
+            Rain on the window or soft ambient music, already saved on this device. A sleep
             timer fades it out without downloading a thing.
           </p>
           <button

@@ -237,12 +237,12 @@ export default function App() {
               </p>
               {/* Issue #23 — at 375px the 0.2em tracking pushed this line into
                   the `truncate` ellipsis. Tighter tracking and gaps below 380px
-                  keep the full "Offline edition" subtitle on one line. */}
+                  keep the full "Offline reading" subtitle on one line. */}
               <p
                 data-testid="header-subtitle"
                 className="mt-1 truncate text-[0.75rem] uppercase tracking-[0.2em] text-muted max-[380px]:tracking-[0.1em]"
               >
-                Offline edition
+                Offline reading
               </p>
             </div>
           </div>

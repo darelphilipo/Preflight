@@ -30,7 +30,7 @@ test.describe("app shell", () => {
 
     // Masthead + brand.
     await expect(page.getByRole("banner")).toContainText("Preflight");
-    await expect(page.getByRole("banner")).toContainText("Offline edition");
+    await expect(page.getByRole("banner")).toContainText("Offline reading");
 
     // The primary navigation exposes exactly the three tabs.
     const nav = page.getByRole("navigation", { name: "Primary" });

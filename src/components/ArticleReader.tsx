@@ -1010,14 +1010,14 @@ export default function ArticleReader({
       >
         <p className="font-serif text-xl font-semibold">This story has no saved text.</p>
         <p className="max-w-[32ch] text-[0.9rem] leading-relaxed text-muted">
-          Repack the edition on Wi-Fi once and the full article will be readable offline.
+          Download it again on Wi-Fi once and the full article will be readable offline.
         </p>
         <button
           type="button"
           onClick={onClose}
           className="inline-flex min-h-11 items-center rounded-full border border-line bg-surface px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
-          Back to edition
+          Back to reading list
         </button>
       </section>
     );

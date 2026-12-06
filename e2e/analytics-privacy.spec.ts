@@ -243,7 +243,8 @@ test.describe("zero-PII analytics receipts", () => {
     await expect(dialog).toBeVisible();
 
     await expect(dialog.getByTestId("analytics-sent")).toContainText("Counted, never quoted");
-    await expect(dialog.getByTestId("analytics-sent")).toContainText("Chapters packed");
+    await expect(dialog.getByTestId("analytics-sent")).toContainText("Topics downloaded");
+    await expect(dialog.getByTestId("analytics-sent")).toContainText("just basic counts");
     await expect(dialog.getByTestId("analytics-never-sent")).toContainText("Never recorded");
     await expect(dialog.getByTestId("analytics-never-sent")).toContainText(
       "Story titles and quotes"
