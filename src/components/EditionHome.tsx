@@ -22,11 +22,12 @@ import {
 import ArticleReader, { type StoryPatch } from "./ArticleReader";
 import PhotoGallery, { GalleryViewer, PhotoInterlude } from "./PhotoGallery";
 import SupportCoffeeLink from "./SupportCoffeeLink";
-
-// T12b — the sound engine (and its synthesis code) is only paid for when the
-// traveller actually asks to wind down. Workbox still precaches the chunk, so it
-// opens in airplane mode.
-const WindDownMode = lazy(() => import("./WindDownMode"));
+// Issue #85 — Wind Down is imported eagerly. Its code is now a small set of
+// controls over two bundled M4A loops, so a lazy chunk plus a blocking black
+// splash only created a way to be trapped on a blank screen when the request
+// stalled. Mounting it with the edition means the surface (and its × Close)
+// paints on the same tap, online or off.
+import WindDownMode from "./WindDownMode";
 
 // T14-0 — Puzzles are feature-flagged off (see `src/lib/features.ts`). Because
 // the flag is a build-time constant and the spread is reached through a
@@ -1665,17 +1666,7 @@ export default function EditionHome({
       {/* T18c-a — the last line of the magazine, and only when configured. */}
       <SupportFooter />
 
-      {windDownOpen && (
-        <Suspense
-          fallback={
-            <div className="fixed inset-0 z-50 grid place-items-center bg-black text-[0.75rem] text-[#9aa2ad]">
-              Preparing the cabin…
-            </div>
-          }
-        >
-          <WindDownMode onClose={closeWindDown} />
-        </Suspense>
-      )}
+      {windDownOpen && <WindDownMode onClose={closeWindDown} />}
 
       {readingStory && (
         <ArticleReader

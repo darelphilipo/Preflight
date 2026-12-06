@@ -277,7 +277,15 @@ export default function App() {
         )}
       </header>
 
-      <main id="main" tabIndex={-1} className="mx-auto w-full max-w-2xl flex-1 px-5 pt-4 pb-40 md:px-8 md:pt-8">
+      {/* Issue #85 — the bottom pad only has to clear the fixed tab bar (plus the
+          phone's home-indicator inset). The old flat `pb-40` left 160px of empty
+          page below the Edition footer; the app column no longer stretches the
+          main area either, so a short page never adds flex slack under it. */}
+      <main
+        id="main"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-2xl px-5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] md:px-8 md:pt-8"
+      >
         {activeTab === "preflight" ? (
           <PreflightSetup onOpenMagazine={openMagazine} />
         ) : activeTab === "edition" ? (

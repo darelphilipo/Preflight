@@ -21,10 +21,11 @@ import {
 /**
  * T12b — Wind Down: the last page of the in-flight arc (Read → Puzzle → Sleep).
  *
- * A calm, always-OLED-black surface with two soundscapes that ship inside the
- * build (`public/audio/*.m4a`): Workbox precaches both short loops with the app
- * shell, so play works in airplane mode and after the plane's Wi-Fi has been
- * switched off — no request, no CDN, no permission prompt.
+ * A calm, always-obsidian surface (`#0b0e14`) with the Cabin Night sky-blue
+ * accent and two soundscapes that ship inside the build (`public/audio/*.m4a`):
+ * Workbox precaches both short loops with the app shell, so play works in
+ * airplane mode and after the plane's Wi-Fi has been switched off — no request,
+ * no CDN, no permission prompt.
  *
  * The overlay owns its own `<audio loop>` element rather than a shared player so
  * closing it really stops the sound; the sleep timer's fade is applied as a gain
@@ -48,6 +49,30 @@ type TimerChoice = SleepTimerMinutes | null;
 // there can never leave the overlay starting from a different sound.
 const DEFAULT_SOUNDSCAPE: SoundscapeId = DEFAULT_PREFERENCES.windDownSoundscape;
 const DEFAULT_VOLUME = DEFAULT_PREFERENCES.windDownVolume;
+
+/**
+ * Issue #85 — a focus ring must never read as a selected track.
+ *
+ * The active soundscape/timer style is a filled sky-blue card; the keyboard
+ * focus ring is neutral warm white. Keeping them distinct means the dialog's
+ * initial focus (on the Close button) and a focused-but-unselected card can
+ * never look like a second active choice.
+ */
+const FOCUS_RING =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#eceef1]";
+
+/**
+ * Issue #85 — the night surface speaks Cabin Night, not the old amber.
+ *
+ * The overlay is OLED-dark in every cabin light, so the selected treatment uses
+ * the theme's own sky-blue accent (`--pf-accent` in Cabin Night, `#6aa8ff`) over
+ * a deep obsidian surface (`#0b0e14`). Both values are repeated as Tailwind
+ * arbitrary classes below.
+ */
+const ACTIVE_PILL = "border-[#6aa8ff]/70 bg-[#6aa8ff]/15 text-[#6aa8ff]";
+
+/** The unselected treatment. Hover tint only on real hover devices (no sticky tap). */
+const IDLE_PILL = "border-white/12 text-[#eceef1] [@media(hover:hover)]:hover:bg-white/5";
 
 /** How long the volume slider settles before its choice is written to Dexie. */
 const VOLUME_SAVE_DELAY_MS = 400;
@@ -422,7 +447,7 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
       aria-labelledby="winddown-heading"
       data-testid="winddown-overlay"
       data-dim={dim ? "true" : "false"}
-      className="winddown-screen fixed inset-0 z-50 overflow-y-auto bg-black text-[#eceef1]"
+      className="winddown-screen fixed inset-0 z-50 overflow-y-auto bg-[#0b0e14] text-[#eceef1]"
     >
       <audio ref={audioRef} loop preload="none" data-testid="winddown-audio" />
 
@@ -453,7 +478,7 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
             aria-label="Close Wind Down"
             data-testid="winddown-close"
             onClick={close}
-            className="grid size-11 shrink-0 place-items-center rounded-full border border-white/15 text-[#eceef1] transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5c86b]"
+            className={`grid size-11 shrink-0 place-items-center rounded-full border border-white/15 text-[#eceef1] transition-colors [@media(hover:hover)]:hover:bg-white/10 ${FOCUS_RING}`}
           >
             <X className="size-4" aria-hidden />
           </button>
@@ -463,12 +488,12 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
         <div aria-hidden="true" className="relative mx-auto grid h-40 w-full place-items-center">
           <div
             data-testid="winddown-halo"
-            className={`winddown-halo absolute size-32 rounded-full bg-[#f5c86b]/20 blur-2xl motion-reduce:animate-none ${
+            className={`winddown-halo absolute size-32 rounded-full bg-[#6aa8ff]/20 blur-2xl motion-reduce:animate-none ${
               playing ? "" : "opacity-40"
             }`}
           />
           <div className="relative grid size-24 place-items-center rounded-full border border-white/10 bg-white/[0.02]">
-            <Moon className="size-7 text-[#f5c86b]" aria-hidden />
+            <Moon className="size-7 text-[#6aa8ff]" aria-hidden />
           </div>
         </div>
 
@@ -483,11 +508,10 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
                 type="button"
                 aria-pressed={soundscape === item.id}
                 data-testid={`winddown-soundscape-${item.id}`}
+                data-active={soundscape === item.id}
                 onClick={() => chooseSoundscape(item.id)}
-                className={`min-h-11 rounded-2xl border px-3 py-2.5 text-left text-[0.8rem] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5c86b] ${
-                  soundscape === item.id
-                    ? "border-[#f5c86b]/70 bg-[#f5c86b]/15 text-[#f5c86b]"
-                    : "border-white/12 text-[#eceef1] hover:bg-white/5"
+                className={`min-h-11 rounded-2xl border px-3 py-2.5 text-left text-[0.8rem] font-semibold transition-colors ${FOCUS_RING} ${
+                  soundscape === item.id ? ACTIVE_PILL : IDLE_PILL
                 }`}
               >
                 <span className="block">{item.name}</span>
@@ -506,7 +530,7 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
             data-playing={playing ? "true" : "false"}
             aria-label={playing ? "Pause soundscape" : "Play soundscape"}
             onClick={() => void togglePlay()}
-            className="inline-flex min-h-14 flex-1 items-center justify-center gap-2 rounded-full border border-[#f5c86b] bg-[#f5c86b] px-5 text-[0.9rem] font-semibold text-[#191307] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5c86b]"
+            className={`inline-flex min-h-14 flex-1 items-center justify-center gap-2 rounded-full border border-[#6aa8ff] bg-[#6aa8ff] px-5 text-[0.9rem] font-semibold text-[#0b0e14] transition-opacity [@media(hover:hover)]:hover:opacity-90 ${FOCUS_RING}`}
           >
             {playing ? <Pause className="size-5" aria-hidden /> : <Play className="size-5" aria-hidden />}
             {playing ? "Pause" : "Play"}
@@ -522,7 +546,7 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
               aria-label="Volume"
               data-testid="winddown-volume"
               onChange={(event) => changeVolume(Number(event.target.value) / 100)}
-              className="h-11 w-full min-w-0 accent-[#f5c86b]"
+              className="h-11 w-full min-w-0 accent-[#6aa8ff]"
             />
           </div>
         </div>
@@ -539,11 +563,10 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
                 type="button"
                 aria-pressed={timerMinutes === minutes}
                 data-testid={`winddown-timer-${minutes}`}
+                data-active={timerMinutes === minutes}
                 onClick={() => chooseTimer(minutes)}
-                className={`inline-flex min-h-11 items-center rounded-full border px-4 text-[0.8rem] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5c86b] ${
-                  timerMinutes === minutes
-                    ? "border-[#f5c86b]/70 bg-[#f5c86b]/15 text-[#f5c86b]"
-                    : "border-white/12 text-[#eceef1] hover:bg-white/5"
+                className={`inline-flex min-h-11 items-center rounded-full border px-4 text-[0.8rem] font-semibold transition-colors ${FOCUS_RING} ${
+                  timerMinutes === minutes ? ACTIVE_PILL : IDLE_PILL
                 }`}
               >
                 {minutes} min
@@ -553,11 +576,10 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
               type="button"
               aria-pressed={timerMinutes === null}
               data-testid="winddown-timer-off"
+              data-active={timerMinutes === null}
               onClick={() => chooseTimer(null)}
-              className={`inline-flex min-h-11 items-center rounded-full border px-4 text-[0.8rem] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5c86b] ${
-                timerMinutes === null
-                  ? "border-white/40 bg-white/10 text-[#eceef1]"
-                  : "border-white/12 text-[#eceef1] hover:bg-white/5"
+              className={`inline-flex min-h-11 items-center rounded-full border px-4 text-[0.8rem] font-semibold transition-colors ${FOCUS_RING} ${
+                timerMinutes === null ? ACTIVE_PILL : IDLE_PILL
               }`}
             >
               Off
@@ -586,7 +608,7 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
             type="button"
             data-testid="winddown-dim"
             onClick={openDim}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-white/15 px-4 text-[0.8rem] font-semibold text-[#eceef1] transition-colors hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f5c86b]"
+            className={`inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-white/15 px-4 text-[0.8rem] font-semibold text-[#eceef1] transition-colors [@media(hover:hover)]:hover:bg-white/5 ${FOCUS_RING}`}
           >
             <SunMedium className="size-4" aria-hidden />
             Dim screen
@@ -604,7 +626,7 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
           data-testid="winddown-undim"
           aria-label="Brighten screen"
           onClick={closeDim}
-          className="absolute inset-0 grid place-items-end justify-items-center bg-black pb-10 text-[0.75rem] text-[#8b929b] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#f5c86b]"
+          className="absolute inset-0 grid place-items-end justify-items-center bg-[#0b0e14] pb-10 text-[0.75rem] text-[#8b929b] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#eceef1]"
         >
           Tap to brighten
         </button>
