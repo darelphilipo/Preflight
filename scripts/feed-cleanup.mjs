@@ -124,6 +124,30 @@ const IMAGE_CAPTION_PREFIX = /^\s*image\s+caption\s*[,:;–—-]\s*/i;
  * navigation chrome, never the article, and its empty items leave dead bullets. */
 const MORE_ON_THIS_STORY = /^more on this story\b/i;
 
+/* Some publishers repeat a photo credit twice: the credit ends a caption
+ * paragraph ("… Michael M. Santiago/Getty Images North America") and the exact
+ * same string is emitted again as the next standalone paragraph. A credit is
+ * short and names a person/photographer plus an agency or wire service, so it
+ * is safe to drop the second copy while ordinary prose is left untouched. */
+const CREDIT_AGENCY =
+  /\b(?:getty\s+images?|associated\s+press|ap\s+photo|reuters|agence\s+france-presse|afp|epa|shutterstock|alamy|bloomberg|invision|zuma\s+press|icon\s+sportswire|sipa\s+usa|anadolu)\b/i;
+const CREDIT_NAME_SLASH_AGENCY = /^[^/]{2,80}\/[^/]{2,80}$/;
+
+/**
+ * Is this short text run a photo credit rather than the story? Pure and
+ * text-level so the E2E suite can prove it without a live feed.
+ */
+export function isPhotoCreditLine(value) {
+  const text = String(value ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!text || text.length > 140) return false;
+  if (CREDIT_AGENCY.test(text)) {
+    return !/[.!?]\s*$/.test(text) && text.split(/\s+/).length <= 12;
+  }
+  return CREDIT_NAME_SLASH_AGENCY.test(text) && /[A-Z]/.test(text);
+}
+
 /* NPR renders every photo caption with a "hide caption" / "toggle caption"
  * button. Readability keeps the button's label as a plain text run, so a packed
  * caption ships as "Hulton Archive/Getty Images hide caption". The label is UI
@@ -410,6 +434,46 @@ function normalizeText(html) {
 }
 
 /**
+ * Issue fix — drop a repeated consecutive photo credit/caption.
+ *
+ * NPR (and a few syndication partners) can end a caption paragraph with a
+ * credit and then emit the exact same credit string as the next standalone
+ * paragraph. The duplicate is removed when it repeats the immediately preceding
+ * block's text or trails it verbatim; a first credit is always kept. A caption
+ * that repeats the text of an image block directly before it is dropped too.
+ *
+ * Pure and DOM-only so the E2E suite can prove it without a network.
+ */
+export function dedupePhotoCredits(html) {
+  const dom = new JSDOM(`<!doctype html><html><body>${html ?? ""}</body></html>`);
+  const doc = dom.window.document;
+  dedupePhotoCreditsIn(doc);
+  return doc.body.innerHTML;
+}
+
+function dedupePhotoCreditsIn(doc) {
+  for (const block of Array.from(doc.querySelectorAll("p, figcaption"))) {
+    if (!block.isConnected) continue;
+
+    const text = (block.textContent ?? "").replace(/\s+/g, " ").trim();
+    const key = normalizeText(text);
+    const previous = block.previousElementSibling;
+    if (!key || !previous) continue;
+
+    const previousText = normalizeText(previous.textContent);
+    if (!previousText) continue;
+
+    const repeatsCredit =
+      isPhotoCreditLine(text) &&
+      (previousText === key || previousText.endsWith(` ${key}`));
+    const repeatsCaption =
+      previousText === key && Boolean(previous.querySelector("img, picture"));
+
+    if (repeatsCredit || repeatsCaption) block.remove();
+  }
+}
+
+/**
  * Clean one extracted article body.
  *
  * @param {string} html Raw Readability (or feed) HTML.
@@ -600,6 +664,10 @@ export function cleanArticleHtml(html, baseUrl, dek = "", title = "") {
 
     if (repeatsNext || repeatsDek) first.remove();
   }
+
+  // 3b. Issue fix — some publishers emit a photo credit twice: once at the end
+  // of a caption paragraph, then again as the next standalone paragraph.
+  dedupePhotoCreditsIn(doc);
 
   // 4. Empty shells left behind by the removals above.
   for (const node of Array.from(

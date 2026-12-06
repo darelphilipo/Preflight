@@ -214,6 +214,10 @@ test.describe("install tip", () => {
       await expect(tip.getByTestId("install-manual-tip")).toContainText(
         "Add app to Home screen"
       );
+      // Only one menu hint: the icon, without a literal "⋮" glyph beside it.
+      const manual = tip.getByTestId("install-manual-tip");
+      expect(await manual.innerText()).not.toContain("⋮");
+      await expect(manual.locator("svg")).toHaveCount(1);
       await expect(tip.getByTestId("install-app")).toHaveCount(0);
 
       // The Saved tab shares the same state and the same dismissal.
