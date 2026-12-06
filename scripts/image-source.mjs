@@ -1,0 +1,195 @@
+/**
+ * Pure "which picture does this `<img>` really mean?" helpers.
+ *
+ * Lazy-loading publishers ship `src="data:image/gif;base64,R0lGOD…"` (a 1x1
+ * placeholder) or a ~150px thumbnail in `src` and keep the real photograph in
+ * `data-src` / `data-original` / `data-lazy-src` / a responsive
+ * `srcset` (on the `<img>` or a sibling `<picture><source>`). Reading `src`
+ * alone therefore packed blurry, stretched placeholders into the offline
+ * edition.
+ *
+ * Everything here is side-effect free so `scripts/build-feeds.mjs` and
+ * `e2e/image-budget.spec.ts` can share one ranking rule without a deploy.
+ */
+
+/** Biggest width descriptor we will promote, in source pixels. */
+export const IMAGE_PROMOTION_MAX_WIDTH_PX = 1600;
+
+/**
+ * A picture narrower than this cannot fill a phone column without stretching,
+ * so the builder rejects it (comics/visuals and the gallery opt out).
+ */
+export const MIN_IMAGE_WIDTH_PX = 280;
+
+/** Lazy-original attributes, sharpest intent first. */
+const PLAIN_URL_ATTRS = [
+  "data-original",
+  "data-hi-res-src",
+  "data-src",
+  "data-lazy-src",
+  "data-url",
+  "src",
+];
+
+/** Responsive-set attributes, live value first. */
+const SRCSET_ATTRS = ["data-srcset", "data-lazy-srcset", "srcset"];
+
+/**
+ * A URL we should never try to download: empty, inline `data:`, or an obvious
+ * spacer/blank pixel.
+ */
+export function isPlaceholderImageUrl(value) {
+  const url = String(value ?? "").trim();
+  if (!url) return true;
+  if (/^data:/i.test(url)) return true;
+  if (/^about:/i.test(url)) return true;
+  return /(?:^|[/_.-])(?:1x1|blank|spacer|placeholder|transparent|pixel)(?:[/_.-]|$)/i.test(url);
+}
+
+/** A URL that names its own tiny size (`photo-150x150.jpg`, `?w=200`). */
+export function looksLikeThumbnailUrl(value) {
+  const url = String(value ?? "");
+  if (/(?:^|[/_.-])\d{1,3}x\d{1,3}(?:[/_.?&-]|$)/i.test(url)) return true;
+  const sized = url.match(/[?&](?:w|width)=(\d{1,4})\b/i);
+  if (sized) return Number(sized[1]) < 400;
+  return /(?:^|[/_.-])(?:thumb|thumbnail|small|tiny)(?:[/_.-]|$)/i.test(url);
+}
+
+function parseSrcsetEntry(entry) {
+  const parts = entry.trim().split(/\s+/);
+  const url = parts.shift() || "";
+  if (!url || isPlaceholderImageUrl(url)) return null;
+
+  let width = 0;
+  let density = 1;
+  for (const descriptor of parts) {
+    const asWidth = descriptor.match(/^(\d+)w$/i);
+    if (asWidth) width = Number(asWidth[1]);
+    const asDensity = descriptor.match(/^([\d.]+)x$/i);
+    if (asDensity) density = Number(asDensity[1]) || 1;
+  }
+  return { url, width, density };
+}
+
+/** Every real candidate inside one `srcset` value, in source order. */
+export function parseSrcset(value) {
+  return String(value ?? "")
+    .split(",")
+    .map((entry) => parseSrcsetEntry(entry))
+    .filter(Boolean);
+}
+
+/** A `srcset` only overrides a real `src` when it advertises at least this width. */
+const SRCSET_OVERRIDE_WIDTH_PX = 800;
+
+/**
+ * The sharpest candidate inside one `srcset` value, with its descriptor.
+ *
+ * Prefers the widest descriptor at or under `maxWidth`; if every entry is
+ * larger, takes the smallest one past it (least wasted bytes). With no width
+ * descriptors it falls back to the highest density multiplier, then the first
+ * real entry.
+ */
+export function bestImageCandidateFromSrcset(value, options = {}) {
+  const requested = Number(options.maxWidth);
+  const maxWidth =
+    Number.isFinite(requested) && requested > 0 ? requested : IMAGE_PROMOTION_MAX_WIDTH_PX;
+
+  const entries = parseSrcset(value);
+  if (entries.length === 0) return null;
+
+  const sized = entries.filter((entry) => entry.width > 0);
+  if (sized.length > 0) {
+    const under = sized.filter((entry) => entry.width <= maxWidth);
+    if (under.length > 0) {
+      return under.reduce((best, entry) => (entry.width > best.width ? entry : best));
+    }
+    return sized.reduce((best, entry) => (entry.width < best.width ? entry : best));
+  }
+
+  return entries.reduce((best, entry) => (entry.density > best.density ? entry : best));
+}
+
+/** The sharpest URL inside one `srcset` value (see `bestImageCandidateFromSrcset`). */
+export function bestImageUrlFromSrcset(value, options = {}) {
+  return bestImageCandidateFromSrcset(value, options)?.url ?? "";
+}
+
+/**
+ * The best picture URL an `<img>` advertises.
+ *
+ * A `srcset` that declares a genuinely large file (≥ 800w) wins outright — that
+ * is a publisher explicitly telling us which copy is sharp. Otherwise the
+ * publisher's own `src` stays king when it is a real, full-size file, and only
+ * a missing, inline, named-size (`150x150`) or spacer `src` yields to the
+ * lazy/responsive alternative. That is exactly the lazy-loading case that used
+ * to stretch a 150px placeholder across the reader.
+ */
+export function resolveImageSource(img, options = {}) {
+  if (!img) return "";
+
+  const plain = [];
+  for (const attr of PLAIN_URL_ATTRS) {
+    const value = String(img.getAttribute?.(attr) ?? "").trim();
+    if (!isPlaceholderImageUrl(value)) plain.push({ url: value, attr });
+  }
+
+  const sets = [];
+  const containers = [img, ...Array.from(img.closest?.("picture")?.querySelectorAll("source") ?? [])];
+  for (const element of containers) {
+    for (const attr of SRCSET_ATTRS) {
+      const value = element.getAttribute?.(attr);
+      if (!value) continue;
+      const best = bestImageCandidateFromSrcset(value, options);
+      if (best) sets.push({ ...best, attr });
+    }
+  }
+
+  const plainReal = plain.find((candidate) => !looksLikeThumbnailUrl(candidate.url));
+  const setReal = sets
+    .filter((candidate) => !looksLikeThumbnailUrl(candidate.url))
+    .reduce((best, candidate) => (!best || candidate.width > best.width ? candidate : best), null);
+
+  if (setReal && setReal.width >= SRCSET_OVERRIDE_WIDTH_PX) return setReal.url;
+  if (plainReal) return plainReal.url;
+  if (setReal) return setReal.url;
+
+  return sets[0]?.url || plain[0]?.url || "";
+}
+
+/**
+ * Promote the sharpest URL into `img.src` before Readability runs, so the
+ * extractor (which only looks at `src`) keeps the real photograph. Returns how
+ * many pictures were touched.
+ */
+export function promoteImageSources(document, options = {}) {
+  if (!document?.querySelectorAll) return 0;
+  let promoted = 0;
+
+  for (const img of Array.from(document.querySelectorAll("img"))) {
+    const best = resolveImageSource(img, options);
+    if (!best) continue;
+    if (String(img.getAttribute("src") ?? "").trim() !== best) {
+      img.setAttribute("src", best);
+      promoted += 1;
+    }
+    for (const attr of [...SRCSET_ATTRS, ...PLAIN_URL_ATTRS, "sizes"]) {
+      if (attr !== "src") img.removeAttribute(attr);
+    }
+  }
+
+  return promoted;
+}
+
+/**
+ * Would a source picture of this pixel width survive the builder's stretch
+ * guard? A non-positive `minWidthPx` explicitly allows any real picture
+ * (comics, meme walls and the Commons gallery).
+ */
+export function isImageWideEnough(width, minWidthPx = MIN_IMAGE_WIDTH_PX) {
+  const value = Number(width);
+  if (!Number.isFinite(value) || value <= 0) return false;
+  const floor = Number(minWidthPx);
+  if (!Number.isFinite(floor) || floor <= 0) return true;
+  return value >= floor;
+}

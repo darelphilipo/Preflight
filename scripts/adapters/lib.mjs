@@ -6,7 +6,7 @@ import { decodeEntities, stripTags } from "../feed-cleanup.mjs";
  * A "source" is one entry in `feeds.json`. Every source, whatever it speaks
  * (RSS/Atom, JSON Feed 1.1, or a future static list), is normalised here into a
  * single `RawItem` before `scripts/build-feeds.mjs` runs the shared pipeline:
- * Readability → `cleanArticleHtml` → DOMPurify → the 640px WebP re-encode →
+ * Readability → `cleanArticleHtml` → DOMPurify → the 960px WebP re-encode →
  * the flight budget.
  *
  * Keeping `RawItem` narrow is deliberate. An adapter answers exactly three

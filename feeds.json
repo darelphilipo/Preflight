@@ -1,7 +1,7 @@
 {
   "version": 5,
   "maxTotalImageMB": 65,
-  "maxImageWidthPx": 640,
+  "maxImageWidthPx": 960,
   "curiosity": {
     "enabled": true,
     "days": 5,
