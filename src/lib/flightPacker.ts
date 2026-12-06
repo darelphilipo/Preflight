@@ -1128,7 +1128,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       : available;
 
     if (chosen.length === 0) {
-      throw new PackError("empty", "Pick at least one topic before packing.");
+      throw new PackError("empty", "Pick at least one topic before downloading.");
     }
 
     progress.topicsTotal = chosen.length;
@@ -1440,7 +1440,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     });
 
     if (error instanceof Error) throw error;
-    throw new PackError("network", "Packing failed for an unknown reason.");
+    throw new PackError("network", "Downloading failed for an unknown reason.");
   } finally {
     packInFlight = false;
   }

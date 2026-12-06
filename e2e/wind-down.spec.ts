@@ -348,7 +348,7 @@ test.describe("wind down", () => {
     await expect(page).toHaveURL(/#edition$/);
     await expect(page.getByTestId("cover-story")).toBeVisible();
     await expect(page.getByTestId("story-list")).toBeVisible();
-    await expect(primaryNav(page).getByRole("button", { name: "Edition" })).toHaveAttribute(
+    await expect(primaryNav(page).getByRole("button", { name: "Read" })).toHaveAttribute(
       "aria-current",
       "page"
     );

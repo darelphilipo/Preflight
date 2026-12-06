@@ -151,7 +151,7 @@ test.describe("saved highlights & markdown export", () => {
     await waitForBoardingCard(page);
 
     // Pack on Wi-Fi, then fly, so a tapped link lands in Links for later.
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });

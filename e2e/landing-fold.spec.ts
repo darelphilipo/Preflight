@@ -58,13 +58,13 @@ test.describe("pre-flight landing", () => {
       expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
       const navTop = (await primaryNav(page).boundingBox())!.y;
-      const cta = page.getByRole("button", { name: "Pack for flight" });
+      const cta = page.getByRole("button", { name: "Download for flight" });
 
       for (const [label, locator] of [
         ["hero", page.getByRole("heading", { level: 1 })],
         ["topic chips", page.getByTestId("topic-pills")],
         ["flight length", page.getByTestId("flight-length-60")],
-        ["Pack for flight", cta],
+        ["Download for flight", cta],
       ] as const) {
         expect(
           await bottomOf(locator),
@@ -137,13 +137,13 @@ test.describe("pre-flight landing", () => {
     }
 
     const navTop = (await primaryNav(page).boundingBox())!.y;
-    const cta = page.getByRole("button", { name: "Pack for flight" });
+    const cta = page.getByRole("button", { name: "Download for flight" });
 
     for (const [label, locator] of [
       ["hero", page.getByRole("heading", { level: 1 })],
       ["topic chips", page.getByTestId("topic-pills")],
       ["flight length", page.getByTestId("flight-length-60")],
-      ["Pack for flight", cta],
+      ["Download for flight", cta],
     ] as const) {
       const bottom = await bottomOf(locator);
       expect(
@@ -173,7 +173,7 @@ test.describe("pre-flight landing", () => {
     await gotoApp(page);
     await waitForLandingBoardingCard(page);
 
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });

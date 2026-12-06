@@ -30,7 +30,7 @@ async function openLengthEdition(page: import("@playwright/test").Page): Promise
   await gotoApp(page);
   await waitForLengthBoardingCard(page);
 
-  await page.getByRole("button", { name: "Pack for flight" }).click();
+  await page.getByRole("button", { name: "Download for flight" }).click();
   await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
     timeout: 20_000,
   });
@@ -153,7 +153,7 @@ test.describe("reading-time filter", () => {
     // Hide read is a persisted preference; the length filter deliberately is not
     // (a fresh launch starts at All so the edition is never silently narrowed).
     await page.reload({ waitUntil: "domcontentloaded" });
-    await primaryNav(page).getByRole("button", { name: "Edition" }).click();
+    await primaryNav(page).getByRole("button", { name: "Read" }).click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
     await expect(page.getByTestId("hide-read")).toHaveAttribute("aria-checked", "true");
     await expect(page.getByTestId("length-all")).toHaveAttribute("aria-pressed", "true");

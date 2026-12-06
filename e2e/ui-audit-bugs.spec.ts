@@ -48,7 +48,7 @@ type EditionRecord = { totalBytes: number };
 
 /** Pack the mocked 1-hour edition without leaving the boarding card. */
 async function packEdition(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Pack for flight" }).click();
+  await page.getByRole("button", { name: "Download for flight" }).click();
   await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
     timeout: 20_000,
   });

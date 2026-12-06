@@ -212,7 +212,7 @@ test.describe("edition cover", () => {
 
     // The choice is a preference, not ephemeral React state.
     await page.reload({ waitUntil: "domcontentloaded" });
-    await primaryNav(page).getByRole("button", { name: "Edition" }).click();
+    await primaryNav(page).getByRole("button", { name: "Read" }).click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
     await expect(page.getByTestId("hide-read")).toHaveAttribute("aria-checked", "true");
     await expect(page.getByTestId("story-science-1")).toHaveCount(0);
@@ -229,7 +229,7 @@ test.describe("edition cover", () => {
     await waitForBoardingCard(page);
 
     // Pack on Wi-Fi first: packing is deliberately blocked while offline.
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
@@ -290,7 +290,7 @@ test.describe("edition cover", () => {
     await primaryNav(page).getByRole("button", { name: "Saved" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
-    await primaryNav(page).getByRole("button", { name: "Edition" }).click();
+    await primaryNav(page).getByRole("button", { name: "Read" }).click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
 
     await expect

@@ -114,7 +114,7 @@ test.describe("zero-PII analytics receipts", () => {
     await waitForBoardingCard(page);
 
     // Pack on Wi-Fi; the boarding card is the source of the pack receipt.
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });

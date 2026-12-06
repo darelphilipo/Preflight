@@ -450,7 +450,7 @@ test("a packed flight carries the gallery offline and prunes photos it drops", a
   await remockGallery(page, [GALLERY_ENTRIES[0]]);
   await primaryNav(page).getByRole("button", { name: "Pre-Flight" }).click();
   await page.getByTestId("repack").click();
-  await page.getByRole("button", { name: "Replace edition" }).click();
+  await page.getByRole("button", { name: "Download a fresh copy" }).click();
   await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
     timeout: 20_000,
   });
@@ -474,7 +474,7 @@ test("Image-lite flights carry no gallery at all", async ({ page }) => {
   // T15a-b: Image-lite lives behind the technical disclosure.
   await expandMoreOptions(page);
   await page.getByRole("switch", { name: "Text only" }).click();
-  await page.getByRole("button", { name: "Pack for flight" }).click();
+  await page.getByRole("button", { name: "Download for flight" }).click();
   await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
     timeout: 20_000,
   });

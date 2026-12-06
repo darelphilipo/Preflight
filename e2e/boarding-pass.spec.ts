@@ -181,7 +181,7 @@ test.describe("boarding pass silhouette", () => {
 
     // The action stub still holds the one CTA.
     await expect(page.getByTestId("boarding-action-stub")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Pack for flight" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Download for flight" })).toBeVisible();
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
@@ -225,7 +225,7 @@ test.describe("boarding pass silhouette", () => {
     expectNoErrors(errors);
   });
 
-  test("keeps Pack for flight above the tab bar at 390x720", async ({ page }) => {
+  test("keeps Download for flight above the tab bar at 390x720", async ({ page }) => {
     test.skip(!onMobile(), "390x720 models mobile browser chrome; desktop has room to spare");
 
     const errors = watchForErrors(page);
@@ -238,7 +238,7 @@ test.describe("boarding pass silhouette", () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
     const navTop = (await primaryNav(page).boundingBox())!.y;
-    const cta = page.getByRole("button", { name: "Pack for flight" });
+    const cta = page.getByRole("button", { name: "Download for flight" });
     const ctaBox = await cta.boundingBox();
     expect(ctaBox).not.toBeNull();
     expect(ctaBox!.y + ctaBox!.height).toBeLessThanOrEqual(navTop + 0.5);
@@ -255,20 +255,20 @@ test.describe("boarding pass silhouette", () => {
   });
 
   /**
-   * Issue fix — the quiet "Pack a new edition" link used to sit half-clipped
+   * Issue fix — the quiet "Download a fresh copy" link used to sit half-clipped
    * under the fixed tab bar once `Ready offline` replaced the idle CTA, because
    * the ready stub is taller and the production card folds chapters. The stub now
    * clears the nav on a phone: 390x844 fits without moving, while 390x720 and
    * 375x667 (real browser chrome) scroll only as far as they must.
    */
-  test("keeps the packed handoff and Pack a new edition clear of the tab bar", async ({ page }) => {
+  test("keeps the ready handoff and Download a fresh copy clear of the tab bar", async ({ page }) => {
     const errors = watchForErrors(page);
 
     await mockLandingCatalog(page);
     await gotoApp(page);
     await waitForLandingBoardingCard(page);
 
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
@@ -299,7 +299,7 @@ test.describe("boarding pass silhouette", () => {
       await gotoApp(page);
       await waitForLandingBoardingCard(page);
 
-      await page.getByRole("button", { name: "Pack for flight" }).click();
+      await page.getByRole("button", { name: "Download for flight" }).click();
       await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
         timeout: 20_000,
       });
@@ -316,7 +316,7 @@ test.describe("boarding pass silhouette", () => {
       // Pack a new edition still performs its one job from this position.
       await page.getByTestId("repack").click();
       await expect(page.getByTestId("open-edition")).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Replace edition" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Download a fresh copy" })).toBeVisible();
 
       await expectNoHorizontalOverflow(page);
       expectNoErrors(errors);
@@ -340,7 +340,7 @@ test.describe("boarding pass silhouette", () => {
     const progress = page.getByTestId("pack-progress");
     const dock = page.getByTestId("sticky-pack-dock");
 
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
 
     // With the action stub on screen, the card owns the only progress bar.
     await expect(progress).toBeVisible();

@@ -78,7 +78,7 @@ test.describe("sticky pack dock", () => {
     // Nothing floats over the card before a pack starts.
     await expect(dock).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
 
     // T20: while the card's own action stub (CTA + progress track) is on
     // screen, the card owns the only progress bar — the dock stays away.
@@ -96,7 +96,7 @@ test.describe("sticky pack dock", () => {
     await expect(cardCta).toBeVisible({ timeout: 20_000 });
     await cardCta.click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
-    await expect(primaryNav(page).getByRole("button", { name: "Edition" })).toHaveAttribute(
+    await expect(primaryNav(page).getByRole("button", { name: "Read" })).toHaveAttribute(
       "aria-current",
       "page"
     );
@@ -125,7 +125,7 @@ test.describe("sticky pack dock", () => {
     const nav = page.getByRole("navigation", { name: "Primary" });
     const cardCta = page.getByTestId("open-edition");
 
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(cardCta).toBeVisible({ timeout: 20_000 });
     await expect(cardCta).toBeInViewport();
 
@@ -146,7 +146,7 @@ test.describe("sticky pack dock", () => {
     await expect(ready).toHaveAttribute("aria-live", "polite");
 
     const dockCta = page.getByTestId("dock-open-edition");
-    await expect(dockCta).toContainText("Open Edition");
+    await expect(dockCta).toContainText("Start reading");
     await expect(dockCta).toBeInViewport();
 
     // The handoff is a real thumb target, and it still sits above the nav.
@@ -172,7 +172,7 @@ test.describe("sticky pack dock", () => {
     expectNoErrors(errors);
   });
 
-  test("retires itself when a choice changes, on Pack a new edition, and when the edition is cleared", async ({
+  test("retires itself when a choice changes, on Download a fresh copy, and when the edition is cleared", async ({
     page,
   }) => {
     const errors = watchForErrors(page);
@@ -187,7 +187,7 @@ test.describe("sticky pack dock", () => {
 
     const dock = page.getByTestId("sticky-pack-dock");
 
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
 
     // Scroll the card's handoff out of view: the dock is the one on screen.
@@ -201,7 +201,7 @@ test.describe("sticky pack dock", () => {
     await expect(dock).toHaveCount(0);
 
     // Packing again re-arms it, and Pack a new edition retires it once more.
-    await page.getByRole("button", { name: "Replace edition" }).click();
+    await page.getByRole("button", { name: "Download a fresh copy" }).click();
     await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
     expect(await scrollToBottom(page)).toBeGreaterThan(0);
     await expect(page.getByTestId("dock-ready")).toBeVisible();
@@ -211,7 +211,7 @@ test.describe("sticky pack dock", () => {
     await expect(page.getByTestId("open-edition")).toHaveCount(0);
 
     // Clearing the cached edition leaves nothing to open, so the dock stays away.
-    await page.getByRole("button", { name: "Replace edition" }).click();
+    await page.getByRole("button", { name: "Download a fresh copy" }).click();
     await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
     expect(await scrollToBottom(page)).toBeGreaterThan(0);
     await expect(page.getByTestId("dock-ready")).toBeVisible();

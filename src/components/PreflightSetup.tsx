@@ -66,7 +66,7 @@ const FLIGHT_LENGTHS: { minutes: FlightMinutes; label: string; title: string }[]
 const FEATURES = [
   {
     icon: Clock3,
-    title: "Flight-length editions",
+    title: "Flight-length reading",
     copy: "One, three or six-plus hours of reading, sized at roughly 13,200 words per hour.",
   },
   {
@@ -231,9 +231,9 @@ function progressMessage(progress: PackProgress): string {
         ? `Verifying images offline — ${progress.verifiedImageCount}/${progress.imagesTotal}`
         : "Checking for images…";
     case "saving":
-      return "Saving your edition…";
+      return "Saving your stories…";
     case "done":
-      return "Edition saved.";
+      return "Stories saved.";
   }
 }
 
@@ -245,23 +245,23 @@ function progressMessage(progress: PackProgress): string {
  * and nothing else.
  */
 function dockPackingLabel(progress: PackProgress | null): string {
-  if (!progress) return "Packing…";
+  if (!progress) return "Downloading…";
 
   switch (progress.phase) {
     case "catalog":
-      return "Packing… checking the catalog";
+      return "Downloading… checking the catalog";
     case "topics":
       return progress.topicsTotal > 0
-        ? `Packing… ${progress.topicsDone}/${progress.topicsTotal} topics`
-        : "Packing…";
+        ? `Downloading… ${progress.topicsDone}/${progress.topicsTotal} topics`
+        : "Downloading…";
     case "images":
       return progress.imagesTotal > 0
         ? `Verifying images ${progress.imagesDone}/${progress.imagesTotal}`
         : "Verifying images…";
     case "saving":
-      return "Saving your edition…";
+      return "Saving your stories…";
     case "done":
-      return "Edition saved.";
+      return "Stories saved.";
   }
 }
 
@@ -513,7 +513,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   const handlePack = useCallback(async () => {
     if (state === "packing" || selectedTopics.length === 0) return;
     if (!isOnline) {
-      setMessage("Reconnect to pack a new edition.");
+      setMessage("Reconnect to download a fresh copy.");
       return;
     }
 
@@ -523,7 +523,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     // T15b: a pack the traveller started on this screen earns the sticky dock,
     // so the finished handoff is reachable from wherever they scrolled to.
     setDockArmed(true);
-    setMessage("Preparing your edition…");
+    setMessage("Preparing your stories…");
 
     try {
       const outcome = await packEdition({
@@ -559,12 +559,14 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       // repeating it (and the old bordered "Flight ready" box is gone).
       setMessage(
         outcome.status === "failed"
-          ? "Nothing could be packed — no story made it into this edition. Try again on Wi-Fi."
-          : "Edition saved."
+          ? "Nothing could be downloaded — no story came through. Try again on Wi-Fi."
+          : "Stories saved."
       );
     } catch (error) {
       setState("error");
-      setMessage(error instanceof Error ? error.message : "Could not pack this edition.");
+      setMessage(
+        error instanceof Error ? error.message : "Could not download these stories."
+      );
     }
   }, [state, selectedTopics, flightMinutes, imageMode, isOnline]);
 
@@ -621,7 +623,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   const catalogSummary = catalog
     ? ""
     : catalogFailed
-      ? "Catalog unavailable — reconnect to pack."
+      ? "Catalog unavailable — reconnect to download."
       : "Reading the catalog…";
 
   // T17: six primary topics, plus any selected topic outside them, so a saved
@@ -721,7 +723,8 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           Offline reading for your flight.
         </h1>
         <p className="mt-0.5 text-[0.9rem] leading-snug text-muted">
-          Pick topics, tap Pack once, and read full articles &amp; photos in airplane mode.
+          Pick your topics and download on Wi-Fi. Read articles, essays, and short
+          stories in airplane mode.
         </p>
       </div>
 
@@ -799,7 +802,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           </div>
           <p className="mt-1 text-[0.75rem] leading-relaxed text-muted">
             {selectedTopics.length === 0
-              ? "Pick at least one topic to pack."
+              ? "Pick at least one topic to download."
               : `${selectedTopics.length} of ${
                   catalog?.topics.length ?? 0
                 } ${plural(catalog?.topics.length ?? 0, "topic", "topics")} selected`}
@@ -889,7 +892,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                 onClick={handleOpenEdition}
                 className="mt-1.5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-accent-solid px-5 py-3 text-sm font-semibold text-accent-solid-ink transition-opacity hover:opacity-90"
               >
-                Open Edition
+                Start reading
                 <ArrowRight className="size-4" aria-hidden />
               </button>
               <button
@@ -898,7 +901,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                 onClick={handleRepack}
                 className="mt-0.5 inline-flex min-h-11 w-full items-center justify-center rounded-full px-5 py-2 text-[0.78rem] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
-                Pack a new edition
+                Download a fresh copy
               </button>
             </div>
           ) : (
@@ -937,7 +940,11 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                 ) : (
                   <PlaneTakeoff className="size-4 -rotate-12" aria-hidden />
                 )}
-                {isPacking ? "Packing…" : replacing ? "Replace edition" : "Pack for flight"}
+                {isPacking
+                  ? "Downloading…"
+                  : replacing
+                    ? "Download a fresh copy"
+                    : "Download for flight"}
               </button>
 
               {!isOnline && (
@@ -947,8 +954,8 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                 >
                   <WifiOff className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden />
                   {simulatedOffline
-                    ? "Simulated airplane mode is on — turn it off to pack a new edition."
-                    : "You are offline — reconnect to pack a new edition."}
+                    ? "Simulated airplane mode is on — turn it off to download a fresh copy."
+                    : "You are offline — reconnect to download a fresh copy."}
                 </p>
               )}
             </>
@@ -966,7 +973,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           {isPacking && progress && (
             <div
               role="progressbar"
-              aria-label="Packing progress"
+              aria-label="Download progress"
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={progressPercent(progress)}
@@ -1070,7 +1077,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
               />
 
               <div className="rounded-2xl border border-line bg-surface-2/40 p-4">
-                <h3 className="font-serif text-base font-semibold">How packing works</h3>
+                <h3 className="font-serif text-base font-semibold">How downloading works</h3>
                 <ul className="mt-3 space-y-3">
                   {FEATURES.map(({ icon: Icon, title, copy }) => (
                     <li key={title} className="flex gap-3">
@@ -1135,7 +1142,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                   onClick={handleOpenEdition}
                   className="pointer-events-auto inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-accent-solid px-4 text-[0.8rem] font-semibold text-accent-solid-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
-                  Open Edition
+                  Start reading
                   <ArrowRight className="size-4" aria-hidden />
                 </button>
               </div>

@@ -88,7 +88,7 @@ test.describe("offline simulation", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    const packButton = page.getByRole("button", { name: "Pack for flight" });
+    const packButton = page.getByRole("button", { name: "Download for flight" });
 
     await expect(packButton).toBeEnabled();
 
@@ -120,7 +120,7 @@ test.describe("offline simulation", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
@@ -131,7 +131,7 @@ test.describe("offline simulation", () => {
 
     await page.getByTestId("open-edition").click();
 
-    await expect(primaryNav(page).getByRole("button", { name: "Edition" })).toHaveAttribute(
+    await expect(primaryNav(page).getByRole("button", { name: "Read" })).toHaveAttribute(
       "aria-current",
       "page"
     );

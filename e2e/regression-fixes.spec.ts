@@ -137,7 +137,7 @@ test.describe("live regression fixes", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
     await page.getByTestId("open-edition").click();
     await expect(page.getByTestId("edition-summary")).toBeVisible();
@@ -157,7 +157,7 @@ test.describe("live regression fixes", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
 
     const ready = page.getByTestId("flight-ready");
     await expect(ready).toContainText("Ready offline", { timeout: 20_000 });
@@ -244,7 +244,7 @@ test.describe("live regression fixes", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });

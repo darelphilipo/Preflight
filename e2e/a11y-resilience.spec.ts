@@ -55,7 +55,7 @@ async function openPackedEditionOffline(page: Page): Promise<void> {
   await gotoApp(page);
   await waitForBoardingCard(page);
 
-  await page.getByRole("button", { name: "Pack for flight" }).click();
+  await page.getByRole("button", { name: "Download for flight" }).click();
   await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
     timeout: 20_000,
   });
@@ -225,7 +225,7 @@ test.describe("storage resilience", () => {
     await gotoApp(page);
 
     // Edition: a clean error, announced politely, with a way out.
-    await primaryNav(page).getByRole("button", { name: "Edition" }).click();
+    await primaryNav(page).getByRole("button", { name: "Read" }).click();
     await expect(page.getByTestId("edition-load-error")).toBeVisible();
     await expect(page.getByRole("status")).toContainText("refused to read its local storage");
     await expect(page.getByTestId("edition-retry")).toBeVisible();

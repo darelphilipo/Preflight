@@ -63,29 +63,29 @@ test.describe("pre-flight clarity", () => {
     expectNoErrors(errors);
   });
 
-  test("says Replace edition when packing would replace what is on the device", async ({ page }) => {
+  test("says Download a fresh copy when downloading would replace what is on the device", async ({ page }) => {
     const errors = watchForErrors(page);
 
     await mockCatalog(page);
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
       timeout: 20_000,
     });
 
     // The ready-state secondary action now says what it does.
     const newEdition = page.getByTestId("repack");
-    await expect(newEdition).toHaveText("Pack a new edition");
+    await expect(newEdition).toHaveText("Download a fresh copy");
 
     await newEdition.click();
-    const replace = page.getByRole("button", { name: "Replace edition" });
+    const replace = page.getByRole("button", { name: "Download a fresh copy" });
     await expect(replace).toBeVisible();
     await expect(page.getByTestId("replace-reassurance")).toHaveText(
       "Replaces downloaded stories · keeps your bookmarks & highlights."
     );
-    await expect(page.getByRole("button", { name: "Pack for flight" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Download for flight" })).toHaveCount(0);
 
     // Packing the replacement restores the normal handoff, and the reassurance
     // disappears with it.

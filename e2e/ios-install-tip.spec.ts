@@ -46,7 +46,7 @@ type PreferenceRecord = { key: string; value: unknown };
  * something worth losing to a browser's storage sweep.
  */
 async function packEdition(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Pack for flight" }).click();
+  await page.getByRole("button", { name: "Download for flight" }).click();
   await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
     timeout: 20_000,
   });

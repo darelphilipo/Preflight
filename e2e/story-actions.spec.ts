@@ -33,7 +33,7 @@ async function openPackedEdition(page: Page): Promise<void> {
 
 async function reopenEdition(page: Page): Promise<void> {
   await page.reload({ waitUntil: "domcontentloaded" });
-  await primaryNav(page).getByRole("button", { name: "Edition" }).click();
+  await primaryNav(page).getByRole("button", { name: "Read" }).click();
   await expect(page.getByTestId("cover-story")).toBeVisible();
 }
 

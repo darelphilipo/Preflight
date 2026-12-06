@@ -16,7 +16,7 @@ import {
  * storage meter, so on a phone the traveller packed and then saw nothing
  * change above the fold. Now the same button they pressed becomes
  * "Open Edition →" with a one-line verified summary, and only reverts to
- * "Pack for flight" when a choice actually changes (or Repack is tapped).
+ * "Download for flight" when a choice actually changes (or Repack is tapped).
  *
  * The service worker is blocked so `page.route` can serve the catalog itself.
  */
@@ -33,7 +33,7 @@ test.describe("open edition CTA", () => {
 
     // Before packing the primary action is still the pack button.
     await expect(page.getByTestId("open-edition")).toHaveCount(0);
-    const packButton = page.getByRole("button", { name: "Pack for flight" });
+    const packButton = page.getByRole("button", { name: "Download for flight" });
     await expect(packButton).toBeVisible();
 
     await packButton.click();
@@ -44,20 +44,20 @@ test.describe("open edition CTA", () => {
     // The same slot now holds the handoff, with a compact verified summary.
     const openEdition = page.getByTestId("open-edition");
     await expect(openEdition).toBeVisible();
-    await expect(openEdition).toContainText("Open Edition");
+    await expect(openEdition).toContainText("Start reading");
     await expect(page.getByTestId("packed-summary")).toContainText("Ready offline");
     await expect(page.getByTestId("packed-summary")).toContainText("4 stories");
     await expect(page.getByTestId("packed-summary")).toContainText("offline");
     await expect(page.getByTestId("repack")).toBeVisible();
-    await expect(page.getByTestId("repack")).toContainText("Pack a new edition");
-    await expect(page.getByRole("button", { name: "Pack for flight" })).toHaveCount(0);
+    await expect(page.getByTestId("repack")).toContainText("Download a fresh copy");
+    await expect(page.getByRole("button", { name: "Download for flight" })).toHaveCount(0);
 
     // Above the fold on both viewports — no scrolling needed to find the way in.
     await expect(openEdition).toBeInViewport();
 
     await openEdition.click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
-    await expect(primaryNav(page).getByRole("button", { name: "Edition" })).toHaveAttribute(
+    await expect(primaryNav(page).getByRole("button", { name: "Read" })).toHaveAttribute(
       "aria-current",
       "page"
     );
@@ -73,7 +73,7 @@ test.describe("open edition CTA", () => {
     expectNoErrors(errors);
   });
 
-  test("offers Replace edition when a packed choice changes or Pack a new edition is tapped", async ({
+  test("offers Download a fresh copy when a packed choice changes or a fresh copy is requested", async ({
     page,
   }) => {
     const errors = watchForErrors(page);
@@ -82,7 +82,7 @@ test.describe("open edition CTA", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
 
     // A topic change makes the packed edition no longer match the card, and the
@@ -90,12 +90,12 @@ test.describe("open edition CTA", () => {
     await page.getByTestId("topic-pill-science").click();
     await expect(page.getByTestId("open-edition")).toHaveCount(0);
     await expect(page.getByTestId("packed-summary")).toHaveCount(0);
-    const replace = page.getByRole("button", { name: "Replace edition" });
+    const replace = page.getByRole("button", { name: "Download a fresh copy" });
     await expect(replace).toBeVisible();
     await expect(page.getByTestId("replace-reassurance")).toHaveText(
       "Replaces downloaded stories · keeps your bookmarks & highlights."
     );
-    await expect(page.getByRole("button", { name: "Pack for flight" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Download for flight" })).toHaveCount(0);
 
     // Repacking the changed choices restores the handoff.
     await replace.click();
@@ -126,7 +126,7 @@ test.describe("open edition CTA", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    await page.getByRole("button", { name: "Pack for flight" }).click();
+    await page.getByRole("button", { name: "Download for flight" }).click();
     await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
 
     await page.reload({ waitUntil: "domcontentloaded" });

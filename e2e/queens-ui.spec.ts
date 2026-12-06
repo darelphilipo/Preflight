@@ -44,7 +44,7 @@ async function openQueens(page: Page): Promise<void> {
 
 async function reopenQueens(page: Page): Promise<void> {
   await page.reload({ waitUntil: "domcontentloaded" });
-  await primaryNav(page).getByRole("button", { name: "Edition" }).click();
+  await primaryNav(page).getByRole("button", { name: "Read" }).click();
   await expect(page.getByTestId("puzzle-section")).toBeVisible();
   await page.getByTestId("open-queens").click();
   await expect(page.getByTestId("queens-board")).toBeVisible();
