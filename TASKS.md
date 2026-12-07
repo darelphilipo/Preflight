@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue — Settings → About contact link** — the credit line ends in a `Contact me` `mailto:hello@pre-flight.in` anchor styled like `u/darelphilip`, gated on both viewports.
+
 - [x] **Issue — offline-useless posts** — link-dump roundups, short polls/callouts and video trailers are filtered deterministically, Colossal-style membership asks are scrubbed, and `the-hindu`/`longreads`/`kagi-smallweb` feed hygiene is gated by unit + dual-viewport specs.
 
 - [x] **Issue — aggregate `session_exited`** — hiding the app queues one allow-listed `{ screen }` bucket (opt-out aware) and flushes; gated by unit + dual-viewport specs.

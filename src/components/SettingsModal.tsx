@@ -53,6 +53,18 @@ type SettingsModalProps = {
   onClose: () => void;
 };
 
+/** One address for the About credit's "Contact me" link. */
+const CONTACT_HREF = "mailto:hello@pre-flight.in";
+
+/**
+ * The credit and its contact link share these classes so the two read as one
+ * sentence: same accent colour, same underline and the same 44px tap height in
+ * every theme. `inline-flex` keeps the link a single unbroken tap target while
+ * the surrounding `<p>` still wraps the pair onto a second line on a phone.
+ */
+const CREDIT_LINK_CLASS =
+  "inline-flex min-h-11 items-center font-medium text-accent underline decoration-line underline-offset-4 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
 export default function SettingsModal({ onClose }: SettingsModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -720,10 +732,27 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
                 href="https://www.reddit.com/u/darelphilip"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center font-medium text-accent underline decoration-line underline-offset-4 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className={CREDIT_LINK_CLASS}
               >
                 u/darelphilip
               </a>
+              {/* Issue — one inline "· Contact me" so the credit line answers a
+                  reader who wants to write back. The `nowrap` span keeps the
+                  separator glued to the link, so a narrow phone wraps between
+                  the two addresses instead of starting a line with "·". */}
+              <span className="whitespace-nowrap">
+                <span aria-hidden> · </span>
+                <a
+                  href={CONTACT_HREF}
+                  data-testid="settings-contact"
+                  onClick={() =>
+                    void trackEvent("contact_link_tapped", { surface: "settings" })
+                  }
+                  className={CREDIT_LINK_CLASS}
+                >
+                  Contact me
+                </a>
+              </span>
             </p>
 
             {/* The one optional support control, directly below the credit. */}

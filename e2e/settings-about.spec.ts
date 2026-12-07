@@ -274,6 +274,73 @@ test.describe("settings & about sheet", () => {
     expectNoErrors(errors);
   });
 
+  /**
+   * Issue — a reader who wants to write back.
+   *
+   * The About credit gains one inline "· Contact me" mailto link. It has to sit
+   * on the same line as `u/darelphilip`, wear the identical accent styling in
+   * every theme, and count only the surface when tapped (never the address).
+   */
+  test("offers a Contact me mailto link inline with the About credit", async ({ page }) => {
+    const errors = watchForErrors(page);
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    const dialog = await openSettings(page);
+    const contact = dialog.getByTestId("settings-contact");
+    const credit = dialog.getByRole("link", { name: "u/darelphilip" });
+
+    await expect(contact).toBeVisible();
+    await expect(contact).toHaveAttribute("href", "mailto:hello@pre-flight.in");
+    await expect(contact).toContainText("Contact me");
+    // A real inline neighbour, not a link hidden in a second card: both
+    // addresses share one paragraph.
+    expect(
+      await dialog.evaluate((root) => {
+        const creditLink = root.querySelector('a[href="https://www.reddit.com/u/darelphilip"]');
+        const mailLink = root.querySelector('[data-testid="settings-contact"]');
+        return Boolean(
+          creditLink && mailLink && creditLink.parentElement === mailLink.closest("p")
+        );
+      })
+    ).toBe(true);
+
+    // One line at both viewports, and a thumb-sized target like its neighbour.
+    const creditBox = (await credit.boundingBox())!;
+    const contactBox = (await contact.boundingBox())!;
+    expect(Math.abs(creditBox.y - contactBox.y)).toBeLessThan(2);
+    expect(contactBox.height).toBeGreaterThanOrEqual(43.5);
+
+    // Identical accent styling, and it follows Light → Sepia → Cabin Dim
+    // without a hardcoded colour of its own.
+    for (const theme of ["Light theme", "Sepia theme", "Dark theme"]) {
+      await dialog.getByRole("button", { name: theme }).click();
+      const [creditStyle, contactStyle] = await Promise.all(
+        [credit, contact].map((locator) =>
+          locator.evaluate((element) => {
+            const style = getComputedStyle(element);
+            return `${style.color}|${style.textDecorationLine}`;
+          })
+        )
+      );
+      expect(contactStyle).toBe(creditStyle);
+      await expect(contact).toBeVisible();
+    }
+
+    // A mailto: never queues offline; the tap just records the surface.
+    await contact.evaluate((element) =>
+      element.addEventListener("click", (event) => event.preventDefault(), { once: true })
+    );
+    await contact.click();
+    const tapped = await waitForAnalyticsEvent(page, "contact_link_tapped");
+    expect(tapped.props).toEqual({ surface: "settings" });
+    await expect(page).toHaveURL(/#preflight~preflightSettings$/);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
   test("hides the support link when no support URL is configured", async ({ page }) => {
     const errors = watchForErrors(page);
     await gotoApp(page);
