@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { findPromoSignals, lastWords, toPlainText } from "./promo-patterns.mjs";
+import { findOfflineValueSignals, findPromoSignals, lastWords, toPlainText } from "./promo-patterns.mjs";
 
 const DATA_DIR = path.resolve("public/data");
 const TOPICS_DIR = path.join(DATA_DIR, "topics");
@@ -80,6 +80,19 @@ async function main() {
       }
       if (OBVIOUS_PROMO_RE.test(`${a.title || ""} ${a.excerpt || ""}`)) {
         dropMap.set(a.id, "obvious store/fundraiser promo");
+        continue;
+      }
+
+      // Issue fix — offline-useless shapes. A link-dump roundup is 14 dead
+      // links in airplane mode, and a poll/trailer post asks for a connection
+      // it will never have. Deterministic, so the unit gate can prove it.
+      const offlineSignals = findOfflineValueSignals({
+        title: a.title,
+        html: a.html || a.excerpt || "",
+        wordCount: a.wordCount,
+      });
+      if (offlineSignals.length > 0) {
+        dropMap.set(a.id, `offline-useless: ${offlineSignals[0].label}`.slice(0, 60));
         continue;
       }
 

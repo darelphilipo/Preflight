@@ -14,6 +14,7 @@
  * gate imports it directly (`e2e/promo-filter.spec.ts`).
  */
 
+import { JSDOM } from "jsdom";
 import { decodeEntities, stripTags } from "./feed-cleanup.mjs";
 
 /** A feed is a promo suspect at or above this share of flagged articles. */
@@ -93,6 +94,163 @@ export const PROMO_PATTERNS = [
 export function toPlainText(html) {
   if (!html) return "";
   return decodeEntities(stripTags(html)).replace(/\s+/g, " ").trim();
+}
+
+/* ------------------------------------------------------------------------- *
+ * Offline-value filter (Issue — link dumps, callouts, trailers)
+ *
+ * A packed edition has to be worth reading in airplane mode. Two shapes are
+ * never worth a slot, no matter how reputable the publisher is:
+ *
+ *  1. **Link dumps** — a "Lit Hub Daily: December 7, 2026" roundup is 14
+ *     bulleted outbound links and almost no prose. Offline, every one of those
+ *     links is dead, so the story is an empty page with bullet points.
+ *  2. **Interactive callouts / video trailers** — "Help Us Choose…",
+ *     "Vote now", "Watch the … Trailer" ask the reader to do something that
+ *     needs a live connection (a poll, a form, a player) and carry under 400
+ *     words of their own.
+ *
+ * The rules are deterministic and live here so the deploy filter and the unit
+ * gate cannot drift apart.
+ * ------------------------------------------------------------------------- */
+
+/** A roundup needs at least this many outbound-link list items to be a dump. */
+export const LINK_DUMP_MIN_LINK_ITEMS = 5;
+
+/** …and the link text must be this share of the article's words. */
+export const LINK_DUMP_MIN_LINKED_SHARE = 0.45;
+
+/** Interactive callouts/trailers longer than this may be real reported pieces. */
+export const OFFLINE_USELESS_MAX_WORDS = 400;
+
+/**
+ * Titles that are link roundups by construction: a dated "Daily: Dec 7" column
+ * or a named links digest. They never carry a story of their own.
+ */
+export const LINK_DUMP_TITLE_PATTERNS = [
+  {
+    id: "dated-link-roundup",
+    label: "dated daily/weekly link roundup",
+    pattern:
+      /\b(?:daily|weekly)\s*:\s*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i,
+  },
+  {
+    id: "named-link-roundup",
+    label: "link roundup title",
+    pattern: /\b(?:link\s+roundup|daily\s+links|morning\s+links)\b/i,
+  },
+];
+
+/**
+ * Titles that ask the reader to interact or watch instead of read. Only applied
+ * to short bodies, so a long reported piece that happens to say "Help us
+ * report" in its headline is still kept.
+ */
+export const INTERACTIVE_TITLE_PATTERNS = [
+  {
+    id: "interactive-callout",
+    label: "reader poll/callout",
+    pattern: /^(?:help\s+us\s+(?:choose|report|vote|find)|vote\s+now|reader\s+poll)\b/i,
+  },
+  {
+    id: "video-trailer",
+    label: "video trailer",
+    pattern: /\bwatch\s+(?:the|this)\b[^.!?]{0,80}\btrailer\b/i,
+  },
+];
+
+/** Word count with the same splitting the builder uses (`/\s+/`). */
+export function countWords(value) {
+  const text = String(value ?? "").trim();
+  return text ? text.split(/\s+/).filter(Boolean).length : 0;
+}
+
+/** Absolute http(s) links are the only ones that can be dead offline. */
+export function isOutboundHref(href) {
+  const value = String(href ?? "").trim();
+  return /^https?:\/\//i.test(value) || value.startsWith("//");
+}
+
+/**
+ * Measure a body's link-dump shape.
+ *
+ * `linkedItems` counts `<li>` blocks that carry at least one outbound anchor,
+ * `linkedWords` counts the text inside those anchors, and `linkedShare` is the
+ * share of the article's words that live inside such links.
+ */
+export function listLinkDumpStats(html) {
+  const body = String(html ?? "");
+  const dom = new JSDOM(`<!doctype html><html><body>${body}</body></html>`);
+  const doc = dom.window.document;
+
+  let linkedItems = 0;
+  let linkedWords = 0;
+
+  for (const item of Array.from(doc.querySelectorAll("li"))) {
+    const anchors = Array.from(item.querySelectorAll("a[href]")).filter((anchor) =>
+      isOutboundHref(anchor.getAttribute("href"))
+    );
+    if (anchors.length === 0) continue;
+    linkedItems += 1;
+    linkedWords += anchors.reduce((sum, anchor) => sum + countWords(anchor.textContent), 0);
+  }
+
+  const words = countWords(toPlainText(body));
+  return {
+    linkedItems,
+    linkedWords,
+    words,
+    linkedShare: words > 0 ? linkedWords / words : 0,
+  };
+}
+
+/**
+ * Every reason this article has no offline value (empty array = keep it).
+ *
+ * @param {{ title?: string, html?: string, wordCount?: number }} article
+ */
+export function findOfflineValueSignals(article = {}) {
+  const title = String(article.title ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const stats = listLinkDumpStats(article.html ?? "");
+  const words =
+    Number.isFinite(article.wordCount) && article.wordCount > 0
+      ? Number(article.wordCount)
+      : stats.words;
+
+  const signals = [];
+  const seen = new Set();
+  const add = (id, label) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    signals.push({ id, label });
+  };
+
+  for (const { id, label, pattern } of LINK_DUMP_TITLE_PATTERNS) {
+    if (pattern.test(title)) add(id, label);
+  }
+
+  if (
+    stats.linkedItems >= LINK_DUMP_MIN_LINK_ITEMS &&
+    stats.words > 0 &&
+    stats.linkedShare >= LINK_DUMP_MIN_LINKED_SHARE
+  ) {
+    add("link-dump-body", "link-dump roundup");
+  }
+
+  if (words > 0 && words < OFFLINE_USELESS_MAX_WORDS) {
+    for (const { id, label, pattern } of INTERACTIVE_TITLE_PATTERNS) {
+      if (pattern.test(title)) add(id, label);
+    }
+  }
+
+  return signals;
+}
+
+/** True when the article is a link dump, a poll/callout or a bare trailer. */
+export function isOfflineUselessArticle(article = {}) {
+  return findOfflineValueSignals(article).length > 0;
 }
 
 /** Every promo signal present in `text` (empty array = clean). */
