@@ -12,4 +12,4 @@ Preflight lets travellers pick topics and a flight length (1h, 3h, or 6h+), tap 
 - **Wind Down mode:** Synthesized offline ambient soundscapes (Cabin Rain, Ocean Waves, Warm Drift) with a gentle sleep timer.
 
 ## Links
-- Live App: https://darelphilipo.github.io/Preflight/
+- Live App: https://pre-flight.in/
