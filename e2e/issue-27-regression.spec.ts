@@ -37,7 +37,7 @@ import {
 
 test.use({ serviceWorkers: "block" });
 
-function tab(page: Page, name: "Pre-Flight" | "Read" | "Saved") {
+function tab(page: Page, name: "Preflight" | "Read" | "Saved") {
   return primaryNav(page).getByRole("button", { name });
 }
 
@@ -127,11 +127,11 @@ test.describe("issue #27 regressions", () => {
     await expect(tab(page, "Read")).toHaveAttribute("aria-current", "page");
     await expect(primaryNav(page).locator('[aria-current="page"]')).toHaveCount(1);
 
-    // And nothing was left behind: one more Back reaches Pre-Flight normally.
+    // And nothing was left behind: one more Back reaches Preflight normally.
     await page.goBack();
     await expect(page).toHaveURL(/#preflight$/);
     await expect(page.getByTestId("boarding-pass-header")).toBeVisible();
-    await expect(tab(page, "Pre-Flight")).toHaveAttribute("aria-current", "page");
+    await expect(tab(page, "Preflight")).toHaveAttribute("aria-current", "page");
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

@@ -65,8 +65,8 @@ test.describe("open edition CTA", () => {
     const opened = await waitForAnalyticsEvent(page, "magazine_opened");
     expect(opened.props).toMatchObject({ articleCount: 4, flightMinutes: 60 });
 
-    // Coming back to Pre-Flight keeps the handoff: the edition is still there.
-    await primaryNav(page).getByRole("button", { name: "Pre-Flight" }).click();
+    // Coming back to Preflight keeps the handoff: the edition is still there.
+    await primaryNav(page).getByRole("button", { name: "Preflight" }).click();
     await expect(page.getByTestId("open-edition")).toBeVisible();
 
     await expectNoHorizontalOverflow(page);

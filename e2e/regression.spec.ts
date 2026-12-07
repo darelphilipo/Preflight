@@ -41,7 +41,7 @@ test.describe("app shell", () => {
 
     // The default view is the pre-flight boarding card.
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(TABS[0].heading);
-    await expect(nav.getByRole("button", { name: "Pre-Flight" })).toHaveAttribute(
+    await expect(nav.getByRole("button", { name: "Preflight" })).toHaveAttribute(
       "aria-current",
       "page"
     );
@@ -179,7 +179,7 @@ test.describe("navigation", () => {
     }
 
     // Returning to the first tab restores the boarding card.
-    await nav.getByRole("button", { name: "Pre-Flight" }).click();
+    await nav.getByRole("button", { name: "Preflight" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(TABS[0].heading);
 
     expectNoErrors(errors);

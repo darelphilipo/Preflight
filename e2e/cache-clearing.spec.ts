@@ -127,7 +127,7 @@ test.describe("cache clearing", () => {
 
     // T18c-b: the boarding card behind the sheet followed the clear, so it no
     // longer offers an edition that is gone.
-    await primaryNav(page).getByRole("button", { name: "Pre-Flight" }).click();
+    await primaryNav(page).getByRole("button", { name: "Preflight" }).click();
     await expect(page.getByTestId("open-edition")).toHaveCount(0);
     // T20: an idle boarding card says nothing at all — the filler "Ready when
     // you are." line is gone, so there is no status paragraph to read.

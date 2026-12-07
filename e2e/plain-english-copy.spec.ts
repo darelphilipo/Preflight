@@ -130,7 +130,7 @@ test.describe("plain-English copy", () => {
     // Browser / Android Back still hands the READ tab back to PRE-FLIGHT.
     await page.goBack();
     await expect(page.getByTestId("boarding-pass-header")).toBeVisible();
-    await expect(primaryNav(page).getByRole("button", { name: "Pre-Flight" })).toHaveAttribute(
+    await expect(primaryNav(page).getByRole("button", { name: "Preflight" })).toHaveAttribute(
       "aria-current",
       "page"
     );

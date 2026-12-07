@@ -94,7 +94,7 @@ test.describe("history routing", () => {
 
     await page.goBack();
     await expect(page).toHaveURL(/#preflight$/);
-    await expect(tab(page, "Pre-Flight")).toHaveAttribute("aria-current", "page");
+    await expect(tab(page, "Preflight")).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(TABS[0].heading);
     await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
 
@@ -122,10 +122,10 @@ test.describe("history routing", () => {
 
     await page.goBack();
 
-    // Back lands on Pre-Flight instead of leaving the site.
+    // Back lands on Preflight instead of leaving the site.
     await expect(page).toHaveURL(/#preflight$/);
     await expect(page.getByTestId("boarding-pass-header")).toBeVisible();
-    await expect(tab(page, "Pre-Flight")).toHaveAttribute("aria-current", "page");
+    await expect(tab(page, "Preflight")).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
 
     await expectNoHorizontalOverflow(page);
@@ -163,7 +163,7 @@ test.describe("history routing", () => {
     await page.goBack();
     await expect(page).toHaveURL(/#preflight$/);
     await expect(page.getByTestId("boarding-pass-header")).toBeVisible();
-    await expect(tab(page, "Pre-Flight")).toHaveAttribute("aria-current", "page");
+    await expect(tab(page, "Preflight")).toHaveAttribute("aria-current", "page");
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
@@ -310,11 +310,11 @@ test.describe("history routing", () => {
     await expect(page).toHaveURL(/#read$/);
     await expect(page.getByTestId("cover-story")).toBeVisible();
 
-    // Nothing was left behind: one Back leaves the Edition for Pre-Flight.
+    // Nothing was left behind: one Back leaves the Edition for Preflight.
     await page.goBack();
     await expect(page).toHaveURL(/#preflight$/);
     await expect(page.getByTestId("boarding-pass-header")).toBeVisible();
-    await expect(tab(page, "Pre-Flight")).toHaveAttribute("aria-current", "page");
+    await expect(tab(page, "Preflight")).toHaveAttribute("aria-current", "page");
     await expect(nav(page).locator('[aria-current="page"]')).toHaveCount(1);
 
     await expectNoHorizontalOverflow(page);
@@ -348,7 +348,7 @@ test.describe("history routing", () => {
     // The viewer's entry was really consumed: Back now leaves the Edition.
     await page.goBack();
     await expect(page).toHaveURL(/#preflight$/);
-    await expect(tab(page, "Pre-Flight")).toHaveAttribute("aria-current", "page");
+    await expect(tab(page, "Preflight")).toHaveAttribute("aria-current", "page");
 
     // Back in the Edition, closing with the X keeps history just as clean.
     await tab(page, "Read").click();
@@ -490,7 +490,7 @@ test.describe("history routing", () => {
     await page.goBack();
     await expect(page).toHaveURL(/#preflight$/);
     await expect(page.getByTestId("boarding-pass-header")).toBeVisible();
-    await expect(tab(page, "Pre-Flight")).toHaveAttribute("aria-current", "page");
+    await expect(tab(page, "Preflight")).toHaveAttribute("aria-current", "page");
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

@@ -48,7 +48,7 @@ function readBootArticleId(): string | null {
 }
 
 const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
-  { id: "preflight", label: "Pre-Flight", icon: PlaneTakeoff },
+  { id: "preflight", label: "Preflight", icon: PlaneTakeoff },
   { id: "edition", label: "Read", icon: BookOpen },
   { id: "saved", label: "Saved", icon: Bookmark },
 ];
@@ -161,7 +161,7 @@ export default function App() {
 
   /**
    * Switch tabs by pushing an entry, so Back returns to the previous tab
-   * (Edition → Pre-Flight) rather than exiting.
+   * (Edition → Preflight) rather than exiting.
    */
   const selectTab = useCallback((tab: TabId) => {
     if (activeTabRef.current === tab) return;
@@ -235,7 +235,7 @@ export default function App() {
       <header data-testid="app-header" className="sticky top-0 z-30 border-b border-line bg-canvas">
         <div className="mx-auto flex w-full max-w-2xl items-center gap-3 px-5 pt-[calc(env(safe-area-inset-top,0px)+0.85rem)] pb-3 max-[380px]:gap-2 md:px-8">
           {/* The masthead brand is a real control: one tap always returns to
-              Pre-Flight, from any tab, with a 44px target and a visible focus
+              Preflight, from any tab, with a 44px target and a visible focus
               ring. It pushes a tab entry like the bottom nav, so Back still
               returns to where the traveller was. */}
           <button

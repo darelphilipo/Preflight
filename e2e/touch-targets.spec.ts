@@ -193,7 +193,7 @@ test.describe("touch targets", () => {
     expectNoErrors(errors);
   });
 
-  test("the Pre-Flight Repack link and both toggle rows are thumb-sized", async ({ page }) => {
+  test("the Preflight Repack link and both toggle rows are thumb-sized", async ({ page }) => {
     const errors = watchForErrors(page);
     await mockCatalog(page);
     await gotoApp(page);

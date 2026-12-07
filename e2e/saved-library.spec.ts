@@ -227,7 +227,7 @@ test.describe("saved library", () => {
     await expect(page.getByTestId(`queued-link-${linkId}`)).toBeVisible();
 
     // Land: switch the simulation off, and the polite line goes away by itself.
-    await primaryNav(page).getByRole("button", { name: "Pre-Flight" }).click();
+    await primaryNav(page).getByRole("button", { name: "Preflight" }).click();
     // T18b-c: back on the boarding card, the ⚙ sheet still owns the simulator.
     await toggleSimulatedOffline(page);
     await expect(page.getByTestId("offline-banner")).toHaveCount(0);

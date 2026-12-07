@@ -95,8 +95,8 @@ test.describe("install tip", () => {
       const event = await waitForAnalyticsEvent(page, "ios_tip_dismissed");
       expect(event.props).toEqual({ surface: "saved" });
 
-      // Back on Pre-Flight the tip is gone too, with no second dismissal needed.
-      await primaryNav(page).getByRole("button", { name: "Pre-Flight" }).click();
+      // Back on Preflight the tip is gone too, with no second dismissal needed.
+      await primaryNav(page).getByRole("button", { name: "Preflight" }).click();
       await expect(page.getByTestId("ios-install-tip-preflight")).toHaveCount(0);
 
       // A reload on the same device remembers the dismissal.
@@ -232,7 +232,7 @@ test.describe("install tip", () => {
       const event = await waitForAnalyticsEvent(page, "ios_tip_dismissed");
       expect(event.props).toEqual({ surface: "saved" });
 
-      await primaryNav(page).getByRole("button", { name: "Pre-Flight" }).click();
+      await primaryNav(page).getByRole("button", { name: "Preflight" }).click();
       await expect(page.getByTestId("ios-install-tip-preflight")).toHaveCount(0);
 
       await expectNoHorizontalOverflow(page);

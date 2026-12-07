@@ -448,7 +448,7 @@ test("a packed flight carries the gallery offline and prunes photos it drops", a
   // Flight 2 ships one photo. The Alps photo is no longer owned, so Cache
   // Storage must drop it — otherwise galleries would creep toward the ceiling.
   await remockGallery(page, [GALLERY_ENTRIES[0]]);
-  await primaryNav(page).getByRole("button", { name: "Pre-Flight" }).click();
+  await primaryNav(page).getByRole("button", { name: "Preflight" }).click();
   await page.getByTestId("repack").click();
   await page.getByRole("button", { name: "Download a fresh copy" }).click();
   await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {

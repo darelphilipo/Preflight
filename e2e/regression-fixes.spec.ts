@@ -28,7 +28,7 @@ import {
  *
  *  1. a search result's **Mark read** only underlined the title instead of
  *     flipping to **Read** like the edition card;
- *  2. a shared `#article/<id>` link bounced to Pre-Flight instead of opening the
+ *  2. a shared `#article/<id>` link bounced to Preflight instead of opening the
  *     cached story;
  *  3. **Open Edition →** reopened the magazine at the last scroll offset;
  *  4. the packed summary promised one more story than the edition could show
@@ -144,7 +144,7 @@ test.describe("live regression fixes", () => {
 
     // Read down the magazine, then leave it for the boarding card.
     expect(await scrollToBottom(page)).toBeGreaterThan(0);
-    await primaryNav(page).getByRole("button", { name: "Pre-Flight" }).click();
+    await primaryNav(page).getByRole("button", { name: "Preflight" }).click();
     await expect(page.getByTestId("open-edition")).toBeVisible();
 
     await page.getByTestId("open-edition").click();

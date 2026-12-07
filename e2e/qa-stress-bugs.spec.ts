@@ -75,7 +75,7 @@ test.describe("QA stress-test fixes", () => {
     await closeSettingsSheet(page);
     await expect(banner).toHaveCount(0);
 
-    await primaryNav(page).getByRole("button", { name: "Pre-Flight" }).click();
+    await primaryNav(page).getByRole("button", { name: "Preflight" }).click();
     await expect(page.getByTestId("flight-ready")).toBeVisible();
     // Back on the boarding card, a fresh download works again straight away.
     await page.getByTestId("repack").click();

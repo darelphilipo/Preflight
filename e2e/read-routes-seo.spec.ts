@@ -121,7 +121,7 @@ test.describe("read routes, home brand and discovery metadata", () => {
     await brand.click();
     await expect(page).toHaveURL(/#preflight$/);
     await expect(page.getByTestId("boarding-pass-header")).toBeVisible();
-    await expect(primaryNav(page).getByRole("button", { name: "Pre-Flight" })).toHaveAttribute(
+    await expect(primaryNav(page).getByRole("button", { name: "Preflight" })).toHaveAttribute(
       "aria-current",
       "page"
     );

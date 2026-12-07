@@ -428,7 +428,7 @@ test.describe("flight packer", () => {
     ]);
 
     // Repack without the science chapter.
-    await primaryNav(page).getByRole("button", { name: "Pre-Flight" }).click();
+    await primaryNav(page).getByRole("button", { name: "Preflight" }).click();
     await page.getByTestId("repack").click();
     await page.getByTestId("topic-pill-science").click();
     await expect(page.getByTestId("topic-pill-science")).toHaveAttribute(
