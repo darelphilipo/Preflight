@@ -57,7 +57,7 @@ import { requestSavedHighlights } from "../lib/savedNavigation";
 import { useTrailingScrollHint } from "../lib/scrollAffordance";
 import { useOverlayHistory } from "../lib/useOverlayHistory";
 import { useReaderHistory } from "../lib/useReaderHistory";
-import { baseHash } from "../lib/historyRouting";
+import { isRouteHash } from "../lib/historyRouting";
 import {
   PHOTOS_HASH,
   usePhotosHistory,
@@ -715,7 +715,7 @@ export default function EditionHome({
   /**
    * Issue fix — a shared `#article/<id>` link opens that story.
    *
-   * The app captures the id before normalising the URL to `#edition`, so the
+   * The app captures the id before normalising the URL to `#read`, so the
    * reader is only opened once the edition has actually hydrated (and only if
    * that story is on this device). The intent is one-shot: a later tab remount
    * must never reopen a stale link.
@@ -727,7 +727,7 @@ export default function EditionHome({
     const story = view?.stories.find((entry) => entry.article.id === initialArticleId) ?? null;
 
     if (story) {
-      // The boot entry is already `#edition`, so the reader hook pushes a fresh
+      // The boot entry is already `#read`, so the reader hook pushes a fresh
       // `#article/<id>` entry and Back lands on the cover.
       readerTrigger.current = null;
       setReadingId(story.article.id);
@@ -957,8 +957,8 @@ export default function EditionHome({
   }, []);
 
   /**
-   * Issue fix — Back dismisses the search bar before it leaves the Edition (and
-   * the site). The hook owns the `#edition/search` entry; these callbacks mirror
+   * Issue fix — Back dismisses the search bar before it leaves the Read tab (and
+   * the site). The hook owns the `#read/search` entry; these callbacks mirror
    * it into `searchOpen`, exactly like the reader's history contract.
    */
   useSearchHistory(searchOpen, openSearch, closeSearch);
@@ -966,8 +966,8 @@ export default function EditionHome({
   /**
    * Issue fix — the `Photos` chapter is a view inside the Edition, not a tab.
    * Entering it (the pill or an interlude's **All N photos →**) pushes
-   * `#edition/photos`, so Browser/Android Back returns to `All stories` instead
-   * of leaving the Edition; the `All stories` pill consumes that entry.
+   * `#read/photos`, so Browser/Android Back returns to `All stories` instead
+   * of leaving the Read tab; the `All stories` pill consumes that entry.
    */
   const reopenPhotos = useCallback(() => setPhotosOpen(true), []);
   const closePhotosFromHistory = useCallback(() => setPhotosOpen(false), []);
@@ -976,10 +976,11 @@ export default function EditionHome({
   // Issue #27 — the pill must follow the route immediately. The history hook
   // closes Photos on a real Back, and this listener is the belt-and-braces
   // sync for browsers that emit `hashchange` with no usable `popstate` state:
-  // once the URL is no longer `#edition/photos`, `All stories` is the page.
+  // once the URL is no longer `#read/photos` (or legacy `#edition/photos`),
+  // `All stories` is the page.
   useEffect(() => {
     const syncPhotosPill = () => {
-      if (baseHash(window.location.hash) !== PHOTOS_HASH) setPhotosOpen(false);
+      if (!isRouteHash(window.location.hash, PHOTOS_HASH)) setPhotosOpen(false);
     };
 
     window.addEventListener("popstate", syncPhotosPill);

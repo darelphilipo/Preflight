@@ -78,16 +78,16 @@ test.describe("issue #27 regressions", () => {
     await interlude.scrollIntoViewIfNeeded();
     await interlude.getByTestId("interlude-show-all").click();
     await expect(page.getByTestId("photos-chapter")).toBeVisible();
-    await expect(page).toHaveURL(/#edition\/photos$/);
+    await expect(page).toHaveURL(/#read\/photos$/);
     await expect(page.getByTestId("chapter-photos")).toHaveAttribute("aria-pressed", "true");
 
     // Settings opened *on top of* the Photos chapter: Back closes only the sheet
     // and leaves the Photos entry (and its lit pill) exactly where it was.
     const settings = await openSettings(page);
-    await expect(page).toHaveURL(/#edition\/photos~preflightSettings$/);
+    await expect(page).toHaveURL(/#read\/photos~preflightSettings$/);
     await page.goBack();
     await expect(settings).toHaveCount(0);
-    await expect(page).toHaveURL(/#edition\/photos$/);
+    await expect(page).toHaveURL(/#read\/photos$/);
     await expect(page.getByTestId("photos-chapter")).toBeVisible();
     await expect(page.getByTestId("chapter-photos")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("chapter-all")).toHaveAttribute("aria-pressed", "false");
@@ -102,13 +102,13 @@ test.describe("issue #27 regressions", () => {
     await expect(page.getByTestId("gallery-viewer")).toBeVisible();
     await page.goBack();
     await expect(page.getByTestId("gallery-viewer")).toHaveCount(0);
-    await expect(page).toHaveURL(/#edition\/photos$/);
+    await expect(page).toHaveURL(/#read\/photos$/);
     await expect(page.getByTestId("chapter-photos")).toHaveAttribute("aria-pressed", "true");
 
     // Back once more leaves the Photos chapter for All stories, and the pill
     // styling moves with it in the same tick.
     await page.goBack();
-    await expect(page).toHaveURL(/#edition$/);
+    await expect(page).toHaveURL(/#read$/);
     await expect(page.getByTestId("photos-chapter")).toHaveCount(0);
     await expect(page.getByTestId("story-list")).toBeVisible();
     await expect(page.getByTestId("chapter-all")).toHaveAttribute("aria-pressed", "true");
@@ -122,7 +122,7 @@ test.describe("issue #27 regressions", () => {
     await expect(page.getByTestId("winddown-overlay")).toBeVisible();
     await page.goBack();
     await expect(page.getByTestId("winddown-overlay")).toHaveCount(0);
-    await expect(page).toHaveURL(/#edition$/);
+    await expect(page).toHaveURL(/#read$/);
     await expect(page.getByTestId("cover-story")).toBeVisible();
     await expect(tab(page, "Read")).toHaveAttribute("aria-current", "page");
     await expect(primaryNav(page).locator('[aria-current="page"]')).toHaveCount(1);

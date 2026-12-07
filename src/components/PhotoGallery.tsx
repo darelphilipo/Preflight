@@ -210,9 +210,9 @@ export default function PhotoGallery({
   );
 
   // Issue fix — the viewer owns one browser history entry: Android/browser Back
-  // closes the lightbox and stays on `#edition` instead of leaving the tab (or
-  // the site), and the X control consumes that entry so the next Back leaves the
-  // Edition rather than bouncing back into the viewer.
+  // closes the lightbox and stays on `#read` instead of leaving the tab (or the
+  // site), and the X control consumes that entry so the next Back leaves the
+  // Read tab rather than bouncing back into the viewer.
   const reopenViewer = useCallback(() => {
     const index = Math.min(Math.max(lastIndexRef.current, 0), Math.max(photos.length - 1, 0));
     setOpenIndex(index);

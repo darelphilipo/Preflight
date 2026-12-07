@@ -70,7 +70,7 @@ test("the edition and the saved tab keep the same structure", async ({ page }) =
 
   await packAndOpenMagazine(page);
   // T14c: the title names the screen the history entry will reopen.
-  await expect(page).toHaveTitle(/Edition/);
+  await expect(page).toHaveTitle(/Reading/);
 
   const edition = await auditStructure(page);
   expect(edition.banners, "the Edition has one banner").toBe(1);

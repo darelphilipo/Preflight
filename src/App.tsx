@@ -20,6 +20,7 @@ import { readStoredTheme } from "./lib/theme";
 import {
   articleIdFromHash,
   clearStaleOverlayState,
+  normaliseRouteHash,
   pushTab,
   resolveTab,
   syncTabEntry,
@@ -62,12 +63,12 @@ const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
  */
 const TAB_TITLES: Record<TabId, string> = {
   preflight: "Preflight — Offline Magazine",
-  edition: "Edition — Preflight",
+  edition: "Reading — Preflight",
   saved: "Saved — Preflight",
 };
 
 export default function App() {
-  // Issue fix: the tab lives in the URL (`#preflight` / `#edition` / `#saved`),
+  // Issue fix: the tab lives in the URL (`#preflight` / `#read` / `#saved`),
   // so browser/Android Back moves between tabs instead of leaving the site.
   const bootArticleId = useRef(readBootArticleId()).current;
   const [activeTab, setActiveTab] = useState<TabId>(() =>
@@ -102,10 +103,11 @@ export default function App() {
 
   // The entry we booted on has to know which tab it is, or a later Back press
   // would land on it with nothing to resolve. This normalises in place (no extra
-  // entry) and preserves `#edition/search` if the page was reloaded there. A
-  // cold `#article/<id>` link is rewritten to `#edition`: the story id has
-  // already been captured above, and the cover becomes the entry Back returns
-  // to once the reader opens the shared story.
+  // entry) and preserves `#read/search` if the page was reloaded there, while a
+  // legacy `#edition/search` alias is rewritten to it. A cold `#article/<id>`
+  // link is rewritten to `#read`: the story id has already been captured above,
+  // and the cover becomes the entry Back returns to once the reader opens the
+  // shared story.
   useEffect(() => {
     syncTabEntry(activeTabRef.current);
     // Issue fix: a reload while an overlay was open leaves its key in
@@ -116,7 +118,7 @@ export default function App() {
   }, []);
 
   // The deep link is a one-shot intent. A missing story simply leaves the
-  // traveller on the cover (the hash is already `#edition`), never on an error.
+  // traveller on the cover (the hash is already `#read`), never on an error.
   const resolveDeepLink = useCallback(() => {
     setDeepLinkArticleId(null);
   }, []);
@@ -128,7 +130,12 @@ export default function App() {
   // (`#article/<id>`) and overlay entries carry the tab in their state, so
   // landing on either keeps the underlying tab intact.
   useEffect(() => {
-    const syncFromRoute = () => setActiveTab(resolveTab());
+    const syncFromRoute = () => {
+      // Typing or sharing a legacy `#edition*` hash still opens the right
+      // screen; rewrite the address to `#read*` without adding a Back stop.
+      normaliseRouteHash();
+      setActiveTab(resolveTab());
+    };
 
     window.addEventListener("popstate", syncFromRoute);
     window.addEventListener("hashchange", syncFromRoute);
@@ -227,25 +234,36 @@ export default function App() {
           headlines scroll visibly through the header on a phone. */}
       <header data-testid="app-header" className="sticky top-0 z-30 border-b border-line bg-canvas">
         <div className="mx-auto flex w-full max-w-2xl items-center gap-3 px-5 pt-[calc(env(safe-area-inset-top,0px)+0.85rem)] pb-3 max-[380px]:gap-2 md:px-8">
-          <div className="flex min-w-0 items-center gap-2.5 max-[380px]:gap-2">
+          {/* The masthead brand is a real control: one tap always returns to
+              Pre-Flight, from any tab, with a 44px target and a visible focus
+              ring. It pushes a tab entry like the bottom nav, so Back still
+              returns to where the traveller was. */}
+          <button
+            type="button"
+            data-testid="header-brand"
+            aria-label="Go to Pre-flight home"
+            title="Go to Pre-flight home"
+            onClick={() => selectTab("preflight")}
+            className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-xl text-left transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent max-[380px]:gap-2"
+          >
             <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-ink text-canvas">
               <PlaneTakeoff className="size-4 -rotate-12" strokeWidth={2} aria-hidden />
             </span>
-            <div className="min-w-0">
-              <p className="font-serif text-[1.05rem] leading-none font-semibold tracking-tight">
+            <span className="min-w-0">
+              <span className="block font-serif text-[1.05rem] leading-none font-semibold tracking-tight">
                 Preflight
-              </p>
+              </span>
               {/* Issue #23 — at 375px the 0.2em tracking pushed this line into
                   the `truncate` ellipsis. Tighter tracking and gaps below 380px
                   keep the full "Offline reading" subtitle on one line. */}
-              <p
+              <span
                 data-testid="header-subtitle"
-                className="mt-1 truncate text-[0.75rem] uppercase tracking-[0.2em] text-muted max-[380px]:tracking-[0.1em]"
+                className="mt-1 block truncate text-[0.75rem] uppercase tracking-[0.2em] text-muted max-[380px]:tracking-[0.1em]"
               >
                 Offline reading
-              </p>
-            </div>
-          </div>
+              </span>
+            </span>
+          </button>
           <div className="ml-auto flex items-center gap-2">
             {/* T18b: one 44px cycler, not a three-button strip — the header
                 keeps its air on a 390px phone. */}

@@ -1,25 +1,25 @@
 import { useEffect, useRef } from "react";
-import { baseHash } from "./historyRouting";
+import { isRouteHash } from "./historyRouting";
 
 /**
- * Issue fix — an inline *sub-view* of the Edition owns exactly one history entry.
+ * Issue fix — an inline *sub-view* of the Read tab owns exactly one history entry.
  *
- * Search and the `Photos` chapter are views inside the Edition, not tabs, so
- * entering them used to leave the URL on `#edition` with no new entry. Pressing
- * Browser/Android Back then left the Edition completely instead of returning to
- * `All stories`. One shared hook keeps the contract in one place (mirroring
+ * Search and the `Photos` chapter are views inside Reading, not tabs, so
+ * entering them used to leave the URL on `#read` with no new entry. Pressing
+ * Browser/Android Back then left the Read tab completely instead of returning
+ * to `All stories`. One shared hook keeps the contract in one place (mirroring
  * `useOverlayHistory`):
  *
- *  - opening the sub-view *pushes* a lightweight hash (`#edition/search`,
- *    `#edition/photos`) on top of the Edition entry;
- *  - a real Back press lands on the Edition entry and only closes the sub-view;
+ *  - opening the sub-view *pushes* a lightweight hash (`#read/search`,
+ *    `#read/photos`) on top of the Read entry;
+ *  - a real Back press lands on the Read entry and only closes the sub-view;
  *  - closing from inside the app (the ✕ control, the `All stories` pill) consumes
  *    the entry it pushed, so the traveller never has to press Back twice;
  *  - a reload/remount on the sub-view hash brings the view back instead of
  *    leaving the address bar claiming something that is not on screen.
  *
  * The pushed entry spreads the existing state, so the tab hash underneath
- * (`preflightTab`) survives and closing the sub-view lands on the Edition tab.
+ * (`preflightTab`) survives and closing the sub-view lands on the Read tab.
  */
 
 export type SubviewHistoryOptions = {
@@ -27,7 +27,7 @@ export type SubviewHistoryOptions = {
   open: boolean;
   /** The `history.state` key that identifies this sub-view's entry. */
   stateKey: string;
-  /** The hash the sub-view owns, e.g. `#edition/photos`. */
+  /** The hash the sub-view owns, e.g. `#read/photos`. */
   hash: string;
   /** Reopen the sub-view because the browser navigated forward into its entry. */
   onOpen: () => void;
@@ -105,7 +105,7 @@ export function useSubviewHistory({
       }
 
       // Issue #27 — the browser left the sub-view entry. Close it even when the
-      // marker is stale/absent, so the Photos pill cannot stay lit on #edition.
+      // marker is stale/absent, so the Photos pill cannot stay lit on #read.
       entryToken.current = null;
       if (!entryOpen.current) return;
       entryOpen.current = false;
@@ -118,9 +118,10 @@ export function useSubviewHistory({
      * browser emits `hashchange` without a usable `popstate` state.
      */
     const handleHashChange = () => {
-      // An overlay stacked on top of this sub-view (`#edition/photos~preflightGallery`)
+      // An overlay stacked on top of this sub-view (`#read/photos~preflightGallery`)
       // keeps the base route intact, so only the `~`-stripped hash is compared.
-      if (baseHash(window.location.hash) === hash) return;
+      // Legacy `#edition/photos` also counts as this sub-view.
+      if (isRouteHash(window.location.hash, hash)) return;
       entryToken.current = null;
       if (!entryOpen.current) return;
       entryOpen.current = false;
@@ -132,7 +133,7 @@ export function useSubviewHistory({
 
     // Reload (or a tab remount) on the sub-view hash: bring the view back instead
     // of leaving the address bar claiming it is open when it is not.
-    if (isSubviewEntry(window.history.state, stateKey) && baseHash(window.location.hash) === hash) {
+    if (isSubviewEntry(window.history.state, stateKey) && isRouteHash(window.location.hash, hash)) {
       entryOpen.current = true;
       openRef.current();
     }
@@ -145,12 +146,12 @@ export function useSubviewHistory({
 }
 
 /* -------------------------------------------------------------------------- */
-/*  The two Edition sub-views that own a hash today.                           */
+/*  The two Read sub-views that own a hash today.                              */
 /* -------------------------------------------------------------------------- */
 
-export const SEARCH_HASH = "#edition/search";
+export const SEARCH_HASH = "#read/search";
 
-/** Back dismisses the Edition search bar before it leaves the Edition. */
+/** Back dismisses the Read search bar before it leaves the Read tab. */
 export function useSearchHistory(open: boolean, onOpen: () => void, onClose: () => void): void {
   useSubviewHistory({
     open,
@@ -161,11 +162,11 @@ export function useSearchHistory(open: boolean, onOpen: () => void, onClose: () 
   });
 }
 
-export const PHOTOS_HASH = "#edition/photos";
+export const PHOTOS_HASH = "#read/photos";
 
 /**
  * Back returns from the `Photos` chapter (the pill or an interlude's
- * **All N photos →**) to `All stories`, instead of leaving the Edition.
+ * **All N photos →**) to `All stories`, instead of leaving the Read tab.
  */
 export function usePhotosHistory(open: boolean, onOpen: () => void, onClose: () => void): void {
   useSubviewHistory({
