@@ -21,6 +21,7 @@ export const ALLOWED_ANALYTICS_EVENTS = [
   "article_opened",
   "cache_cleared",
   "chapter_selected",
+  "contact_link_tapped",
   "edition_completed",
   "filter_used",
   "flight_length_changed",

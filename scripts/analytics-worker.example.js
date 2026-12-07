@@ -35,6 +35,7 @@ export const KNOWN_EVENTS = new Set([
   "article_opened",
   "cache_cleared",
   "chapter_selected",
+  "contact_link_tapped",
   "edition_completed",
   "filter_used",
   "flight_length_changed",
