@@ -1,13 +1,17 @@
 import { db, getPreference, setPreference, type AnalyticsPropValue } from "../db/preflightDb";
 import { isConnected } from "./useOnlineStatus";
 import { isStandaloneWebApp } from "./platform";
+import { isAllowedAnalyticsEvent } from "./analyticsEvents";
+
+export { ALLOWED_ANALYTICS_EVENTS } from "./analyticsEvents";
 
 /**
  * T2b — Anonymous, offline-safe product analytics.
  *
  * Rules this module must never break:
  *  1. **Zero PII.** Only a fixed event name plus small primitive props are kept.
- *     No article URLs, no email, no IP, no identifiers of any kind.
+ *     No article URLs, no email, no IP, no identifiers of any kind. The fixed
+ *     vocabulary lives in `analyticsEvents.ts` and is enforced before queueing.
  *  2. **Offline-first.** Events queue in Dexie first; nothing is sent while the
  *     radios are off, and nothing is sent at all unless `VITE_ANALYTICS_URL` is
  *     configured.
@@ -109,6 +113,8 @@ export async function trackEvent(
   props: Record<string, unknown> = {}
 ): Promise<boolean> {
   try {
+    // Only the fixed vocabulary may ever reach the queue (or the collector).
+    if (!isAllowedAnalyticsEvent(name)) return false;
     if (await isAnalyticsOptOut()) return false;
 
     await db.analyticsQueue.add({

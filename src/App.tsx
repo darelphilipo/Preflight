@@ -14,7 +14,8 @@ import EditionHome, { resetEditionScroll } from "./components/EditionHome";
 import SavedLibrary from "./components/SavedLibrary";
 import { useOnlineStatus } from "./lib/useOnlineStatus";
 import { useOverlayHistory } from "./lib/useOverlayHistory";
-import { flushAnalytics, isStandalone, trackEvent } from "./lib/analytics";
+import { flushAnalytics, isAnalyticsOptOut, isStandalone, trackEvent } from "./lib/analytics";
+import { emitSessionExit, screenBucketFromRoute } from "./lib/screenBucket";
 import { trackPwaInstalledOnce } from "./lib/installTracking";
 import { readStoredTheme } from "./lib/theme";
 import {
@@ -210,6 +211,26 @@ export default function App() {
 
     window.addEventListener("online", flushWhenOnline);
     return () => window.removeEventListener("online", flushWhenOnline);
+  }, []);
+
+  // Aggregate drop-off: when the app is backgrounded or closed, record only
+  // *which high-level screen* was on view, then flush the batch cleanly. The
+  // screen is a fixed bucket (`src/lib/screenBucket.ts`) derived from the route
+  // and tab — never the URL, a story id or a search query.
+  useEffect(() => {
+    const trackSessionExit = () => {
+      if (document.visibilityState !== "hidden") return;
+
+      const screen = screenBucketFromRoute(window.location.hash, resolveTab());
+      void emitSessionExit(screen, {
+        isOptOut: isAnalyticsOptOut,
+        track: trackEvent,
+        flush: flushAnalytics,
+      });
+    };
+
+    document.addEventListener("visibilitychange", trackSessionExit);
+    return () => document.removeEventListener("visibilitychange", trackSessionExit);
   }, []);
 
   return (

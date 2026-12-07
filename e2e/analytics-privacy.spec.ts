@@ -4,9 +4,11 @@ import {
   CATALOG_TOPICS,
   IMAGE_BYTES,
   mockCatalog,
+  mockMasonryGalleryCatalog,
   packAndOpenMagazine,
   toggleSimulatedOffline,
   waitForBoardingCard,
+  waitForVisualBoardingCard,
   type TestTopicPayload,
 } from "./support/catalogFixture";
 import {
@@ -82,6 +84,46 @@ async function showReaderBar(page: Page): Promise<void> {
     element.dispatchEvent(new Event("scroll"));
   });
   await expect(page.getByTestId("reader-bar")).toHaveAttribute("data-hidden", "false");
+}
+
+/**
+ * Pocket the phone: Chromium does not let a spec change the real page
+ * visibility, so override `visibilityState` and fire the same event the app
+ * listens to. Restoring it afterwards keeps every later interaction normal.
+ */
+async function setVisibility(page: Page, state: "hidden" | "visible"): Promise<void> {
+  await page.evaluate((next) => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => next,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, state);
+}
+
+/** Every `session_exited` row currently in the local queue. */
+async function sessionExitRows(page: Page): Promise<AnalyticsEventRow[]> {
+  const rows = (await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? [];
+  return rows.filter((row) => row.name === "session_exited");
+}
+
+/**
+ * Hide the document, wait for exactly the one new receipt, then show it again.
+ * A `visible` event that queued anything would make the count two and fail.
+ */
+async function hideAndReadScreen(page: Page): Promise<AnalyticsEventRow> {
+  const before = (await sessionExitRows(page)).length;
+
+  await setVisibility(page, "hidden");
+  await expect
+    .poll(async () => (await sessionExitRows(page)).length, {
+      message: "one session_exited receipt should be queued per hide",
+    })
+    .toBe(before + 1);
+
+  const rows = await sessionExitRows(page);
+  await setVisibility(page, "visible");
+  return rows.at(-1)!;
 }
 
 /** Every prop must be a primitive; no caller may smuggle an object in. */
@@ -358,6 +400,110 @@ test.describe("anonymous PWA install receipts", () => {
     const rows = (await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? [];
     expect(rows.filter((row) => row.name === "pwa_installed")).toHaveLength(1);
 
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+});
+
+/**
+ * Aggregate drop-off — `session_exited { screen }`.
+ *
+ * Backgrounding or closing the app records only the high-level screen that was
+ * on view. Six of the seven buckets are reachable in one flight; every hide
+ * must queue exactly one receipt whose only prop is the bucket name, never the
+ * route or story id, and opting out must silence it completely.
+ */
+test.describe("aggregate screen exit", () => {
+  test("each high-level screen reports its own bucket and nothing else", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    // The masonry flight carries a real gallery, so the Photos chapter — and
+    // therefore the `photos` bucket — is reachable on both viewports.
+    await mockMasonryGalleryCatalog(page);
+    await gotoApp(page);
+    await waitForVisualBoardingCard(page);
+
+    // 1. The boarding card is `preflight`.
+    expect((await hideAndReadScreen(page)).props).toEqual({ screen: "preflight" });
+
+    // 2. The edition cover is `read`.
+    await packAndOpenMagazine(page);
+    expect((await hideAndReadScreen(page)).props).toEqual({ screen: "read" });
+
+    // 3. An open story is `article` — the hash carries a real story id that
+    //    must never appear in the receipt.
+    await page.getByTestId("open-cover-story").click();
+    await expect(page.getByTestId("article-reader")).toBeVisible();
+    expect((await hideAndReadScreen(page)).props).toEqual({ screen: "article" });
+
+    // 4. The Photos chapter is `photos`.
+    await showReaderBar(page);
+    await page.getByTestId("reader-back").click();
+    await expect(page.getByTestId("article-reader")).toHaveCount(0);
+    await page.getByTestId("chapter-photos").click();
+    await expect(page.getByTestId("photos-chapter")).toBeVisible();
+    expect((await hideAndReadScreen(page)).props).toEqual({ screen: "photos" });
+
+    // 5. A different top-level tab is `saved`.
+    await page.getByTestId("chapter-all").click();
+    await primaryNav(page).getByRole("button", { name: "Saved" }).click();
+    await expect(page.getByTestId("reading-stats")).toBeVisible();
+    expect((await hideAndReadScreen(page)).props).toEqual({ screen: "saved" });
+
+    // 6. The ⚙ sheet is `settings` (its overlay entry sits on the current tab).
+    await page.getByTestId("open-settings").click();
+    await expect(page.getByTestId("settings-modal")).toBeVisible();
+    expect((await hideAndReadScreen(page)).props).toEqual({ screen: "settings" });
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("settings-modal")).toHaveCount(0);
+
+    // 7. Wind Down is `winddown` — never the edition underneath it.
+    await primaryNav(page).getByRole("button", { name: "Read" }).click();
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+    await page.getByTestId("open-winddown").click();
+    await expect(page.getByTestId("winddown-overlay")).toBeVisible();
+    expect((await hideAndReadScreen(page)).props).toEqual({ screen: "winddown" });
+
+    const rows = await sessionExitRows(page);
+    expect(rows).toHaveLength(7);
+    for (const row of rows) {
+      expect(Object.keys(row.props)).toEqual(["screen"]);
+      expectPrimitiveProps(row);
+    }
+    // No route, story id or quoted content ever reaches the queue.
+    expect(JSON.stringify(rows.map((row) => row.props))).not.toContain("#");
+    expect(JSON.stringify(rows.map((row) => row.props))).not.toContain("tech");
+    expectNoPayloadLeak(rows);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("the opt-out switch silences the exit receipt entirely", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    await page.getByTestId("open-settings").click();
+    const dialog = page.getByTestId("settings-modal");
+    await expect(dialog).toBeVisible();
+
+    const optOut = dialog.getByTestId("analytics-optout");
+    await expect(optOut).toHaveAttribute("aria-checked", "true");
+    await optOut.click();
+    await expect(optOut).toHaveAttribute("aria-checked", "false");
+
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("settings-modal")).toHaveCount(0);
+
+    const before = (await sessionExitRows(page)).length;
+    await setVisibility(page, "hidden");
+    await page.waitForTimeout(400);
+    expect((await sessionExitRows(page)).length, "no exit receipt while opted out").toBe(before);
+
+    await setVisibility(page, "visible");
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
   });

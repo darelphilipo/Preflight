@@ -73,6 +73,7 @@ export const KNOWN_EVENTS = new Set([
   "saved_bookmark_removed",
   "saved_link_opened",
   "saved_opened",
+  "session_exited",
   "settings_opened",
   "story_dates_shown",
   "story_marked_read",

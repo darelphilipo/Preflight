@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue — aggregate `session_exited`** — hiding the app queues one allow-listed `{ screen }` bucket (opt-out aware) and flushes; gated by unit + dual-viewport specs.
+
 - [x] **Issue — `#read` routes, clickable home brand & SEO/llms.txt audit** — `#edition*` aliases rewrite to `#read*`, the Preflight masthead opens `#preflight`, and every discovery URL uses `https://pre-flight.in/`.
 
 - [x] **Issue — resilient image downloads** — each photo gets 20s + one 400ms-backoff retry, and WebP now packs 840px/q74; gated by unit `image-retry` and dual-viewport `parallel-packing` cases.

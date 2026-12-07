@@ -9,6 +9,7 @@ import worker, {
   resetAggregates,
   sanitizeEvent,
 } from "../scripts/analytics-worker.example.js";
+import { ALLOWED_ANALYTICS_EVENTS } from "../src/lib/analyticsEvents";
 
 /**
  * T13b-b — the optional collector blueprint.
@@ -182,4 +183,12 @@ test("knows every event name the app can emit", async () => {
 
   expect(names.size).toBeGreaterThan(10);
   expect([...names].filter((name) => !KNOWN_EVENTS.has(name))).toEqual([]);
+});
+
+test("the app's allow-list and the collector's known events stay identical", () => {
+  // One vocabulary for the device queue, the optional collector and the docs.
+  // Drift either way is a bug: a name the app forgot is silently dropped, and a
+  // name the Worker forgot would be rejected in transit.
+  expect([...ALLOWED_ANALYTICS_EVENTS].sort()).toEqual([...KNOWN_EVENTS].sort());
+  expect(KNOWN_EVENTS.has("session_exited")).toBe(true);
 });
