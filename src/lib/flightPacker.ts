@@ -76,11 +76,25 @@ export const IMAGE_CONCURRENCY = 6;
 /**
  * T15c-a: a single image may not hold the whole pack hostage.
  *
- * Airport Wi-Fi happily accepts a request and never answers. Eleven seconds
- * keeps a stalled photo out of the edition (it is simply unverified) while
- * staying inside the 10–12 s window the task calls for.
+ * Airport Wi-Fi happily accepts a request and never answers. The old deadline
+ * was 10 s, which Firefox's Workbox runtime answered with `no-response` aborts
+ * on slower Wi-Fi at exact 10 s intervals; twenty seconds clears that ack
+ * window, and a stalled photo is still abandoned instead of hanging the pack.
  */
-export const IMAGE_TIMEOUT_MS = 11_000;
+export const IMAGE_TIMEOUT_MS = 20_000;
+
+/**
+ * Issue — resilient image downloads: one retry before a photo is given up on.
+ *
+ * Transient airport-Wi-Fi drops (a reset socket, a proxy hiccup, our own
+ * deadline) are common enough that a single attempt loses pictures that would
+ * have arrived on the next try. Two attempts (one retry) keeps the pack bounded
+ * while halving those avoidable gaps.
+ */
+export const IMAGE_FETCH_ATTEMPTS = 2;
+
+/** A short breath between attempts so a flapping hotspot is not hammered. */
+export const IMAGE_RETRY_BACKOFF_MS = 400;
 
 /** T18c-b: true while `packEdition()` is writing to the device. */
 let packInFlight = false;
@@ -853,38 +867,121 @@ export function createImageBudget(limit: number): ImageBudget {
   };
 }
 
+type ImageAttempt =
+  | { ok: true; blob: Blob; contentType: string | null }
+  | { ok: false; retryable: boolean };
+
 /**
- * Read the image bytes, giving up after `timeoutMs` (headers *and* body).
+ * One attempt at reading the image bytes, giving up after `timeoutMs` (headers
+ * *and* body).
  *
  * An aborted request can never reach the commit step, so a half-downloaded
- * answer cannot be mistaken for a verified photo.
+ * answer cannot be mistaken for a verified photo. `retryable` separates a
+ * transient airport-Wi-Fi failure (an abort, a dropped socket, a 5xx/408/429)
+ * from a permanent one (a 404, or a captive portal's `200 text/html`), so the
+ * retry never wastes a request on something that cannot change. `fetchImpl`
+ * exists only so a unit test can prove those rules without the network.
  */
 async function fetchImageBlob(
   absolute: string,
-  timeoutMs: number
-): Promise<{ blob: Blob; contentType: string | null } | null> {
+  timeoutMs: number,
+  fetchImpl: typeof fetch = fetch
+): Promise<ImageAttempt> {
   const controller = typeof AbortController === "undefined" ? null : new AbortController();
   const timer = controller
     ? setTimeout(() => controller.abort(), Math.max(1000, timeoutMs))
     : null;
 
   try {
-    const response = await fetch(absolute, controller ? { signal: controller.signal } : undefined);
-    if (!response.ok) return null;
+    const response = await fetchImpl(
+      absolute,
+      controller ? { signal: controller.signal } : undefined
+    );
+    if (!response.ok) {
+      return {
+        ok: false,
+        // A 4xx will not change on a second try; a server hiccup might.
+        retryable: response.status >= 500 || response.status === 408 || response.status === 429,
+      };
+    }
 
     // A portal that answers with `200 text/html` must never be cached as an image.
     const contentType = response.headers.get("content-type");
-    if (!isImageContentType(contentType)) return null;
+    if (!isImageContentType(contentType)) return { ok: false, retryable: false };
 
     const blob = await response.blob();
-    if (blob.size === 0 || !isImageContentType(blob.type || contentType)) return null;
+    if (blob.size === 0) return { ok: false, retryable: true };
+    if (!isImageContentType(blob.type || contentType)) return { ok: false, retryable: false };
 
-    return { blob, contentType };
+    return { ok: true, blob, contentType };
   } catch {
-    return null;
+    // Our own deadline abort or a transport reset: worth exactly one retry.
+    return { ok: false, retryable: true };
   } finally {
     if (timer !== null) clearTimeout(timer);
   }
+}
+
+export interface ImageFetchOptions {
+  /** Per-attempt deadline. Defaults to the shipped `IMAGE_TIMEOUT_MS`. */
+  timeoutMs?: number;
+  /** Total attempts (2 = one retry). Clamped to 1–5 so no config can hang a pack. */
+  attempts?: number;
+  /** Pause between attempts. `0` is allowed so tests stay instant. */
+  backoffMs?: number;
+  /** Test seams: no production caller passes these. */
+  fetchImpl?: typeof fetch;
+  wait?: (ms: number) => Promise<void>;
+}
+
+/**
+ * Fetch one image, retrying a transient failure exactly once by default.
+ *
+ * Retries cover the transient half of the failure surface — an abort at the
+ * deadline, a dropped connection, a 5xx/408/429 — because from the packer's
+ * point of view those are "try again once, then skip this photo". A permanent
+ * answer (a 404, a captive portal's HTML 200) skips immediately instead of
+ * burning the retry. The returned `null` is the existing per-image verdict, so
+ * a finally-failed picture stays an ordinary missing image, never a failed pack.
+ */
+export async function fetchImageWithRetry(
+  absolute: string,
+  options: ImageFetchOptions = {}
+): Promise<{ blob: Blob; contentType: string | null } | null> {
+  const requestedTimeout = Number(options.timeoutMs);
+  const timeoutMs =
+    Number.isFinite(requestedTimeout) && requestedTimeout > 0
+      ? requestedTimeout
+      : IMAGE_TIMEOUT_MS;
+  const requestedAttempts = Number(options.attempts);
+  const attempts = Math.min(
+    5,
+    Math.max(
+      1,
+      Number.isFinite(requestedAttempts)
+        ? Math.floor(requestedAttempts)
+        : IMAGE_FETCH_ATTEMPTS
+    )
+  );
+  const requestedBackoff = Number(options.backoffMs);
+  const backoffMs =
+    Number.isFinite(requestedBackoff) && requestedBackoff >= 0
+      ? requestedBackoff
+      : IMAGE_RETRY_BACKOFF_MS;
+  const wait =
+    options.wait ??
+    ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    const fetched = await fetchImageBlob(absolute, timeoutMs, options.fetchImpl);
+    if (fetched.ok) return { blob: fetched.blob, contentType: fetched.contentType };
+    // A permanent failure is final: retrying a 404 or an HTML portal changes
+    // nothing, so the photo is skipped without the extra request.
+    if (!fetched.retryable) return null;
+    if (attempt < attempts) await wait(backoffMs);
+  }
+
+  return null;
 }
 
 /**
@@ -893,7 +990,9 @@ async function fetchImageBlob(
  * `budget` enforces the 45 MB ceiling across the whole edition — on cache *hits*
  * too, so a previously cached image can never push a new edition over budget.
  * Anything that fails the content-type or size check is deleted from the cache
- * instead of being counted as verified.
+ * instead of being counted as verified. A network fetch gets its own 20 s
+ * deadline and one automatic retry (see `fetchImageWithRetry`), so a single
+ * hotspot hiccup no longer costs the traveller a photo.
  */
 async function verifyImage(
   url: string,
@@ -921,7 +1020,7 @@ async function verifyImage(
       return { ok: accepted, bytes: accepted ? blob.size : 0 };
     }
 
-    const fetched = await fetchImageBlob(absolute, timeoutMs);
+    const fetched = await fetchImageWithRetry(absolute, { timeoutMs });
     if (!fetched) return { ok: false, bytes: 0 };
 
     const { blob, contentType } = fetched;

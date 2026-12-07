@@ -16,7 +16,7 @@ import {
  * essays, a launch issue written by hand) that must ship in a flight like any
  * other story. This adapter reads one small document and returns the same
  * `RawItem[]` the RSS and JSON Feed adapters do, so the shared pipeline
- * (Readability → DOMPurify → 960px WebP → 45 MB budget) never learns a third
+ * (Readability → DOMPurify → 840px WebP → 45 MB budget) never learns a third
  * content model.
  *
  * Accepted document shapes:

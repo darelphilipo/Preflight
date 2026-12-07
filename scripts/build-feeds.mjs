@@ -229,7 +229,7 @@ async function downloadAndCompressImage(imgUrl, maxWidthPx, budgetState, options
         return null;
       }
 
-      // One shared clarity pipeline (960px / quality 78) so the builder and
+      // One shared clarity pipeline (840px / quality 74) so the builder and
       // `e2e/image-budget.spec.ts` can never disagree.
       const pipeline = describeImagePipeline(maxWidthPx);
       const outBuf = await sharp(rawBuf)
@@ -325,7 +325,7 @@ async function localizeImages(cleanHtml, articleUrl, maxWidthPx, budgetState, op
  *
  * Wikimedia's featured-content feed (English Wikipedia) is free, keyless and
  * archives every day, so six small requests give the flight a week of Commons
- * Picture of the Day photographs. Each one is re-encoded through the same 960px
+ * Picture of the Day photographs. Each one is re-encoded through the same 840px
  * WebP pipeline the stories use before it is written to `public/data/gallery.json`.
  *
  * Deliberately best-effort: a Commons outage (or one unreadable photo) must
@@ -410,7 +410,7 @@ async function buildGallery({ generatedAt, maxWidthPx, budgetState }) {
  * Wikimedia's featured-content feed archives a Featured Article and the day's
  * On This Day entries, so a flight never runs dry when news is thin. Each item
  * is fetched as REST HTML, run through Readability + the same sanitize and
- * 960px WebP pipeline as every other story, and written to
+ * 840px WebP pipeline as every other story, and written to
  * `public/data/topics/curiosity.json` — which makes it an ordinary Topic
  * Chapter for the boarding card, packer, cover, reader and offline search.
  *
