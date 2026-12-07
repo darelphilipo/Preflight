@@ -128,7 +128,7 @@ async function main() {
       deadFeeds.push(f);
     } else {
       if (f.topicMinWords >= 120 && medW < 180) f.issues.add(`thin med ${medW}w`);
-      if (imgPct === 0 && f.topicId !== "indie") f.issues.add("0% images");
+      if (imgPct === 0 && f.topicId !== "tech") f.issues.add("0% images");
       if (f.issues.size > 0) warningFeeds.push({ ...f, medW, imgPct });
     }
   }

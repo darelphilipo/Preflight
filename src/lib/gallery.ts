@@ -195,8 +195,8 @@ export function galleryFromEdition(gallery: GalleryEntry[] | undefined): Gallery
 /*  T9d — memes and comics join the back-of-the-magazine spread.              */
 /* -------------------------------------------------------------------------- */
 
-/** The catalog chapter that carries single-image posts (Lemmy memes/photos). */
-const VISUAL_TOPIC_ID = "visuals";
+/** Chapters that carry single-image posts (Lemmy memes/photos, comics). */
+const VISUAL_TOPIC_IDS = new Set(["light", "visuals"]);
 
 /**
  * Comic feeds that belong in the photo spread. Matched by source name because
@@ -233,7 +233,7 @@ export interface GalleryStory {
 export function isVisualGalleryStory(story: GalleryStory): boolean {
   const content = story.content;
   if (!content) return false;
-  if (content.topicId === VISUAL_TOPIC_ID) return true;
+  if (VISUAL_TOPIC_IDS.has(content.topicId ?? "")) return true;
   return COMIC_SOURCE_NAMES.has((content.sourceName ?? "").trim().toLowerCase());
 }
 

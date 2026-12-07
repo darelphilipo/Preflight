@@ -323,11 +323,11 @@ test.describe("pack estimate with mixed chapters", () => {
       totalImagesBytes: 0,
       topics: [
         {
-          id: "visuals",
-          name: "Memes & Visuals",
+          id: "light",
+          name: "Light & Fun",
           articleCount: 2,
           estimatedBytes: 10_000,
-          file: "./data/topics/visuals.json",
+          file: "./data/topics/light.json",
         },
         {
           id: "longreads",
@@ -343,7 +343,7 @@ test.describe("pack estimate with mixed chapters", () => {
       route.fulfill({ json: mixedIndex })
     );
     await gotoApp(page);
-    await expect(page.getByTestId("topic-pill-visuals")).toHaveAttribute(
+    await expect(page.getByTestId("topic-pill-light")).toHaveAttribute(
       "aria-pressed",
       "true"
     );
@@ -370,7 +370,7 @@ test.describe("pack estimate with mixed chapters", () => {
 
     await mockPillCatalog(page);
     await gotoApp(page);
-    await expect(page.getByTestId("topic-pill-health")).toHaveAttribute(
+    await expect(page.getByTestId("topic-pill-light")).toHaveAttribute(
       "aria-pressed",
       "true"
     );
@@ -418,7 +418,7 @@ test.describe("pack estimate on the boarding card", () => {
     await expect(estimate).toContainText("≈ 12 stories");
 
     // Dropping five of the six chapters leaves exactly two stories to promise.
-    for (const id of ["longreads", "science", "breaks", "culture", "world"]) {
+    for (const id of ["longreads", "science", "light", "entertainment", "world"]) {
       await page.getByTestId(`topic-pill-${id}`).click();
       await expect(page.getByTestId(`topic-pill-${id}`)).toHaveAttribute(
         "aria-pressed",

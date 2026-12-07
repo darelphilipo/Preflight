@@ -25,10 +25,10 @@ export const NEWS_TOPIC_MAX_AGE_DAYS = Object.freeze({
   sports: 2,
   business: 2,
   // Slower-moving chapters keep longer: an investigative piece (The Markup) is
-  // still worth a flight three weeks on, and comic feeds (Poorly Drawn Lines)
-  // publish too rarely for a seven-day cap.
+  // still worth a flight three weeks on, and the Light & Fun comic/photo
+  // chapter (Poorly Drawn Lines) publishes too rarely for a seven-day cap.
   tech: 21,
-  visuals: 30,
+  light: 30,
 });
 
 /** Parse a feed date without ever throwing. Returns epoch ms or null. */

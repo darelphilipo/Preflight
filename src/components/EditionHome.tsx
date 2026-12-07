@@ -37,6 +37,7 @@ import WindDownMode from "./WindDownMode";
 const PuzzleSpread = ENABLE_PUZZLES ? lazy(() => import("./PuzzleSection")) : null;
 import { getPreference, setPreference } from "../db/preflightDb";
 import { trackEvent } from "../lib/analytics";
+import { discoverOrder } from "../lib/discover";
 import {
   formatReadingTime,
   getEditionView,
@@ -1200,11 +1201,21 @@ export default function EditionHome({
 
     if (searching) return pool;
 
-    return pool.filter(
+    const withoutCover = pool.filter(
       (story) =>
         story.article.id !== cover?.article.id &&
         (activeTopic === null || topicIdOf(story) === activeTopic)
     );
+
+    // A single chapter is a deliberate narrow view: keep its newest-first
+    // order. `All stories` is the magazine front page, so it interleaves
+    // chapters and publishers to avoid a same-topic / same-source run of cards.
+    if (activeTopic !== null) return withoutCover;
+
+    return discoverOrder(withoutCover, {
+      topicOf: topicIdOf,
+      sourceOf: sourceIdOf,
+    });
   }, [view, searching, results, filteredPool, cover, activeTopic]);
 
   /**

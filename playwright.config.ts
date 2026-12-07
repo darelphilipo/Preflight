@@ -29,6 +29,7 @@ const baseURL = `http://127.0.0.1:${PORT}${BASE}`;
  */
 const UNIT_SPEC_FILES = [
   "analytics-worker.spec.ts",
+  "discover.spec.ts",
   "e2e-projects.spec.ts",
   "feed-adapters.spec.ts",
   "feed-concurrency.spec.ts",

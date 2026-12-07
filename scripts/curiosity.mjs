@@ -11,9 +11,9 @@ import { galleryDayKeys } from "./gallery.mjs";
  * day's On This Day entries — exactly the "rabbit hole" a traveller wants when
  * there is nothing new to read.
  *
- * The build normalises them into ordinary topic articles
- * (`public/data/topics/curiosity.json`), so the boarding card, packer, cover,
- * reader and offline search need no special case at all.
+ * The build normalises them into ordinary topic articles and folds them into
+ * `public/data/topics/light.json`, so the boarding card, packer, cover, reader
+ * and offline search need no special case at all.
  *
  * Everything here is pure and side-effect free so `e2e/curiosity.spec.ts` can
  * prove the normaliser against a Wikimedia-shaped fixture without a deploy or
@@ -25,8 +25,13 @@ import { galleryDayKeys } from "./gallery.mjs";
 export const CURIOSITY_API_URL = "https://api.wikimedia.org/feed/v1/wikipedia/en/featured";
 /** Attribution for the chapter and every card. */
 export const CURIOSITY_SOURCE_NAME = "Wikipedia";
-export const CURIOSITY_TOPIC_ID = "curiosity";
-export const CURIOSITY_TOPIC_NAME = "Curiosity Reads";
+/**
+ * Issue — Wikipedia reads are folded into the **Light & Fun** chapter so the
+ * boarding card stays at eleven mainstream pills instead of advertising a
+ * separate twelfth "Curiosity" chapter.
+ */
+export const CURIOSITY_TOPIC_ID = "light";
+export const CURIOSITY_TOPIC_NAME = "Light & Fun";
 /** How many stories one build may add to the chapter. */
 export const CURIOSITY_MAX_ARTICLES = 6;
 /** How many archive days a build may ask for (today first). */

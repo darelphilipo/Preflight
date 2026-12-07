@@ -8,7 +8,11 @@ const TOPICS_DIR = path.join(DATA_DIR, "topics");
 const INDEX_FILE = path.join(DATA_DIR, "index.json");
 
 const MODEL = process.env.FILTER_MODEL || "opencode/deepseek-v4.1-flash-free";
-const SKIP_TOPICS = new Set(["curiosity"]);
+/**
+ * Feeds whose whole chapter is trusted already: Wikipedia's evergreen reads
+ * (folded into Light & Fun) never carry the promos this filter hunts for.
+ */
+const SKIP_SOURCE_IDS = new Set(["wikipedia"]);
 const COMIC_FEEDS = new Set([
   "xkcd",
   "smbc",
@@ -64,11 +68,11 @@ async function main() {
   const dropMap = new Map();
 
   for (const t of index.topics) {
-    if (SKIP_TOPICS.has(t.id)) continue;
     const file = path.join(TOPICS_DIR, `${t.id}.json`);
     const payload = await readJson(file);
     topicPayloads.set(t.id, { file, payload });
     for (const a of payload.articles ?? []) {
+      if (SKIP_SOURCE_IDS.has(a.sourceId)) continue;
       const hasImage = Boolean(a.heroImage || (a.imageUrls && a.imageUrls.length));
       if (COMIC_FEEDS.has(a.sourceId) && !hasImage) {
         dropMap.set(a.id, "broken comic (no image)");

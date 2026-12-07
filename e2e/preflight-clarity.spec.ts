@@ -31,33 +31,35 @@ test.describe("pre-flight clarity", () => {
     await gotoApp(page);
     await waitForLandingBoardingCard(page);
 
-    // A first visit starts on the news desk plus the three calmest reader
-    // chapters: world, longreads, science and health.
-    for (const id of ["world", "longreads", "science", "health"]) {
+    // A first visit starts on the four mainstream chapters: News,
+    // Entertainment, Light & Fun and Longreads.
+    for (const id of ["world", "entertainment", "light", "longreads"]) {
       await expect(page.getByTestId(`topic-pill-${id}`)).toHaveAttribute(
         "aria-pressed",
         "true"
       );
     }
-    // The remaining compact chapters are visible but not selected; Culture is
-    // no longer one of the six primary chapters, so it waits behind the toggle.
-    for (const id of ["tech", "breaks", "curiosity"]) {
+    // The remaining compact chapters are visible but not selected; Health is
+    // no longer a default, so it waits behind the toggle.
+    for (const id of ["tech", "science"]) {
       await expect(page.getByTestId(`topic-pill-${id}`)).toHaveAttribute(
         "aria-pressed",
         "false"
       );
     }
-    await expect(page.getByTestId("topic-pill-culture")).toHaveCount(0);
+    await expect(page.getByTestId("topic-pill-health")).toHaveCount(0);
 
     const toggle = page.getByTestId("topics-toggle");
-    await expect(toggle).toContainText("+ Culture, Visuals & 1 more");
+    await expect(toggle).toContainText("+ Health, Food & 3 more");
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
 
     await toggle.click();
     await expect(toggle).toContainText("Fewer topics");
-    await expect(page.getByTestId("topic-pill-culture")).toBeVisible();
-    await expect(page.getByTestId("topic-pill-visuals")).toBeVisible();
+    await expect(page.getByTestId("topic-pill-health")).toBeVisible();
+    await expect(page.getByTestId("topic-pill-food")).toBeVisible();
     await expect(page.getByTestId("topic-pill-sports")).toBeVisible();
+    await expect(page.getByTestId("topic-pill-life")).toBeVisible();
+    await expect(page.getByTestId("topic-pill-business")).toBeVisible();
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
