@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "maxTotalImageMB": 65,
   "maxImageWidthPx": 840,
   "curiosity": {
@@ -9,69 +9,8 @@
   },
   "topics": [
     {
-      "id": "longreads",
-      "name": "Deep Longreads",
-      "minWords": 250,
-      "feeds": [
-        {
-          "id": "aeon",
-          "name": "Aeon Essays",
-          "url": "https://aeon.co/essays/feed.rss",
-          "maxItems": 8
-        },
-        {
-          "id": "guardian-longread",
-          "name": "The Guardian Long Read",
-          "url": "https://www.theguardian.com/news/series/the-long-read/rss",
-          "maxItems": 8
-        },
-        {
-          "id": "remains-of-the-day",
-          "name": "Remains of the Day",
-          "url": "https://www.eugenewei.com/blog?format=rss",
-          "maxItems": 4
-        },
-        {
-          "id": "works-in-progress",
-          "name": "Works in Progress",
-          "url": "https://www.worksinprogress.news/feed",
-          "maxItems": 8
-        },
-        {
-          "id": "noema-mag",
-          "name": "Noema Magazine",
-          "url": "https://www.noemamag.com/feed/",
-          "maxItems": 6
-        },
-        {
-          "id": "construction-physics",
-          "name": "Construction Physics",
-          "url": "https://www.construction-physics.com/feed",
-          "maxItems": 6
-        },
-        {
-          "id": "low-tech-mag",
-          "name": "Low-Tech Magazine",
-          "url": "https://solar.lowtechmagazine.com/feeds/all-en.atom.xml",
-          "maxItems": 6
-        },
-        {
-          "id": "propublica",
-          "name": "ProPublica",
-          "url": "https://www.propublica.org/feeds/propublica/main",
-          "maxItems": 6
-        },
-        {
-          "id": "farnam-street",
-          "name": "Farnam Street",
-          "url": "https://fs.blog/feed/",
-          "maxItems": 4
-        }
-      ]
-    },
-    {
       "id": "world",
-      "name": "World News",
+      "name": "News",
       "minWords": 120,
       "maxAgeDays": 2,
       "feeds": [
@@ -143,148 +82,201 @@
       ]
     },
     {
-      "id": "business",
-      "name": "Business & Economy",
+      "id": "entertainment",
+      "name": "Entertainment",
       "minWords": 120,
-      "maxAgeDays": 2,
-      "feeds": [
-        {
-          "id": "bbc-business",
-          "name": "BBC Business",
-          "url": "https://feeds.bbci.co.uk/news/business/rss.xml",
-          "maxItems": 10
-        },
-        {
-          "id": "guardian-business",
-          "name": "The Guardian Business",
-          "url": "https://www.theguardian.com/uk/business/rss",
-          "maxItems": 8
-        },
-        {
-          "id": "npr-business",
-          "name": "NPR Business",
-          "url": "https://feeds.npr.org/1006/rss.xml",
-          "maxItems": 8
-        }
-      ]
-    },
-    {
-      "id": "tech",
-      "name": "Tech & AI",
-      "minWords": 150,
       "maxAgeDays": 21,
       "feeds": [
         {
-          "id": "rest-of-world",
-          "name": "Rest of World",
-          "url": "https://restofworld.org/feed/latest",
+          "id": "ie-bollywood",
+          "name": "Indian Express Bollywood",
+          "url": "https://indianexpress.com/section/entertainment/bollywood/feed/",
+          "maxItems": 8,
+          "regions": [
+            "IN"
+          ]
+        },
+        {
+          "id": "hindu-ent",
+          "name": "The Hindu Entertainment",
+          "url": "https://www.thehindu.com/entertainment/feeder/default.rss",
+          "maxItems": 8,
+          "regions": [
+            "IN"
+          ]
+        },
+        {
+          "id": "bbc-entertainment",
+          "name": "BBC Entertainment & Arts",
+          "url": "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml",
+          "maxItems": 8
+        },
+        {
+          "id": "the-ringer",
+          "name": "The Ringer",
+          "url": "https://www.theringer.com/rss/index.xml",
+          "maxItems": 6
+        },
+        {
+          "id": "indiewire",
+          "name": "IndieWire",
+          "url": "https://www.indiewire.com/feed/",
+          "maxItems": 6
+        },
+        {
+          "id": "polygon",
+          "name": "Polygon",
+          "url": "https://www.polygon.com/rss/index.xml",
+          "maxItems": 6
+        },
+        {
+          "id": "guardian-film",
+          "name": "The Guardian Film",
+          "url": "https://www.theguardian.com/uk/film/rss",
+          "maxItems": 6
+        }
+      ]
+    },
+    {
+      "id": "light",
+      "name": "Light & Fun",
+      "minWords": 5,
+      "maxAgeDays": 30,
+      "feeds": [
+        {
+          "id": "mental-floss",
+          "name": "Mental Floss",
+          "url": "https://www.mentalfloss.com/rss.xml",
+          "maxItems": 8
+        },
+        {
+          "id": "ie-good-news",
+          "name": "Indian Express Good News",
+          "url": "https://indianexpress.com/section/good-news/feed/",
+          "maxItems": 8,
+          "regions": [
+            "IN"
+          ]
+        },
+        {
+          "id": "atlas-obscura",
+          "name": "Atlas Obscura",
+          "url": "https://www.atlasobscura.com/feeds/places",
           "maxItems": 10
         },
         {
-          "id": "ars-technica",
-          "name": "Ars Technica",
-          "url": "https://feeds.arstechnica.com/arstechnica/index",
-          "maxItems": 8
-        },
-        {
-          "id": "simon-willison",
-          "name": "Simon Willison",
-          "url": "https://simonwillison.net/atom/everything/",
-          "maxItems": 8
-        },
-        {
-          "id": "one-useful-thing",
-          "name": "One Useful Thing",
-          "url": "https://www.oneusefulthing.org/feed",
+          "id": "bored-panda",
+          "name": "Bored Panda",
+          "url": "https://www.boredpanda.com/feed",
           "maxItems": 6
+        },
+        {
+          "id": "xkcd",
+          "name": "xkcd",
+          "url": "https://xkcd.com/rss.xml",
+          "maxItems": 8
+        },
+        {
+          "id": "smbc",
+          "name": "SMBC",
+          "url": "https://www.smbc-comics.com/comic/rss",
+          "maxItems": 8
+        },
+        {
+          "id": "existential-comics",
+          "name": "Existential Comics",
+          "url": "https://existentialcomics.com/rss.xml",
+          "maxItems": 6
+        },
+        {
+          "id": "war-and-peas",
+          "name": "War and Peas",
+          "url": "https://warandpeas.com/feed",
+          "maxItems": 6
+        },
+        {
+          "id": "loading-artist",
+          "name": "Loading Artist",
+          "url": "https://loadingartist.com/index.xml",
+          "maxItems": 6
+        },
+        {
+          "id": "poorly-drawn-lines",
+          "name": "Poorly Drawn Lines",
+          "url": "https://poorlydrawnlines.com/feed",
+          "maxItems": 6
+        },
+        {
+          "id": "nasa-iotd",
+          "name": "NASA Image of the Day",
+          "url": "https://www.nasa.gov/rss/dyn/lg_image_of_the_day.rss",
+          "maxItems": 8
+        },
+        {
+          "id": "lemmy-memes",
+          "name": "Lemmy Memes",
+          "type": "lemmy",
+          "instance": "https://lemmy.world",
+          "community": "memes",
+          "maxItems": 12
+        },
+        {
+          "id": "lemmy-photography",
+          "name": "Lemmy Photography",
+          "type": "lemmy",
+          "instance": "https://lemmy.world",
+          "community": "photography",
+          "maxItems": 10
         }
       ]
     },
     {
-      "id": "science",
-      "name": "Science & Planet",
+      "id": "life",
+      "name": "Stories",
       "minWords": 150,
       "feeds": [
         {
-          "id": "quanta",
-          "name": "Quanta Magazine",
-          "url": "https://www.quantamagazine.org/feed/",
-          "maxItems": 8
-        },
-        {
-          "id": "bbc-science",
-          "name": "BBC Science & Environment",
-          "url": "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
-          "maxItems": 8
-        },
-        {
-          "id": "phys-org",
-          "name": "Phys.org",
-          "url": "https://phys.org/rss-feed/",
-          "maxItems": 8
-        },
-        {
-          "id": "jstor-daily",
-          "name": "JSTOR Daily",
-          "url": "https://daily.jstor.org/feed/",
-          "maxItems": 8
-        },
-        {
-          "id": "psyche",
-          "name": "Psyche",
-          "url": "https://psyche.co/feed",
-          "maxItems": 8
-        },
-        {
-          "id": "asimov-press",
-          "name": "Asimov Press",
-          "url": "https://www.asimov.press/feed",
+          "id": "strange-horizons",
+          "name": "Strange Horizons",
+          "url": "https://strangehorizons.com/rss/weekly-rss-feed/",
           "maxItems": 6
-        }
-      ]
-    },
-    {
-      "id": "health",
-      "name": "Health & Mind",
-      "minWords": 150,
-      "feeds": [
-        {
-          "id": "npr-shots",
-          "name": "NPR Shots",
-          "url": "https://feeds.npr.org/103537970/rss.xml",
-          "maxItems": 8
         },
         {
-          "id": "kff-health",
-          "name": "KFF Health News",
-          "url": "https://kffhealthnews.org/feed",
-          "maxItems": 8
-        },
-        {
-          "id": "bbc-health",
-          "name": "BBC Health",
-          "url": "https://feeds.bbci.co.uk/news/health/rss.xml",
-          "maxItems": 8
-        },
-        {
-          "id": "medical-xpress",
-          "name": "Medical Xpress",
-          "url": "https://medicalxpress.com/rss-feed",
-          "maxItems": 8
-        },
-        {
-          "id": "mindful",
-          "name": "Mindful",
-          "url": "https://www.mindful.org/feed",
+          "id": "clarkesworld",
+          "name": "Clarkesworld Magazine",
+          "url": "https://clarkesworldmagazine.com/feed/",
           "maxItems": 6
-        }
-      ]
-    },
-    {
-      "id": "culture",
-      "name": "Culture, Art & History",
-      "minWords": 150,
-      "feeds": [
+        },
+        {
+          "id": "electric-lit",
+          "name": "Electric Literature",
+          "url": "https://electricliterature.com/feed/",
+          "maxItems": 6
+        },
+        {
+          "id": "literary-hub",
+          "name": "Literary Hub",
+          "url": "https://lithub.com/feed/",
+          "maxItems": 6
+        },
+        {
+          "id": "ask-a-manager",
+          "name": "Ask a Manager",
+          "url": "https://www.askamanager.org/feed",
+          "maxItems": 6
+        },
+        {
+          "id": "guardian-life",
+          "name": "The Guardian Life & Style",
+          "url": "https://www.theguardian.com/lifeandstyle/rss",
+          "maxItems": 6
+        },
+        {
+          "id": "derek-sivers-books",
+          "name": "Derek Sivers Book Notes",
+          "url": "https://sive.rs/book.xml",
+          "maxItems": 6
+        },
         {
           "id": "public-domain-review",
           "name": "The Public Domain Review",
@@ -322,21 +314,246 @@
           "maxItems": 6
         },
         {
-          "id": "guardian-film",
-          "name": "The Guardian Film",
-          "url": "https://www.theguardian.com/uk/film/rss",
+          "id": "cup-of-jo",
+          "name": "A Cup of Jo",
+          "url": "https://cupofjo.com/feed/",
           "maxItems": 6
         },
         {
-          "id": "indiewire",
-          "name": "IndieWire",
-          "url": "https://www.indiewire.com/feed/",
+          "id": "captain-awkward",
+          "name": "Captain Awkward",
+          "url": "https://captainawkward.com/feed/",
+          "maxItems": 4
+        }
+      ]
+    },
+    {
+      "id": "health",
+      "name": "Health & Mind",
+      "minWords": 150,
+      "feeds": [
+        {
+          "id": "npr-shots",
+          "name": "NPR Shots",
+          "url": "https://feeds.npr.org/103537970/rss.xml",
+          "maxItems": 8
+        },
+        {
+          "id": "kff-health",
+          "name": "KFF Health News",
+          "url": "https://kffhealthnews.org/feed",
+          "maxItems": 8,
+          "regions": [
+            "US"
+          ]
+        },
+        {
+          "id": "bbc-health",
+          "name": "BBC Health",
+          "url": "https://feeds.bbci.co.uk/news/health/rss.xml",
+          "maxItems": 8
+        },
+        {
+          "id": "medical-xpress",
+          "name": "Medical Xpress",
+          "url": "https://medicalxpress.com/rss-feed",
+          "maxItems": 8
+        },
+        {
+          "id": "mindful",
+          "name": "Mindful",
+          "url": "https://www.mindful.org/feed",
+          "maxItems": 6
+        }
+      ]
+    },
+    {
+      "id": "food",
+      "name": "Food & Travel",
+      "minWords": 150,
+      "feeds": [
+        {
+          "id": "david-lebovitz",
+          "name": "David Lebovitz",
+          "url": "https://www.davidlebovitz.com/feed/",
+          "maxItems": 4
+        },
+        {
+          "id": "smitten-kitchen",
+          "name": "Smitten Kitchen",
+          "url": "https://smittenkitchen.com/feed/",
+          "maxItems": 4
+        },
+        {
+          "id": "guardian-food",
+          "name": "The Guardian Food",
+          "url": "https://www.theguardian.com/food/rss",
           "maxItems": 6
         },
         {
-          "id": "polygon",
-          "name": "Polygon",
-          "url": "https://www.polygon.com/rss/index.xml",
+          "id": "guardian-fashion",
+          "name": "The Guardian Fashion",
+          "url": "https://www.theguardian.com/fashion/rss",
+          "maxItems": 6
+        },
+        {
+          "id": "guardian-travel",
+          "name": "The Guardian Travel",
+          "url": "https://www.theguardian.com/uk/travel/rss",
+          "maxItems": 6
+        }
+      ]
+    },
+    {
+      "id": "longreads",
+      "name": "Longreads",
+      "minWords": 250,
+      "feeds": [
+        {
+          "id": "aeon",
+          "name": "Aeon Essays",
+          "url": "https://aeon.co/essays/feed.rss",
+          "maxItems": 8
+        },
+        {
+          "id": "guardian-longread",
+          "name": "The Guardian Long Read",
+          "url": "https://www.theguardian.com/news/series/the-long-read/rss",
+          "maxItems": 8
+        },
+        {
+          "id": "remains-of-the-day",
+          "name": "Remains of the Day",
+          "url": "https://www.eugenewei.com/blog?format=rss",
+          "maxItems": 4
+        },
+        {
+          "id": "works-in-progress",
+          "name": "Works in Progress",
+          "url": "https://www.worksinprogress.news/feed",
+          "maxItems": 8
+        },
+        {
+          "id": "noema-mag",
+          "name": "Noema Magazine",
+          "url": "https://www.noemamag.com/feed/",
+          "maxItems": 6
+        },
+        {
+          "id": "construction-physics",
+          "name": "Construction Physics",
+          "url": "https://www.construction-physics.com/feed",
+          "maxItems": 6
+        },
+        {
+          "id": "low-tech-mag",
+          "name": "Low-Tech Magazine",
+          "url": "https://solar.lowtechmagazine.com/feeds/all-en.atom.xml",
+          "maxItems": 6
+        },
+        {
+          "id": "propublica",
+          "name": "ProPublica",
+          "url": "https://www.propublica.org/feeds/propublica/main",
+          "maxItems": 6
+        },
+        {
+          "id": "farnam-street",
+          "name": "Farnam Street",
+          "url": "https://fs.blog/feed/",
+          "maxItems": 4
+        }
+      ]
+    },
+    {
+      "id": "tech",
+      "name": "Tech",
+      "minWords": 150,
+      "maxAgeDays": 21,
+      "feeds": [
+        {
+          "id": "rest-of-world",
+          "name": "Rest of World",
+          "url": "https://restofworld.org/feed/latest",
+          "maxItems": 10
+        },
+        {
+          "id": "ars-technica",
+          "name": "Ars Technica",
+          "url": "https://feeds.arstechnica.com/arstechnica/index",
+          "maxItems": 8
+        },
+        {
+          "id": "simon-willison",
+          "name": "Simon Willison",
+          "url": "https://simonwillison.net/atom/everything/",
+          "maxItems": 8
+        },
+        {
+          "id": "one-useful-thing",
+          "name": "One Useful Thing",
+          "url": "https://www.oneusefulthing.org/feed",
+          "maxItems": 6
+        },
+        {
+          "id": "kagi-smallweb",
+          "name": "Kagi Small Web",
+          "url": "https://kagi.com/api/v1/smallweb/feed/",
+          "maxItems": 12
+        },
+        {
+          "id": "lobsters",
+          "name": "Lobsters",
+          "url": "https://lobste.rs/rss",
+          "maxItems": 10
+        },
+        {
+          "id": "experimental-history",
+          "name": "Experimental History",
+          "url": "https://www.experimental-history.com/feed",
+          "maxItems": 6
+        }
+      ]
+    },
+    {
+      "id": "science",
+      "name": "Science",
+      "minWords": 150,
+      "feeds": [
+        {
+          "id": "quanta",
+          "name": "Quanta Magazine",
+          "url": "https://www.quantamagazine.org/feed/",
+          "maxItems": 8
+        },
+        {
+          "id": "bbc-science",
+          "name": "BBC Science & Environment",
+          "url": "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
+          "maxItems": 8
+        },
+        {
+          "id": "phys-org",
+          "name": "Phys.org",
+          "url": "https://phys.org/rss-feed/",
+          "maxItems": 8
+        },
+        {
+          "id": "jstor-daily",
+          "name": "JSTOR Daily",
+          "url": "https://daily.jstor.org/feed/",
+          "maxItems": 8
+        },
+        {
+          "id": "psyche",
+          "name": "Psyche",
+          "url": "https://psyche.co/feed",
+          "maxItems": 8
+        },
+        {
+          "id": "asimov-press",
+          "name": "Asimov Press",
+          "url": "https://www.asimov.press/feed",
           "maxItems": 6
         }
       ]
@@ -400,192 +617,28 @@
       ]
     },
     {
-      "id": "breaks",
-      "name": "Travel & Light Breaks",
-      "minWords": 5,
+      "id": "business",
+      "name": "Business",
+      "minWords": 120,
+      "maxAgeDays": 2,
       "feeds": [
         {
-          "id": "atlas-obscura",
-          "name": "Atlas Obscura",
-          "url": "https://www.atlasobscura.com/feeds/places",
+          "id": "bbc-business",
+          "name": "BBC Business",
+          "url": "https://feeds.bbci.co.uk/news/business/rss.xml",
           "maxItems": 10
         },
         {
-          "id": "xkcd",
-          "name": "xkcd",
-          "url": "https://xkcd.com/rss.xml",
+          "id": "guardian-business",
+          "name": "The Guardian Business",
+          "url": "https://www.theguardian.com/uk/business/rss",
           "maxItems": 8
         },
         {
-          "id": "smbc",
-          "name": "SMBC",
-          "url": "https://www.smbc-comics.com/comic/rss",
+          "id": "npr-business",
+          "name": "NPR Business",
+          "url": "https://feeds.npr.org/1006/rss.xml",
           "maxItems": 8
-        },
-        {
-          "id": "existential-comics",
-          "name": "Existential Comics",
-          "url": "https://existentialcomics.com/rss.xml",
-          "maxItems": 6
-        },
-        {
-          "id": "war-and-peas",
-          "name": "War and Peas",
-          "url": "https://warandpeas.com/feed",
-          "maxItems": 6
-        },
-        {
-          "id": "loading-artist",
-          "name": "Loading Artist",
-          "url": "https://loadingartist.com/index.xml",
-          "maxItems": 6
-        },
-        {
-          "id": "guardian-travel",
-          "name": "The Guardian Travel",
-          "url": "https://www.theguardian.com/uk/travel/rss",
-          "maxItems": 6
-        }
-      ]
-    },
-    {
-      "id": "indie",
-      "name": "Indie Web",
-      "minWords": 150,
-      "feeds": [
-        {
-          "id": "kagi-smallweb",
-          "name": "Kagi Small Web",
-          "url": "https://kagi.com/api/v1/smallweb/feed/",
-          "maxItems": 12
-        },
-        {
-          "id": "lobsters",
-          "name": "Lobsters",
-          "url": "https://lobste.rs/rss",
-          "maxItems": 10
-        },
-        {
-          "id": "experimental-history",
-          "name": "Experimental History",
-          "url": "https://www.experimental-history.com/feed",
-          "maxItems": 6
-        }
-      ]
-    },
-    {
-      "id": "visuals",
-      "name": "Memes & Visuals",
-      "minWords": 0,
-      "maxAgeDays": 30,
-      "feeds": [
-        {
-          "id": "lemmy-memes",
-          "name": "Lemmy Memes",
-          "type": "lemmy",
-          "instance": "https://lemmy.world",
-          "community": "memes",
-          "maxItems": 12
-        },
-        {
-          "id": "lemmy-photography",
-          "name": "Lemmy Photography",
-          "type": "lemmy",
-          "instance": "https://lemmy.world",
-          "community": "photography",
-          "maxItems": 10
-        },
-        {
-          "id": "bored-panda",
-          "name": "Bored Panda",
-          "url": "https://www.boredpanda.com/feed",
-          "maxItems": 6
-        },
-        {
-          "id": "poorly-drawn-lines",
-          "name": "Poorly Drawn Lines",
-          "url": "https://poorlydrawnlines.com/feed",
-          "maxItems": 6
-        },
-        {
-          "id": "nasa-iotd",
-          "name": "NASA Image of the Day",
-          "url": "https://www.nasa.gov/rss/dyn/lg_image_of_the_day.rss",
-          "maxItems": 8
-        }
-      ]
-    },
-    {
-      "id": "life",
-      "name": "Stories & Life",
-      "minWords": 150,
-      "feeds": [
-        {
-          "id": "lithub",
-          "name": "Literary Hub",
-          "url": "https://lithub.com/feed/",
-          "maxItems": 6
-        },
-        {
-          "id": "cup-of-jo",
-          "name": "A Cup of Jo",
-          "url": "https://cupofjo.com/feed/",
-          "maxItems": 6
-        },
-        {
-          "id": "ask-a-manager",
-          "name": "Ask a Manager",
-          "url": "https://www.askamanager.org/feed",
-          "maxItems": 6
-        },
-        {
-          "id": "captain-awkward",
-          "name": "Captain Awkward",
-          "url": "https://captainawkward.com/feed/",
-          "maxItems": 4
-        },
-        {
-          "id": "guardian-life",
-          "name": "The Guardian Life & Style",
-          "url": "https://www.theguardian.com/lifeandstyle/rss",
-          "maxItems": 6
-        },
-        {
-          "id": "derek-sivers-books",
-          "name": "Derek Sivers Book Notes",
-          "url": "https://sive.rs/book.xml",
-          "maxItems": 6
-        }
-      ]
-    },
-    {
-      "id": "food",
-      "name": "Food & Style",
-      "minWords": 150,
-      "feeds": [
-        {
-          "id": "david-lebovitz",
-          "name": "David Lebovitz",
-          "url": "https://www.davidlebovitz.com/feed/",
-          "maxItems": 4
-        },
-        {
-          "id": "smitten-kitchen",
-          "name": "Smitten Kitchen",
-          "url": "https://smittenkitchen.com/feed/",
-          "maxItems": 4
-        },
-        {
-          "id": "guardian-food",
-          "name": "The Guardian Food",
-          "url": "https://www.theguardian.com/food/rss",
-          "maxItems": 6
-        },
-        {
-          "id": "guardian-fashion",
-          "name": "The Guardian Fashion",
-          "url": "https://www.theguardian.com/fashion/rss",
-          "maxItems": 6
         }
       ]
     }

@@ -270,12 +270,12 @@ export async function packAndOpenMagazine(page: Page): Promise<void> {
 
 /** The catalog slugs the six-topic fixture draws from. */
 export const VIBE_TOPICS = [
-  { id: "longreads", name: "Deep Longreads" },
-  { id: "science", name: "Science & Planet" },
-  { id: "breaks", name: "Travel & Light Breaks" },
-  { id: "culture", name: "Culture, Art & History" },
-  { id: "world", name: "World News" },
-  { id: "tech", name: "Tech & AI" },
+  { id: "longreads", name: "Longreads" },
+  { id: "science", name: "Science" },
+  { id: "light", name: "Light & Fun" },
+  { id: "entertainment", name: "Entertainment" },
+  { id: "world", name: "News" },
+  { id: "tech", name: "Tech" },
 ] as const;
 
 export const VIBE_CATALOG_INDEX: TestIndex = {
@@ -791,10 +791,11 @@ export async function mockMasonryGalleryCatalog(page: Page): Promise<void> {
 
 /**
  * One topic, three stories — the same payload shape the feed builder writes for
- * `public/data/topics/curiosity.json`, so packing it exercises the real code
- * path (boarding card → packer → cover → reader) with no special casing.
+ * the Wikipedia reads folded into `public/data/topics/light.json`, so packing it
+ * exercises the real code path (boarding card → packer → cover → reader) with no
+ * special casing.
  */
-export const CURIOSITY_TOPIC = { id: "curiosity", name: "Curiosity Reads" } as const;
+export const CURIOSITY_TOPIC = { id: "light", name: "Light & Fun" } as const;
 
 function curiosityArticle(index: number): TestArticle {
   const base = makeArticle(index, CURIOSITY_TOPIC.id);
@@ -821,7 +822,7 @@ export const CURIOSITY_CATALOG_INDEX: TestIndex = {
       name: CURIOSITY_TOPIC.name,
       articleCount: 3,
       estimatedBytes: 36_000,
-      file: "./data/topics/curiosity.json",
+      file: "./data/topics/light.json",
     },
   ],
 };
@@ -847,10 +848,10 @@ export async function mockCuriosityCatalog(page: Page): Promise<void> {
   );
 }
 
-/** Wait for the single-topic boarding card with the Wikipedia chapter lit. */
+/** Wait for the single-topic boarding card with the Light & Fun chapter lit. */
 export async function waitForCuriosityBoardingCard(page: Page): Promise<void> {
   await waitForCatalogReady(page);
-  await expect(page.getByTestId("topic-pill-curiosity")).toHaveAttribute(
+  await expect(page.getByTestId(`topic-pill-${CURIOSITY_TOPIC.id}`)).toHaveAttribute(
     "aria-pressed",
     "true"
   );
@@ -1031,38 +1032,38 @@ export async function waitForVisualBoardingCard(page: Page): Promise<void> {
  */
 export const LANDING_EXTRA_TOPICS = [
   { id: "health", name: "Health & Mind" },
-  { id: "visuals", name: "Memes & Visuals" },
-  { id: "curiosity", name: "Curiosity Reads" },
-  { id: "sports", name: "Sport & the Outdoors" },
+  { id: "food", name: "Food & Travel" },
+  { id: "sports", name: "Sports" },
+  { id: "life", name: "Stories" },
+  { id: "business", name: "Business" },
 ] as const;
 
 export const LANDING_TOPICS = [...VIBE_TOPICS, ...LANDING_EXTRA_TOPICS];
 
 /**
- * Issue — first visits start on the news desk plus the three calmest reader
- * chapters. `health` is one of them, so this fixture carries it even though it
- * sits outside the six compact chips.
+ * Issue — first visits start on the four mainstream chapters: News,
+ * Entertainment, Light & Fun and Longreads. `health` and the rest wait behind
+ * the compact fold, so the boarding card keeps its calm shape.
  */
 export const LANDING_DEFAULT_TOPIC_IDS = [
   "world",
+  "entertainment",
+  "light",
   "longreads",
-  "science",
-  "health",
 ] as const;
 
 /**
- * Issue — a first visit opens on the curated magazine six, not catalog order.
- * `curiosity` lives in this fixture (it is a generated chapter in production),
- * so the curated list is fully present here while `culture`, `visuals` and
- * `sports` wait behind the toggle.
+ * Issue — the compact first screen leads with a magazine mix rather than the
+ * news desk alone. Every default chapter is inside these six, so nothing chosen
+ * is ever hidden behind the toggle on a first visit.
  */
 export const LANDING_PRIMARY_TOPICS = [
-  { id: "world", name: "World News" },
-  { id: "longreads", name: "Deep Longreads" },
-  { id: "tech", name: "Tech & AI" },
-  { id: "science", name: "Science & Planet" },
-  { id: "breaks", name: "Travel & Light Breaks" },
-  { id: "curiosity", name: "Curiosity Reads" },
+  { id: "world", name: "News" },
+  { id: "entertainment", name: "Entertainment" },
+  { id: "light", name: "Light & Fun" },
+  { id: "longreads", name: "Longreads" },
+  { id: "tech", name: "Tech" },
+  { id: "science", name: "Science" },
 ] as const;
 
 export const LANDING_CATALOG_INDEX: TestIndex = {
@@ -1090,7 +1091,7 @@ export const LANDING_CATALOG_TOPICS: Record<string, TestTopicPayload> = Object.f
   ])
 );
 
-/** Serve the nine-topic catalog (index + every topic payload + tiny images). */
+/** Serve the eleven-topic catalog (index + every topic payload + tiny images). */
 export async function mockLandingCatalog(page: Page): Promise<void> {
   await page.route("**/data/index.json", (route) =>
     route.fulfill({ json: LANDING_CATALOG_INDEX })
@@ -1105,7 +1106,7 @@ export async function mockLandingCatalog(page: Page): Promise<void> {
   );
 }
 
-/** Wait for the ten-topic landing card, with the four first-visit chapters lit. */
+/** Wait for the eleven-topic landing card, with the four first-visit chapters lit. */
 export async function waitForLandingBoardingCard(page: Page): Promise<void> {
   await waitForCatalogReady(page);
   for (const id of LANDING_DEFAULT_TOPIC_IDS) {
@@ -1117,29 +1118,26 @@ export async function waitForLandingBoardingCard(page: Page): Promise<void> {
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Issue — a production-shaped 14-chapter catalog, so pill stability is real. */
+/*  Issue — a production-shaped 11-chapter catalog, so pill stability is real. */
 /* -------------------------------------------------------------------------- */
 
 /**
- * The 13 `feeds.json` chapters plus the generated curiosity read. Each carries
- * a real average length (~700 words) so the pre-pack estimate can be compared
- * with `planPack()` instead of the old flat 1,500-word longread assumption.
+ * The 11 `feeds.json` chapters. Each carries a real average length (~700 words)
+ * so the pre-pack estimate can be compared with `planPack()` instead of the old
+ * flat 1,500-word longread assumption.
  */
 export const PILL_TOPICS = [
-  { id: "longreads", name: "Deep Longreads" },
-  { id: "world", name: "World News" },
-  { id: "business", name: "Business & Economy" },
-  { id: "tech", name: "Tech & AI" },
-  { id: "science", name: "Science & Planet" },
+  { id: "world", name: "News" },
+  { id: "entertainment", name: "Entertainment" },
+  { id: "light", name: "Light & Fun" },
+  { id: "life", name: "Stories" },
   { id: "health", name: "Health & Mind" },
-  { id: "culture", name: "Culture, Art & History" },
+  { id: "food", name: "Food & Travel" },
+  { id: "longreads", name: "Longreads" },
+  { id: "tech", name: "Tech" },
+  { id: "science", name: "Science" },
   { id: "sports", name: "Sports" },
-  { id: "breaks", name: "Travel & Light Breaks" },
-  { id: "indie", name: "Indie Web" },
-  { id: "visuals", name: "Memes & Visuals" },
-  { id: "life", name: "Stories & Life" },
-  { id: "food", name: "Food & Style" },
-  { id: "curiosity", name: "Curiosity Reads" },
+  { id: "business", name: "Business" },
 ] as const;
 
 export const PILL_CATALOG_INDEX: TestIndex = {

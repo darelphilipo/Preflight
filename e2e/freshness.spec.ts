@@ -35,12 +35,13 @@ test.describe("freshness caps", () => {
     expect(byId.get("world")?.maxAgeDays).toBe(2);
     expect(byId.get("business")?.maxAgeDays).toBe(2);
     expect(byId.get("sports")?.maxAgeDays).toBe(2);
-    // Issue #37 — slower chapters keep their backlog: investigative tech (The
-    // Markup) and comic feeds (Poorly Drawn Lines) publish too rarely for 7d.
+    // Issue #37 — slower chapters keep their backlog: investigative tech and
+    // the merged Light & Fun comic/photo chapter publish too rarely for 7d.
     expect(byId.get("tech")?.maxAgeDays).toBe(21);
-    expect(byId.get("visuals")?.maxAgeDays).toBe(30);
+    expect(byId.get("light")?.maxAgeDays).toBe(30);
+    expect(byId.get("entertainment")?.maxAgeDays).toBe(21);
 
-    for (const evergreen of ["longreads", "science", "culture", "breaks", "indie"]) {
+    for (const evergreen of ["longreads", "science", "life", "health", "food"]) {
       expect(byId.get(evergreen)?.maxAgeDays, evergreen).toBeUndefined();
       expect(resolveMaxAgeDays(byId.get(evergreen)), evergreen).toBeNull();
     }
@@ -74,7 +75,7 @@ test.describe("freshness caps", () => {
     expect(resolveMaxAgeDays({ id: "world" })).toBe(2);
     expect(resolveMaxAgeDays({ id: "sports" })).toBe(2);
     expect(resolveMaxAgeDays({ id: "tech" })).toBe(21);
-    expect(resolveMaxAgeDays({ id: "visuals" })).toBe(30);
+    expect(resolveMaxAgeDays({ id: "light" })).toBe(30);
     // Evergreen chapters stay uncapped.
     expect(resolveMaxAgeDays({ id: "longreads" })).toBeNull();
     expect(resolveMaxAgeDays({ id: "science" })).toBeNull();
@@ -181,6 +182,7 @@ test.describe("freshness caps", () => {
     expect(staleCheck).toBeLessThan(extract);
     expect(NEWS_TOPIC_MAX_AGE_DAYS.world).toBe(2);
     expect(NEWS_TOPIC_MAX_AGE_DAYS.tech).toBe(21);
-    expect(NEWS_TOPIC_MAX_AGE_DAYS.visuals).toBe(30);
+    expect(NEWS_TOPIC_MAX_AGE_DAYS.visuals).toBeUndefined();
+    expect(NEWS_TOPIC_MAX_AGE_DAYS.light).toBe(30);
   });
 });

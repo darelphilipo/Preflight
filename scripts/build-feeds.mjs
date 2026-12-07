@@ -42,9 +42,7 @@ import {
   curiosityDayKeys,
   curiosityExcerpt,
   curiosityFeedUrl,
-  curiosityIndexEntry,
   curiosityTitle,
-  curiosityTopicPayload,
   isCuriosityTooLong,
   isFeaturedPayload,
   pickCuriosityItems,
@@ -410,15 +408,15 @@ async function buildGallery({ generatedAt, maxWidthPx, budgetState }) {
  * Wikimedia's featured-content feed archives a Featured Article and the day's
  * On This Day entries, so a flight never runs dry when news is thin. Each item
  * is fetched as REST HTML, run through Readability + the same sanitize and
- * 840px WebP pipeline as every other story, and written to
- * `public/data/topics/curiosity.json` — which makes it an ordinary Topic
- * Chapter for the boarding card, packer, cover, reader and offline search.
+ * 840px WebP pipeline as every other story, and folded into the **Light & Fun**
+ * chapter — which makes it an ordinary Topic Chapter for the boarding card,
+ * packer, cover, reader and offline search.
  *
  * Deliberately best-effort: a Wikipedia outage must never fail a deploy that
- * still has news to publish, and an empty chapter is simply not advertised.
+ * still has news to publish, and a build without reads simply adds none.
  */
 async function buildCuriosity({ generatedAt, settings, maxWidthPx, budgetState }) {
-  if (settings?.enabled === false) return null;
+  if (settings?.enabled === false) return [];
 
   // Issue fix — `feeds.json` declares `curiosity.maxArticles` (10); reading
   // only `maxItems` silently fell back to the 5/6 default. `resolveCuriosityLimit`
@@ -508,21 +506,15 @@ async function buildCuriosity({ generatedAt, settings, maxWidthPx, budgetState }
 
   if (articles.length === 0) {
     console.warn("Curiosity: no usable Wikipedia reads this build.");
-    return null;
+    return [];
   }
 
   // Stable sort keeps the Featured Article ahead of On This Day entries that
   // share the same day timestamp.
   articles.sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
 
-  await fs.writeFile(
-    path.join(TOPICS_DIR, `${CURIOSITY_TOPIC_ID}.json`),
-    JSON.stringify(curiosityTopicPayload(articles, generatedAt), "utf-8"),
-    "utf-8"
-  );
-
-  console.log(`Curiosity: ${articles.length} Wikipedia read(s).`);
-  return curiosityIndexEntry(articles);
+  console.log(`Curiosity: ${articles.length} Wikipedia read(s) folded into ${CURIOSITY_TOPIC_ID}.`);
+  return articles;
 }
 
 /**
@@ -545,7 +537,7 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
   // Comics and the meme/visuals wall legitimately ship narrow strips, so they
   // keep the old behaviour; every editorial story rejects stretched thumbnails.
   const imageOptions = {
-    minWidthPx: isImageOnlyFeed(feed.id) || topic.id === "visuals" ? 0 : MIN_IMAGE_WIDTH_PX,
+    minWidthPx: isImageOnlyFeed(feed.id) || topic.id === "light" ? 0 : MIN_IMAGE_WIDTH_PX,
   };
 
   console.log(`Fetching [${topic.id}] ${feed.name}...`);
@@ -762,13 +754,27 @@ async function main() {
 
   // Deterministic output: bucket each feed's stories into its parent topic,
   // sort each chapter newest-first, and write `topicIndex` in the exact
-  // `feeds.json` topic order (curiosity is appended after the loop).
+  // `feeds.json` topic order.
   const { buckets, stale } = collectTopicArticles(config.topics, feedJobs, feedResults);
+
+  // Issue — Wikipedia's evergreen reads are folded into **Light & Fun** instead
+  // of advertising a twelfth "Curiosity" pill. They stay ordinary articles (same
+  // extraction, sanitising, WebP and region metadata), so the reader, search and
+  // offline storage need no special case; only the topic they belong to changes.
+  const curiosityArticles = await buildCuriosity({
+    generatedAt,
+    settings: config.curiosity,
+    maxWidthPx: config.maxImageWidthPx || IMAGE_MAX_WIDTH_PX,
+    budgetState,
+  });
 
   const topicIndex = [];
   let totalArticles = 0;
   for (const topic of config.topics) {
-    const topicArticles = sortNewestFirst(buckets.get(topic.id) ?? []);
+    let topicArticles = sortNewestFirst(buckets.get(topic.id) ?? []);
+    if (topic.id === CURIOSITY_TOPIC_ID && curiosityArticles.length > 0) {
+      topicArticles = sortNewestFirst([...topicArticles, ...curiosityArticles]);
+    }
     const staleDropped = stale.get(topic.id) ?? 0;
     const maxAgeDays = resolveMaxAgeDays(topic);
 
@@ -799,18 +805,6 @@ async function main() {
       file: topicFileRel,
     });
     totalArticles += topicArticles.length;
-  }
-
-  // T9c: the evergreen Wikipedia chapter.
-  const curiosityEntry = await buildCuriosity({
-    generatedAt,
-    settings: config.curiosity,
-    maxWidthPx: config.maxImageWidthPx || IMAGE_MAX_WIDTH_PX,
-    budgetState,
-  });
-  if (curiosityEntry) {
-    topicIndex.push(curiosityEntry);
-    totalArticles += curiosityEntry.articleCount;
   }
 
   const indexPayload = {

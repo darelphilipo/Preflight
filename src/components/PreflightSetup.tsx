@@ -31,6 +31,12 @@ import {
 } from "../lib/flightPacker";
 import { useOnlineStatus, useSimulatedOffline } from "../lib/useOnlineStatus";
 import { effectiveRegion } from "../lib/region";
+import {
+  DEFAULT_SELECTED_TOPIC_IDS,
+  PRIMARY_TOPIC_IDS,
+  remapTopicSelection,
+  shortTopicName,
+} from "../lib/topics";
 import IosInstallTip from "./IosInstallTip";
 import ToggleRow from "./ToggleRow";
 
@@ -87,34 +93,10 @@ const FEATURES = [
 const COMPACT_TOPIC_COUNT = 6;
 
 /**
- * Issue — a first visit should feel like a magazine, not a news desk.
- *
- * `feeds.json` opens with the serious news chapters, so taking the first six
- * gave a new traveller world/business/tech/science and no light reading. This
- * curated order leads with a mix of depth, news and the genuinely fun chapters
- * (`breaks`, `curiosity`); any id missing from this build is filled from the
- * catalog's own order so the card still offers six chapters.
+ * The curated first screen lives in `src/lib/topics.ts` so the feed builder,
+ * the client and the unit gate all speak one topic lineup.
  */
-const PRIMARY_TOPIC_IDS = [
-  "world",
-  "longreads",
-  "tech",
-  "science",
-  "breaks",
-  "curiosity",
-] as const;
-
-/**
- * Issue — a first visit leads with the news desk plus the three calmest reader
- * chapters, not six chapters the traveller has to narrow before packing. A
- * saved list still wins, so nobody's existing choice is rewritten.
- */
-export const DEFAULT_SELECTED_TOPIC_IDS = [
-  "world",
-  "longreads",
-  "science",
-  "health",
-] as const;
+export { DEFAULT_SELECTED_TOPIC_IDS };
 
 function primaryTopicList<T extends { id: string; name: string }>(topics: T[]): T[] {
   const curated = PRIMARY_TOPIC_IDS.map((id) =>
@@ -160,39 +142,6 @@ type PreflightSetupProps = {
 
 function plural(count: number, one: string, many: string): string {
   return count === 1 ? one : many;
-}
-
-/**
- * T17b — one short word per chapter chip.
- *
- * The editorial chapter titles (`Culture, Art & History`, `Travel & Light
- * Breaks`) measure almost twice as wide as a chip needs to be, and at 390px
- * that is a whole extra pill row between the hero and **Pack for flight**. The
- * classification slug is stable, so one map keeps each chip to a thumb-friendly
- * couple of words; the long title stays the chip's accessible name.
- */
-const TOPIC_SHORT_NAMES: Record<string, string> = {
-  longreads: "Longreads",
-  world: "World",
-  business: "Business",
-  tech: "Tech",
-  science: "Science",
-  culture: "Culture",
-  sports: "Sports",
-  breaks: "Travel",
-  indie: "Indie",
-  visuals: "Visuals",
-  curiosity: "Curiosity",
-};
-
-function shortTopicName(topic: { id: string; name: string }): string {
-  const known = TOPIC_SHORT_NAMES[topic.id];
-  if (known) return known;
-
-  // An unknown chapter keeps its first clause when that still reads as a word,
-  // otherwise the full title: a chip must never become unreadable shorthand.
-  const firstClause = topic.name.split(/\s*(?:&|,)\s*/)[0].trim();
-  return firstClause.length >= 4 ? firstClause : topic.name;
 }
 
 /**
@@ -385,7 +334,14 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         // Issue #45: a chapter that no longer exists in this build is pruned
         // from the saved choice (and from Dexie), so a removed topic can never
         // look selected or trigger a ghost "Pick at least one topic" error.
-        const saved = prefs.selectedTopics.filter((id) => available.includes(id));
+        //
+        // Issue — the lineup was consolidated from 14 chapters to 11. A
+        // selection saved before that change still names `culture`/`breaks`/
+        // `visuals`/`curiosity`/`indie`, so it is remapped first: an existing
+        // traveller keeps Entertainment, Light & Fun or Tech instead of losing
+        // every old choice to the prune.
+        const remapped = remapTopicSelection(prefs.selectedTopics);
+        const saved = remapped.filter((id) => available.includes(id));
         const next =
           saved.length > 0
             ? saved
@@ -396,7 +352,10 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         setFlightMinutes(prefs.flightMinutes);
         setImageMode(prefs.imageMode);
 
-        if (saved.length !== prefs.selectedTopics.length) {
+        if (
+          saved.length !== prefs.selectedTopics.length ||
+          remapped.some((id, position) => id !== prefs.selectedTopics[position])
+        ) {
           void setPreference("selectedTopics", next).catch(() => {});
         }
       })

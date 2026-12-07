@@ -99,9 +99,8 @@ test.describe("pre-flight landing", () => {
     const errors = watchForErrors(page);
     await page.setViewportSize({ width: 390, height: 720 });
 
-    // The ten-chapter catalog is the production shape: six curated chips, the
-    // selected `Health` chapter pinned beside them, and a toggle that names what
-    // is tucked behind it.
+    // The 11-chapter catalog is the production shape: six curated chips and a
+    // toggle that names what is tucked behind it.
     await mockLandingCatalog(page);
     await gotoApp(page);
     await waitForLandingBoardingCard(page);
@@ -111,11 +110,11 @@ test.describe("pre-flight landing", () => {
     // Short chip labels keep six chapters (and the toggle) inside three rows.
     // Issue — each pill is the chapter name alone; the old count badge (`World
     // 45`) read like downloaded stories, so the total stays in the aria-label.
-    await expect(page.getByTestId("topic-pill-world")).toHaveText("World");
-    await expect(page.getByTestId("topic-pill-breaks")).toHaveText("Travel");
+    await expect(page.getByTestId("topic-pill-world")).toHaveText("News");
+    await expect(page.getByTestId("topic-pill-light")).toHaveText("Light & Fun");
     await expect(page.getByTestId("boarding-pass-header")).not.toContainText(/\d+ stories?/);
     await expect(page.getByTestId("topics-toggle")).toContainText(
-      "+ Culture, Visuals & 1 more"
+      "+ Health, Food & 3 more"
     );
 
     const chipTops = await page
@@ -207,16 +206,16 @@ test.describe("pre-flight landing", () => {
     const toggle = page.getByTestId("topics-toggle");
     await expect(toggle).toBeVisible();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(toggle).toContainText("+ Culture, Visuals & 1 more");
+    await expect(toggle).toContainText("+ Health, Food & 3 more");
 
-    // First visit: the four default chapters are lit and the rest are not.
-    for (const id of ["world", "longreads", "science", "health"]) {
+    // First visit: the four mainstream chapters are lit and the rest are not.
+    for (const id of ["world", "entertainment", "light", "longreads"]) {
       await expect(page.getByTestId(`topic-pill-${id}`)).toHaveAttribute(
         "aria-pressed",
         "true"
       );
     }
-    for (const id of ["tech", "breaks", "curiosity"]) {
+    for (const id of ["tech", "science"]) {
       await expect(page.getByTestId(`topic-pill-${id}`)).toHaveAttribute(
         "aria-pressed",
         "false"
@@ -226,7 +225,7 @@ test.describe("pre-flight landing", () => {
     for (const topic of LANDING_PRIMARY_TOPICS) {
       await expect(page.getByTestId(`topic-pill-${topic.id}`)).toBeVisible();
     }
-    for (const id of ["culture", "visuals", "sports"]) {
+    for (const id of ["health", "food", "sports", "life", "business"]) {
       await expect(page.getByTestId(`topic-pill-${id}`)).toHaveCount(0);
     }
 
@@ -253,15 +252,15 @@ test.describe("pre-flight landing", () => {
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByTestId("topic-pill-sports")).toBeVisible();
     await expect(page.getByTestId("topic-pill-sports")).toHaveAttribute("aria-pressed", "true");
-    await expect(toggle).toContainText("+ 2 more");
-    // The two chapters that are neither primary nor chosen stay folded.
-    await expect(page.getByTestId("topic-pill-culture")).toHaveCount(0);
-    await expect(page.getByTestId("topic-pill-visuals")).toHaveCount(0);
-    await expect(page.getByTestId("topic-pill-curiosity")).toBeVisible();
+    await expect(toggle).toContainText("+ Health, Food & 2 more");
+    // The four chapters that are neither primary nor chosen stay folded.
+    await expect(page.getByTestId("topic-pill-health")).toHaveCount(0);
+    await expect(page.getByTestId("topic-pill-food")).toHaveCount(0);
+    await expect(page.getByTestId("topic-pill-light")).toBeVisible();
 
     // Anonymous receipt: booleans and a count only — never topic names.
     const event = await waitForAnalyticsEvent(page, "topic_list_toggled");
-    expect(event.props).toMatchObject({ total: 10 });
+    expect(event.props).toMatchObject({ total: 11 });
     expect(Object.keys(event.props).sort()).toEqual(["expanded", "total"]);
 
     await expectNoHorizontalOverflow(page);

@@ -201,16 +201,20 @@ test("normalises a Wikimedia featured day into ordered curiosity reads", async (
   expect(payload.articles).toHaveLength(1);
 
   const entry = curiosityIndexEntry([{ estimatedBytes: 100 }, { estimatedBytes: 50 }]);
-  expect(entry).toEqual({
+  expect(entry).toMatchObject({
     id: CURIOSITY_TOPIC_ID,
     name: CURIOSITY_TOPIC_NAME,
     articleCount: 2,
     estimatedBytes: 150,
-    file: "./data/topics/curiosity.json",
+    file: "./data/topics/light.json",
   });
+  // The index entry also advertises the shared word/region stats every pill
+  // uses; the exact region shape is owned by `feed-regions.mjs`.
+  expect(entry.wordCount).toBe(0);
+  expect(entry.regions.global).toMatchObject({ articleCount: 2, estimatedBytes: 150 });
 });
 
-test("the feed builder writes the curiosity chapter through the shared pipeline", async () => {
+test("the feed builder folds the Wikipedia reads into the Light & Fun chapter", async () => {
   const builder = await fs.readFile(
     path.join(process.cwd(), "scripts", "build-feeds.mjs"),
     "utf-8"
@@ -218,8 +222,12 @@ test("the feed builder writes the curiosity chapter through the shared pipeline"
 
   expect(builder).toContain('from "./curiosity.mjs"');
   expect(builder).toContain("await buildCuriosity(");
-  expect(builder).toContain("curiosityTopicPayload(");
-  expect(builder).toContain("curiosityIndexEntry(");
+  // Issue — Wikipedia reads are merged into the Light & Fun topic payload
+  // instead of appending a separate twelfth `curiosity` pill to the index.
+  expect(builder).toContain("const curiosityArticles = await buildCuriosity(");
+  expect(builder).toContain("topic.id === CURIOSITY_TOPIC_ID");
+  expect(builder).toContain("...curiosityArticles");
+  expect(builder).not.toContain("curiosityEntry");
   // Issue fix — the declared cap is read through one pure resolver.
   expect(builder).toContain("resolveCuriosityLimit(settings)");
   expect(builder).not.toContain("settings?.maxItems || CURIOSITY_MAX_ARTICLES");
@@ -233,9 +241,6 @@ test("the feed builder writes the curiosity chapter through the shared pipeline"
   expect(builder).toContain("for (const item of items) {");
   expect(builder).not.toContain("items.slice(0, maxArticles)");
   expect(builder).toContain("if (articles.length >= maxArticles) break;");
-
-  // The chapter only appears in the index when the build really wrote it.
-  expect(builder).toContain("if (curiosityEntry) {");
 
   const config = JSON.parse(
     await fs.readFile(path.join(process.cwd(), "feeds.json"), "utf-8")
@@ -259,8 +264,10 @@ test("a curiosity-only edition packs, opens and reads like any chapter", async (
 
   await packAndOpenMagazine(page);
 
-  // The cover belongs to the Wikipedia chapter and says so.
-  await expect(page.getByTestId("chapter-curiosity")).toContainText(CURIOSITY_TOPIC_NAME);
+  // The cover belongs to the Light & Fun chapter and says so.
+  await expect(page.getByTestId(`chapter-${CURIOSITY_TOPIC_ID}`)).toContainText(
+    CURIOSITY_TOPIC_NAME
+  );
   await expect(page.getByTestId("cover-story")).toContainText("curiosity read 1");
   await expect(page.getByTestId("cover-story")).toContainText("Wikipedia");
 
@@ -271,11 +278,11 @@ test("a curiosity-only edition packs, opens and reads like any chapter", async (
     "articleContent"
   )) ?? [];
   expect(contents.map((row) => row.id).sort()).toEqual([
-    "curiosity-1",
-    "curiosity-2",
-    "curiosity-3",
+    "light-1",
+    "light-2",
+    "light-3",
   ]);
-  expect(contents.every((row) => row.topicId === "curiosity")).toBe(true);
+  expect(contents.every((row) => row.topicId === CURIOSITY_TOPIC_ID)).toBe(true);
   expect(contents.every((row) => row.sourceName === "Wikipedia")).toBe(true);
 
   const packed = await waitForAnalyticsEvent(page, "pack_completed");
@@ -284,10 +291,10 @@ test("a curiosity-only edition packs, opens and reads like any chapter", async (
 
   // The chapter's photos are verified into Cache Storage like any story hero.
   const cached = await readCachePaths(page);
-  expect(cached.images.some((entry) => entry.endsWith("curiosity-2.webp"))).toBe(true);
+  expect(cached.images.some((entry) => entry.endsWith("light-2.webp"))).toBe(true);
 
   // A curiosity read opens in the ordinary cabin reader.
-  await page.getByTestId("open-curiosity-2").click();
+  await page.getByTestId("open-light-2").click();
   await expect(page.getByTestId("reader-title")).toContainText("curiosity read 2");
   await expect(page.getByTestId("reader-body")).toContainText("word");
   await page.keyboard.press("Escape");
