@@ -24,7 +24,7 @@ import {
  * any lazy/responsive alternative, so a news site's ~150px placeholder arrived
  * stretched across the reader. This spec proves, without a deploy:
  *
- *  1. the builder really uses the 960px / quality-78 pipeline and cannot be
+ *  1. the builder really uses the 840px / quality-74 pipeline and cannot be
  *     widened by feed config;
  *  2. `data-src` / the widest real `srcset` entry beats a tiny placeholder
  *     `src` (before Readability and inside `localizeImages`);
@@ -65,22 +65,22 @@ function imageFrom(html: string) {
 }
 
 test.describe("offline image budget", () => {
-  test("the feed builder uses the 960px / quality 78 clarity pipeline", async () => {
+  test("the feed builder uses the 840px / quality 74 clarity pipeline", async () => {
     const pipeline = describeImagePipeline();
 
-    expect(IMAGE_MAX_WIDTH_PX).toBe(960);
-    expect(IMAGE_WEBP_OPTIONS).toEqual({ quality: 78, effort: 6, smartSubsample: true });
-    expect(pipeline.resize).toEqual({ width: 960, withoutEnlargement: true });
-    expect(pipeline.webp).toEqual({ quality: 78, effort: 6, smartSubsample: true });
+    expect(IMAGE_MAX_WIDTH_PX).toBe(840);
+    expect(IMAGE_WEBP_OPTIONS).toEqual({ quality: 74, effort: 6, smartSubsample: true });
+    expect(pipeline.resize).toEqual({ width: 840, withoutEnlargement: true });
+    expect(pipeline.webp).toEqual({ quality: 74, effort: 6, smartSubsample: true });
 
     // A feed config may ask for smaller images, never wider ones.
     expect(describeImagePipeline(480).resize.width).toBe(480);
-    expect(describeImagePipeline(1600).resize.width).toBe(960);
-    expect(describeImagePipeline(Number.NaN).resize.width).toBe(960);
+    expect(describeImagePipeline(1600).resize.width).toBe(840);
+    expect(describeImagePipeline(Number.NaN).resize.width).toBe(840);
 
-    // `feeds.json` asks for the same width, so the deploy really packs 960px.
+    // `feeds.json` asks for the same width, so the deploy really packs 840px.
     const config = JSON.parse(await fs.readFile(path.join(ROOT, "feeds.json"), "utf8"));
-    expect(config.maxImageWidthPx).toBe(960);
+    expect(config.maxImageWidthPx).toBe(840);
 
     const builder = await fs.readFile(path.join(ROOT, "scripts/build-feeds.mjs"), "utf8");
     expect(builder).toContain("describeImagePipeline");
@@ -96,9 +96,9 @@ test.describe("offline image budget", () => {
 
     // Width is capped before encoding, not after.
     expect(retired.info.width).toBe(640);
-    expect(clarity.info.width).toBe(960);
+    expect(clarity.info.width).toBe(840);
 
-    // 2.25x the pixels and a sharper encoder: more detail, not a rounding
+    // 1.72x the pixels and a sharper encoder: more detail, not a rounding
     // difference. The payload still stays far from a whole-flight ceiling.
     expect(clarity.data.byteLength).toBeGreaterThan(retired.data.byteLength);
     expect(clarity.data.byteLength).toBeLessThan(1_500_000);

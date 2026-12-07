@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   IMAGE_CONCURRENCY,
+  IMAGE_FETCH_ATTEMPTS,
   IMAGE_TIMEOUT_MS,
   createImageBudget,
   runWithConcurrency,
@@ -38,8 +39,9 @@ import {
  *  1. the pool never exceeds six in flight and processes every item in order;
  *  2. reservations are serialised, so `used` can never pass the ceiling and a
  *     refused reservation writes nothing;
- *  3. a real pack opens up to six downloads at once, and one stalled image is
- *     abandoned at the deadline instead of hanging the whole flight.
+ *  3. a real pack opens up to six downloads at once, a dropped socket is
+ *     retried once, and one stalled image is abandoned after its retry instead
+ *     of hanging the whole flight.
  */
 
 test.use({ serviceWorkers: "block" });
@@ -124,8 +126,9 @@ async function mockSlowImages(
 async function packFromBoardingCard(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Download for flight" }).click();
   // The packed summary is the single completion line now (ready or partial),
-  // and `pack-status` only narrates packing and failures.
-  await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 40_000 });
+  // and `pack-status` only narrates packing and failures. The deadline case
+  // spends two 20 s attempts on one stalled photo, so allow for it here.
+  await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 60_000 });
 }
 
 test.describe("parallel packing", () => {
@@ -249,12 +252,62 @@ test.describe("parallel packing", () => {
     expectNoErrors(errors);
   });
 
+  test("a transient image failure is retried and the photo still lands", async ({ page }) => {
+    const errors = watchForErrors(page);
+    const payload = batchTopic((index) => [`./data/images/retry-${index}.webp`]);
+    const attempts = new Map<string, number>();
+
+    await page.route("**/data/index.json", (route) =>
+      route.fulfill({ json: batchIndex(payload.articles.length) })
+    );
+    await page.route("**/data/topics/tech.json", (route) => route.fulfill({ json: payload }));
+    await page.route("**/data/images/**", (route) => {
+      const path = new URL(route.request().url()).pathname;
+      const count = (attempts.get(path) ?? 0) + 1;
+      attempts.set(path, count);
+
+      // One dropped socket: the packer's single retry must recover the photo.
+      if (path.endsWith("retry-3.webp") && count === 1) {
+        return route.abort("failed");
+      }
+
+      return route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES });
+    });
+
+    await gotoApp(page);
+    await packFromBoardingCard(page);
+
+    expect([...attempts.entries()].find(([path]) => path.endsWith("/retry-3.webp"))?.[1]).toBe(
+      IMAGE_FETCH_ATTEMPTS
+    );
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline");
+    await expect(page.getByTestId("flight-ready")).not.toContainText("missing");
+
+    const completed = await waitForAnalyticsEvent(page, "pack_completed");
+    expect(completed.props).toMatchObject({
+      status: "ready",
+      articleCount: 8,
+      verifiedImageCount: 8,
+      totalImages: 8,
+    });
+
+    await expectNoHorizontalOverflow(page);
+    // The dropped request is Chromium's own network noise, not an app error.
+    expectNoErrors(errors, {
+      allowConsole: [/net::ERR_|Failed to load resource/i],
+    });
+  });
+
   test("one stalled image is abandoned at the deadline, not waited on forever", async ({
     page,
   }) => {
+    // Two 20 s attempts plus the retry backoff: the deadline test legitimately
+    // outlives the default 30 s budget.
+    test.setTimeout(150_000);
+
     const errors = watchForErrors(page);
     const payload = batchTopic((index) => [`./data/images/story-${index}.webp`]);
-    await mockSlowImages(page, payload, {
+    const tracker = await mockSlowImages(page, payload, {
       delayMs: 0,
       stalls: new Set(["story-2.webp"]),
     });
@@ -264,8 +317,10 @@ test.describe("parallel packing", () => {
     await packFromBoardingCard(page);
     const elapsedMs = Date.now() - startedAt;
 
-    // The pack settles on its own: it never waits for the stalled response.
-    expect(elapsedMs).toBeLessThan(IMAGE_TIMEOUT_MS + 25_000);
+    // The pack settles on its own: it never waits for the stalled response, but
+    // the stalled photo does get its one retry before being given up on.
+    expect(elapsedMs).toBeLessThan(IMAGE_TIMEOUT_MS * IMAGE_FETCH_ATTEMPTS + 25_000);
+    expect(tracker.requests()).toBe(payload.articles.length + 1);
 
     // The other seven photos still made it, and the flight is honest about the
     // one that did not (a missing story photo is `partial`, never `ready`).

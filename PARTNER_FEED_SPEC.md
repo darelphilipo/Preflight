@@ -90,7 +90,7 @@ document. Preflight uses these fields and ignores the rest:
 | `summary`        | Becomes the card preview. A 40–300 character subtitle is used verbatim; otherwise the first 220 characters of the body are shown. |
 | `date_published` | Drives newest-first ordering. ISO 8601 with a timezone. An unparseable date is treated as absent, so the story sinks rather than scrambles the issue. |
 | `authors[].name` | Byline. `author.name` (JSON Feed 1.0) is also accepted.                                    |
-| `image`          | Hero photo when the body has none. Re-encoded to 960px WebP by the build, never served as-is. |
+| `image`          | Hero photo when the body has none. Re-encoded to 840px WebP by the build, never served as-is. |
 
 ### 2.3 The `_preflight` extension (optional)
 
@@ -165,8 +165,8 @@ Identical for RSS and JSON Feed, because both adapters return the same
    interactive embeds (`canvas`, `video`, `[role=progressbar]`…) removed.
 4. **Sanitise** — DOMPurify drops scripts, styles, iframes, forms and event
    handlers.
-5. **Localise images** — up to six body images, each re-encoded to 960px WebP
-   (quality 78) and stored beside the issue. Lazy `data-src` / `srcset` URLs
+5. **Localise images** — up to six body images, each re-encoded to 840px WebP
+   (quality 74) and stored beside the issue. Lazy `data-src` / `srcset` URLs
    are promoted to the sharpest real file first, and sources narrower than
    280px are dropped instead of stretched. Respects a shared byte budget, so a
    heavy feed can never starve another chapter.

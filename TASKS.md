@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue — resilient image downloads** — each photo gets 20s + one 400ms-backoff retry, and WebP now packs 840px/q74; gated by unit `image-retry` and dual-viewport `parallel-packing` cases.
+
 - [x] **Issue #95** — Saved matches Read's pace, offline preview OFF clears at once, reader says DARK, Wind Down's first Play tap works, and repeated captions/credits go.
 
 - [x] **Issue — one install glyph & de-duplicated photo credits** — Settings shows a single menu icon, and a credit repeated by the publisher (e.g. NPR) now prints once; gated on both viewports.

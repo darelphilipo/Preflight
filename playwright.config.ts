@@ -34,6 +34,7 @@ const UNIT_SPEC_FILES = [
   "feed-concurrency.spec.ts",
   "freshness.spec.ts",
   "image-budget.spec.ts",
+  "image-retry.spec.ts",
   "promo-filter.spec.ts",
   "region.spec.ts",
   "support-url.spec.ts",

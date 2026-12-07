@@ -34,7 +34,7 @@ export const GALLERY_MAX_CAPTION_CHARS = 240;
 export const GALLERY_MAX_CREDIT_CHARS = 120;
 
 /**
- * The builder re-encodes every photo to 960px, so it must never download a 40 MP
+ * The builder re-encodes every photo to 840px, so it must never download a 40 MP
  * original when Commons offers a usable thumbnail. Anything narrower than this
  * is treated as too soft to upscale.
  */
@@ -157,7 +157,7 @@ export function galleryEntryId(title) {
  * Pick the source photo to download.
  *
  * The smallest candidate that is still wide enough wins, because the builder
- * re-encodes to 960px regardless — downloading a multi-megabyte original only
+ * re-encodes to 840px regardless — downloading a multi-megabyte original only
  * to shrink it would slow the deploy and waste the image budget.
  */
 export function pickGalleryImageSource(image) {

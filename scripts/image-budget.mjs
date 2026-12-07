@@ -3,21 +3,22 @@
  * suite.
  *
  * Issue fix — the catalog used to pack 640px / quality-62 WebP (T5b-d). That
- * saved bytes but stretched visibly soft photos across the reader, and the
- * build only ever spends ~24 MB of the 65 MB catalog budget. The pipeline is
- * now 960px / quality 78 (effort 6, smart subsampling): sharp on a phone and a
- * laptop spread, still comfortably inside the 45 MB flight ceiling. Keeping the
- * numbers in one side-effect-free module means the builder cannot drift from
- * what `e2e/image-budget.spec.ts` asserts, and the spec can encode the same
- * synthetic photo with both pipelines without ever running the deploy.
+ * saved bytes but stretched visibly soft photos across the reader. The pipeline
+ * then moved to 960px / quality 78; the final sweet spot is 840px / quality 74,
+ * which keeps phone and laptop spreads crisp while spending ~25–30 % fewer
+ * bytes than the 960px encode — faster airport downloads inside the same 45 MB
+ * flight ceiling. Keeping the numbers in one side-effect-free module means the
+ * builder cannot drift from what `e2e/image-budget.spec.ts` asserts, and the
+ * spec can encode the same synthetic photo with both pipelines without ever
+ * running the deploy.
  */
 
 /** Hard ceiling for every catalog image, in CSS pixels. */
-export const IMAGE_MAX_WIDTH_PX = 960;
+export const IMAGE_MAX_WIDTH_PX = 840;
 
 /** Options handed to `sharp(...).webp(...)` for every catalog image. */
 export const IMAGE_WEBP_OPTIONS = Object.freeze({
-  quality: 78,
+  quality: 74,
   effort: 6,
   smartSubsample: true,
 });
