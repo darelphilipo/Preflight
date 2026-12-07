@@ -102,7 +102,7 @@ test.describe("reader & photos UX fixes", () => {
 
     await interlude.getByTestId("interlude-show-all").click();
     await expect(page.getByTestId("photos-chapter")).toBeVisible();
-    await expect(page).toHaveURL(/#edition\/photos$/);
+    await expect(page).toHaveURL(/#read\/photos$/);
 
     // Entering the wall starts at the top.
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);

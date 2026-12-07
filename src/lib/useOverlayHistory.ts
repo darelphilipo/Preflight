@@ -18,7 +18,7 @@ import { overlayHashFor, overlayKeysFromHash } from "./historyRouting";
  *  - navigating *forward* into the entry reopens the overlay.
  *
  * Issue fix — the pushed entry now carries a real URL: the current route plus a
- * `~stateKey` suffix (`#edition/photos~preflightGallery`). A URL-less
+ * `~stateKey` suffix (`#read/photos~preflightGallery`). A URL-less
  * `pushState` entry can be coalesced or dropped by real Chrome/Android Back, so
  * all seven overlays (Wind Down, the two lightboxes, Settings, the highlight
  * sheet, `Aa` and the picture viewer) now prove ownership in the address bar.

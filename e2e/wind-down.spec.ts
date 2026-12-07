@@ -328,7 +328,7 @@ test.describe("wind down", () => {
    *
    * The overlay is lazy-loaded at the very bottom of the Edition, so its history
    * entry is pushed in a layout effect (before paint). One Back must dismiss the
-   * night surface, keep `#edition` on screen with the Edition tab lit, and stop
+   * night surface, keep `#read` on screen with the Edition tab lit, and stop
    * the sound; only a second Back leaves the Edition.
    */
   test("Browser Back closes Wind Down and keeps the Edition on screen", async ({ page }) => {
@@ -338,14 +338,14 @@ test.describe("wind down", () => {
 
     await page.getByTestId("open-winddown").click();
     await expect(page.getByTestId("winddown-overlay")).toBeVisible();
-    // Issue fix — the overlay owns a real URL entry (`#edition~preflightWindDown`),
+    // Issue fix — the overlay owns a real URL entry (`#read~preflightWindDown`),
     // so a real Chrome Back has an address to step off.
-    await expect(page).toHaveURL(/#edition~preflightWindDown$/);
+    await expect(page).toHaveURL(/#read~preflightWindDown$/);
 
     await page.goBack();
 
     await expect(page.getByTestId("winddown-overlay")).toHaveCount(0);
-    await expect(page).toHaveURL(/#edition$/);
+    await expect(page).toHaveURL(/#read$/);
     await expect(page.getByTestId("cover-story")).toBeVisible();
     await expect(page.getByTestId("story-list")).toBeVisible();
     await expect(primaryNav(page).getByRole("button", { name: "Read" })).toHaveAttribute(

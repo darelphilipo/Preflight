@@ -29,8 +29,8 @@ import {
  * Issue fix — browser / Android Back across the whole app.
  *
  * Only the cabin reader used to own a history entry, so Back exited the site
- * from every other screen. Tabs now live in the URL (`#preflight`, `#edition`,
- * `#saved`), the Edition search bar owns `#edition/search`, and the reader's
+ * from every other screen. Tabs now live in the URL (`#preflight`, `#read`,
+ * `#saved`), the Edition search bar owns `#read/search`, and the reader's
  * `#article/<id>` entry keeps the underlying tab in `history.state`.
  *
  * Every test runs on BOTH viewports (`mobile` 390x844 and `desktop` 1280x800).
@@ -76,7 +76,7 @@ test.describe("history routing", () => {
     await expect(page).toHaveURL(/#preflight$/);
 
     await tab(page, "Read").click();
-    await expect(page).toHaveURL(/#edition$/);
+    await expect(page).toHaveURL(/#read$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(TABS[1].heading);
 
     await tab(page, "Saved").click();
@@ -88,7 +88,7 @@ test.describe("history routing", () => {
 
     // Back returns to the previous tab — the app is still here.
     await page.goBack();
-    await expect(page).toHaveURL(/#edition$/);
+    await expect(page).toHaveURL(/#read$/);
     await expect(tab(page, "Read")).toHaveAttribute("aria-current", "page");
     await expect(nav(page).locator('[aria-current="page"]')).toHaveCount(1);
 
@@ -118,7 +118,7 @@ test.describe("history routing", () => {
 
     await page.getByTestId("open-edition").click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
-    await expect(page).toHaveURL(/#edition$/);
+    await expect(page).toHaveURL(/#read$/);
 
     await page.goBack();
 
@@ -139,26 +139,26 @@ test.describe("history routing", () => {
 
     await page.getByTestId("search-toggle").click();
     await expect(page.getByTestId("search-input")).toBeFocused();
-    await expect(page).toHaveURL(/#edition\/search$/);
+    await expect(page).toHaveURL(/#read\/search$/);
 
     // Back #1 closes the search bar and keeps the traveller on the Edition.
     await page.goBack();
     await expect(page.getByTestId("search-input")).toHaveCount(0);
     await expect(page.getByTestId("search-toggle")).toBeVisible();
-    await expect(page).toHaveURL(/#edition$/);
+    await expect(page).toHaveURL(/#read$/);
     await expect(page.getByTestId("cover-story")).toBeVisible();
 
     // Reloading on a search entry restores the bar instead of lying about it.
     await page.getByTestId("search-toggle").click();
-    await expect(page).toHaveURL(/#edition\/search$/);
+    await expect(page).toHaveURL(/#read\/search$/);
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("search-input")).toBeVisible();
-    await expect(page).toHaveURL(/#edition\/search$/);
+    await expect(page).toHaveURL(/#read\/search$/);
 
     // The X control consumes its own entry: one Back then leaves the Edition.
     await page.getByRole("button", { name: "Close search" }).click();
     await expect(page.getByTestId("search-toggle")).toBeVisible();
-    await expect.poll(() => page.url()).toMatch(/#edition$/);
+    await expect.poll(() => page.url()).toMatch(/#read$/);
 
     await page.goBack();
     await expect(page).toHaveURL(/#preflight$/);
@@ -174,14 +174,14 @@ test.describe("history routing", () => {
 
     await openPackedEdition(page);
 
-    // Edition: Back closes the story and stays on #edition.
+    // Edition: Back closes the story and stays on #read.
     await page.getByTestId("open-cover-story").click();
     await expect(page.getByTestId("article-reader")).toBeVisible();
     await expect(page).toHaveURL(/#article\/tech-1$/);
 
     await page.goBack();
     await expect(page.getByTestId("article-reader")).toHaveCount(0);
-    await expect(page).toHaveURL(/#edition$/);
+    await expect(page).toHaveURL(/#read$/);
     await expect(page.getByTestId("cover-story")).toBeVisible();
     await expect(tab(page, "Read")).toHaveAttribute("aria-current", "page");
 
@@ -207,7 +207,7 @@ test.describe("history routing", () => {
     // Back #2 finally leaves the Saved tab for the Edition.
     await page.goBack();
     await expect(page.getByTestId("cover-story")).toBeVisible();
-    await expect(page).toHaveURL(/#edition$/);
+    await expect(page).toHaveURL(/#read$/);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
@@ -226,7 +226,7 @@ test.describe("history routing", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(TABS[2].heading);
 
     // A shared link straight into a tab works on a cold load too.
-    await page.goto("./#edition", { waitUntil: "domcontentloaded" });
+    await page.goto("./#read", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
     await expect(tab(page, "Read")).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(TABS[1].heading);
@@ -238,6 +238,8 @@ test.describe("history routing", () => {
   test("the active tab is derived from the route, not a stale history state", async () => {
     // Pure: a hash that names a tab always wins, so a Back press can never leave
     // the previous tab highlighted (Issue: `SAVED` stayed lit after Back).
+    expect(resolveTabFromRoute("#read", { preflightTab: "saved" })).toBe("edition");
+    // The retired `#edition` hash still resolves to the same Read tab.
     expect(resolveTabFromRoute("#edition", { preflightTab: "saved" })).toBe("edition");
     expect(resolveTabFromRoute("#saved/search", { preflightTab: "preflight" })).toBe("saved");
     expect(resolveTabFromRoute("#preflight", null)).toBe("preflight");
@@ -251,28 +253,28 @@ test.describe("history routing", () => {
   test("overlay suffixes never masquerade as the route", () => {
     // Issue fix — every overlay appends `~key` to the live hash. The tab, the
     // Photos sub-view and the reader id must all still resolve underneath it.
-    expect(baseHash("#edition/photos~preflightGallery")).toBe("#edition/photos");
-    expect(baseHash("#edition")).toBe("#edition");
-    expect(overlayKeysFromHash("#edition/photos~preflightGallery~preflightSettings")).toEqual([
+    expect(baseHash("#read/photos~preflightGallery")).toBe("#read/photos");
+    expect(baseHash("#read")).toBe("#read");
+    expect(overlayKeysFromHash("#read/photos~preflightGallery~preflightSettings")).toEqual([
       "preflightGallery",
       "preflightSettings",
     ]);
-    expect(overlayKeysFromHash("#edition")).toEqual([]);
+    expect(overlayKeysFromHash("#read")).toEqual([]);
 
-    expect(resolveTabFromRoute("#edition~preflightSettings", null)).toBe("edition");
-    expect(resolveTabFromRoute("#edition/photos~preflightGallery", null)).toBe("edition");
+    expect(resolveTabFromRoute("#read~preflightSettings", null)).toBe("edition");
+    expect(resolveTabFromRoute("#read/photos~preflightGallery", null)).toBe("edition");
     expect(articleIdFromHash("#article/tech-1~preflightImageViewer")).toBe("tech-1");
 
     // Stacking keeps the lower overlay's claim in the URL.
-    expect(overlayHashFor("preflightGallery", "#edition/photos")).toBe(
-      "#edition/photos~preflightGallery"
+    expect(overlayHashFor("preflightGallery", "#read/photos")).toBe(
+      "#read/photos~preflightGallery"
     );
-    expect(overlayHashFor("preflightSettings", "#edition/photos~preflightGallery")).toBe(
-      "#edition/photos~preflightGallery~preflightSettings"
+    expect(overlayHashFor("preflightSettings", "#read/photos~preflightGallery")).toBe(
+      "#read/photos~preflightGallery~preflightSettings"
     );
   });
 
-  test("Next story pushes an entry, so Back walks B → A → #edition", async ({ page }) => {
+  test("Next story pushes an entry, so Back walks B → A → #read", async ({ page }) => {
     const errors = watchForErrors(page);
 
     await openPackedEdition(page);
@@ -294,7 +296,7 @@ test.describe("history routing", () => {
     // Back #2 closes the reader and lands on the Edition it came from.
     await page.goBack();
     await expect(page.getByTestId("article-reader")).toHaveCount(0);
-    await expect(page).toHaveURL(/#edition$/);
+    await expect(page).toHaveURL(/#read$/);
     await expect(page.getByTestId("cover-story")).toBeVisible();
     await expect(tab(page, "Read")).toHaveAttribute("aria-current", "page");
 
@@ -305,7 +307,7 @@ test.describe("history routing", () => {
     await expect(page.getByTestId("reader-title")).toHaveText("science story 1");
     await page.getByTestId("reader-back").click();
     await expect(page.getByTestId("article-reader")).toHaveCount(0);
-    await expect(page).toHaveURL(/#edition$/);
+    await expect(page).toHaveURL(/#read$/);
     await expect(page.getByTestId("cover-story")).toBeVisible();
 
     // Nothing was left behind: one Back leaves the Edition for Pre-Flight.
@@ -333,12 +335,12 @@ test.describe("history routing", () => {
     await expect(page.getByTestId("gallery-viewer")).toBeVisible();
     await expect(page.getByTestId("gallery-position")).toHaveText("1 of 2");
     // Issue fix — the overlay owns a real URL: the route plus its `~key` suffix.
-    await expect(page).toHaveURL(/#edition~preflightGallery$/);
+    await expect(page).toHaveURL(/#read~preflightGallery$/);
 
     // Back closes the viewer and stays on the Edition (and on its tab).
     await page.goBack();
     await expect(page.getByTestId("gallery-viewer")).toHaveCount(0);
-    await expect(page).toHaveURL(/#edition$/);
+    await expect(page).toHaveURL(/#read$/);
     await expect(page.getByTestId("photo-gallery")).toBeVisible();
     await expect(tab(page, "Read")).toHaveAttribute("aria-current", "page");
     await expect(nav(page).locator('[aria-current="page"]')).toHaveCount(1);
@@ -357,7 +359,7 @@ test.describe("history routing", () => {
 
     await page.getByTestId("gallery-close").click();
     await expect(page.getByTestId("gallery-viewer")).toHaveCount(0);
-    await expect(page).toHaveURL(/#edition$/);
+    await expect(page).toHaveURL(/#read$/);
 
     await page.goBack();
     await expect(page).toHaveURL(/#preflight$/);
@@ -376,7 +378,7 @@ test.describe("history routing", () => {
     await gotoApp(page);
     await waitForInterludeBoardingCard(page);
     await packAndOpenMagazine(page);
-    await expect(page).toHaveURL(/#edition$/);
+    await expect(page).toHaveURL(/#read$/);
 
     const showAll = page
       .getByTestId("story-interlude")
@@ -387,12 +389,12 @@ test.describe("history routing", () => {
 
     // Entering Photos is a real history entry, not just React state.
     await expect(page.getByTestId("photos-chapter")).toBeVisible();
-    await expect(page).toHaveURL(/#edition\/photos$/);
+    await expect(page).toHaveURL(/#read\/photos$/);
     await expect(page.getByTestId("chapter-photos")).toHaveAttribute("aria-pressed", "true");
 
     // Back returns to All stories — the Edition tab is still the active tab.
     await page.goBack();
-    await expect(page).toHaveURL(/#edition$/);
+    await expect(page).toHaveURL(/#read$/);
     await expect(page.getByTestId("photos-chapter")).toHaveCount(0);
     await expect(page.getByTestId("story-list")).toBeVisible();
     await expect(page.getByTestId("cover-story")).toBeVisible();
@@ -423,15 +425,15 @@ test.describe("history routing", () => {
 
     // A reload on the Photos entry restores the view (mirroring search).
     await page.getByTestId("chapter-photos").click();
-    await expect(page).toHaveURL(/#edition\/photos$/);
+    await expect(page).toHaveURL(/#read\/photos$/);
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("photos-chapter")).toBeVisible();
     await expect(page.getByTestId("chapter-rail")).toBeVisible();
-    await expect(page).toHaveURL(/#edition\/photos$/);
+    await expect(page).toHaveURL(/#read\/photos$/);
 
     await page.goBack();
     await expect(page.getByTestId("story-list")).toBeVisible();
-    await expect(page).toHaveURL(/#edition$/);
+    await expect(page).toHaveURL(/#read$/);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
@@ -445,10 +447,10 @@ test.describe("history routing", () => {
     await waitForBoardingCard(page);
     await packAndOpenMagazine(page);
 
-    // Pill → Photos chapter (one entry on top of #edition).
+    // Pill → Photos chapter (one entry on top of #read).
     await page.getByTestId("chapter-photos").click();
     await expect(page.getByTestId("photos-chapter")).toBeVisible();
-    await expect(page).toHaveURL(/#edition\/photos$/);
+    await expect(page).toHaveURL(/#read\/photos$/);
 
     // Photo → lightbox (a second entry on top of the Photos one).
     await page
@@ -458,13 +460,13 @@ test.describe("history routing", () => {
     await expect(page.getByTestId("gallery-viewer")).toBeVisible();
     await expect(page.getByTestId("gallery-position")).toHaveText("1 of 2");
     // The viewer stacks on the Photos route, not on the Edition root.
-    await expect(page).toHaveURL(/#edition\/photos~preflightGallery$/);
+    await expect(page).toHaveURL(/#read\/photos~preflightGallery$/);
 
     // Back #1 closes only the lightbox: the Photos chapter is still underneath.
     await page.goBack();
     await expect(page.getByTestId("gallery-viewer")).toHaveCount(0);
     await expect(page.getByTestId("photos-chapter")).toBeVisible();
-    await expect(page).toHaveURL(/#edition\/photos$/);
+    await expect(page).toHaveURL(/#read\/photos$/);
     await expect(tab(page, "Read")).toHaveAttribute("aria-current", "page");
 
     // Back #2 closes the Photos chapter and returns to All stories.
@@ -473,17 +475,17 @@ test.describe("history routing", () => {
     await expect(page.getByTestId("story-list")).toBeVisible();
     await expect(page.getByTestId("cover-story")).toBeVisible();
     await expect(page.getByTestId("chapter-all")).toHaveAttribute("aria-pressed", "true");
-    await expect(page).toHaveURL(/#edition$/);
+    await expect(page).toHaveURL(/#read$/);
     await expect(tab(page, "Read")).toHaveAttribute("aria-current", "page");
 
     // Tapping `All stories` in-app consumes the Photos entry instead of leaving
     // a double-Back loop behind.
     await page.getByTestId("chapter-photos").click();
-    await expect(page).toHaveURL(/#edition\/photos$/);
+    await expect(page).toHaveURL(/#read\/photos$/);
     await page.getByTestId("chapter-all").click();
     await expect(page.getByTestId("photos-chapter")).toHaveCount(0);
     await expect(page.getByTestId("story-list")).toBeVisible();
-    await expect.poll(() => page.url()).toMatch(/#edition$/);
+    await expect.poll(() => page.url()).toMatch(/#read$/);
 
     await page.goBack();
     await expect(page).toHaveURL(/#preflight$/);
@@ -518,7 +520,7 @@ test.describe("history routing", () => {
     // The sheet's entry is gone, so the next Back closes the story.
     await page.goBack();
     await expect(page.getByTestId("article-reader")).toHaveCount(0);
-    await expect(page).toHaveURL(/#edition$/);
+    await expect(page).toHaveURL(/#read$/);
     await expect(page.getByTestId("cover-story")).toBeVisible();
 
     await expectNoHorizontalOverflow(page);
@@ -531,7 +533,7 @@ test.describe("history routing", () => {
     await openPackedEdition(page);
     await page.getByTestId("open-winddown").click();
     await expect(page.getByTestId("winddown-overlay")).toBeVisible();
-    await expect(page).toHaveURL(/#edition~preflightWindDown$/);
+    await expect(page).toHaveURL(/#read~preflightWindDown$/);
 
     await page.getByTestId("winddown-play").click();
     await expect(page.getByTestId("winddown-play")).toHaveAttribute("data-playing", "true");
@@ -543,7 +545,7 @@ test.describe("history routing", () => {
     // The overlay is gone, the Edition is intact, and no sound plays on.
     await expect(page.getByTestId("winddown-overlay")).toHaveCount(0);
     await expect(page.getByTestId("cover-story")).toBeVisible();
-    await expect(page).toHaveURL(/#edition$/);
+    await expect(page).toHaveURL(/#read$/);
     await expect(tab(page, "Read")).toHaveAttribute("aria-current", "page");
     await expect
       .poll(() => audio!.evaluate((element) => (element as HTMLAudioElement).paused))

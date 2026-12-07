@@ -129,7 +129,7 @@ test.describe("live regression fixes", () => {
     // The edition is the honest answer: no error page, no empty dialog.
     await expect(page.getByTestId("edition-summary")).toContainText("4 stories");
     await expect(page.getByTestId("reader-title")).toHaveCount(0);
-    expect(page.url()).toContain("#edition");
+    expect(page.url()).toContain("#read");
   });
 
   test("starts the edition at the cover after Open Edition", async ({ page }) => {

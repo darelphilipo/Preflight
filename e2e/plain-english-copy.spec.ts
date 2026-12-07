@@ -108,7 +108,7 @@ test.describe("plain-English copy", () => {
     await expect(page.getByRole("button", { name: /Pack|Edition/ })).toHaveCount(0);
 
     // The middle tab reads READ while the route keeps its long-standing
-    // `#edition` hash, so saved links and history never break.
+    // `#read` hash, so saved links and history never break.
     await expect(primaryNav(page).getByTestId("nav-label-edition")).toHaveText("Read");
     await expect(primaryNav(page).getByRole("button", { name: "Edition" })).toHaveCount(0);
 
@@ -121,7 +121,7 @@ test.describe("plain-English copy", () => {
 
     await page.getByTestId("open-edition").click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
-    expect(new URL(page.url()).hash).toBe("#edition");
+    expect(new URL(page.url()).hash).toBe("#read");
     await expect(primaryNav(page).getByRole("button", { name: "Read" })).toHaveAttribute(
       "aria-current",
       "page"

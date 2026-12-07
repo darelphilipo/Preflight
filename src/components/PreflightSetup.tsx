@@ -654,7 +654,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // the promise: downloaded stories are replaced, bookmarks and highlights stay.
   const replacing = dirty && packed !== null;
   // T15b: while packing the dock is progress; once verified it is the handoff.
-  // A choice change (dirty), a clear, or leaving for #edition retires it.
+  // A choice change (dirty), a clear, or leaving for #read retires it.
   // T20: the dock only takes over once the card's own action stub (CTA or
   // progress track) has actually left the viewport, so a phone never shows two
   // progress bars or the same CTA twice.
