@@ -64,7 +64,7 @@
         {
           "id": "the-hindu",
           "name": "The Hindu",
-          "url": "https://www.thehindu.com/feeder/default.rss",
+          "url": "https://www.thehindu.com/news/national/feeder/default.rss",
           "maxItems": 8,
           "regions": [
             "IN"
@@ -407,7 +407,7 @@
     {
       "id": "longreads",
       "name": "Longreads",
-      "minWords": 250,
+      "minWords": 450,
       "feeds": [
         {
           "id": "aeon",
@@ -494,12 +494,6 @@
           "name": "One Useful Thing",
           "url": "https://www.oneusefulthing.org/feed",
           "maxItems": 6
-        },
-        {
-          "id": "kagi-smallweb",
-          "name": "Kagi Small Web",
-          "url": "https://kagi.com/api/v1/smallweb/feed/",
-          "maxItems": 12
         },
         {
           "id": "lobsters",

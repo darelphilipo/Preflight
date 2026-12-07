@@ -320,6 +320,87 @@ test.describe("live UI bug fixes", () => {
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
   });
+
+  test("renders a packed Colossal story without its membership ask", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    // The deployed pipeline's output: Colossal appends its membership ask to the
+    // body, so the packed HTML went through `cleanArticleHtml` first.
+    const body = [
+      `<p>The studio opened in 2014 and shows twenty artists a year.</p>`,
+      `<p>Do stories and artists like this matter to you? Become a Colossal Member today and support independent arts publishing for as little as $5 per month. You'll connect with a community of like-minded readers who are passionate about contemporary art, help support our programs, and more.</p>`,
+      `<p>Its next exhibition opens in March.</p>`,
+    ].join("");
+    const packedHtml = cleanArticleHtml(body, "https://www.thisiscolossal.com/story");
+
+    const index = {
+      version: 2,
+      generatedAt: "2026-11-29T00:00:00.000Z",
+      totalArticles: 1,
+      totalImagesBytes: 0,
+      topics: [
+        {
+          id: "world",
+          name: "World News",
+          articleCount: 1,
+          wordCount: 700,
+          estimatedBytes: 8_000,
+          file: "./data/topics/world.json",
+        },
+      ],
+    };
+    const payload = {
+      generatedAt: "2026-11-29T00:00:00.000Z",
+      topic: { id: "world", name: "World News" },
+      articles: [
+        {
+          id: "colossal-plea-1",
+          topicId: "world",
+          sourceId: "colossal",
+          sourceName: "Colossal",
+          title: "A potter's year in Kyoto",
+          publishedAt: "2026-11-29T00:00:00.000Z",
+          url: "https://www.thisiscolossal.com/story",
+          excerpt: "A potter's year in Kyoto.",
+          html: packedHtml,
+          heroImage: null,
+          imageUrls: ["./data/images/colossal.webp"],
+          wordCount: 700,
+          readMinutes: 3,
+          estimatedBytes: 8_000,
+        },
+      ],
+    };
+
+    await page.route("**/data/index.json", (route) => route.fulfill({ json: index }));
+    await page.route("**/data/topics/*.json", (route) => route.fulfill({ json: payload }));
+    await page.route("**/data/images/**", (route) =>
+      route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES })
+    );
+
+    await gotoApp(page);
+    await waitForCatalogReady(page);
+    await expect(page.getByTestId("topic-pill-world")).toHaveAttribute("aria-pressed", "true");
+    await packAndOpenMagazine(page);
+
+    await page.getByTestId("open-cover-story").click();
+    await expect(page.getByTestId("reader-title")).toHaveText("A potter's year in Kyoto");
+
+    const readerBody = page.getByTestId("reader-body");
+    await expect(readerBody).toContainText("The studio opened in 2014");
+    await expect(readerBody).toContainText("Its next exhibition opens in March.");
+    await expect(readerBody).not.toContainText("Colossal Member");
+    await expect(readerBody).not.toContainText("arts publishing");
+    await expect(readerBody).not.toContainText("support our programs");
+
+    // Back closes the reader cleanly (no new view is added by this fix).
+    await page.goBack();
+    await expect(page.getByTestId("article-reader")).toHaveCount(0);
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
 });
 
 test.describe("feed scraper clean-up", () => {

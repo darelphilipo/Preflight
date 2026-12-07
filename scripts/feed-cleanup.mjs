@@ -189,6 +189,79 @@ export function stripCaptionChrome(value) {
   return out;
 }
 
+/* Colossal (and other reader-funded publishers) append a membership/donation
+ * ask to the story body and the feed excerpt: "Do stories and artists like this
+ * matter to you? Become a Colossal Member today and support independent arts
+ * publishing for as little as $5 per month." The ask is addressed to the
+ * reader, needs a live site to act on, and is not part of the article — so it
+ * must never reach an offline card or reader. Each pattern is deliberately
+ * imperative/addressed-to-reader shaped: a reported sentence that merely
+ * mentions members or a donation stays put. */
+const MEMBERSHIP_PLEA_PATTERNS = [
+  /\bdo\s+(?:stories|journalism|reporting|work|photos?|comics?)\s+(?:and\s+[^?]{1,48}?\s+)?like\s+this\s+matter\s+to\s+you\s*\?/i,
+  /\bbecome\s+(?:a\s+|an\s+|our\s+)?(?:[\w’'&-]+\s+){0,2}member\b[^.!?]{0,200}\b(?:today|now)\b/i,
+  /\b(?:join|become)\s+(?:a\s+|an\s+|our\s+)?(?:paying\s+|founding\s+|supporting\s+|monthly\s+)?member\b[^.!?]{0,140}\b(?:support|help|keep|independent|journalism)\b/i,
+  /\bconsider\s+(?:becoming|joining)\b[^.!?]{0,80}\b(?:member|supporter)\b/i,
+  /\b(?:please\s+|kindly\s+)?support\s+(?:our|independent|this|local)\s+(?:journalism|reporting|newsroom|arts\s+publishing)\b[^.!?]{0,140}\b(?:today|now|monthly|donat|member|subscribe)\b/i,
+  /\b(?:help\s+)?support\s+our\s+programs?\b/i,
+  /\byou['’]ll\s+(?:connect|join)\s+(?:with\s+)?(?:a|our)\s+community\b/i,
+  /\bdonate\s+(?:today|now|here)\b/i,
+  /\bmake\s+a\s+(?:one-?time\s+|monthly\s+|tax-deductible\s+)?donation\b/i,
+  /\bbecome\s+a\s+(?:paid\s+|paying\s+|monthly\s+)?supporter\b/i,
+  /\bgive\s+(?:a\s+)?(?:gift|donation)\s+(?:today|now)\b/i,
+];
+
+/** One union regex: does this text contain any membership/donation ask? */
+const MEMBERSHIP_PLEA_RE = new RegExp(
+  MEMBERSHIP_PLEA_PATTERNS.map((pattern) => `(?:${pattern.source})`).join("|"),
+  "i"
+);
+
+/** Split prose into sentences, keeping the closing punctuation with its sentence. */
+function splitSentences(text) {
+  const source = String(text ?? "");
+  const out = [];
+  const boundary = /[.!?]+["'’”)\]]?(?=\s|$)/g;
+  let start = 0;
+  let match = boundary.exec(source);
+
+  while (match) {
+    out.push(source.slice(start, match.index + match[0].length).trim());
+    start = match.index + match[0].length;
+    match = boundary.exec(source);
+  }
+
+  const tail = source.slice(start).trim();
+  if (tail) out.push(tail);
+  return out.filter(Boolean);
+}
+
+/** Is this whole text run a membership/donation ask (rather than real prose)? */
+export function isMembershipPleaText(value) {
+  const text = String(value ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return Boolean(text) && MEMBERSHIP_PLEA_RE.test(text);
+}
+
+/**
+ * Strip membership/donation ask sentences from an excerpt or a preview.
+ *
+ * Pure and text-level so the E2E suite can prove it without a live feed. A
+ * sentence that carries real information survives; only the imperative ask is
+ * removed, so an article that discusses a museum's membership drive keeps its
+ * reporting.
+ */
+export function stripMembershipPleas(value) {
+  const text = String(value ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!text || !MEMBERSHIP_PLEA_RE.test(text)) return text;
+
+  const kept = splitSentences(text).filter((sentence) => !MEMBERSHIP_PLEA_RE.test(sentence));
+  return kept.join(" ").replace(/\s+/g, " ").trim();
+}
+
 /* NPR's Up First newsletter opens every story with the same lead-in:
  * "Good morning. You're reading the Up First newsletter. Subscribe here to get
  * it delivered to your inbox, and listen to the Up First podcast for all the
@@ -398,7 +471,7 @@ export function stripExcerptChrome(value) {
 
   // A caption label can sit before a trailing "Read more" suffix, so trim it
   // once more after the publisher chrome is gone.
-  return stripCaptionChrome(out);
+  return stripMembershipPleas(stripCaptionChrome(out));
 }
 
 /**
@@ -498,6 +571,108 @@ function dedupePhotoCreditsIn(doc) {
       (previous.tagName === "FIGCAPTION" && key.split(" ").length <= 120);
 
     if (repeatsPrevious && captionShaped) block.remove();
+  }
+}
+
+/**
+ * Remove inline membership/donation asks from an article body.
+ *
+ * Two passes, because reader-funded publishers ship the ask two ways:
+ *
+ *  1. **Its own short block** — Colossal's ask is one paragraph (sometimes with
+ *     a donate link inside it), so a leaf block whose whole text is the ask is
+ *     removed outright.
+ *  2. **Trailing/inline sentences** — a real paragraph that drifts into "Become
+ *     a member today…" keeps its reporting and loses only the ask sentence(s).
+ *
+ * Pure and DOM-only so the E2E suite can prove it without a network.
+ */
+export function stripMembershipPleasFromHtml(html) {
+  const dom = new JSDOM(`<!doctype html><html><body>${html ?? ""}</body></html>`);
+  stripMembershipPleasIn(dom.window.document, dom.window);
+  return dom.body.innerHTML;
+}
+
+/** Every text node under `root`, with its offset in the concatenated text. */
+function textNodeMap(root, window) {
+  const walker = window.document.createTreeWalker(root, window.NodeFilter.SHOW_TEXT);
+  const entries = [];
+  let text = "";
+
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    entries.push({ node, start: text.length, end: text.length + node.data.length });
+    text += node.data;
+  }
+
+  return { entries, text };
+}
+
+/**
+ * Character ranges to delete for the ask(s) found in `text`.
+ *
+ * A match starts at the ask itself and runs to the end of its sentence, so a
+ * trailing second sentence ("… support independent arts publishing") goes with
+ * it while prose *before* the ask is never touched.
+ */
+function membershipPleaRanges(text) {
+  const re = new RegExp(MEMBERSHIP_PLEA_RE.source, "gi");
+  const ranges = [];
+  let match = re.exec(text);
+
+  while (match) {
+    const sentenceEnd = /[.!?]+["'’”)\]]?(?=\s|$)/g;
+    sentenceEnd.lastIndex = match.index + match[0].length;
+    const boundary = sentenceEnd.exec(text);
+    const stop = boundary ? boundary.index + boundary[0].length : text.length;
+
+    ranges.push([match.index, stop]);
+    re.lastIndex = Math.max(re.lastIndex, stop);
+    match = re.exec(text);
+  }
+
+  return ranges;
+}
+
+/** Remove `ranges` from the text nodes, keeping the text outside them. */
+function cutTextNodeRanges(entries, ranges) {
+  if (ranges.length === 0) return;
+
+  for (const { node, start, end } of entries) {
+    let out = "";
+    let cursor = start;
+
+    for (const [rangeStart, rangeEnd] of ranges) {
+      if (rangeEnd <= cursor || rangeStart >= end) continue;
+      const cutStart = Math.max(rangeStart, cursor);
+      const cutEnd = Math.min(rangeEnd, end);
+      out += node.data.slice(cursor - start, cutStart - start);
+      cursor = cutEnd;
+    }
+
+    out += node.data.slice(cursor - start);
+    node.data = out;
+  }
+}
+
+function stripMembershipPleasIn(doc, window) {
+  const LEAF_BLOCK_SELECTOR =
+    "p, li, figcaption, blockquote, aside, span, div, section, em, strong";
+
+  for (const node of Array.from(doc.querySelectorAll(LEAF_BLOCK_SELECTOR))) {
+    if (!node.isConnected) continue;
+    if (node.querySelector("p, div, section, article, ul, ol, figure, blockquote, table")) continue;
+    if (node.querySelector("img, picture")) continue;
+
+    const text = (node.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (!text || text.length > 400 || !isMembershipPleaText(text)) continue;
+
+    // Cut the ask out of the block's own text nodes, so an ask wrapped around a
+    // donate link (`Become a <a>Colossal Member</a> today…`) cannot leave a
+    // half-sentence behind. A block made only of the ask ends up empty.
+    const { entries, text: raw } = textNodeMap(node, window);
+    cutTextNodeRanges(entries, membershipPleaRanges(raw));
+
+    if ((node.textContent ?? "").replace(/\s+/g, " ").trim() === "") node.remove();
   }
 }
 
@@ -675,6 +850,11 @@ export function cleanArticleHtml(html, baseUrl, dek = "", title = "") {
     if (COMIC_BONUS_PANEL_LINE.test(text)) node.remove();
   }
 
+  // 2i. Issue fix — Colossal-style membership/donation asks. A short block that
+  // is nothing but the ask is removed; a real paragraph loses only the ask
+  // sentence(s), so the story keeps its reporting.
+  stripMembershipPleasIn(doc, dom.window);
+
   // 3. A leading paragraph that repeats the subtitle or the next paragraph.
   const paragraphs = Array.from(doc.querySelectorAll("p"));
   const first = paragraphs[0];
@@ -701,7 +881,7 @@ export function cleanArticleHtml(html, baseUrl, dek = "", title = "") {
   // 4. Empty shells left behind by the removals above.
   for (const node of Array.from(
     doc.body.querySelectorAll(
-      "p, div, section, aside, figure, ul, ol, li, h1, h2, h3, h4, h5, h6, strong, em, b, i"
+      "p, div, section, aside, figure, ul, ol, li, h1, h2, h3, h4, h5, h6, strong, em, b, i, a"
     )
   )) {
     if (!node.querySelector("img, picture") && stripTags(node.innerHTML).length === 0) {

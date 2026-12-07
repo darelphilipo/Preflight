@@ -208,9 +208,17 @@ test.describe("consolidated topic lineup", () => {
     for (const id of ["the-ringer", "indiewire", "polygon"]) {
       expect(feed("entertainment", id), id).toBeTruthy();
     }
-    for (const id of ["kagi-smallweb", "lobsters", "experimental-history"]) {
+    for (const id of ["lobsters", "experimental-history"]) {
       expect(feed("tech", id), id).toBeTruthy();
     }
+    // Issue fix — Kagi Small Web mixed unrelated personal blogs into Tech, so
+    // the chapter is tech & AI only; the Hindu feed is national, not municipal.
+    expect(feed("tech", "kagi-smallweb")).toBeUndefined();
+    expect(feed("world", "the-hindu")?.url).toBe(
+      "https://www.thehindu.com/news/national/feeder/default.rss"
+    );
+    const longreads = config.topics.find((topic: { id: string }) => topic.id === "longreads");
+    expect(longreads?.minWords).toBe(450);
     // Health stays global except KFF's US policy coverage.
     expect(feed("health", "kff-health")?.regions).toEqual(["US"]);
   });

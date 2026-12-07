@@ -60,3 +60,39 @@ export declare function aggregatePromoRates(
 ): PromoRateAudit;
 
 export declare function formatPromoRate(rate: number): string;
+
+/* ---- Offline-value filter (link dumps, polls/callouts, video trailers) ---- */
+
+export declare const LINK_DUMP_MIN_LINK_ITEMS: number;
+export declare const LINK_DUMP_MIN_LINKED_SHARE: number;
+export declare const OFFLINE_USELESS_MAX_WORDS: number;
+
+export declare const LINK_DUMP_TITLE_PATTERNS: readonly PromoPattern[];
+export declare const INTERACTIVE_TITLE_PATTERNS: readonly PromoPattern[];
+
+export declare function countWords(value: unknown): number;
+
+export declare function isOutboundHref(href: unknown): boolean;
+
+export declare interface LinkDumpStats {
+  linkedItems: number;
+  linkedWords: number;
+  words: number;
+  linkedShare: number;
+}
+
+export declare function listLinkDumpStats(html: unknown): LinkDumpStats;
+
+export declare interface OfflineValueArticleInput {
+  title?: string | null;
+  html?: string | null;
+  wordCount?: number | null;
+}
+
+export declare function findOfflineValueSignals(
+  article?: OfflineValueArticleInput
+): PromoSignal[];
+
+export declare function isOfflineUselessArticle(
+  article?: OfflineValueArticleInput
+): boolean;

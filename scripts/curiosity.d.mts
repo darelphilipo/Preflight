@@ -45,7 +45,12 @@ export declare interface CuriosityIndexEntry {
   id: string;
   name: string;
   articleCount: number;
+  wordCount: number;
   estimatedBytes: number;
+  regions: Record<
+    string,
+    { articleCount: number; estimatedBytes: number; wordCount?: number }
+  >;
   file: string;
 }
 
