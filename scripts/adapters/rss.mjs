@@ -57,11 +57,33 @@ export function extractRssItems(parsed) {
   return [];
 }
 
+/** A URL that names a picture by extension (`photo.jpg`, `photo.png?w=1600`). */
+const IMAGE_URL_EXTENSION = /\.(?:jpe?g|png|webp|gif|avif)(?:[?#]|$)/i;
+
 /**
- * A declared hero image, when the feed publishes one.
- * `enclosure` is only honoured for `image/*` — a podcast's `audio/mpeg`
- * enclosure must never be handed to `sharp` as a photo.
+ * Is this `<enclosure>` a picture?
+ *
+ * `type` decides when it is declared, but a lot of publishers (NASA's Image of
+ * the Day among them) omit it or send the generic `application/octet-stream`
+ * for a perfectly ordinary JPEG. Those two shapes are accepted when the URL
+ * names an image extension; an `audio/*` or `video/*` enclosure — a podcast
+ * episode — is never handed to `sharp` as a photo.
  */
+function isImageEnclosure(entry) {
+  const url = String(entry?.["@_url"] ?? "").trim();
+  if (!url) return false;
+
+  const type = String(entry?.["@_type"] ?? "")
+    .trim()
+    .toLowerCase();
+  if (type.startsWith("audio/") || type.startsWith("video/")) return false;
+  if (type.startsWith("image/")) return true;
+
+  const untyped = type === "" || type === "application/octet-stream";
+  return untyped && IMAGE_URL_EXTENSION.test(url);
+}
+
+/** A declared hero image, when the feed publishes one. */
 function mediaImageUrl(item) {
   const media = asArray(item?.["media:content"]).find(
     (entry) => entry?.["@_url"] && (!entry?.["@_medium"] || entry["@_medium"] === "image")
@@ -69,9 +91,7 @@ function mediaImageUrl(item) {
   const fromMedia = safeExternalUrl(media?.["@_url"]);
   if (fromMedia) return fromMedia;
 
-  const enclosure = asArray(item?.enclosure).find((entry) =>
-    String(entry?.["@_type"] || "").startsWith("image/")
-  );
+  const enclosure = asArray(item?.enclosure).find((entry) => isImageEnclosure(entry));
   return safeExternalUrl(enclosure?.["@_url"]) || null;
 }
 

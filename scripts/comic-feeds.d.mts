@@ -12,3 +12,7 @@ export declare function comicHeroImage(
   imageUrls?: string[],
   heroImage?: string | null
 ): string | null;
+export declare function shouldDropImageOnlyStory(
+  feedId: unknown,
+  imageUrls?: string[]
+): boolean;

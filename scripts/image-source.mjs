@@ -193,3 +193,37 @@ export function isImageWideEnough(width, minWidthPx = MIN_IMAGE_WIDTH_PX) {
   if (!Number.isFinite(floor) || floor <= 0) return true;
   return value >= floor;
 }
+
+/** Width the builder asks a WordPress-hosted photo for (NASA's is ~8000px raw). */
+export const WP_IMAGE_TARGET_WIDTH_PX = 1600;
+
+/**
+ * Ask a `wp-content/uploads/` photo for a web-sized copy.
+ *
+ * NASA's Image of the Day feed links the full-resolution JWST/Titan file
+ * (often 40–80 MB). Downloading that on airport Wi-Fi used to time out, which
+ * left the story with no picture at all. WordPress serves any upload resized
+ * through its `?w=` query param, so point the request at a 1600px copy.
+ *
+ * A URL that already carries a `w` parameter (the publisher has already chosen
+ * a size) is returned untouched, so a width is never added twice. Pure and
+ * string-only so `e2e/image-budget.spec.ts` can prove it without a network.
+ */
+export function withWpImageWidth(url, width = WP_IMAGE_TARGET_WIDTH_PX) {
+  const raw = String(url ?? "").trim();
+  if (!raw || !/\/wp-content\/uploads\//i.test(raw)) return raw;
+
+  const pixels = Number(width);
+  const size =
+    Number.isFinite(pixels) && pixels > 0 ? Math.round(pixels) : WP_IMAGE_TARGET_WIDTH_PX;
+
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return raw;
+  }
+  if (parsed.searchParams.has("w")) return raw;
+  parsed.searchParams.set("w", String(size));
+  return parsed.toString();
+}

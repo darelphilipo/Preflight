@@ -167,6 +167,60 @@ test.describe("T11a source adapters", () => {
     expect(extractRssItems({ feed: { entry: [{ title: "one" }] } })).toHaveLength(1);
   });
 
+  /**
+   * Issue fix — NASA's Image of the Day encloses its picture without a useful
+   * type. `type` decides when it is declared, but a JPEG sent as
+   * `application/octet-stream` (or with no `type` at all) is still the hero; a
+   * podcast's `audio/mpeg` enclosure must never be handed to `sharp`.
+   */
+  test("an untyped image enclosure becomes the hero but audio never does", () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>NASA Image of the Day</title>
+    <item>
+      <title>A pillar of dust</title>
+      <link>https://www.nasa.gov/image-of-the-day/pillar/</link>
+      <description><![CDATA[<p>A pillar of dust.</p>]]></description>
+      <enclosure url="https://www.nasa.gov/wp-content/uploads/2026/01/pillar.jpg" length="0" type="application/octet-stream" />
+    </item>
+    <item>
+      <title>An untyped enclosure photo</title>
+      <link>https://www.nasa.gov/image-of-the-day/second/</link>
+      <description><![CDATA[<p>Second story.</p>]]></description>
+      <enclosure url="https://www.nasa.gov/wp-content/uploads/2026/01/second.png" length="0" />
+    </item>
+    <item>
+      <title>A declared image enclosure</title>
+      <link>https://www.nasa.gov/image-of-the-day/third/</link>
+      <description><![CDATA[<p>Third story.</p>]]></description>
+      <enclosure url="https://www.nasa.gov/assets/third.webp" length="0" type="image/webp" />
+    </item>
+    <item>
+      <title>A podcast episode</title>
+      <link>https://www.nasa.gov/podcast/episode/</link>
+      <description><![CDATA[<p>Listen along.</p>]]></description>
+      <enclosure url="https://www.nasa.gov/audio/episode.mp3" length="0" type="audio/mpeg" />
+    </item>
+    <item>
+      <title>A video with a still-looking name</title>
+      <link>https://www.nasa.gov/video/clip/</link>
+      <description><![CDATA[<p>Watch the clip.</p>]]></description>
+      <enclosure url="https://www.nasa.gov/video/clip.jpg" length="0" type="video/mp4" />
+    </item>
+  </channel>
+</rss>`;
+
+    const items = parseRssFeed(xml);
+    expect(items.map((item) => item.imageUrl)).toEqual([
+      "https://www.nasa.gov/wp-content/uploads/2026/01/pillar.jpg",
+      "https://www.nasa.gov/wp-content/uploads/2026/01/second.png",
+      "https://www.nasa.gov/assets/third.webp",
+      null,
+      null,
+    ]);
+  });
+
   test("the JSON Feed 1.1 adapter normalises the shipped partner fixture", async () => {
     const document = JSON.parse(await fs.readFile(FIXTURE, "utf-8"));
     expect(isJsonFeed(document)).toBe(true);
