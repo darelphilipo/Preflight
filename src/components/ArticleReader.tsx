@@ -1051,7 +1051,7 @@ export default function ArticleReader({
         tabIndex={-1}
         onKeyDown={handleDialogKeyDown}
         data-testid="article-reader"
-        className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-canvas px-6 text-center"
+        className="fixed inset-0 z-50 m-0 flex flex-col items-center justify-center gap-4 bg-canvas px-6 text-center"
       >
         <p className="font-serif text-xl font-semibold">This story has no saved text.</p>
         <p className="max-w-[32ch] text-[0.9rem] leading-relaxed text-muted">
@@ -1077,7 +1077,7 @@ export default function ArticleReader({
       tabIndex={-1}
       onKeyDown={handleDialogKeyDown}
       data-testid="article-reader"
-      className="fixed inset-0 z-50 flex flex-col bg-canvas text-ink"
+      className="fixed inset-0 z-50 m-0 flex flex-col bg-canvas text-ink"
       // Issue fix — the reader is its own scroll container, so it needs the
       // active theme's `color-scheme`; otherwise Chromium can paint a light
       // scrollbar against Cabin Dim's black page.

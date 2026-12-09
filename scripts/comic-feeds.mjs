@@ -47,3 +47,19 @@ export function comicHeroImage(feedId, imageUrls, heroImage = null) {
   if (!isImageOnlyFeed(feedId)) return heroImage ?? null;
   return first || heroImage || null;
 }
+
+/**
+ * Can this item be published at all?
+ *
+ * An image-only story *is* its picture, so one whose photo failed to download
+ * (NASA's full-resolution JPEGs used to time out) would ship as an empty card
+ * with no thumbnail and no readable body. Such an item is dropped instead of
+ * published half-built. Pure, so the unit gate can prove it.
+ */
+export function shouldDropImageOnlyStory(feedId, imageUrls) {
+  if (!isImageOnlyFeed(feedId)) return false;
+  const packed = Array.isArray(imageUrls)
+    ? imageUrls.filter((url) => typeof url === "string" && url.trim()).length
+    : 0;
+  return packed === 0;
+}

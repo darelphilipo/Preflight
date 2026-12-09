@@ -39,6 +39,9 @@ import {
 
 test.use({ serviceWorkers: "block" });
 
+const IOS_SAFARI_UA =
+  "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
+
 async function openBoardingCard(page: Page) {
   await gotoApp(page);
   await waitForBoardingCard(page);
@@ -327,6 +330,68 @@ test.describe("sample preview", () => {
  * cases prove the peek now reports the failure in place, refuses live reads in
  * Simulated airplane mode, and can recover once from a stale cached payload.
  */
+/**
+ * Issue fix — the sample reader bled 10px of boarding card below its own footer.
+ *
+ * `<ArticleReader>` sat inside the boarding card's `space-y-2.5` section, so
+ * Tailwind gave the `fixed inset-0` overlay a bottom margin and the `PREFLIGHT`
+ * nav pill showed beneath `← Back`. The reader now lives outside that section
+ * (and carries `m-0`), so it always covers the whole viewport — including while
+ * the iOS install tip is rendered below the card.
+ */
+test.describe("preview reader geometry", () => {
+  test.use({ userAgent: IOS_SAFARI_UA, serviceWorkers: "block" });
+
+  test("covers the full viewport height with the install tip on the card", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+
+    await mockCatalog(page);
+    await openBoardingCard(page);
+
+    // Pack from the sample footer: the boarding card now renders <IosInstallTip>
+    // as the sibling that used to sit *after* the fixed reader.
+    await page.getByTestId("preview-card-tech-1").click();
+    await expect(page.getByTestId("article-reader")).toBeVisible();
+    await page.getByTestId("preview-download").click();
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
+      timeout: 20_000,
+    });
+    await expect(page.getByTestId("ios-install-tip-preflight")).toBeVisible();
+
+    // A packed edition folds the peek, so open it again before reopening a sample.
+    const preview = page.getByTestId("sample-preview");
+    const toggle = preview.getByTestId("preview-toggle");
+    if (await toggle.isVisible()) await toggle.click();
+
+    // Reopen a sample with that sibling present.
+    await preview.getByTestId("preview-card-tech-1").click();
+    const reader = page.getByTestId("article-reader");
+    await expect(reader).toBeVisible();
+
+    const geometry = await reader.evaluate((node) => {
+      const rect = node.getBoundingClientRect();
+      const style = window.getComputedStyle(node);
+      return {
+        top: rect.top,
+        bottom: rect.bottom,
+        marginTop: style.marginTop,
+        marginBottom: style.marginBottom,
+        viewportHeight: window.innerHeight,
+      };
+    });
+
+    expect(geometry.top).toBe(0);
+    expect(Math.abs(geometry.bottom - geometry.viewportHeight)).toBeLessThan(1);
+    expect(geometry.marginTop).toBe("0px");
+    expect(geometry.marginBottom).toBe("0px");
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+});
+
 test.describe("preview resilience", () => {
   test("shows a quiet inline error when the chapter read fails", async ({ page }) => {
     const errors = watchForErrors(page);

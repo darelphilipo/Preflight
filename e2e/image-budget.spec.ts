@@ -11,11 +11,14 @@ import {
 } from "../scripts/image-budget.mjs";
 import {
   MIN_IMAGE_WIDTH_PX,
+  WP_IMAGE_TARGET_WIDTH_PX,
   bestImageUrlFromSrcset,
   isImageWideEnough,
   promoteImageSources,
   resolveImageSource,
+  withWpImageWidth,
 } from "../scripts/image-source.mjs";
+import { shouldDropImageOnlyStory } from "../scripts/comic-feeds.mjs";
 
 /**
  * Issue fix — sharp, honest catalog photos.
@@ -220,7 +223,53 @@ test.describe("stretch guard", () => {
     expect(isImageWideEnough(thumb.width)).toBe(false);
 
     const builder = await fs.readFile(path.join(ROOT, "scripts/build-feeds.mjs"), "utf8");
-    expect(builder).toContain("await sharp(rawBuf)");
+    expect(builder).toContain("await sharp(rawBuf, { limitInputPixels: false })");
     expect(builder).toContain("isImageWideEnough(meta.width");
+  });
+});
+
+/**
+ * Issue fix — NASA's Image of the Day had no thumbnail in Discover.
+ *
+ * Two causes: the full-resolution upload timed out, and an image-only story was
+ * still published when its photo failed (its caption is long enough to pass the
+ * word floor). The builder now asks WordPress for a 1600px copy, gives pictures
+ * a 25s leash, opens huge originals with `limitInputPixels: false`, and drops
+ * any image-only item that ends up with no packed picture.
+ */
+test.describe("image-only story pictures", () => {
+  test("asks a WordPress upload for one web-sized copy", () => {
+    const raw = "https://www.nasa.gov/wp-content/uploads/2026/01/jwst.png";
+
+    expect(WP_IMAGE_TARGET_WIDTH_PX).toBe(1600);
+    expect(withWpImageWidth(raw)).toBe(`${raw}?w=1600`);
+    // Never added twice, even when the publisher already chose a size.
+    const sized = "https://www.nasa.gov/wp-content/uploads/2026/01/jwst.png?w=2400";
+    expect(withWpImageWidth(sized)).toBe(sized);
+    // An existing query string is preserved.
+    expect(withWpImageWidth("https://www.nasa.gov/wp-content/uploads/a.jpg?quality=82")).toBe(
+      "https://www.nasa.gov/wp-content/uploads/a.jpg?quality=82&w=1600"
+    );
+    // Every other host is left exactly as the feed declared it.
+    expect(withWpImageWidth("https://cdn.example.com/photos/airport.jpg")).toBe(
+      "https://cdn.example.com/photos/airport.jpg"
+    );
+    expect(withWpImageWidth("")).toBe("");
+  });
+
+  test("an image-only story with no packed picture is never published", async () => {
+    expect(shouldDropImageOnlyStory("nasa-iotd", [])).toBe(true);
+    expect(shouldDropImageOnlyStory("nasa-iotd", undefined)).toBe(true);
+    expect(shouldDropImageOnlyStory("nasa-iotd", ["  "])).toBe(true);
+    expect(shouldDropImageOnlyStory("nasa-iotd", ["./data/images/jwst.webp"])).toBe(false);
+    // A text story is allowed to be text-only.
+    expect(shouldDropImageOnlyStory("ars-technica", [])).toBe(false);
+
+    const builder = await fs.readFile(path.join(ROOT, "scripts/build-feeds.mjs"), "utf8");
+    expect(builder).toContain("shouldDropImageOnlyStory(feed.id, localized.imageUrls)");
+    expect(builder).toContain("IMAGE_FETCH_TIMEOUT_MS = 25000");
+    expect(builder).toContain("withWpImageWidth(imgUrl)");
+    // A dropped photo must be visible in the CI log, never silent.
+    expect(builder).toContain("[image-failed]");
   });
 });

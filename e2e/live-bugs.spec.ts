@@ -430,6 +430,31 @@ test.describe("feed scraper clean-up", () => {
   });
 
   /**
+   * Issue fix — "L ast week … 2026 ,".
+   *
+   * `stripTags()` used to replace *every* tag with a space, so a drop cap split
+   * into its own element ("<span>L</span>ast") became "L ast" and a link before
+   * punctuation ("<a>2026</a>,") became "2026 ,". Only block-level tags end a
+   * word now; inline tags vanish without a separator.
+   */
+  test("flattens HTML without splitting drop caps or punctuation", () => {
+    expect(stripTags('<span class="dropcap">L</span>ast week the crew flew.')).toBe(
+      "Last week the crew flew."
+    );
+    expect(stripTags('in <a href="https://example.com">2026</a>, the sky')).toBe(
+      "in 2026, the sky"
+    );
+    expect(stripTags("<p>One.</p><p>Two.</p>")).toBe("One. Two.");
+    // A <br> still ends the line, and emphasis never separates a word.
+    expect(stripTags("<p>Line<br>break</p>")).toBe("Line break");
+    expect(stripTags("The <em>quiet</em> <strong>cabin</strong>.")).toBe(
+      "The quiet cabin."
+    );
+    // Inline tags around real prose keep their spacing intact.
+    expect(stripTags("<p>A <span>seat</span> belt.</p>")).toBe("A seat belt.");
+  });
+
+  /**
    * Issue fix — a photo credit emitted twice.
    *
    * NPR can end a caption paragraph with "Michael M. Santiago/Getty Images

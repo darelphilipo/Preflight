@@ -49,10 +49,23 @@ const WIDGET_SELECTOR = [
   "[id*='widget']",
 ].join(",");
 
-/** Flatten markup to plain text (same behaviour the old pipeline used). */
+/**
+ * Tags that really do end a word: a paragraph, a list item, a heading or a
+ * `<br>` must leave a space behind or two blocks would run together.
+ *
+ * Everything else is inline (`<span>`, `<a>`, `<em>`…) and is removed without a
+ * separator. Replacing *every* tag with a space used to split a drop cap
+ * (`<span>L</span>ast week` → `L ast week`) and push punctuation away from its
+ * word (`<a>2026</a>,` → `2026 ,`).
+ */
+const BLOCK_LEVEL_TAG =
+  /<\/?(?:p|div|br|hr|li|ul|ol|dl|dt|dd|h[1-6]|blockquote|tr|td|th|thead|tbody|tfoot|table|section|article|header|footer|aside|main|nav|figure|figcaption|pre|form|fieldset)\b[^>]*>/gi;
+
+/** Flatten markup to plain text, keeping block boundaries but not inline tags. */
 export function stripTags(html) {
   return String(html ?? "")
-    .replace(/<[^>]+>/g, " ")
+    .replace(BLOCK_LEVEL_TAG, " ")
+    .replace(/<[^>]+>/g, "")
     .replace(/\s+/g, " ")
     .trim();
 }

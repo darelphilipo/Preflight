@@ -22,6 +22,7 @@ import {
   isImageWideEnough,
   promoteImageSources,
   resolveImageSource,
+  withWpImageWidth,
 } from "./image-source.mjs";
 import {
   FEED_CONCURRENCY,
@@ -58,7 +59,7 @@ import {
 } from "./gallery.mjs";
 import { acceptHeaderForType, parseAdaptedFeed, resolveAdapterType } from "./adapters/index.mjs";
 import { isRemoteTarget } from "./adapters/static.mjs";
-import { comicHeroImage, isImageOnlyFeed } from "./comic-feeds.mjs";
+import { comicHeroImage, isImageOnlyFeed, shouldDropImageOnlyStory } from "./comic-feeds.mjs";
 import { isStaleArticle, resolveMaxAgeDays } from "./freshness.mjs";
 import { REGION_CODES, regionFields, summariseTopicStats } from "./feed-regions.mjs";
 
@@ -72,6 +73,15 @@ const GALLERY_FILE = path.join(DATA_DIR, "gallery.json");
 
 const USER_AGENT = "PreflightRSSBot/2.0 (+https://github.com/darelphilipo/Preflight)";
 const FETCH_TIMEOUT_MS = 12000;
+/**
+ * Pictures get a longer leash than a feed document.
+ *
+ * A NASA/JWST photo is a genuinely large file; the 12s document timeout used to
+ * abort it and the story shipped with no thumbnail. A 25s budget (plus the
+ * WordPress resize below, which asks for a web-sized copy first) lets the same
+ * photo land inside the flight's byte budget.
+ */
+const IMAGE_FETCH_TIMEOUT_MS = 25000;
 const WORDS_PER_MINUTE = 220;
 
 const PAYWALL_PATTERNS = [
@@ -110,10 +120,10 @@ function shortHash(input) {
   return crypto.createHash("sha256").update(String(input)).digest("hex").slice(0, 12);
 }
 
-async function fetchWithTimeout(url, options = {}) {
+async function fetchWithTimeout(url, options = {}, timeoutMs = FETCH_TIMEOUT_MS) {
   const res = await fetch(url, {
     ...options,
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
     headers: {
       "User-Agent": USER_AGENT,
       Accept: "text/html,application/xhtml+xml,application/xml,image/*;q=0.9,*/*;q=0.8",
@@ -122,6 +132,25 @@ async function fetchWithTimeout(url, options = {}) {
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res;
+}
+
+/**
+ * Download a picture, preferring a web-sized copy of a WordPress-hosted upload.
+ *
+ * NASA's Image of the Day links the full-resolution file. A `?w=1600` request
+ * is a fraction of the bytes and arrives well inside the image timeout, so the
+ * resized URL is tried first and the original remains the fallback.
+ */
+async function fetchImageResponse(imgUrl) {
+  const resizedUrl = withWpImageWidth(imgUrl);
+  if (resizedUrl && resizedUrl !== imgUrl) {
+    try {
+      return await fetchWithTimeout(resizedUrl, {}, IMAGE_FETCH_TIMEOUT_MS);
+    } catch (err) {
+      console.warn(`  [image-resize-failed] ${resizedUrl}: ${err.message}`);
+    }
+  }
+  return fetchWithTimeout(imgUrl, {}, IMAGE_FETCH_TIMEOUT_MS);
 }
 
 function looksPaywalled(text) {
@@ -209,17 +238,25 @@ async function downloadAndCompressImage(imgUrl, maxWidthPx, budgetState, options
 
   const job = (async () => {
     try {
-      const res = await fetchWithTimeout(imgUrl);
+      const res = await fetchImageResponse(imgUrl);
       const contentType = res.headers.get("content-type") || "";
-      if (!contentType.startsWith("image/") || contentType.includes("svg")) return null;
+      if (!contentType.startsWith("image/") || contentType.includes("svg")) {
+        console.warn(`  [image-skipped] ${imgUrl}: ${contentType || "no content-type"}`);
+        return null;
+      }
 
       const rawBuf = Buffer.from(await res.arrayBuffer());
-      if (rawBuf.byteLength < 1024) return null;
+      if (rawBuf.byteLength < 1024) {
+        console.warn(`  [image-too-small] ${imgUrl}: ${rawBuf.byteLength} bytes`);
+        return null;
+      }
 
       // Issue fix — inspect real pixels before spending budget. A feed that
       // hands back a 150px thumbnail (or a decoded 1x1 spacer) is dropped here
       // instead of being stretched full-width in the reader.
-      const meta = await sharp(rawBuf)
+      // `limitInputPixels: false` lets sharp open the huge originals NASA and
+      // other science publishers link (its default guard rejects them).
+      const meta = await sharp(rawBuf, { limitInputPixels: false })
         .metadata()
         .catch(() => null);
       if (!meta?.width || !isImageWideEnough(meta.width, minWidthPx)) {
@@ -230,7 +267,7 @@ async function downloadAndCompressImage(imgUrl, maxWidthPx, budgetState, options
       // One shared clarity pipeline (840px / quality 74) so the builder and
       // `e2e/image-budget.spec.ts` can never disagree.
       const pipeline = describeImagePipeline(maxWidthPx);
-      const outBuf = await sharp(rawBuf)
+      const outBuf = await sharp(rawBuf, { limitInputPixels: false })
         .rotate()
         .resize(pipeline.resize)
         .webp(pipeline.webp)
@@ -250,7 +287,10 @@ async function downloadAndCompressImage(imgUrl, maxWidthPx, budgetState, options
 
       budgetState.seen.set(hash, outBuf.byteLength);
       return { publicPath, bytes: outBuf.byteLength };
-    } catch {
+    } catch (err) {
+      // Never silent: a dropped photo used to leave an image-only story with no
+      // thumbnail at all, and the log is the only clue in CI.
+      console.warn(`  [image-failed] ${imgUrl}: ${err.message}`);
       return null;
     }
   })();
@@ -659,6 +699,13 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
         stripBoilerplateText(decodeEntities(stripTags(localized.html)))
       );
       const wordCount = plainText.split(/\s+/).filter(Boolean).length;
+      // An image-only story with no picture is nothing at all: NASA's caption is
+      // long enough to pass the word floor, so it used to publish as an empty
+      // card. Dropped here, after every image path (body + declared hero) ran.
+      if (shouldDropImageOnlyStory(feed.id, localized.imageUrls)) {
+        console.warn(`  [image-only-drop] ${title}: no localized picture`);
+        continue;
+      }
       const hasComicImage = isImageOnlyFeed(feed.id) && localized.imageUrls.length > 0;
       if (hasComicImage) {
         const caption = item.titleAttribute;

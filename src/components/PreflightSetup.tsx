@@ -1026,425 +1026,427 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   }, [dockArmed]);
 
   return (
-    <section aria-labelledby="preflight-heading" className="space-y-2.5">
-      <div>
-        <h1
-          id="preflight-heading"
-          className="font-serif text-[1.55rem] leading-[1.08] font-semibold tracking-tight text-balance"
-        >
-          Offline reading for your flight.
-        </h1>
-        <p className="mt-0.5 text-[0.9rem] leading-snug text-muted">
-          Pick your topics and download on Wi-Fi. Read articles, essays, and short
-          stories in airplane mode.
-        </p>
-      </div>
-
-      <div className="overflow-hidden rounded-card border border-line bg-surface p-3">
-        {/*
-          T20 — the boarding-pass header. A slim ticket strip: the document
-          type on the left, the honest flight size on the right. The old serif
-          "Boarding card" heading and the separate 3 HOURS pill were two lines
-          saying what the card already is; this is one.
-        */}
-        <div
-          data-testid="boarding-pass-header"
-          data-catalog-state={catalogState}
-          className="flex items-baseline justify-between gap-3 whitespace-nowrap"
-        >
-          <h2 className="eyebrow shrink-0">Boarding pass</h2>
-          {catalogSummary && (
-            <p
-              data-testid="catalog-summary"
-              title={catalogSummary}
-              className="min-w-0 truncate text-right text-[0.78rem] leading-relaxed text-muted"
-            >
-              {catalogSummary}
-            </p>
-          )}
+    <>
+      <section aria-labelledby="preflight-heading" className="space-y-2.5">
+        <div>
+          <h1
+            id="preflight-heading"
+            className="font-serif text-[1.55rem] leading-[1.08] font-semibold tracking-tight text-balance"
+          >
+            Offline reading for your flight.
+          </h1>
+          <p className="mt-0.5 text-[0.9rem] leading-snug text-muted">
+            Pick your topics and download on Wi-Fi. Read articles, essays, and short
+            stories in airplane mode.
+          </p>
         </div>
 
-        <fieldset className="mt-2 min-w-0 border-0 p-0">
-          <legend className="eyebrow">Topics</legend>
-          <div className="mt-1.5 flex flex-wrap gap-1.5" data-testid="topic-pills">
-            {visibleTopics.map((topic) => {
-              const active = selectedTopics.includes(topic.id);
-              const shortName = shortTopicName(topic);
-
-              return (
-                <button
-                  key={topic.id}
-                  type="button"
-                  aria-pressed={active}
-                  aria-label={`${topic.name} — ${topic.articleCount} ${plural(
-                    topic.articleCount,
-                    "story",
-                    "stories"
-                  )}`}
-                  data-testid={`topic-pill-${topic.id}`}
-                  onClick={() => handleTopicToggle(topic.id)}
-                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-2.5 text-[0.8rem] font-medium transition-colors ${
-                    active
-                      ? "border-accent/50 bg-accent/10 text-ink"
-                      : "border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink"
-                  }`}
-                >
-                  <span>{shortName}</span>
-                </button>
-              );
-            })}
-            {(showAllTopics || hiddenTopics.length > 0) && (
-              <button
-                type="button"
-                data-testid="topics-toggle"
-                aria-expanded={showAllTopics}
-                onClick={handleTopicsToggle}
-                className="inline-flex min-h-11 items-center rounded-full border border-dashed border-line px-2.5 text-[0.8rem] font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        <div className="overflow-hidden rounded-card border border-line bg-surface p-3">
+          {/*
+            T20 — the boarding-pass header. A slim ticket strip: the document
+            type on the left, the honest flight size on the right. The old serif
+            "Boarding card" heading and the separate 3 HOURS pill were two lines
+            saying what the card already is; this is one.
+          */}
+          <div
+            data-testid="boarding-pass-header"
+            data-catalog-state={catalogState}
+            className="flex items-baseline justify-between gap-3 whitespace-nowrap"
+          >
+            <h2 className="eyebrow shrink-0">Boarding pass</h2>
+            {catalogSummary && (
+              <p
+                data-testid="catalog-summary"
+                title={catalogSummary}
+                className="min-w-0 truncate text-right text-[0.78rem] leading-relaxed text-muted"
               >
-                {showAllTopics ? "Fewer topics" : topicsToggleLabel(hiddenTopics)}
-              </button>
+                {catalogSummary}
+              </p>
             )}
-            {!catalog && (
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-[0.82rem] leading-relaxed text-muted">
-                  {catalogFailed
-                    ? "Topics will appear once you are back online."
-                    : "Loading topics…"}
-                </p>
-                {catalogFailed && (
+          </div>
+
+          <fieldset className="mt-2 min-w-0 border-0 p-0">
+            <legend className="eyebrow">Topics</legend>
+            <div className="mt-1.5 flex flex-wrap gap-1.5" data-testid="topic-pills">
+              {visibleTopics.map((topic) => {
+                const active = selectedTopics.includes(topic.id);
+                const shortName = shortTopicName(topic);
+
+                return (
                   <button
+                    key={topic.id}
                     type="button"
-                    data-testid="catalog-retry"
-                    aria-label="Retry loading the catalog"
-                    onClick={handleCatalogRetry}
-                    className="inline-flex min-h-11 items-center rounded-full border border-accent/50 px-3 text-[0.8rem] font-semibold text-accent transition-colors hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    aria-pressed={active}
+                    aria-label={`${topic.name} — ${topic.articleCount} ${plural(
+                      topic.articleCount,
+                      "story",
+                      "stories"
+                    )}`}
+                    data-testid={`topic-pill-${topic.id}`}
+                    onClick={() => handleTopicToggle(topic.id)}
+                    className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-2.5 text-[0.8rem] font-medium transition-colors ${
+                      active
+                        ? "border-accent/50 bg-accent/10 text-ink"
+                        : "border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink"
+                    }`}
                   >
-                    Retry
+                    <span>{shortName}</span>
                   </button>
-                )}
-              </div>
-            )}
-          </div>
-          <p className="mt-1 text-[0.75rem] leading-relaxed text-muted">
-            {selectedTopics.length === 0
-              ? "Pick at least one topic to download."
-              : `${selectedTopics.length} of ${
-                  catalog?.topics.length ?? 0
-                } ${plural(catalog?.topics.length ?? 0, "topic", "topics")} selected`}
-          </p>
-        </fieldset>
-
-        <fieldset className="mt-2 min-w-0 border-0 p-0">
-          <legend className="eyebrow">Flight length</legend>
-          <div className="mt-1.5 grid grid-cols-3 gap-2">
-            {FLIGHT_LENGTHS.map((option) => {
-              const active = flightMinutes === option.minutes;
-
-              return (
+                );
+              })}
+              {(showAllTopics || hiddenTopics.length > 0) && (
                 <button
-                  key={option.minutes}
                   type="button"
-                  title={option.title}
-                  aria-pressed={active}
-                  data-testid={`flight-length-${option.minutes}`}
-                  onClick={() => handleFlightLength(option.minutes)}
-                  className={`min-h-11 rounded-xl border text-sm font-semibold transition-colors ${
-                    active
-                      ? "border-accent-solid bg-accent-solid text-accent-solid-ink shadow-sm"
-                      : "border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink"
-                  }`}
+                  data-testid="topics-toggle"
+                  aria-expanded={showAllTopics}
+                  onClick={handleTopicsToggle}
+                  className="inline-flex min-h-11 items-center rounded-full border border-dashed border-line px-2.5 text-[0.8rem] font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
-                  {option.label}
+                  {showAllTopics ? "Fewer topics" : topicsToggleLabel(hiddenTopics)}
                 </button>
-              );
-            })}
-          </div>
-        </fieldset>
-
-        {/* T20 — the perforated tear-off divider: the top stub states the
-            flight, the bottom stub is the one action. It is full-bleed inside
-            the card's padding so the two canvas-coloured notches read at the
-            card's real edges. */}
-        <div aria-hidden data-testid="boarding-tear" className="boarding-tear mt-2" />
-
-        {/*
-          T20 — the action stub is one measured block: the in-card CTA, the
-          ready handoff, and the progress track. The sticky dock may only take
-          over once this whole block has left the viewport, which is what keeps
-          two progress bars (or two "Open Edition" buttons) off the screen.
-        */}
-        <div ref={cardActionRef} data-testid="boarding-action-stub">
-          {!hydrated ? (
-            // Reserve the CTA's height so the card does not jump when Dexie answers.
-            <div
-              data-testid="boarding-cta-skeleton"
-              aria-hidden
-              className="mt-2.5 h-11 rounded-full bg-surface-2/70"
-            />
-          ) : showPacked && packed ? (
-            // T5e — the primary action flips in place: no scrolling below the fold
-            // to find the way into the edition you just packed.
-            <div className="mt-2">
-              {/* One clean status line above the handoff. `flight-ready` is kept
-                  as the wrapper test id so existing coverage still finds it, but
-                  the duplicate bordered box below the button is gone. */}
-              <div data-testid="flight-ready">
-                <p
-                  data-testid="packed-summary"
-                  role="status"
-                  aria-live="polite"
-                  aria-atomic="true"
-                  className="flex items-start gap-1.5 text-[0.8rem] font-medium leading-snug text-accent"
-                >
-                  {/* Issue #23 — no `flex-wrap`: at 375px the checkmark was
-                      wrapping onto a line of its own above the status text. The
-                      icon now always sits beside the first line. */}
-                  <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />
-                  <span>
-                    Ready offline · {packed.articleCount}{" "}
-                    {plural(packed.articleCount, "story", "stories")}
-                    {result && result.status === "partial"
-                      ? ` · ${missingImages} ${plural(missingImages, "photo", "photos")} missing`
-                      : packed.status === "partial"
-                        ? " · some photos missing"
-                        : ""}
-                  </span>
-                </p>
-              </div>
-              <button
-                type="button"
-                data-testid="open-edition"
-                onClick={handleOpenEdition}
-                className="mt-1.5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-accent-solid px-5 py-3 text-sm font-semibold text-accent-solid-ink transition-opacity hover:opacity-90"
-              >
-                Start reading
-                <ArrowRight className="size-4" aria-hidden />
-              </button>
-              <button
-                type="button"
-                data-testid="repack"
-                onClick={handleRepack}
-                className="mt-0.5 inline-flex min-h-11 w-full items-center justify-center rounded-full px-5 py-2 text-[0.78rem] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              >
-                Download a fresh copy
-              </button>
+              )}
+              {!catalog && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-[0.82rem] leading-relaxed text-muted">
+                    {catalogFailed
+                      ? "Topics will appear once you are back online."
+                      : "Loading topics…"}
+                  </p>
+                  {catalogFailed && (
+                    <button
+                      type="button"
+                      data-testid="catalog-retry"
+                      aria-label="Retry loading the catalog"
+                      onClick={handleCatalogRetry}
+                      className="inline-flex min-h-11 items-center rounded-full border border-accent/50 px-3 text-[0.8rem] font-semibold text-accent transition-colors hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >
+                      Retry
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
-          ) : (
-            <>
-              {!isPacking && estimate && estimate.stories > 0 && (
-                <p
-                  data-testid="pack-estimate"
-                  className="mt-2 flex flex-wrap items-center gap-x-1.5 text-[0.8rem] leading-relaxed text-muted"
-                >
-                  <HardDrive className="size-3.5 shrink-0" aria-hidden />
-                  <span>
-                    ≈ {estimate.stories}{" "}
-                    {plural(estimate.stories, "story", "stories")} ·{" "}
-                    {formatBytes(estimate.bytes)}
-                    {estimate.cappedByBytes ? " · 45 MB cap" : ""}
-                    {imageMode === "lite" ? " · Text only" : ""}
-                  </span>
-                </p>
-              )}
-              {replacing && (
-                <p
-                  data-testid="replace-reassurance"
-                  className="mt-1 text-[0.78rem] leading-relaxed text-muted"
-                >
-                  Replaces downloaded stories · keeps your bookmarks &amp; highlights.
-                </p>
-              )}
-              <button
-                type="button"
-                onClick={() => void handlePack()}
-                disabled={isPacking || selectedTopics.length === 0 || !isOnline}
-                className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {isPacking ? (
-                  <Loader2 className="size-4 animate-spin" aria-hidden />
-                ) : (
-                  <PlaneTakeoff className="size-4 -rotate-12" aria-hidden />
-                )}
-                {isPacking
-                  ? "Downloading…"
-                  : replacing
-                    ? "Download a fresh copy"
-                    : "Download for flight"}
-              </button>
+            <p className="mt-1 text-[0.75rem] leading-relaxed text-muted">
+              {selectedTopics.length === 0
+                ? "Pick at least one topic to download."
+                : `${selectedTopics.length} of ${
+                    catalog?.topics.length ?? 0
+                  } ${plural(catalog?.topics.length ?? 0, "topic", "topics")} selected`}
+            </p>
+          </fieldset>
 
-              {!isOnline && (
-                <p
-                  data-testid="offline-pack-hint"
-                  className="mt-2 flex items-start gap-1.5 text-[0.78rem] leading-relaxed text-muted"
-                >
-                  <WifiOff className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden />
-                  {simulatedOffline
-                    ? "Simulated airplane mode is on — turn it off to download a fresh copy."
-                    : "You are offline — reconnect to download a fresh copy."}
-                </p>
-              )}
-            </>
-          )}
+          <fieldset className="mt-2 min-w-0 border-0 p-0">
+            <legend className="eyebrow">Flight length</legend>
+            <div className="mt-1.5 grid grid-cols-3 gap-2">
+              {FLIGHT_LENGTHS.map((option) => {
+                const active = flightMinutes === option.minutes;
+
+                return (
+                  <button
+                    key={option.minutes}
+                    type="button"
+                    title={option.title}
+                    aria-pressed={active}
+                    data-testid={`flight-length-${option.minutes}`}
+                    onClick={() => handleFlightLength(option.minutes)}
+                    className={`min-h-11 rounded-xl border text-sm font-semibold transition-colors ${
+                      active
+                        ? "border-accent-solid bg-accent-solid text-accent-solid-ink shadow-sm"
+                        : "border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+
+          {/* T20 — the perforated tear-off divider: the top stub states the
+              flight, the bottom stub is the one action. It is full-bleed inside
+              the card's padding so the two canvas-coloured notches read at the
+              card's real edges. */}
+          <div aria-hidden data-testid="boarding-tear" className="boarding-tear mt-2" />
 
           {/*
-            T20b — the flight-path track.
-            The horizontal bar became the flight itself: ONLINE on the left,
-            OFFLINE on the right, and a small plane gliding along a dotted route
-            as topics download and images verify. The whole row is decorative —
-            `pack-status` stays the single announced narration — while the
-            container keeps the `progressbar` role and value for assistive tech
-            and for the existing single-progress contract.
+            T20 — the action stub is one measured block: the in-card CTA, the
+            ready handoff, and the progress track. The sticky dock may only take
+            over once this whole block has left the viewport, which is what keeps
+            two progress bars (or two "Open Edition" buttons) off the screen.
           */}
-          {isPacking && progress && (
-            <div
-              role="progressbar"
-              aria-label="Download progress"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={progressPercent(progress)}
-              data-testid="pack-progress"
-              data-progress={progressPercent(progress)}
-              className="mt-3 flex w-full items-center"
-            >
-              <div aria-hidden="true" className="flex w-full min-w-0 items-center gap-2">
-                <span
-                  data-testid="flight-path-online"
-                  className="shrink-0 text-[0.75rem] font-semibold tracking-[0.12em] text-muted"
-                >
-                  ONLINE
-                </span>
-                <div data-testid="flight-path" className="flight-path min-w-0 flex-1">
-                  <span className="flight-path-line" />
-                  <span
-                    data-testid="flight-path-trail"
-                    className="flight-path-trail"
-                    style={{ width: `${progressPercent(progress)}%` }}
-                  />
-                  <span
-                    data-testid="flight-path-plane"
-                    className="flight-path-plane"
-                    style={{ left: `${progressPercent(progress)}%` }}
+          <div ref={cardActionRef} data-testid="boarding-action-stub">
+            {!hydrated ? (
+              // Reserve the CTA's height so the card does not jump when Dexie answers.
+              <div
+                data-testid="boarding-cta-skeleton"
+                aria-hidden
+                className="mt-2.5 h-11 rounded-full bg-surface-2/70"
+              />
+            ) : showPacked && packed ? (
+              // T5e — the primary action flips in place: no scrolling below the fold
+              // to find the way into the edition you just packed.
+              <div className="mt-2">
+                {/* One clean status line above the handoff. `flight-ready` is kept
+                    as the wrapper test id so existing coverage still finds it, but
+                    the duplicate bordered box below the button is gone. */}
+                <div data-testid="flight-ready">
+                  <p
+                    data-testid="packed-summary"
+                    role="status"
+                    aria-live="polite"
+                    aria-atomic="true"
+                    className="flex items-start gap-1.5 text-[0.8rem] font-medium leading-snug text-accent"
                   >
-                    {/* Lucide's takeoff icon already climbs to the right, which
-                        is the direction of travel — rotating it would nose-dive. */}
-                    <PlaneTakeoff className="size-4" strokeWidth={2.25} />
+                    {/* Issue #23 — no `flex-wrap`: at 375px the checkmark was
+                        wrapping onto a line of its own above the status text. The
+                        icon now always sits beside the first line. */}
+                    <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />
+                    <span>
+                      Ready offline · {packed.articleCount}{" "}
+                      {plural(packed.articleCount, "story", "stories")}
+                      {result && result.status === "partial"
+                        ? ` · ${missingImages} ${plural(missingImages, "photo", "photos")} missing`
+                        : packed.status === "partial"
+                          ? " · some photos missing"
+                          : ""}
+                    </span>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="open-edition"
+                  onClick={handleOpenEdition}
+                  className="mt-1.5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-accent-solid px-5 py-3 text-sm font-semibold text-accent-solid-ink transition-opacity hover:opacity-90"
+                >
+                  Start reading
+                  <ArrowRight className="size-4" aria-hidden />
+                </button>
+                <button
+                  type="button"
+                  data-testid="repack"
+                  onClick={handleRepack}
+                  className="mt-0.5 inline-flex min-h-11 w-full items-center justify-center rounded-full px-5 py-2 text-[0.78rem] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  Download a fresh copy
+                </button>
+              </div>
+            ) : (
+              <>
+                {!isPacking && estimate && estimate.stories > 0 && (
+                  <p
+                    data-testid="pack-estimate"
+                    className="mt-2 flex flex-wrap items-center gap-x-1.5 text-[0.8rem] leading-relaxed text-muted"
+                  >
+                    <HardDrive className="size-3.5 shrink-0" aria-hidden />
+                    <span>
+                      ≈ {estimate.stories}{" "}
+                      {plural(estimate.stories, "story", "stories")} ·{" "}
+                      {formatBytes(estimate.bytes)}
+                      {estimate.cappedByBytes ? " · 45 MB cap" : ""}
+                      {imageMode === "lite" ? " · Text only" : ""}
+                    </span>
+                  </p>
+                )}
+                {replacing && (
+                  <p
+                    data-testid="replace-reassurance"
+                    className="mt-1 text-[0.78rem] leading-relaxed text-muted"
+                  >
+                    Replaces downloaded stories · keeps your bookmarks &amp; highlights.
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void handlePack()}
+                  disabled={isPacking || selectedTopics.length === 0 || !isOnline}
+                  className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isPacking ? (
+                    <Loader2 className="size-4 animate-spin" aria-hidden />
+                  ) : (
+                    <PlaneTakeoff className="size-4 -rotate-12" aria-hidden />
+                  )}
+                  {isPacking
+                    ? "Downloading…"
+                    : replacing
+                      ? "Download a fresh copy"
+                      : "Download for flight"}
+                </button>
+
+                {!isOnline && (
+                  <p
+                    data-testid="offline-pack-hint"
+                    className="mt-2 flex items-start gap-1.5 text-[0.78rem] leading-relaxed text-muted"
+                  >
+                    <WifiOff className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden />
+                    {simulatedOffline
+                      ? "Simulated airplane mode is on — turn it off to download a fresh copy."
+                      : "You are offline — reconnect to download a fresh copy."}
+                  </p>
+                )}
+              </>
+            )}
+
+            {/*
+              T20b — the flight-path track.
+              The horizontal bar became the flight itself: ONLINE on the left,
+              OFFLINE on the right, and a small plane gliding along a dotted route
+              as topics download and images verify. The whole row is decorative —
+              `pack-status` stays the single announced narration — while the
+              container keeps the `progressbar` role and value for assistive tech
+              and for the existing single-progress contract.
+            */}
+            {isPacking && progress && (
+              <div
+                role="progressbar"
+                aria-label="Download progress"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progressPercent(progress)}
+                data-testid="pack-progress"
+                data-progress={progressPercent(progress)}
+                className="mt-3 flex w-full items-center"
+              >
+                <div aria-hidden="true" className="flex w-full min-w-0 items-center gap-2">
+                  <span
+                    data-testid="flight-path-online"
+                    className="shrink-0 text-[0.75rem] font-semibold tracking-[0.12em] text-muted"
+                  >
+                    ONLINE
+                  </span>
+                  <div data-testid="flight-path" className="flight-path min-w-0 flex-1">
+                    <span className="flight-path-line" />
+                    <span
+                      data-testid="flight-path-trail"
+                      className="flight-path-trail"
+                      style={{ width: `${progressPercent(progress)}%` }}
+                    />
+                    <span
+                      data-testid="flight-path-plane"
+                      className="flight-path-plane"
+                      style={{ left: `${progressPercent(progress)}%` }}
+                    >
+                      {/* Lucide's takeoff icon already climbs to the right, which
+                          is the direction of travel — rotating it would nose-dive. */}
+                      <PlaneTakeoff className="size-4" strokeWidth={2.25} />
+                    </span>
+                  </div>
+                  <span
+                    data-testid="flight-path-offline"
+                    className="shrink-0 text-[0.75rem] font-semibold tracking-[0.12em] text-muted"
+                  >
+                    OFFLINE
                   </span>
                 </div>
-                <span
-                  data-testid="flight-path-offline"
-                  className="shrink-0 text-[0.75rem] font-semibold tracking-[0.12em] text-muted"
-                >
-                  OFFLINE
-                </span>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* While the edition is ready, the summary above the handoff is the one
-              status line; this live region only narrates packing and failures.
-              T20: at idle there is nothing to say, so it is not painted at all.
-              Issue fix: technical progress ("Verifying images offline — 60/115")
-              is not traveller-facing and got clipped behind the tab bar on a
-              phone, so it now stays `sr-only` while packing — the flight path
-              and dock carry the visible progress — and only failures paint. */}
-          {!showPacked && message && (
-            <p
-              aria-live="polite"
-              data-testid="pack-status"
-              className={
-                state === "error"
-                  ? "mt-3 text-[0.82rem] leading-relaxed text-accent"
-                  : "sr-only text-[0.82rem] leading-relaxed text-muted"
-              }
+            {/* While the edition is ready, the summary above the handoff is the one
+                status line; this live region only narrates packing and failures.
+                T20: at idle there is nothing to say, so it is not painted at all.
+                Issue fix: technical progress ("Verifying images offline — 60/115")
+                is not traveller-facing and got clipped behind the tab bar on a
+                phone, so it now stays `sr-only` while packing — the flight path
+                and dock carry the visible progress — and only failures paint. */}
+            {!showPacked && message && (
+              <p
+                aria-live="polite"
+                data-testid="pack-status"
+                className={
+                  state === "error"
+                    ? "mt-3 text-[0.82rem] leading-relaxed text-accent"
+                    : "sr-only text-[0.82rem] leading-relaxed text-muted"
+                }
+              >
+                {message}
+              </p>
+            )}
+          </div>
+
+          {/*
+            T15a-b — one disclosure, below the primary action.
+            The traveller's path stays Topics → Flight length → Pack for flight;
+            Text only is maintenance, not configuration, so it waits here until
+            asked for. T18c-b: the storage meter and its clear control moved into
+            the ⚙ sheet's Storage section, so `#preflight` stays a packing card.
+          */}
+          <div className="mt-3 border-t border-line pt-2">
+            <button
+              type="button"
+              data-testid="more-options-toggle"
+              aria-expanded={showOptions}
+              aria-controls="more-options-region"
+              onClick={() => setShowOptions((open) => !open)}
+              className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-1 text-left text-[0.82rem] font-semibold text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              {message}
-            </p>
-          )}
+              <span>More options</span>
+              <ChevronDown
+                aria-hidden
+                className={`size-4 shrink-0 transition-transform ${showOptions ? "rotate-180" : ""}`}
+              />
+            </button>
+
+            {showOptions && (
+              <div
+                id="more-options-region"
+                data-testid="more-options-region"
+                className="mt-3 space-y-4"
+              >
+                <ToggleRow
+                  checked={imageMode === "lite"}
+                  label="Text only"
+                  title="Text only"
+                  description="Skip photos when airport Wi-Fi is slow."
+                  rowTestId="image-lite-row"
+                  className="rounded-2xl border border-line bg-surface-2/60"
+                  onChange={handleImageMode}
+                />
+
+                <div className="rounded-2xl border border-line bg-surface-2/40 p-4">
+                  <h3 className="font-serif text-base font-semibold">How downloading works</h3>
+                  <ul className="mt-3 space-y-3">
+                    {FEATURES.map(({ icon: Icon, title, copy }) => (
+                      <li key={title} className="flex gap-3">
+                        <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-xl bg-surface text-accent">
+                          <Icon className="size-3.5" aria-hidden />
+                        </span>
+                        <div>
+                          <p className="text-sm font-semibold">{title}</p>
+                          <p className="mt-0.5 text-[0.82rem] leading-relaxed text-muted">{copy}</p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
         {/*
-          T15a-b — one disclosure, below the primary action.
-          The traveller's path stays Topics → Flight length → Pack for flight;
-          Text only is maintenance, not configuration, so it waits here until
-          asked for. T18c-b: the storage meter and its clear control moved into
-          the ⚙ sheet's Storage section, so `#preflight` stays a packing card.
+          Issue — "Peek inside before packing". Three real stories from the
+          selected topics, painted straight from `index.json` (no topic file or
+          image is requested until the traveller opens one). A sample opens in the
+          real reader with a download footer.
         */}
-        <div className="mt-3 border-t border-line pt-2">
-          <button
-            type="button"
-            data-testid="more-options-toggle"
-            aria-expanded={showOptions}
-            aria-controls="more-options-region"
-            onClick={() => setShowOptions((open) => !open)}
-            className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-1 text-left text-[0.82rem] font-semibold text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-          >
-            <span>More options</span>
-            <ChevronDown
-              aria-hidden
-              className={`size-4 shrink-0 transition-transform ${showOptions ? "rotate-180" : ""}`}
-            />
-          </button>
-
-          {showOptions && (
-            <div
-              id="more-options-region"
-              data-testid="more-options-region"
-              className="mt-3 space-y-4"
-            >
-              <ToggleRow
-                checked={imageMode === "lite"}
-                label="Text only"
-                title="Text only"
-                description="Skip photos when airport Wi-Fi is slow."
-                rowTestId="image-lite-row"
-                className="rounded-2xl border border-line bg-surface-2/60"
-                onChange={handleImageMode}
-              />
-
-              <div className="rounded-2xl border border-line bg-surface-2/40 p-4">
-                <h3 className="font-serif text-base font-semibold">How downloading works</h3>
-                <ul className="mt-3 space-y-3">
-                  {FEATURES.map(({ icon: Icon, title, copy }) => (
-                    <li key={title} className="flex gap-3">
-                      <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-xl bg-surface text-accent">
-                        <Icon className="size-3.5" aria-hidden />
-                      </span>
-                      <div>
-                        <p className="text-sm font-semibold">{title}</p>
-                        <p className="mt-0.5 text-[0.82rem] leading-relaxed text-muted">{copy}</p>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/*
-        Issue — "Peek inside before packing". Three real stories from the
-        selected topics, painted straight from `index.json` (no topic file or
-        image is requested until the traveller opens one). A sample opens in the
-        real reader with a download footer.
-      */}
-      {hydrated && (
-        <SamplePreview
-          samples={previewSamples}
-          // Image-lite / Text only and airplane mode fetch zero sample photos:
-          // a thumbnail must never be a live network request while offline.
-          showImages={imageMode !== "lite" && isOnline && !simulatedOffline}
-          loading={previewLoading}
-          canFetch={previewCanFetch}
-          collapsed={previewCollapsed}
-          expanded={previewExpanded}
-          openingId={previewOpeningId}
-          error={previewError}
-          onToggle={() => setPreviewExpanded((open) => !open)}
-          onFetch={() => void loadFallbackSamples()}
-          onOpen={openPreview}
-        />
-      )}
+        {hydrated && (
+          <SamplePreview
+            samples={previewSamples}
+            // Image-lite / Text only and airplane mode fetch zero sample photos:
+            // a thumbnail must never be a live network request while offline.
+            showImages={imageMode !== "lite" && isOnline && !simulatedOffline}
+            loading={previewLoading}
+            canFetch={previewCanFetch}
+            collapsed={previewCollapsed}
+            expanded={previewExpanded}
+            openingId={previewOpeningId}
+            error={previewError}
+            onToggle={() => setPreviewExpanded((open) => !open)}
+            onFetch={() => void loadFallbackSamples()}
+            onOpen={openPreview}
+          />
+        )}
+      </section>
 
       {previewOpen && previewStory && (
         <ArticleReader
@@ -1538,6 +1540,6 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           </div>
         </div>
       )}
-    </section>
+    </>
   );
 }
