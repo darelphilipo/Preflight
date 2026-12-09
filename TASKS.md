@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue — peek inside before packing** — `#preflight` shows three real stories in the reader with a download footer, catalog reads retry (tap/online), fresh packs lead with unread stories and rotate the cover, all gated on both viewports.
+
 - [x] **Issue — Settings → About contact link** — the credit line ends in a `Contact me` `mailto:hello@pre-flight.in` anchor styled like `u/darelphilip`, gated on both viewports.
 
 - [x] **Issue — offline-useless posts** — link-dump roundups, short polls/callouts and video trailers are filtered deterministically, Colossal-style membership asks are scrubbed, and `the-hindu`/`longreads`/`kagi-smallweb` feed hygiene is gated by unit + dual-viewport specs.

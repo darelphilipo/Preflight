@@ -344,7 +344,14 @@ async function readCatalogJson<T>(
   const cache = await openCache(CATALOG_CACHE_NAME);
 
   try {
-    const response = await fetch(url, { headers: { accept: "application/json" } });
+    // Issue — repacking must pull the latest 2-hour catalog build, not a stale
+    // browser/CDN copy of `index.json`. `no-store` bypasses the HTTP cache on
+    // every online read; the Cache Storage copy below is still the offline
+    // fallback, so airplane-mode repacks keep working.
+    const response = await fetch(url, {
+      cache: "no-store",
+      headers: { accept: "application/json" },
+    });
 
     // P0 + T5a: any HTTP response is proof the radios really work. `navigator.onLine`
     // can be stuck at `false` behind a VPN/proxy, which would otherwise flash the
@@ -389,6 +396,17 @@ async function readCatalogJson<T>(
 /** Load the topic index. Small enough to always fetch before packing. */
 export async function fetchCatalogIndex(): Promise<CatalogIndex> {
   return readCatalogJson<CatalogIndex>(INDEX_PATH, isCatalogIndexShape);
+}
+
+/**
+ * Load one topic payload without packing anything.
+ *
+ * The boarding card's "peek inside" preview uses this to read the minimum topic
+ * JSONs it needs (and warms the catalog cache for a later pack). It deliberately
+ * never downloads an image: only the article metadata and body markup travel.
+ */
+export async function fetchTopicPayload(path: string): Promise<TopicPayload> {
+  return readCatalogJson<TopicPayload>(path, isTopicPayloadShape);
 }
 
 /**
@@ -488,6 +506,29 @@ export function flightWordBudget(
 }
 
 /**
+ * Issue — repacking should surface stories the traveller has not read yet.
+ *
+ * Every chapter keeps its newest-first order, but stories that were already
+ * finished in the previous edition move behind the unread ones. The word budget
+ * is unchanged, so a fresh pack still holds the same amount of reading — it just
+ * spends it on new material first instead of re-downloading what was read.
+ */
+function unreadFirst(
+  articles: CatalogArticle[],
+  readIds: ReadonlySet<string> | undefined
+): CatalogArticle[] {
+  if (!readIds || readIds.size === 0) return articles;
+
+  const unread: CatalogArticle[] = [];
+  const read: CatalogArticle[] = [];
+  for (const article of articles) {
+    (readIds.has(article.id) ? read : unread).push(article);
+  }
+
+  return [...unread, ...read];
+}
+
+/**
  * Round-robin across topics so a 3-topic pack never becomes one long topic.
  * Deterministic for a given payload: same input, same edition.
  */
@@ -502,12 +543,23 @@ export function planPack(
    * behavior used by tests and older callers); `"global"` keeps global stories
    * only, and a specific code adds the stories tagged for that region.
    */
-  region?: Region
+  region?: Region,
+  /**
+   * Issue — ids of stories already finished in the previous edition. They are
+   * pushed behind unread stories inside each chapter, so a repack leads with
+   * fresh reading. Omitted for a first pack (and for the boarding-card estimate,
+   * which has no reading history).
+   */
+  options: { readIds?: Iterable<string> } = {}
 ): PackPlan {
+  const readIds = options.readIds ? new Set(options.readIds) : undefined;
   const targetWords = flightWordBudget(flightMinutes, buffer);
   const queues = payloads.map((payload) =>
     interleaveRegionLanes(
-      filterArticlesByRegion(payload.articles ?? [], region).sort(newestFirst)
+      unreadFirst(
+        filterArticlesByRegion(payload.articles ?? [], region).sort(newestFirst),
+        readIds
+      )
     )
   );
 
@@ -1275,12 +1327,30 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       );
     }
 
+    // Issue #45: a repack must never cost the traveller what they deliberately
+    // kept. Issue — repack freshness: these same rows tell `planPack()` which
+    // stories were already finished. Read them once, *before* the plan is drawn
+    // and before the new rows are written, so the plan can deprioritise them.
+    let previousArticles: ArticleRow[] = [];
+    let previousContents: ArticleContentRow[] = [];
+    try {
+      [previousArticles, previousContents] = await Promise.all([
+        db.articles.toArray(),
+        db.articleContent.toArray(),
+      ]);
+    } catch {
+      // Blocked storage simply means there is nothing to preserve.
+    }
+
     const plan = planPack(
       payloads,
       flightMinutes,
       maxBytes,
       options.flightBuffer ?? FLIGHT_BUFFER,
-      options.region ?? effectiveRegion()
+      options.region ?? effectiveRegion(),
+      // Issue — repack freshness: stories finished in the previous edition are
+      // deprioritised, so the same word budget buys new reading first.
+      { readIds: new Set(previousArticles.filter((row) => row.isRead).map((row) => row.id)) }
     );
     const encoder = new TextEncoder();
     const jsonBytes = plan.articles.reduce(
@@ -1382,20 +1452,6 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     const topicNames = new Map(payloads.map((payload) => [payload.topic.id, payload.topic.name]));
     const articleRows: ArticleRow[] = [];
     const contentRows: ArticleContentRow[] = [];
-
-    // Issue #45: a repack must never cost the traveller what they deliberately
-    // kept. Read the previous edition's rows *before* writing the new ones, so a
-    // bookmarked story (and its reading state) can be merged into the new pack.
-    let previousArticles: ArticleRow[] = [];
-    let previousContents: ArticleContentRow[] = [];
-    try {
-      [previousArticles, previousContents] = await Promise.all([
-        db.articles.toArray(),
-        db.articleContent.toArray(),
-      ]);
-    } catch {
-      // Blocked storage simply means there is nothing to preserve.
-    }
 
     const keptArticleIds = new Set(
       previousArticles.filter((row) => row.isBookmarked).map((row) => row.id)

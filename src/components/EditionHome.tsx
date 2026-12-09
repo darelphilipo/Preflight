@@ -1182,15 +1182,21 @@ export default function EditionHome({
 
   // With a filter on, the front page itself rolls forward to the newest story
   // that survives it, so a cover never advertises a story the list just hid.
-  // It still prefers a packer-verified photo, exactly like `coverStoryOf()` —
-  // but a filtered pool has no "newest story at all" fallback, because a story
-  // without a body would leave the cover blank *and* vanish from the list.
+  // It rotates off finished stories exactly like `coverStoryOf()` — while still
+  // refusing the "newest story at all" fallback, because a story without a body
+  // would leave the cover blank *and* vanish from the list.
   const cover = useMemo(() => {
     if (!view) return null;
     if (!filtersActive) return view.cover;
+
+    const unreadPool = filteredPool.filter(
+      (story) => !story.article.isRead && Boolean(story.content)
+    );
+    const pool = unreadPool.length > 0 ? unreadPool : filteredPool;
+
     return (
-      filteredPool.find((story) => Boolean(story.content?.heroImage)) ??
-      filteredPool.find((story) => story.content) ??
+      pool.find((story) => Boolean(story.content?.heroImage)) ??
+      pool.find((story) => story.content) ??
       null
     );
   }, [view, filtersActive, filteredPool]);

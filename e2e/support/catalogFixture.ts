@@ -1155,11 +1155,23 @@ export const PILL_CATALOG_INDEX: TestIndex = {
   })),
 };
 
-/** Serve only the index: these specs exercise the topic rail, never a pack. */
+/** Serve the index plus a minimal payload per chapter (the preview may peek). */
 export async function mockPillCatalog(page: Page): Promise<void> {
   await page.route("**/data/index.json", (route) =>
     route.fulfill({ json: PILL_CATALOG_INDEX })
   );
+  await page.route("**/data/topics/*.json", (route) => {
+    const file = new URL(route.request().url()).pathname.split("/").pop() ?? "";
+    const id = file.replace(/\.json$/, "");
+    const name = PILL_TOPICS.find((topic) => topic.id === id)?.name ?? id;
+    return route.fulfill({
+      json: {
+        generatedAt: GENERATED_AT,
+        topic: { id, name },
+        articles: [makeArticle(1, id), makeArticle(2, id)],
+      },
+    });
+  });
 }
 
 /* -------------------------------------------------------------------------- */

@@ -99,17 +99,24 @@ function newestFirst(a: EditionStory, b: EditionStory): number {
 /**
  * Pick the front-page story.
  *
- * The cover is the edition's one full-bleed photograph, so a photo the packer
- * verified (`heroImage`, never a raw `imageUrls` claim) outranks being newest:
- * otherwise a text-only headline would sit on a flat block while a real picture
- * waited one card down. A Text-only or Image-lite flight has no verified photo
- * at all, so it falls back to the newest story that has a body, and finally to
- * the newest story at all (a v1 database whose rows predate stored bodies).
+ * Issue — cover rotation: the cover must be one of the stories still waiting to
+ * be read. Finishing the front page (or a repack that marks it read) rotates the
+ * cover to the newest unread story that has a body, so a returning traveller
+ * never opens the magazine on something they already finished.
+ *
+ * Within those unread stories a packer-verified photo (`heroImage`, never a raw
+ * `imageUrls` claim) still outranks being newest — that is Issue #53: a text-only
+ * headline must not sit on a flat block while a real picture waits one card down.
+ * Once every story is read the photo-first fallback takes over, so an edition
+ * that is entirely finished still has a front page.
  */
 export function coverStoryOf(stories: EditionStory[]): EditionStory | null {
+  const unread = stories.filter((story) => !story.article.isRead && story.content);
+  const pool = unread.length > 0 ? unread : stories;
+
   return (
-    stories.find((story) => Boolean(story.content?.heroImage)) ??
-    stories.find((story) => story.content) ??
+    pool.find((story) => Boolean(story.content?.heroImage)) ??
+    pool.find((story) => story.content) ??
     stories[0] ??
     null
   );

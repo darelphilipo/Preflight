@@ -342,6 +342,20 @@ test.describe("pack estimate with mixed chapters", () => {
     await page.route("**/data/index.json", (route) =>
       route.fulfill({ json: mixedIndex })
     );
+    // The boarding card now peeks at the selected chapters; answer with an empty
+    // but valid payload so the read is a clean 200, not a 404 in the console.
+    await page.route("**/data/topics/*.json", (route) => {
+      const id = route.request().url().endsWith("/longreads.json")
+        ? "longreads"
+        : "light";
+      return route.fulfill({
+        json: {
+          generatedAt: mixedIndex.generatedAt,
+          topic: { id, name: id },
+          articles: [],
+        },
+      });
+    });
     await gotoApp(page);
     await expect(page.getByTestId("topic-pill-light")).toHaveAttribute(
       "aria-pressed",
