@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue — preview failures, offline peek & region repack prompt** — preview errors show inline, offline never fetches, stale chapters retry once, a region change flips the packed CTA, and the fitted-rail fade no longer lies; gated on both viewports.
+
 - [x] **Issue — region-aware peek** — `index.json` samples carry feed regions (one per region + one global), and `#preflight` filters them with the packer's matcher, repainting on a Settings region change with no reload; gated on both viewports.
 - [x] **Issue — peek-card thumbnails** — teasers carry `heroImage` in `index.json` and paint a 72px crop that collapses on failure and never fetches in Text only or while folded; gated on both viewports.
 

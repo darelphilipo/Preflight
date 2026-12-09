@@ -301,10 +301,17 @@ test.describe("history routing", () => {
     await expect(tab(page, "Read")).toHaveAttribute("aria-current", "page");
 
     // The in-app `< BACK` control still returns to the origin in one tap, even
-    // from the second story: it consumes every reader entry it pushed.
+    // from the second story: it consumes every reader entry it pushed. Which
+    // story opens as the cover depends on the read state left by the first
+    // block (finishing A rotates the front page to B), so capture whatever the
+    // cover is instead of pinning the fixture's first story.
     await page.getByTestId("open-cover-story").click();
+    const originTitle = await page.getByTestId("reader-title").textContent();
+    expect(originTitle).toBeTruthy();
     await page.getByTestId("reader-next").click();
-    await expect(page.getByTestId("reader-title")).toHaveText("science story 1");
+    await expect
+      .poll(() => page.getByTestId("reader-title").textContent())
+      .not.toBe(originTitle);
     await page.getByTestId("reader-back").click();
     await expect(page.getByTestId("article-reader")).toHaveCount(0);
     await expect(page).toHaveURL(/#read$/);

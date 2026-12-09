@@ -343,8 +343,14 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     null
   );
   const [previewOpeningId, setPreviewOpeningId] = useState<string | null>(null);
+  // Issue — a failed chapter read (or a tap while offline) reports itself inside
+  // the peek instead of quietly resetting the spinner: no silent dead-taps.
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewExpanded, setPreviewExpanded] = useState(false);
   const previewCache = useRef(new Map<string, TopicPayload>());
+  // Issue — a new catalog build invalidates every cached chapter payload (ids
+  // may have rotated), so the peek cache is dropped when `generatedAt` changes.
+  const previewCatalogStamp = useRef<string | number | null>(null);
   const previewTrigger = useRef<HTMLElement | null>(null);
   const autoRetriedRef = useRef(false);
 
@@ -510,6 +516,25 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   }, [catalog, selectedTopics, flightMinutes, imageMode, packed]);
 
   /**
+   * Issue — cache hygiene for the peek.
+   *
+   * A chapter payload is only meaningful for the catalog build it came from.
+   * When a fresh `index.json` arrives with a different `generatedAt` (the 2-hour
+   * deploy cadence), every cached payload is retired so a tapped teaser can
+   * never be answered from a build whose ids have rotated.
+   */
+  useEffect(() => {
+    const stamp = catalog?.generatedAt ?? null;
+    if (stamp === null) return;
+
+    if (previewCatalogStamp.current !== null && previewCatalogStamp.current !== stamp) {
+      previewCache.current.clear();
+      setPreviewError(null);
+    }
+    previewCatalogStamp.current = stamp;
+  }, [catalog?.generatedAt]);
+
+  /**
    * T18c-b: clearing or resetting now happens in the ⚙ sheet, which leaves this
    * card mounted behind it. Follow the device rather than the state read at
    * mount, or the card would keep offering an edition that no longer exists.
@@ -526,6 +551,9 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         setMessage("");
         // Issue — the in-memory catalog and its snapshot describe a device that
         // just lost its Cache Storage; retire both and read the index afresh.
+        // Any lazily read chapter payload goes with them.
+        previewCache.current.clear();
+        setPreviewError(null);
         clearCatalogMemoryCache();
         boardingSnapshot = null;
         setCatalog(null);
@@ -684,6 +712,19 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     readRegionPreference
   );
   const activeRegion = effectiveRegion(regionPreference);
+  // Issue — changing News Region changes which stories a flight will carry, so
+  // a packed edition is stale even though its topic list is unchanged. Track the
+  // settled region and flip `dirty` only on a real change after hydration; a
+  // first mount, a tab return or the initial Dexie read must never do it.
+  const previousRegionRef = useRef<string | null>(null);
+  useEffect(() => {
+    const previous = previousRegionRef.current;
+    previousRegionRef.current = activeRegion;
+
+    if (!hydrated || previous === null || previous === activeRegion) return;
+    if (packed !== null) setDirty(true);
+  }, [activeRegion, hydrated, packed]);
+
   const indexSampleList = useMemo(() => catalogSamples(catalog), [catalog]);
   const previewSamples = useMemo(() => {
     const source = indexSampleList.length > 0 ? indexSampleList : previewFallbackSamples;
@@ -706,12 +747,18 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
    *
    * The ref cache is the single source of truth so two taps (or a pill change)
    * can never race two identical downloads; the legacy fallback reuses it to
-   * derive its teasers without a second read.
+   * derive its teasers without a second read. `forceNetwork` is the stale-cache
+   * escape hatch: it bypasses the map, fetches the current build and replaces it.
    */
-  const loadTopicPayload = useCallback(
-    async (topicId: string): Promise<TopicPayload> => {
-      const cached = previewCache.current.get(topicId);
-      if (cached) return cached;
+  const readTopicPayload = useCallback(
+    async (
+      topicId: string,
+      options?: { forceNetwork?: boolean }
+    ): Promise<TopicPayload> => {
+      if (!options?.forceNetwork) {
+        const cached = previewCache.current.get(topicId);
+        if (cached) return cached;
+      }
 
       const topic = catalog?.topics.find((entry) => entry.id === topicId);
       const payload = await fetchTopicPayload(
@@ -721,6 +768,11 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       return payload;
     },
     [catalog]
+  );
+
+  const loadTopicPayload = useCallback(
+    (topicId: string): Promise<TopicPayload> => readTopicPayload(topicId),
+    [readTopicPayload]
   );
 
   /** The older-index fallback: one quiet tap reads up to three chapters. */
@@ -753,16 +805,38 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     (sample: CatalogSample) => {
       if (previewOpeningId) return;
 
+      // Issue — simulated airplane mode must behave like the real thing: no
+      // live chapter read, and a quiet note instead of a dead tap.
+      if (!isOnline || simulatedOffline) {
+        setPreviewError("Reconnect to preview stories.");
+        return;
+      }
+
       const active = document.activeElement;
       previewTrigger.current = active instanceof HTMLElement ? active : null;
+      setPreviewError(null);
       setPreviewOpeningId(sample.id);
 
       void (async () => {
         try {
-          const payload = await loadTopicPayload(sample.topicId);
-          const article = payload.articles.find((entry) => entry.id === sample.id);
+          const cached = previewCache.current.get(sample.topicId);
+          let payload = cached ?? (await loadTopicPayload(sample.topicId));
+          let article = payload.articles?.find((entry) => entry.id === sample.id);
+
+          // Issue — the index can be newer than the chapter payload on this
+          // device (the catalog deploys every 2 hours). If a cached payload no
+          // longer carries the tapped teaser, evict that chapter and retry once
+          // from the network before reporting the failure.
+          if (!article && cached) {
+            previewCache.current.delete(sample.topicId);
+            payload = await readTopicPayload(sample.topicId, { forceNetwork: true });
+            article = payload.articles?.find((entry) => entry.id === sample.id);
+          }
+
           if (!article) {
-            setPreviewOpeningId(null);
+            setPreviewError(
+              "Couldn't open this preview — check your connection and try again."
+            );
             return;
           }
 
@@ -770,14 +844,23 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           setPreviewOpen(true);
           void trackEvent("preview_sample_opened", { topicId: sample.topicId });
         } catch {
-          // A dropped socket or a captive portal: the card stays tappable and
-          // the next tap retries rather than pretending the sample opened.
+          // A dropped socket or a captive portal: say so quietly, keep the card
+          // tappable, and let the next tap retry instead of pretending it opened.
+          setPreviewError(
+            "Couldn't open this preview — check your connection and try again."
+          );
         } finally {
           setPreviewOpeningId(null);
         }
       })();
     },
-    [previewOpeningId, loadTopicPayload]
+    [
+      previewOpeningId,
+      loadTopicPayload,
+      readTopicPayload,
+      isOnline,
+      simulatedOffline,
+    ]
   );
 
   const closePreview = useCallback(() => {
@@ -1348,13 +1431,15 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       {hydrated && (
         <SamplePreview
           samples={previewSamples}
-          // Image-lite / Text only fetches zero sample photos: no `<img>` at all.
-          showImages={imageMode !== "lite"}
+          // Image-lite / Text only and airplane mode fetch zero sample photos:
+          // a thumbnail must never be a live network request while offline.
+          showImages={imageMode !== "lite" && isOnline && !simulatedOffline}
           loading={previewLoading}
           canFetch={previewCanFetch}
           collapsed={previewCollapsed}
           expanded={previewExpanded}
           openingId={previewOpeningId}
+          error={previewError}
           onToggle={() => setPreviewExpanded((open) => !open)}
           onFetch={() => void loadFallbackSamples()}
           onOpen={openPreview}
