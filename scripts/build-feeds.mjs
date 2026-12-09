@@ -60,7 +60,7 @@ import { acceptHeaderForType, parseAdaptedFeed, resolveAdapterType } from "./ada
 import { isRemoteTarget } from "./adapters/static.mjs";
 import { comicHeroImage, isImageOnlyFeed } from "./comic-feeds.mjs";
 import { isStaleArticle, resolveMaxAgeDays } from "./freshness.mjs";
-import { regionFields, summariseTopicStats } from "./feed-regions.mjs";
+import { REGION_CODES, regionFields, summariseTopicStats } from "./feed-regions.mjs";
 
 const ROOT = process.cwd();
 const FEEDS_FILE = path.join(ROOT, "feeds.json");
@@ -711,17 +711,49 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
 }
 
 /**
- * Pick the chapter's index teasers, illustrated stories first.
+ * Pick the chapter's index teasers.
  *
- * The peek cards paint a thumbnail from `heroImage`, so a chapter whose newest
- * story is text-only should still show a photo when an older one has it. The
- * newest text-only stories follow (never dropped), so a text-only chapter keeps
- * its teasers.
+ * A chapter with no regional publishers keeps its two illustrated-newest
+ * teasers. Once regional feeds are present, one teaser per distinct region
+ * (plus one unscoped/global teaser) is emitted instead, so every traveller has a
+ * valid peek on `#preflight`: a Global visitor can never be offered an India-only
+ * story, while an India visitor still sees The Hindu beside global news. Within
+ * each lane an illustrated story wins over a text-only one.
  */
-function sampleArticlesOf(articles, limit) {
+function sampleArticlesOf(articles) {
   const illustrated = articles.filter((article) => Boolean(article.heroImage));
   const textOnly = articles.filter((article) => !article.heroImage);
-  return [...illustrated, ...textOnly].slice(0, limit);
+  const preferred = [...illustrated, ...textOnly];
+
+  const regionsPresent = new Set();
+  for (const article of articles) {
+    for (const code of article.regions ?? []) {
+      if (code && code !== "global") regionsPresent.add(code);
+    }
+  }
+
+  // No regional feeds: keep the pre-existing two illustrated-newest teasers.
+  if (regionsPresent.size === 0) return preferred.slice(0, 2);
+
+  const lanes = ["global", ...REGION_CODES.filter((code) => regionsPresent.has(code))];
+  const picked = [];
+  const seen = new Set();
+
+  for (const lane of lanes) {
+    const match = preferred.find((article) => {
+      if (seen.has(article.id)) return false;
+
+      const tags = Array.isArray(article.regions) ? article.regions : [];
+      const isGlobal = tags.length === 0 || tags.includes("global");
+      return lane === "global" ? isGlobal : tags.includes(lane);
+    });
+
+    if (!match) continue;
+    picked.push(match);
+    seen.add(match.id);
+  }
+
+  return picked;
 }
 
 async function main() {
@@ -823,9 +855,10 @@ async function main() {
 
     // The boarding card's preview paints these without reading the chapter file,
     // so a cold `#preflight` mount makes zero `/data/topics/*.json` requests.
-    // Two newest teasers per chapter keep the payload tiny (~1 KB in total).
+    // A chapter with regional feeds ships one teaser per region plus one global
+    // teaser (still illustrated-first), so every visitor has a matching peek.
     sampleIndex.push(
-      ...sampleArticlesOf(topicArticles, 2).map((article) => ({
+      ...sampleArticlesOf(topicArticles).map((article) => ({
         id: article.id,
         topicId: topic.id,
         sourceName: article.sourceName,
@@ -835,6 +868,11 @@ async function main() {
           Number.isFinite(article.readMinutes) && article.readMinutes > 0
             ? article.readMinutes
             : Math.max(1, Math.round((article.wordCount ?? 0) / 220)),
+        // Issue — region-aware peek: carry the teaser's own feed regions so the
+        // boarding card can filter it exactly like a packed story.
+        ...(Array.isArray(article.regions) && article.regions.length > 0
+          ? { regions: article.regions }
+          : {}),
         // Issue — peek-card thumbnails: the photo path rides in the index so
         // `#preflight` paints a picture without reading the chapter file.
         ...(article.heroImage ? { heroImage: article.heroImage } : {}),

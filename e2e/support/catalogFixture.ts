@@ -58,6 +58,8 @@ export type TestSample = {
   title: string;
   excerpt?: string;
   readMinutes?: number;
+  /** Issue — the teaser's own coarse feed regions; absent means global. */
+  regions?: string[];
   /** Issue — the teaser's optional thumbnail, resolved by the card on mount. */
   heroImage?: string | null;
 };
@@ -306,6 +308,79 @@ export async function mockSampleThumbnailCatalog(
   }
 
   return { imageRequests };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Issue — region-aware peek cards.                                          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The shared two-chapter catalog with the peek teasers split into region lanes.
+ *
+ * `tech-1` and `science-1` are global, `tech-2` is India-only (The Hindu) and
+ * `science-2` is Australia-only (ABC News Australia). A Global/US/UK visitor
+ * must see only the two global teasers; an India visitor sees The Hindu beside
+ * them. The topic payloads mirror the index, so a filtered-in card still opens.
+ */
+export const REGION_SAMPLE_INDEX: TestIndex = {
+  ...CATALOG_INDEX,
+  samples: [
+    { ...CATALOG_INDEX.samples![0] },
+    {
+      ...CATALOG_INDEX.samples![1],
+      sourceName: "The Hindu",
+      title: "India tech story",
+      regions: ["IN"],
+    },
+    { ...CATALOG_INDEX.samples![2] },
+    {
+      ...CATALOG_INDEX.samples![3],
+      sourceName: "ABC News Australia",
+      title: "Australia science story",
+      regions: ["AU"],
+    },
+  ],
+};
+
+export const REGION_SAMPLE_TOPICS: Record<string, TestTopicPayload> = {
+  tech: {
+    ...CATALOG_TOPICS.tech,
+    articles: [
+      CATALOG_TOPICS.tech.articles[0],
+      {
+        ...CATALOG_TOPICS.tech.articles[1],
+        sourceName: "The Hindu",
+        title: "India tech story",
+        regions: ["IN"],
+      },
+    ],
+  },
+  science: {
+    ...CATALOG_TOPICS.science,
+    articles: [
+      CATALOG_TOPICS.science.articles[0],
+      {
+        ...CATALOG_TOPICS.science.articles[1],
+        sourceName: "ABC News Australia",
+        title: "Australia science story",
+        regions: ["AU"],
+      },
+    ],
+  },
+};
+
+/** Serve the region-split peek catalog (index + both topics + tiny images). */
+export async function mockRegionSampleCatalog(page: Page): Promise<void> {
+  await page.route("**/data/index.json", (route) =>
+    route.fulfill({ json: REGION_SAMPLE_INDEX })
+  );
+  await page.route("**/data/topics/*.json", (route) => {
+    const id = route.request().url().endsWith("/science.json") ? "science" : "tech";
+    return route.fulfill({ json: REGION_SAMPLE_TOPICS[id] });
+  });
+  await page.route("**/data/images/**", (route) =>
+    route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES })
+  );
 }
 
 /**

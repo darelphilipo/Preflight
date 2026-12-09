@@ -175,6 +175,12 @@ export interface CatalogSample {
   excerpt?: string;
   readMinutes?: number;
   /**
+   * The teaser's own coarse feed region(s), copied straight from the article so
+   * the boarding card can filter its peek cards exactly like a packed story.
+   * Omitted or `["global"]` means every traveller may see it.
+   */
+  regions?: string[];
+  /**
    * Optional relative photo path (`./data/images/…`) the teaser card paints as
    * a thumbnail. The bytes are already part of the packed catalog, so the
    * boarding card's `<img>` costs no build work — and Image-lite never asks for

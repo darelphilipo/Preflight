@@ -293,6 +293,37 @@ export function writeRegionPreference(value: RegionPreference): void {
   } catch {
     // The in-memory choice still applies for this session.
   }
+  notifyRegionChange();
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Subscriptions (so an open #preflight peek repaints on a Settings change)  */
+/* -------------------------------------------------------------------------- */
+
+const regionChangeListeners = new Set<() => void>();
+
+/**
+ * Follow explicit region choices without a reload.
+ *
+ * `storage` events never fire in the tab that wrote the key, so the Settings
+ * selector announces its own write here instead. `useSyncExternalStore` (or any
+ * `subscribe`/`getSnapshot` pair) can then recompute `effectiveRegion()`.
+ */
+export function subscribeRegionChange(listener: () => void): () => void {
+  regionChangeListeners.add(listener);
+  return () => {
+    regionChangeListeners.delete(listener);
+  };
+}
+
+function notifyRegionChange(): void {
+  for (const listener of regionChangeListeners) {
+    try {
+      listener();
+    } catch {
+      // A broken listener must never block the preference write.
+    }
+  }
 }
 
 /** Resolve a stored preference into the region the packer will actually use. */
