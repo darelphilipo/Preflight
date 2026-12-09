@@ -24,11 +24,22 @@ import {
   FLIGHT_BUFFER,
   estimatePack,
   fetchCatalogIndex,
+  fetchTopicPayload,
   packEdition,
   type CatalogIndex,
+  type CatalogSample,
   type PackProgress,
   type PackResult,
+  type TopicPayload,
 } from "../lib/flightPacker";
+import { useOverlayHistory } from "../lib/useOverlayHistory";
+import {
+  PREVIEW_TOPIC_LIMIT,
+  catalogSamples,
+  pickTopicSamples,
+  previewStoryOf,
+  samplesFromPayloads,
+} from "../lib/preview";
 import { useOnlineStatus, useSimulatedOffline } from "../lib/useOnlineStatus";
 import { effectiveRegion } from "../lib/region";
 import {
@@ -37,7 +48,9 @@ import {
   remapTopicSelection,
   shortTopicName,
 } from "../lib/topics";
+import ArticleReader from "./ArticleReader";
 import IosInstallTip from "./IosInstallTip";
+import SamplePreview from "./SamplePreview";
 import ToggleRow from "./ToggleRow";
 
 /**
@@ -282,6 +295,23 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // stay exactly where it landed.
   const revealReadyRef = useRef(false);
 
+  // Issue — "Peek inside before packing". The boarding card paints its three
+  // teasers straight from `index.json`; no `/data/topics/*.json` file is read on
+  // mount. A card tap lazily reads that one chapter's payload to get the body.
+  // An older deployed index carries no `samples`, so `previewFallbackSamples`
+  // holds the chapter teasers fetched after the traveller taps the quiet button.
+  const [previewFallbackSamples, setPreviewFallbackSamples] = useState<CatalogSample[]>([]);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewStory, setPreviewStory] = useState<ReturnType<typeof previewStoryOf> | null>(
+    null
+  );
+  const [previewOpeningId, setPreviewOpeningId] = useState<string | null>(null);
+  const [previewExpanded, setPreviewExpanded] = useState(false);
+  const previewCache = useRef(new Map<string, TopicPayload>());
+  const previewTrigger = useRef<HTMLElement | null>(null);
+  const autoRetriedRef = useRef(false);
+
   /**
    * T18c-b — re-read what is actually on the device.
    *
@@ -307,6 +337,55 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       // A missing database simply means there is nothing to open.
     }
   }, []);
+
+  /**
+   * Issue — a failed catalog read must not be a dead end.
+   *
+   * The header says "Catalog unavailable — reconnect to download.", and this
+   * callback backs the Retry button plus the one automatic retry that fires when
+   * the device comes back online (or when storage is cleared). It re-runs the
+   * same `fetchCatalogIndex()` read the first paint used.
+   */
+  const retryCatalog = useCallback(async () => {
+    setCatalogFailed(false);
+    try {
+      const [index, prefs] = await Promise.all([fetchCatalogIndex(), getPreferences()]);
+      const available = (index.topics ?? []).map((topic) => topic.id);
+
+      setCatalog(index);
+      autoRetriedRef.current = false;
+
+      // Only a card with no selection needs the saved/default lineup replayed;
+      // an existing choice must survive a retry untouched.
+      setSelectedTopics((current) => {
+        if (current.length > 0) return current;
+
+        const remapped = remapTopicSelection(prefs.selectedTopics);
+        const saved = remapped.filter((id) => available.includes(id));
+        return saved.length > 0 ? saved : defaultTopicSelection(index.topics ?? []);
+      });
+    } catch {
+      setCatalogFailed(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!catalogFailed) return;
+
+    const retry = () => {
+      if (autoRetriedRef.current) return;
+      autoRetriedRef.current = true;
+      void retryCatalog();
+    };
+
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [catalogFailed, retryCatalog]);
+
+  const handleCatalogRetry = useCallback(() => {
+    void trackEvent("load_retried", { surface: "catalog" });
+    void retryCatalog();
+  }, [retryCatalog]);
 
   useEffect(() => {
     let cancelled = false;
@@ -388,8 +467,11 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         setStickyTopics([]);
         setMessage("");
         void refreshStoredEdition();
+        // A cleared device is also a fresh chance to read a catalog that failed
+        // to load on this screen; one quiet retry, never a second loop.
+        if (!catalog) void retryCatalog();
       }),
-    [refreshStoredEdition]
+    [refreshStoredEdition, retryCatalog, catalog]
   );
 
   const handleTopicToggle = useCallback(
@@ -522,6 +604,124 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       );
     }
   }, [state, selectedTopics, flightMinutes, imageMode, isOnline]);
+
+  /* ------------------------------------------------------------------------ */
+  /*  Issue — "Peek inside before packing"                                    */
+  /* ------------------------------------------------------------------------ */
+
+  // Teaser cards come from `index.json`, so mounting the card reads the catalog
+  // index only — never `/data/topics/*.json`. The chapter payload is fetched
+  // lazily when the traveller actually taps a card.
+  const indexSampleList = useMemo(() => catalogSamples(catalog), [catalog]);
+  const previewSamples = useMemo(() => {
+    const source = indexSampleList.length > 0 ? indexSampleList : previewFallbackSamples;
+    return pickTopicSamples(source, selectedTopics);
+  }, [indexSampleList, previewFallbackSamples, selectedTopics]);
+
+  // Once an edition is on the device the peek is a folded row, not a second CTA.
+  const previewCollapsed = packed !== null && !dirty;
+  const previewCanFetch =
+    hydrated &&
+    catalog !== null &&
+    !catalogFailed &&
+    isOnline &&
+    !simulatedOffline &&
+    state !== "packing" &&
+    selectedTopics.length > 0;
+
+  /**
+   * Read one chapter payload, at most once.
+   *
+   * The ref cache is the single source of truth so two taps (or a pill change)
+   * can never race two identical downloads; the legacy fallback reuses it to
+   * derive its teasers without a second read.
+   */
+  const loadTopicPayload = useCallback(
+    async (topicId: string): Promise<TopicPayload> => {
+      const cached = previewCache.current.get(topicId);
+      if (cached) return cached;
+
+      const topic = catalog?.topics.find((entry) => entry.id === topicId);
+      const payload = await fetchTopicPayload(
+        topic?.file || `./data/topics/${topicId}.json`
+      );
+      previewCache.current.set(topicId, payload);
+      return payload;
+    },
+    [catalog]
+  );
+
+  /** The older-index fallback: one quiet tap reads up to three chapters. */
+  const loadFallbackSamples = useCallback(async () => {
+    if (!catalog || previewLoading || !previewCanFetch) return;
+
+    const chosen = catalog.topics
+      .filter((topic) => selectedTopics.includes(topic.id))
+      .slice(0, PREVIEW_TOPIC_LIMIT);
+    if (chosen.length === 0) return;
+
+    setPreviewLoading(true);
+    const results = await Promise.allSettled(
+      chosen.map((topic) => loadTopicPayload(topic.id))
+    );
+    const payloads: TopicPayload[] = [];
+    for (const outcome of results) {
+      if (outcome.status === "fulfilled") payloads.push(outcome.value);
+    }
+    setPreviewFallbackSamples(samplesFromPayloads(payloads));
+    setPreviewLoading(false);
+  }, [catalog, selectedTopics, previewLoading, previewCanFetch, loadTopicPayload]);
+
+  const openPreview = useCallback(
+    (sample: CatalogSample) => {
+      if (previewOpeningId) return;
+
+      const active = document.activeElement;
+      previewTrigger.current = active instanceof HTMLElement ? active : null;
+      setPreviewOpeningId(sample.id);
+
+      void (async () => {
+        try {
+          const payload = await loadTopicPayload(sample.topicId);
+          const article = payload.articles.find((entry) => entry.id === sample.id);
+          if (!article) {
+            setPreviewOpeningId(null);
+            return;
+          }
+
+          setPreviewStory(previewStoryOf(article, payload.topic.name));
+          setPreviewOpen(true);
+          void trackEvent("preview_sample_opened", { topicId: sample.topicId });
+        } catch {
+          // A dropped socket or a captive portal: the card stays tappable and
+          // the next tap retries rather than pretending the sample opened.
+        } finally {
+          setPreviewOpeningId(null);
+        }
+      })();
+    },
+    [previewOpeningId, loadTopicPayload]
+  );
+
+  const closePreview = useCallback(() => {
+    setPreviewOpen(false);
+
+    const trigger = previewTrigger.current;
+    previewTrigger.current = null;
+    if (trigger) requestAnimationFrame(() => trigger.focus());
+  }, []);
+
+  // A preview story is not on this device, so a "read/bookmark" patch is a no-op.
+  const noopPreviewPatch = useCallback(() => {}, []);
+
+  // A sample reader is an overlay, not a route: Back dismisses it and leaves the
+  // boarding card exactly as it was.
+  useOverlayHistory({
+    open: previewOpen,
+    stateKey: "preflightPreview",
+    onOpen: () => setPreviewOpen(true),
+    onClose: closePreview,
+  });
 
   /**
    * T5d — the pre-pack estimate.
@@ -746,11 +946,24 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
               </button>
             )}
             {!catalog && (
-              <p className="text-[0.82rem] leading-relaxed text-muted">
-                {catalogFailed
-                  ? "Topics will appear once you are back online."
-                  : "Loading topics…"}
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-[0.82rem] leading-relaxed text-muted">
+                  {catalogFailed
+                    ? "Topics will appear once you are back online."
+                    : "Loading topics…"}
+                </p>
+                {catalogFailed && (
+                  <button
+                    type="button"
+                    data-testid="catalog-retry"
+                    aria-label="Retry loading the catalog"
+                    onClick={handleCatalogRetry}
+                    className="inline-flex min-h-11 items-center rounded-full border border-accent/50 px-3 text-[0.8rem] font-semibold text-accent transition-colors hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    Retry
+                  </button>
+                )}
+              </div>
             )}
           </div>
           <p className="mt-1 text-[0.75rem] leading-relaxed text-muted">
@@ -1049,6 +1262,42 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           )}
         </div>
       </div>
+
+      {/*
+        Issue — "Peek inside before packing". Three real stories from the
+        selected topics, painted straight from `index.json` (no topic file or
+        image is requested until the traveller opens one). A sample opens in the
+        real reader with a download footer.
+      */}
+      {hydrated && (
+        <SamplePreview
+          samples={previewSamples}
+          loading={previewLoading}
+          canFetch={previewCanFetch}
+          collapsed={previewCollapsed}
+          expanded={previewExpanded}
+          openingId={previewOpeningId}
+          onToggle={() => setPreviewExpanded((open) => !open)}
+          onFetch={() => void loadFallbackSamples()}
+          onOpen={openPreview}
+        />
+      )}
+
+      {previewOpen && previewStory && (
+        <ArticleReader
+          key={previewStory.article.id}
+          story={previewStory}
+          stories={[previewStory]}
+          onClose={closePreview}
+          onNavigate={() => {}}
+          onStoryPatch={noopPreviewPatch}
+          preview
+          onDownloadForFlight={() => {
+            closePreview();
+            void handlePack();
+          }}
+        />
+      )}
 
       {/*
         T17 — the iOS install tip waits until there is an edition worth losing.

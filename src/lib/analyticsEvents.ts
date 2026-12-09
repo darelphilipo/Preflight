@@ -47,6 +47,7 @@ export const ALLOWED_ANALYTICS_EVENTS = [
   "photo_interlude_opened",
   "photo_viewed",
   "photos_chapter_opened",
+  "preview_sample_opened",
   "puzzle_completed",
   "puzzle_started",
   "pwa_installed",

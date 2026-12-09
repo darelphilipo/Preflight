@@ -12,6 +12,7 @@ import {
   Coffee,
   Highlighter,
   MoonStar,
+  PlaneTakeoff,
   Sun,
   type LucideIcon,
 } from "lucide-react";
@@ -108,6 +109,15 @@ type ArticleReaderProps = {
    * edition behind the reader can re-price itself without a second DB read.
    */
   onPaceMeasured?: (personalWpm: number) => void;
+  /**
+   * Issue — "Peek inside before packing". A sample story is read exactly like a
+   * packed one (theme, `Aa`, scroll progress) but nothing is saved: no read
+   * flag, no bookmark, no highlight, no scroll position. The footer instead
+   * offers the one next step — a real flight download.
+   */
+  preview?: boolean;
+  /** Preview footer CTA: close the sample and start packing. */
+  onDownloadForFlight?: () => void;
 };
 
 function hostOf(url: string): string {
@@ -178,6 +188,8 @@ export default function ArticleReader({
   onNavigate,
   onStoryPatch,
   onPaceMeasured,
+  preview = false,
+  onDownloadForFlight,
 }: ArticleReaderProps) {
   const content = story.content;
   const { theme, setTheme } = useTheme();
@@ -303,11 +315,14 @@ export default function ArticleReader({
 
   const persist = useCallback(
     (value: number) => {
+      // A sample preview never writes reading state: the story is not on this
+      // device, so a saved scroll position would have nothing to resume.
+      if (preview) return;
       const clamped = Math.min(1, Math.max(0, value));
       onStoryPatch(articleId, { scrollProgress: clamped });
       void saveScrollProgress(articleId, clamped);
     },
-    [articleId, onStoryPatch]
+    [articleId, onStoryPatch, preview]
   );
 
   const showToast = useCallback((message: string) => {
@@ -359,6 +374,9 @@ export default function ArticleReader({
   // — and it only ever *adds* a pending highlight, because tapping the pill
   // collapses the selection but must not remove the passage that was captured.
   useEffect(() => {
+    // Highlights belong to a packed story; a sample has no row to attach to.
+    if (preview) return;
+
     const onSelectionChange = () => {
       if (selectionTimer.current) window.clearTimeout(selectionTimer.current);
       selectionTimer.current = window.setTimeout(captureSelection, SELECTION_SETTLE_MS);
@@ -369,7 +387,7 @@ export default function ArticleReader({
       document.removeEventListener("selectionchange", onSelectionChange);
       if (selectionTimer.current) window.clearTimeout(selectionTimer.current);
     };
-  }, [captureSelection]);
+  }, [captureSelection, preview]);
 
   useEffect(() => {
     if (composerOpen) noteRef.current?.focus();
@@ -571,9 +589,12 @@ export default function ArticleReader({
   useEffect(() => {
     return () => {
       if (saveTimer.current) window.clearTimeout(saveTimer.current);
+      // A sample preview owns no stored row, so it must not leave a scroll
+      // position behind for a story the traveller never downloaded.
+      if (preview) return;
       void saveScrollProgress(articleId, progressRef.current);
     };
-  }, [articleId]);
+  }, [articleId, preview]);
 
   /**
    * T13a — measure the story's *active* reading time.
@@ -613,6 +634,10 @@ export default function ArticleReader({
       window.removeEventListener("pointerdown", noteInteraction);
       window.removeEventListener("keydown", noteInteraction);
 
+      // A sample preview is not a packed story, so leaving it early says
+      // nothing about the feed and nothing about the traveller's pace.
+      if (preview) return;
+
       // Close the interval that was still open when the story was dismissed.
       tick();
       const activeMs = sessionRef.current.activeMs;
@@ -637,12 +662,16 @@ export default function ArticleReader({
         scrollPercent: Math.round(progressRef.current * 100),
       });
     };
-  }, [content, topicId, story.article.isRead]);
+  }, [content, topicId, story.article.isRead, preview]);
 
   // Finishing a story takes its minutes off the edition's clock, and — when the
   // sample was long enough to trust — teaches the device how fast this traveller
   // reads, so a later flight can be priced honestly.
   useEffect(() => {
+    // A sample story is never "finished" for the edition: marking it read would
+    // write a row for something that was never downloaded, and the sample's
+    // pace is not a real reading session.
+    if (preview) return;
     if (progress < COMPLETE_AT || completed.current) return;
     completed.current = true;
 
@@ -683,6 +712,7 @@ export default function ArticleReader({
     onPaceMeasured,
     story.article.isRead,
     content,
+    preview,
   ]);
 
   // Focus the dialog itself on open: screen readers announce it, and the first
@@ -1077,6 +1107,17 @@ export default function ArticleReader({
             {content.byline && <span>{content.byline}</span>}
             {content.byline && <span aria-hidden>·</span>}
             <span>{readMinutes} min read</span>
+            {preview && (
+              <>
+                <span aria-hidden>·</span>
+                <span
+                  data-testid="reader-sample-pill"
+                  className="rounded-full border border-accent/40 px-2 py-0.5 text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-accent"
+                >
+                  Sample preview
+                </span>
+              </>
+            )}
             {story.article.isRead && (
               <>
                 <span aria-hidden>·</span>
@@ -1153,7 +1194,9 @@ export default function ArticleReader({
                 onClick={onClose}
                 className="mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-dashed border-line px-4 py-3 text-left text-sm font-semibold text-muted transition-colors hover:text-ink"
               >
-                That is the last story — back to the cover
+                {preview
+                  ? "That is the last sample — back to packing"
+                  : "That is the last story — back to the cover"}
                 <ArrowLeft className="size-4 shrink-0" aria-hidden />
               </button>
             )}
@@ -1273,14 +1316,15 @@ export default function ArticleReader({
       )}
 
       {/* Four controls, and nothing else. Hides on the way down the page — and
-          leaves the tab order entirely while it is off-screen. */}
+          leaves the tab order entirely while it is off-screen. A sample preview
+          keeps its bar pinned: the download CTA must never scroll away. */}
       <div
         data-testid="reader-bar"
-        data-hidden={barHidden ? "true" : "false"}
-        inert={barHidden}
-        aria-hidden={barHidden ? true : undefined}
+        data-hidden={!preview && barHidden ? "true" : "false"}
+        inert={preview ? undefined : barHidden}
+        aria-hidden={!preview && barHidden ? true : undefined}
         className={`absolute inset-x-0 bottom-0 z-20 border-t border-line bg-canvas transition-transform duration-200 ease-out ${
-          barHidden ? "translate-y-full" : "translate-y-0"
+          !preview && barHidden ? "translate-y-full" : "translate-y-0"
         }`}
       >
         {typographyOpen && (
@@ -1296,7 +1340,55 @@ export default function ArticleReader({
           />
         )}
 
-        <div className="mx-auto flex w-full max-w-[40rem] items-stretch gap-1 px-3 pt-1 pb-[calc(env(safe-area-inset-bottom,0px)+0.35rem)]">
+        {preview ? (
+          <div className="mx-auto w-full max-w-[40rem] px-3 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+0.5rem)]">
+            <p className="pb-1.5 text-center text-[0.8rem] font-medium text-muted">
+              Like how this reads?
+            </p>
+            <div className="flex items-stretch gap-1">
+              <BarButton label="Back" testId="reader-back" onClick={onClose}>
+                <ArrowLeft className="size-5" aria-hidden />
+              </BarButton>
+
+              <BarButton
+                label={themeEntry.label}
+                shortLabel={themeEntry.short}
+                testId="reader-theme"
+                onClick={cycleTheme}
+              >
+                <ThemeIcon className="size-5" aria-hidden />
+              </BarButton>
+
+              <button
+                type="button"
+                aria-label="Text settings"
+                title="Text settings"
+                aria-expanded={typographyOpen}
+                aria-controls={typographyOpen ? "reader-typography-popover" : undefined}
+                data-testid="reader-typography"
+                onClick={() => setTypographyOpen((open) => !open)}
+                className={`flex min-h-11 min-w-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                  typographyOpen ? "text-accent" : "text-muted hover:text-ink"
+                }`}
+              >
+                <span aria-hidden className="font-serif text-[1.05rem] leading-5 font-semibold">
+                  Aa
+                </span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="preview-download"
+                onClick={onDownloadForFlight}
+                className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-3 text-sm font-semibold text-accent-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                <PlaneTakeoff className="size-4 -rotate-12" aria-hidden />
+                Download for flight
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="mx-auto flex w-full max-w-[40rem] items-stretch gap-1 px-3 pt-1 pb-[calc(env(safe-area-inset-bottom,0px)+0.35rem)]">
           <BarButton label="Back" testId="reader-back" onClick={onClose}>
             <ArrowLeft className="size-5" aria-hidden />
           </BarButton>
@@ -1367,6 +1459,7 @@ export default function ArticleReader({
             <Bookmark className="size-5" fill={bookmarked ? "currentColor" : "none"} aria-hidden />
           </BarButton>
         </div>
+        )}
       </div>
     </section>
   );

@@ -49,11 +49,22 @@ export type TestTopic = {
   file: string;
 };
 
+export type TestSample = {
+  id: string;
+  topicId: string;
+  sourceName?: string;
+  title: string;
+  excerpt?: string;
+  readMinutes?: number;
+};
+
 export type TestIndex = {
   version: number;
   generatedAt: string;
   totalArticles: number;
   totalImagesBytes: number;
+  /** Issue — teaser cards the boarding card paints without a topic fetch. */
+  samples?: TestSample[];
   topics: TestTopic[];
 };
 
@@ -102,6 +113,42 @@ export const CATALOG_INDEX: TestIndex = {
   generatedAt: GENERATED_AT,
   totalArticles: 4,
   totalImagesBytes: 4 * IMAGE_BYTES.byteLength,
+  // Two teasers per chapter, matching what `build-feeds.mjs` writes: the
+  // boarding card paints these with zero `/data/topics/*.json` requests.
+  samples: [
+    {
+      id: "tech-1",
+      topicId: "tech",
+      sourceName: "Ars Technica",
+      title: "tech story 1",
+      excerpt: "Field notes on battery chemistry from the tech desk.",
+      readMinutes: 14,
+    },
+    {
+      id: "tech-2",
+      topicId: "tech",
+      sourceName: "Ars Technica",
+      title: "tech story 2",
+      excerpt: "A long read about deep ocean mapping and the tech teams behind it.",
+      readMinutes: 14,
+    },
+    {
+      id: "science-1",
+      topicId: "science",
+      sourceName: "Quanta",
+      title: "science story 1",
+      excerpt: "Field notes on battery chemistry from the science desk.",
+      readMinutes: 14,
+    },
+    {
+      id: "science-2",
+      topicId: "science",
+      sourceName: "Quanta",
+      title: "science story 2",
+      excerpt: "A long read about deep ocean mapping and the science teams behind it.",
+      readMinutes: 14,
+    },
+  ],
   topics: [
     {
       id: "tech",
@@ -1155,11 +1202,23 @@ export const PILL_CATALOG_INDEX: TestIndex = {
   })),
 };
 
-/** Serve only the index: these specs exercise the topic rail, never a pack. */
+/** Serve the index plus a minimal payload per chapter (the legacy preview tap). */
 export async function mockPillCatalog(page: Page): Promise<void> {
   await page.route("**/data/index.json", (route) =>
     route.fulfill({ json: PILL_CATALOG_INDEX })
   );
+  await page.route("**/data/topics/*.json", (route) => {
+    const file = new URL(route.request().url()).pathname.split("/").pop() ?? "";
+    const id = file.replace(/\.json$/, "");
+    const name = PILL_TOPICS.find((topic) => topic.id === id)?.name ?? id;
+    return route.fulfill({
+      json: {
+        generatedAt: GENERATED_AT,
+        topic: { id, name },
+        articles: [makeArticle(1, id), makeArticle(2, id)],
+      },
+    });
+  });
 }
 
 /* -------------------------------------------------------------------------- */

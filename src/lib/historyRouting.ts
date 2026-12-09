@@ -219,6 +219,7 @@ const EPHEMERAL_OVERLAY_KEYS = [
   "preflightTypography",
   "preflightWindDown",
   "preflightSettings",
+  "preflightPreview",
 ] as const;
 
 /**

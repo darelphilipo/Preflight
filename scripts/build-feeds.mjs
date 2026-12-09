@@ -769,6 +769,8 @@ async function main() {
   });
 
   const topicIndex = [];
+  /** Issue — one or two teaser stories per chapter, embedded in `index.json`. */
+  const sampleIndex = [];
   let totalArticles = 0;
   for (const topic of config.topics) {
     let topicArticles = sortNewestFirst(buckets.get(topic.id) ?? []);
@@ -804,6 +806,24 @@ async function main() {
       regions: stats.regions,
       file: topicFileRel,
     });
+
+    // The boarding card's preview paints these without reading the chapter file,
+    // so a cold `#preflight` mount makes zero `/data/topics/*.json` requests.
+    // Two newest teasers per chapter keep the payload tiny (~1 KB in total).
+    sampleIndex.push(
+      ...topicArticles.slice(0, 2).map((article) => ({
+        id: article.id,
+        topicId: topic.id,
+        sourceName: article.sourceName,
+        title: article.title,
+        excerpt: article.excerpt ?? "",
+        readMinutes:
+          Number.isFinite(article.readMinutes) && article.readMinutes > 0
+            ? article.readMinutes
+            : Math.max(1, Math.round((article.wordCount ?? 0) / 220)),
+      }))
+    );
+
     totalArticles += topicArticles.length;
   }
 
@@ -815,6 +835,7 @@ async function main() {
     // T9a: advertised so the packer only asks for the gallery when a build
     // actually shipped one — an absent file must never 404 inside a pack.
     gallery: { file: "./data/gallery.json", count: galleryEntries.length },
+    samples: sampleIndex,
     topics: topicIndex,
   };
 

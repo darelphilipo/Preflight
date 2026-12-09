@@ -85,11 +85,25 @@ test.describe("sticky pack dock", () => {
     await expect(progress).toBeVisible();
     await expect(dock).toHaveCount(0);
 
-    // Scrolling as far as the page allows still leaves the stub in view, so
-    // the dock must not appear as a second bar.
+    // Scrolling as far as the page allows now travels through the sample-preview
+    // cards below the card. Depending on how much of the card still fits, the
+    // dock may take over — but the two must never paint a progress bar at once.
     await scrollToBottom(page);
-    await expect(progress).toBeInViewport();
-    await expect(dock).toHaveCount(0);
+    const progressInView = () =>
+      progress.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        return rect.bottom > 0 && rect.top < window.innerHeight;
+      });
+
+    await expect
+      .poll(async () => {
+        const dockShown = (await dock.count()) > 0;
+        const cardShown = await progressInView();
+        if (dockShown && cardShown) return "duplicate";
+        if (!dockShown && !cardShown) return "missing";
+        return dockShown ? "dock" : "card";
+      })
+      .toMatch(/^(dock|card)$/);
 
     // When the edition lands, the card's own handoff is the one way in.
     const cardCta = page.getByTestId("open-edition");
