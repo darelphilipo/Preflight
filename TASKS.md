@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue — static SEO landing pages** — two zero-JS guides, sitemap/llms linked, Service-Worker fallback denied; gated by unit + dual-viewport specs.
+
 - [x] **Issue — NASA thumbnail, excerpt spacing & preview footer** — image-only posts drop when their photo fails (25s fetch, `?w=1600` first, untyped RSS enclosures), `stripTags()` keeps drop caps/punctuation, and the sample reader covers the full viewport with `m-0`; gated by unit + dual-viewport specs.
 
 - [x] **Issue — preview failures, offline peek & region repack prompt** — preview errors show inline, offline never fetches, stale chapters retry once, a region change flips the packed CTA, and the fitted-rail fade no longer lies; gated on both viewports.
