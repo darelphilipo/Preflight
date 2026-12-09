@@ -562,7 +562,23 @@ export default function ArticleReader({
       image.setAttribute("role", "button");
       image.setAttribute("aria-label", alt ? `Zoom picture: ${alt}` : "Zoom picture");
     });
-  }, [content]);
+
+    // Issue — a sample preview's pictures ride the live network, so one can 404
+    // or fail to decode. Drop a failed picture (and its lone figure) instead of
+    // leaving an empty frame; a packed story keeps its own verified bytes.
+    if (preview) {
+      root.querySelectorAll<HTMLImageElement>("img").forEach((image) => {
+        const drop = () => {
+          const figure = image.closest("figure");
+          if (figure && figure.querySelectorAll("img").length <= 1) figure.remove();
+          else image.remove();
+        };
+
+        if (image.complete && image.naturalWidth === 0) drop();
+        else image.addEventListener("error", drop, { once: true });
+      });
+    }
+  }, [content, preview]);
 
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
@@ -1195,7 +1211,7 @@ export default function ArticleReader({
                 className="mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-dashed border-line px-4 py-3 text-left text-sm font-semibold text-muted transition-colors hover:text-ink"
               >
                 {preview
-                  ? "That is the last sample — back to packing"
+                  ? "Back to boarding pass"
                   : "That is the last story — back to the cover"}
                 <ArrowLeft className="size-4 shrink-0" aria-hidden />
               </button>
@@ -1323,9 +1339,9 @@ export default function ArticleReader({
         data-hidden={!preview && barHidden ? "true" : "false"}
         inert={preview ? undefined : barHidden}
         aria-hidden={!preview && barHidden ? true : undefined}
-        className={`absolute inset-x-0 bottom-0 z-20 border-t border-line bg-canvas transition-transform duration-200 ease-out ${
-          !preview && barHidden ? "translate-y-full" : "translate-y-0"
-        }`}
+        className={`absolute inset-x-0 bottom-0 z-20 border-t border-line transition-transform duration-200 ease-out ${
+          preview ? "bg-surface" : "bg-canvas"
+        } ${!preview && barHidden ? "translate-y-full" : "translate-y-0"}`}
       >
         {typographyOpen && (
           <ReaderTypography
@@ -1341,7 +1357,7 @@ export default function ArticleReader({
         )}
 
         {preview ? (
-          <div className="mx-auto w-full max-w-[40rem] px-3 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+0.5rem)]">
+          <div className="mx-auto w-full max-w-[40rem] px-3 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.5rem)]">
             <p className="pb-1.5 text-center text-[0.8rem] font-medium text-muted">
               Like how this reads?
             </p>

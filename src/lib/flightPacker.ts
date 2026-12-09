@@ -107,6 +107,26 @@ const INDEX_PATH = "./data/index.json";
 /** T9a: the optional back-of-the-magazine photo gallery. */
 const GALLERY_PATH = "./data/gallery.json";
 
+/**
+ * Issue — the last catalog index read, kept in memory for this page session.
+ *
+ * Switching `#read` → `#preflight` remounts the boarding card. Without this the
+ * card re-painted "Reading the catalog…" / "Loading topics…" for a frame even
+ * though it had already read the exact same index a moment earlier. The mount
+ * effect still refreshes quietly in the background; this only makes the first
+ * paint honest. Cleared by the storage-clear bus, since a reset removes the
+ * cached copy too.
+ */
+let memoryCatalogIndex: CatalogIndex | null = null;
+
+export function getCachedCatalogIndex(): CatalogIndex | null {
+  return memoryCatalogIndex;
+}
+
+export function clearCatalogMemoryCache(): void {
+  memoryCatalogIndex = null;
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Catalog contracts (mirrors `scripts/build-feeds.mjs`)                      */
 /* -------------------------------------------------------------------------- */
@@ -415,7 +435,10 @@ async function readCatalogJson<T>(
 
 /** Load the topic index. Small enough to always fetch before packing. */
 export async function fetchCatalogIndex(): Promise<CatalogIndex> {
-  return readCatalogJson<CatalogIndex>(INDEX_PATH, isCatalogIndexShape);
+  const index = await readCatalogJson<CatalogIndex>(INDEX_PATH, isCatalogIndexShape);
+  // Issue — remember it so a tab switch can repaint without the loader flash.
+  memoryCatalogIndex = index;
+  return index;
 }
 
 /**
