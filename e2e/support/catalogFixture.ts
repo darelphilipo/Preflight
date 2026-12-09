@@ -32,6 +32,8 @@ export type TestArticle = {
   excerpt: string;
   html: string;
   imageUrls: string[];
+  /** Issue — the packer-verified lead photo a sample preview also renders. */
+  heroImage?: string | null;
   wordCount: number;
   readMinutes: number;
   estimatedBytes: number;
@@ -198,6 +200,56 @@ export async function mockCatalog(page: Page): Promise<{ imageRequests: () => nu
   );
 
   return { imageRequests: () => imageRequests };
+}
+
+/**
+ * Issue — one sample story that really carries pictures.
+ *
+ * The shared fixture's bodies are text-only, so it could never prove that a
+ * sample preview renders its hero and inline photo. `tech-1` now carries a
+ * `heroImage` plus one in-body `<figure>`, both served as real 640×360 PNGs so
+ * the browser decodes them and the spec can grade `naturalWidth`.
+ */
+export async function mockPreviewImageCatalog(
+  page: Page
+): Promise<{ imageRequests: () => number }> {
+  const { imageRequests } = await mockCatalog(page);
+
+  const topics: Record<string, TestTopicPayload> = {
+    ...CATALOG_TOPICS,
+    tech: {
+      ...CATALOG_TOPICS.tech,
+      articles: CATALOG_TOPICS.tech.articles.map((article) =>
+        article.id !== "tech-1"
+          ? article
+          : {
+              ...article,
+              heroImage: "./data/images/preview-hero.webp",
+              html: [
+                `<p>${"word ".repeat(400)}</p>`,
+                "<figure>",
+                '<img src="./data/images/preview-inline.webp" alt="A sample diagram" />',
+                "<figcaption>Figure 1 — the same picture the full story keeps.</figcaption>",
+                "</figure>",
+                `<p>${"word ".repeat(400)}</p>`,
+              ].join(""),
+            }
+      ),
+    },
+  };
+
+  await page.route("**/data/topics/*.json", (route) => {
+    const id = route.request().url().endsWith("/science.json") ? "science" : "tech";
+    return route.fulfill({ json: topics[id] });
+  });
+  // Registered last, so these two really decode at a landscape size.
+  for (const name of ["preview-hero", "preview-inline"]) {
+    await page.route(`**/data/images/${name}.webp`, (route) =>
+      route.fulfill({ status: 200, contentType: "image/png", body: pngBytes(640, 360) })
+    );
+  }
+
+  return { imageRequests };
 }
 
 /**

@@ -22,9 +22,11 @@ import { formatBytes } from "../lib/format";
 import { subscribeStorageCleared } from "../lib/localData";
 import {
   FLIGHT_BUFFER,
+  clearCatalogMemoryCache,
   estimatePack,
   fetchCatalogIndex,
   fetchTopicPayload,
+  getCachedCatalogIndex,
   packEdition,
   type CatalogIndex,
   type CatalogSample,
@@ -148,6 +150,25 @@ type PackedEdition = {
   status: "ready" | "partial";
 };
 
+/**
+ * Issue — the last fully hydrated boarding card, held for this page session.
+ *
+ * `App` unmounts the card when the traveller visits `#read`, so returning to
+ * `PREFLIGHT` used to re-run the whole catalog read and flash "Reading the
+ * catalog…" / "Loading topics…" over a card that already knew the answer. The
+ * snapshot makes the first paint synchronous; the mount effect still refreshes
+ * quietly behind it. A storage clear retires it.
+ */
+type BoardingSnapshot = {
+  catalog: CatalogIndex;
+  selectedTopics: string[];
+  flightMinutes: FlightMinutes;
+  imageMode: ImageMode;
+  packed: PackedEdition | null;
+};
+
+let boardingSnapshot: BoardingSnapshot | null = null;
+
 type PreflightSetupProps = {
   /** T3b: hand the packed edition to Mode 2 (the Edition tab). */
   onOpenMagazine?: () => void;
@@ -244,11 +265,22 @@ function progressPercent(progress: PackProgress): number {
 export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) {
   const isOnline = useOnlineStatus();
   const simulatedOffline = useSimulatedOffline();
-  const [catalog, setCatalog] = useState<CatalogIndex | null>(null);
+  // Issue — a returning tab switch repaints from the session snapshot in the
+  // same frame, so no loader ever flashes over a known card.
+  const initialSnapshot = boardingSnapshot;
+  const [catalog, setCatalog] = useState<CatalogIndex | null>(
+    () => initialSnapshot?.catalog ?? getCachedCatalogIndex()
+  );
   const [catalogFailed, setCatalogFailed] = useState(false);
-  const [selectedTopics, setSelectedTopics] = useState<string[]>([]);
-  const [flightMinutes, setFlightMinutes] = useState<FlightMinutes>(60);
-  const [imageMode, setImageMode] = useState<ImageMode>("full");
+  const [selectedTopics, setSelectedTopics] = useState<string[]>(
+    () => initialSnapshot?.selectedTopics ?? []
+  );
+  const [flightMinutes, setFlightMinutes] = useState<FlightMinutes>(
+    () => initialSnapshot?.flightMinutes ?? 60
+  );
+  const [imageMode, setImageMode] = useState<ImageMode>(
+    () => initialSnapshot?.imageMode ?? "full"
+  );
   const [state, setState] = useState<PackState>("idle");
   // T20 — the live region is reserved for packing and failures. An idle card
   // says nothing ("Ready when you are." was filler), so `pack-status` is not
@@ -259,13 +291,16 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // T5e: the edition currently on the device, and whether the traveller has
   // touched a choice since it was packed. Together they decide whether the
   // primary action reads "Open Edition →" or "Pack for flight".
-  const [packed, setPacked] = useState<PackedEdition | null>(null);
+  const [packed, setPacked] = useState<PackedEdition | null>(
+    () => initialSnapshot?.packed ?? null
+  );
   const [dirty, setDirty] = useState(false);
   // Issue fix: the card used to paint `1h` / **Pack for flight** from its
   // defaults for a frame before Dexie answered, even when a saved 3h choice and
   // a packed edition were already on the device. Nothing that depends on stored
-  // state renders until both reads settle.
-  const [hydrated, setHydrated] = useState(false);
+  // state renders until both reads settle. A session snapshot means both reads
+  // already settled for this page, so a tab return paints immediately.
+  const [hydrated, setHydrated] = useState(() => initialSnapshot !== null);
   // T15a-b: the card keeps the one path (Topics → Flight length → Pack) and
   // parks everything technical behind a single disclosure. It is deliberately
   // session-only: a reload should show the calm card again, not a settings wall.
@@ -439,7 +474,10 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         }
       })
       .catch(() => {
-        if (!cancelled) setCatalogFailed(true);
+        if (cancelled) return;
+        // Issue — a failed *background refresh* must not throw away a catalog
+        // this page already read. Only a cold visit shows "Catalog unavailable".
+        if (!getCachedCatalogIndex()) setCatalogFailed(true);
       })
       .finally(settle);
 
@@ -450,6 +488,25 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       cancelled = true;
     };
   }, [refreshStoredEdition]);
+
+  /**
+   * Issue — remember the settled card for the next tab return.
+   *
+   * Only a fully known catalog is worth replaying, and the write is cheap: five
+   * state values already in memory. `packed` updates after the background
+   * Dexie read, so a returning traveller sees the real handoff immediately.
+   */
+  useEffect(() => {
+    if (!catalog) return;
+
+    boardingSnapshot = {
+      catalog,
+      selectedTopics,
+      flightMinutes,
+      imageMode,
+      packed,
+    };
+  }, [catalog, selectedTopics, flightMinutes, imageMode, packed]);
 
   /**
    * T18c-b: clearing or resetting now happens in the ⚙ sheet, which leaves this
@@ -466,12 +523,15 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         setDockArmed(false);
         setStickyTopics([]);
         setMessage("");
+        // Issue — the in-memory catalog and its snapshot describe a device that
+        // just lost its Cache Storage; retire both and read the index afresh.
+        clearCatalogMemoryCache();
+        boardingSnapshot = null;
+        setCatalog(null);
         void refreshStoredEdition();
-        // A cleared device is also a fresh chance to read a catalog that failed
-        // to load on this screen; one quiet retry, never a second loop.
-        if (!catalog) void retryCatalog();
+        void retryCatalog();
       }),
-    [refreshStoredEdition, retryCatalog, catalog]
+    [refreshStoredEdition, retryCatalog]
   );
 
   const handleTopicToggle = useCallback(

@@ -1,4 +1,5 @@
 import type { ArticleContentRow, ArticleRow } from "../db/preflightDb";
+import { resolveCatalogUrl } from "./flightPacker";
 import type {
   CatalogArticle,
   CatalogIndex,
@@ -15,8 +16,10 @@ import { DEFAULT_WPM } from "./readingSpeed";
  * looks like before committing to a download. This module turns a few topic
  * payloads into three real sample stories for that preview, without packing
  * anything: no edition row, no Dexie write and — importantly — no image
- * download. The boarding card opens one of them in the existing `ArticleReader`
- * with a `Sample preview` pill and a "Download for flight" footer.
+ * download ahead of the tap. Pictures in a sample are fetched by the browser
+ * only once the traveller actually opens it (see `previewHtml()`). The boarding
+ * card opens one of them in the existing `ArticleReader` with a `Sample preview`
+ * pill and a "Download for flight" footer.
  */
 
 /** How many sample stories the boarding card shows. */
@@ -169,18 +172,32 @@ export function samplesFromPayloads(
 }
 
 /**
- * A sample preview carries text only.
+ * A sample preview keeps its pictures, but only ever loads them on the tap.
  *
- * The topic JSON points its pictures at `./data/images/…`, which only exist on
- * this device after a real pack. Rendering those `<img>` tags in a preview would
- * either fire the very downloads the peek promises to avoid or paint broken
- * frames. The sample therefore drops whole picture blocks and keeps the prose.
+ * Nothing is downloaded while the boarding card is on screen: `previewHtml()`
+ * only runs once a traveller opens a sample, and the reader is online at that
+ * moment. Each `<img src>` is resolved against the catalog base (so the GitHub
+ * Pages sub-path survives) and every `srcset`/`data-src` override is dropped,
+ * leaving exactly one honest URL for the browser to fetch. A picture that 404s
+ * is removed by the reader's error fallback, so a broken frame never shows.
  */
 export function previewHtml(html: string): string {
   return html
-    .replace(/<figure\b[\s\S]*?<\/figure>/gi, "")
-    .replace(/<picture\b[\s\S]*?<\/picture>/gi, "")
-    .replace(/<img\b[^>]*>/gi, "");
+    .replace(/<source\b[^>]*>/gi, "")
+    .replace(/<img\b[^>]*>/gi, (tag) => {
+      const src = tag.match(/\bsrc\s*=\s*["']([^"']+)["']/i)?.[1]?.trim();
+      if (!src) return "";
+
+      return tag
+        .replace(
+          /\s(?:srcset|sizes|data-src|data-srcset|data-lazy-src)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi,
+          ""
+        )
+        .replace(
+          /\bsrc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i,
+          `src="${resolveCatalogUrl(src)}"`
+        );
+    });
 }
 
 /** A catalog article as the reader expects it — an unsaved sample story. */
@@ -217,7 +234,14 @@ export function previewStoryOf(
     url: article.url,
     excerpt: article.excerpt,
     html: previewHtml(article.html ?? ""),
-    heroImage: null,
+    // The catalog points its pictures at `./data/images/…`; a preview is read
+    // online, so the corrected hero URL is resolved once here and the reader's
+    // existing `onError` fallback drops it if the request fails.
+    heroImage: article.heroImage
+      ? resolveCatalogUrl(article.heroImage)
+      : article.imageUrls?.[0]
+        ? resolveCatalogUrl(article.imageUrls[0])
+        : null,
     imageUrls: [],
     wordCount: article.wordCount ?? 0,
     readMinutes,

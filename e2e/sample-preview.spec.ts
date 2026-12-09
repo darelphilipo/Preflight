@@ -3,12 +3,14 @@ import {
   CATALOG_INDEX,
   CATALOG_TOPICS,
   mockCatalog,
+  mockPreviewImageCatalog,
   waitForBoardingCard,
 } from "./support/catalogFixture";
 import {
   expectNoErrors,
   expectNoHorizontalOverflow,
   gotoApp,
+  primaryNav,
   waitForAnalyticsEvent,
   watchForErrors,
 } from "./support/harness";
@@ -102,6 +104,40 @@ test.describe("sample preview", () => {
     expectNoErrors(errors);
   });
 
+  test("renders the sample's pictures only after the tap", async ({ page }) => {
+    const errors = watchForErrors(page);
+    const { imageRequests } = await mockPreviewImageCatalog(page);
+
+    await openBoardingCard(page);
+
+    // Mounting the card still downloads no photo.
+    expect(imageRequests()).toBe(0);
+
+    await page.getByTestId("preview-card-tech-1").click();
+    await expect(page.getByTestId("reader-title")).toHaveText("tech story 1");
+
+    // The verified hero and the in-body figure both render, and both really
+    // decoded (a 1×1 placeholder would fail the width check).
+    const hero = page.getByTestId("reader-hero-image");
+    await expect(hero).toBeVisible();
+    expect(
+      await hero.evaluate((image: HTMLImageElement) => image.naturalWidth)
+    ).toBeGreaterThan(0);
+
+    const inline = page.getByTestId("reader-body").locator("img");
+    await expect(inline).toHaveCount(1);
+    await expect(inline).toBeVisible();
+    expect(
+      await inline.evaluate((image: HTMLImageElement) => image.naturalWidth)
+    ).toBeGreaterThan(0);
+
+    // Both pictures were fetched by the browser, and only for this open sample.
+    expect(imageRequests()).toBeGreaterThanOrEqual(2);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
   test("follows the topic pills", async ({ page }) => {
     const errors = watchForErrors(page);
 
@@ -164,6 +200,18 @@ test.describe("sample preview", () => {
       "data-hidden",
       "false"
     );
+
+    // Issue — the end-of-sample CTA names the real destination, not "last sample".
+    await expect(page.getByTestId("reader-finish-edition")).toContainText(
+      "Back to boarding pass"
+    );
+
+    // Issue — the sticky preview bar is an opaque surface with breathing room
+    // above the caption line, so scrolling text never crowds it.
+    const bar = page.getByTestId("reader-bar");
+    await expect(bar).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    const caption = bar.getByText("Like how this reads?");
+    await expect(caption).toBeVisible();
 
     // Browser/Android Back closes the sample, not the app.
     await page.goBack();
@@ -250,6 +298,61 @@ test.describe("sample preview", () => {
     expect(
       topicRequests.some((path) => path.endsWith("/data/topics/science.json"))
     ).toBe(true);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+});
+
+test.describe("boarding card cache", () => {
+  test("returning from Read never flashes the catalog loader", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await mockCatalog(page);
+    await openBoardingCard(page);
+
+    // Pack and walk into the edition, which unmounts the boarding card.
+    await page.getByRole("button", { name: "Download for flight" }).click();
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
+      timeout: 20_000,
+    });
+    await page.getByTestId("open-edition").click();
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+
+    // Watch every DOM mutation from here: the remount must never paint the
+    // loader ("Reading the catalog…" / "Loading topics…") it painted cold.
+    await page.evaluate(() => {
+      const scope = window as unknown as { __catalogFlash?: string[] };
+      scope.__catalogFlash = [];
+      const record = () => {
+        if (document.querySelector('[data-testid="catalog-summary"]')) {
+          scope.__catalogFlash!.push("catalog-summary");
+        }
+        if (document.body.textContent?.includes("Loading topics…")) {
+          scope.__catalogFlash!.push("loading-topics");
+        }
+      };
+      new MutationObserver(record).observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+    });
+
+    await primaryNav(page).getByRole("button", { name: "Preflight" }).click();
+    await expect(page.getByTestId("boarding-pass-header")).toBeVisible();
+    // The card repaints from its session snapshot: ready, packed and filled in.
+    await expect(page.getByTestId("topic-pill-tech")).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await expect(page.getByTestId("packed-summary")).toContainText("Ready offline");
+    await expect(page.getByTestId("catalog-summary")).toHaveCount(0);
+
+    const flashes = await page.evaluate(
+      () => (window as unknown as { __catalogFlash?: string[] }).__catalogFlash ?? []
+    );
+    expect(flashes).toEqual([]);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
