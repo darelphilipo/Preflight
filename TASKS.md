@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue — peek-card thumbnails** — teasers carry `heroImage` in `index.json` and paint a 72px crop that collapses on failure and never fetches in Text only or while folded; gated on both viewports.
+
 - [x] **Issue — sample preview polish** — samples now show their real hero/inline photos (tap-time only, failed frames removed), the footer says `Back to boarding pass`, and a tab return never flashes the catalog loader.
 
 - [x] **Issue #112** — teasers ship in `index.json` (zero topic fetch on mount), the sample pill is 12px, and one progress bar is guaranteed past the sample cards.

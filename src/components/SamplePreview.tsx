@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { ArrowRight, ChevronDown, Loader2 } from "lucide-react";
+import { resolveCatalogUrl } from "../lib/flightPacker";
 import type { CatalogSample } from "../lib/flightPacker";
 import { sampleReadMinutes } from "../lib/preview";
 
@@ -10,11 +12,13 @@ import { sampleReadMinutes } from "../lib/preview";
  * stories from the topics already selected — source, reading time, serif
  * headline, one line of standfirst and a `Preview →` affordance.
  *
- * Nothing is downloaded ahead of the tap. The teasers come from the catalog
+ * No chapter is downloaded ahead of the tap. The teasers come from the catalog
  * `index.json`, so mounting `#preflight` never fetches a `/data/topics/*.json`
- * file; the body is read lazily only when a card is opened. An older deployed
- * index with no `samples` shows one quiet button instead, and only that tap
- * reads the topic files.
+ * file; the body is read lazily only when a card is opened. A teaser may also
+ * carry an optional `heroImage` inside that same index, painted as a small
+ * thumbnail (never in Text only, never while folded, and dropped on failure).
+ * An older deployed index with no `samples` shows one quiet button instead, and
+ * only that tap reads the topic files.
  *
  * Once an edition is on the device the block folds into one quiet row, so a
  * returning traveller's handoff stays the loudest thing on the card.
@@ -22,6 +26,11 @@ import { sampleReadMinutes } from "../lib/preview";
 
 export type SamplePreviewProps = {
   samples: CatalogSample[];
+  /**
+   * Image-lite / Text only: never render a thumbnail `<img>`, so switching the
+   * mode fetches zero sample photos. Defaults to the illustrated card.
+   */
+  showImages?: boolean;
   /** A legacy index is being read after the traveller tapped the button. */
   loading: boolean;
   /** The catalog is ready and the device is online — a tap may fetch. */
@@ -36,8 +45,81 @@ export type SamplePreviewProps = {
   onOpen: (sample: CatalogSample) => void;
 };
 
+type SampleCardProps = {
+  sample: CatalogSample;
+  opening: boolean;
+  showImages: boolean;
+  onOpen: (sample: CatalogSample) => void;
+};
+
+/**
+ * One illustrated teaser.
+ *
+ * The index ships an optional `heroImage` (a path inside the catalog's own
+ * image folder), so the card can show the magazine's quality before anything is
+ * downloaded. The `<img>` is decorative (`alt=""`, the headline sits right next
+ * to it), lazy, and its own `onError` retires it: a missing, offline or failed
+ * photo collapses to the same full-width text card instead of a broken frame or
+ * an empty grey box. Image-lite never renders the element at all.
+ */
+function SampleCard({ sample, opening, showImages, onOpen }: SampleCardProps) {
+  const [failed, setFailed] = useState(false);
+  const thumbnail =
+    showImages && !failed && sample.heroImage
+      ? resolveCatalogUrl(sample.heroImage)
+      : null;
+
+  return (
+    <button
+      type="button"
+      data-testid={`preview-card-${sample.id}`}
+      aria-label={`Preview ${sample.title}`}
+      aria-busy={opening || undefined}
+      disabled={opening}
+      onClick={() => onOpen(sample)}
+      className="group flex min-h-11 w-full items-start gap-3 rounded-xl border border-line bg-canvas px-3 py-2.5 text-left transition-colors hover:border-accent/50 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-70"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-muted">
+          {sample.sourceName}
+          {" · "}
+          {sampleReadMinutes(sample)} min read
+        </span>
+        <span className="mt-1 block font-serif text-[0.98rem] leading-[1.25] font-semibold text-balance">
+          {sample.title}
+        </span>
+        {sample.excerpt && (
+          <span className="mt-1 block truncate text-[0.82rem] leading-snug text-muted">
+            {sample.excerpt}
+          </span>
+        )}
+        <span className="mt-1.5 inline-flex items-center gap-1 text-[0.75rem] font-semibold text-accent">
+          {opening ? "Opening" : "Preview"}
+          {opening ? (
+            <Loader2 className="size-3.5 animate-spin" aria-hidden />
+          ) : (
+            <ArrowRight className="size-3.5" aria-hidden />
+          )}
+        </span>
+      </span>
+      {thumbnail && (
+        <img
+          src={thumbnail}
+          alt=""
+          data-testid={`preview-thumb-${sample.id}`}
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailed(true)}
+          className="size-[72px] shrink-0 rounded-lg object-cover"
+        />
+      )}
+    </button>
+  );
+}
+
 export default function SamplePreview({
   samples,
+  showImages = true,
   loading,
   canFetch,
   collapsed,
@@ -114,46 +196,15 @@ export default function SamplePreview({
               </button>
             )
           ) : (
-            samples.map((sample) => {
-              const opening = openingId === sample.id;
-
-              return (
-                <button
-                  key={sample.id}
-                  type="button"
-                  data-testid={`preview-card-${sample.id}`}
-                  aria-label={`Preview ${sample.title}`}
-                  aria-busy={opening || undefined}
-                  disabled={opening}
-                  onClick={() => onOpen(sample)}
-                  className="group flex min-h-11 w-full items-start gap-3 rounded-xl border border-line bg-canvas px-3 py-2.5 text-left transition-colors hover:border-accent/50 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-70"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-muted">
-                      {sample.sourceName}
-                      {" · "}
-                      {sampleReadMinutes(sample)} min read
-                    </span>
-                    <span className="mt-1 block font-serif text-[0.98rem] leading-[1.25] font-semibold text-balance">
-                      {sample.title}
-                    </span>
-                    {sample.excerpt && (
-                      <span className="mt-1 block truncate text-[0.82rem] leading-snug text-muted">
-                        {sample.excerpt}
-                      </span>
-                    )}
-                  </span>
-                  <span className="mt-0.5 inline-flex shrink-0 items-center gap-1 text-[0.75rem] font-semibold text-accent">
-                    {opening ? "Opening" : "Preview"}
-                    {opening ? (
-                      <Loader2 className="size-3.5 animate-spin" aria-hidden />
-                    ) : (
-                      <ArrowRight className="size-3.5" aria-hidden />
-                    )}
-                  </span>
-                </button>
-              );
-            })
+            samples.map((sample) => (
+              <SampleCard
+                key={sample.id}
+                sample={sample}
+                opening={openingId === sample.id}
+                showImages={showImages}
+                onOpen={onOpen}
+              />
+            ))
           )}
         </div>
       )}

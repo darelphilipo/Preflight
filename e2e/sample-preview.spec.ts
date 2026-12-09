@@ -4,6 +4,8 @@ import {
   CATALOG_TOPICS,
   mockCatalog,
   mockPreviewImageCatalog,
+  mockSampleThumbnailCatalog,
+  pngBytes,
   waitForBoardingCard,
 } from "./support/catalogFixture";
 import {
@@ -11,6 +13,7 @@ import {
   expectNoHorizontalOverflow,
   gotoApp,
   primaryNav,
+  seedPreference,
   waitForAnalyticsEvent,
   watchForErrors,
 } from "./support/harness";
@@ -97,7 +100,8 @@ test.describe("sample preview", () => {
     await expect(card).toContainText("tech story 1");
     await expect(card).toContainText("Preview");
 
-    // A peek is text only: no photo is downloaded for it.
+    // These teasers carry no `heroImage`, so a peek still downloads no photo.
+    // (Illustrated cards are covered by the `sample thumbnails` block below.)
     expect(imageRequests()).toBe(0);
 
     await expectNoHorizontalOverflow(page);
@@ -301,6 +305,193 @@ test.describe("sample preview", () => {
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
+  });
+});
+
+/**
+ * Issue — thumbnails on the peek cards.
+ *
+ * The teaser ships an optional `heroImage` inside `index.json`, so the boarding
+ * card paints the magazine's illustrated quality before anything is downloaded.
+ * The pictures obey the same rules as the rest of the app: Text only never
+ * renders an `<img>`, a folded peek fetches nothing, and a failed photo quietly
+ * collapses to the text card.
+ */
+test.describe("sample thumbnails", () => {
+  test("paints a real thumbnail on a teaser that carries a hero", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    const { imageRequests } = await mockSampleThumbnailCatalog(page);
+    await openBoardingCard(page);
+
+    const preview = page.getByTestId("sample-preview");
+    // Round-robin order is untouched — the illustrated teasers are the leads.
+    await expect(preview.getByTestId("preview-card-tech-1")).toBeVisible();
+    await expect(preview.getByTestId("preview-card-science-1")).toBeVisible();
+    await expect(preview.getByTestId("preview-card-tech-2")).toBeVisible();
+
+    const thumb = preview.getByTestId("preview-thumb-tech-1");
+    await expect(thumb).toBeVisible();
+    // A decoded picture, not a broken frame.
+    expect(
+      await thumb.evaluate((image: HTMLImageElement) => image.naturalWidth)
+    ).toBeGreaterThan(0);
+    await expect(thumb).toHaveAttribute("loading", "lazy");
+    await expect(thumb).toHaveAttribute("decoding", "async");
+    // Same 72px rounded crop the Read cards use.
+    await expect(thumb).toHaveCSS("width", "72px");
+    await expect(thumb).toHaveCSS("height", "72px");
+    await expect(thumb).toHaveCSS("object-fit", "cover");
+
+    await expect(preview.getByTestId("preview-thumb-science-1")).toBeVisible();
+
+    // A teaser with no hero keeps the clean full-width text card: no img at all.
+    await expect(
+      preview.getByTestId("preview-card-tech-2").locator("img")
+    ).toHaveCount(0);
+
+    // Every visible word on the card stays at or above the 12px floor.
+    const smallest = await preview
+      .getByTestId("preview-card-tech-1")
+      .evaluate((card) =>
+        Math.min(
+          ...[...card.querySelectorAll("span")]
+            .filter((node) => node.textContent?.trim())
+            .map((node) => Number.parseFloat(getComputedStyle(node).fontSize))
+        )
+      );
+    expect(smallest).toBeGreaterThanOrEqual(12);
+
+    // The picture rode in the index; no chapter file was read to paint it.
+    expect(imageRequests()).toBeGreaterThanOrEqual(2);
+
+    // A 375px phone still gets a single, overflow-free column.
+    await page.setViewportSize({ width: 375, height: 667 });
+    await expect(thumb).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    expectNoErrors(errors);
+  });
+
+  test("draws an illustrated story ahead of a text-only lead", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await mockCatalog(page);
+    // The newest tech teaser is text-only; the older one has a photo. The peek
+    // must lead the chapter with the picture instead.
+    const index = {
+      ...CATALOG_INDEX,
+      samples: (CATALOG_INDEX.samples ?? []).map((sample) =>
+        sample.id === "tech-2"
+          ? { ...sample, heroImage: "./data/images/thumb-tech-2.webp" }
+          : sample
+      ),
+    };
+    await page.route("**/data/index.json", (route) => route.fulfill({ json: index }));
+    await page.route("**/data/images/thumb-tech-2.webp", (route) =>
+      route.fulfill({ status: 200, contentType: "image/png", body: pngBytes(144, 144) })
+    );
+
+    await openBoardingCard(page);
+
+    const preview = page.getByTestId("sample-preview");
+    const order = await preview
+      .locator('button[data-testid^="preview-card-"]')
+      .evaluateAll((cards) => cards.map((card) => card.getAttribute("data-testid")));
+    expect(order).toEqual([
+      "preview-card-tech-2",
+      "preview-card-science-1",
+      "preview-card-tech-1",
+    ]);
+    await expect(preview.getByTestId("preview-thumb-tech-2")).toBeVisible();
+
+    // The text-only lead is still there, just drawn second in its chapter.
+    await expect(preview.getByTestId("preview-card-tech-1")).toBeVisible();
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("Image-lite renders and fetches no sample photo", async ({ page }) => {
+    const errors = watchForErrors(page);
+    const { imageRequests } = await mockSampleThumbnailCatalog(page);
+
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    // Text only, persisted exactly as the ⚙/More options switch writes it.
+    await seedPreference(page, "imageMode", "lite");
+    const before = imageRequests();
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await waitForBoardingCard(page);
+
+    const preview = page.getByTestId("sample-preview");
+    await expect(
+      preview.locator('button[data-testid^="preview-card-"]')
+    ).toHaveCount(3);
+    // The cards are present, the pictures are not: zero <img> means zero fetch.
+    await expect(preview.locator("img")).toHaveCount(0);
+    await expect(preview.getByTestId("preview-thumb-tech-1")).toHaveCount(0);
+    expect(imageRequests()).toBe(before);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("a folded peek fetches no thumbnail until expanded", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await mockSampleThumbnailCatalog(page);
+    await openBoardingCard(page);
+
+    await page.getByRole("button", { name: "Download for flight" }).click();
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
+      timeout: 20_000,
+    });
+
+    // A returning traveller opens the card with the peek already folded.
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await waitForBoardingCard(page);
+
+    const preview = page.getByTestId("sample-preview");
+    await expect(preview).toHaveAttribute("data-collapsed", "true");
+    await expect(
+      preview.locator('button[data-testid^="preview-card-"]')
+    ).toHaveCount(0);
+    await expect(preview.locator("img")).toHaveCount(0);
+
+    // Opening the peek paints the cards and their pictures.
+    await preview.getByTestId("preview-toggle").click();
+    await expect(preview.getByTestId("preview-thumb-tech-1")).toBeVisible();
+    await expect(preview.getByTestId("preview-thumb-science-1")).toBeVisible();
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("a failed thumbnail collapses to the clean text card", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await mockSampleThumbnailCatalog(page, { brokenIds: ["tech-1"] });
+    await openBoardingCard(page);
+
+    const preview = page.getByTestId("sample-preview");
+    const card = preview.getByTestId("preview-card-tech-1");
+    await expect(card).toBeVisible();
+
+    // The failed <img> is removed: no broken icon, no empty grey box.
+    await expect(card.locator("img")).toHaveCount(0);
+    await expect(card).toContainText("Ars Technica · 14 min read");
+    await expect(card).toContainText("tech story 1");
+    await expect(card).toContainText("Preview");
+
+    // A neighbouring illustrated card is unaffected by the failure.
+    await expect(preview.getByTestId("preview-thumb-science-1")).toBeVisible();
+
+    await expectNoHorizontalOverflow(page);
+    // The 404 is injected on purpose; the app itself must still be quiet.
+    expectNoErrors(errors, { allowConsole: [/404/] });
   });
 });
 

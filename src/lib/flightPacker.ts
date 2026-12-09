@@ -174,6 +174,14 @@ export interface CatalogSample {
   title: string;
   excerpt?: string;
   readMinutes?: number;
+  /**
+   * Optional relative photo path (`./data/images/…`) the teaser card paints as
+   * a thumbnail. The bytes are already part of the packed catalog, so the
+   * boarding card's `<img>` costs no build work — and Image-lite never asks for
+   * it. A failed or offline request silently collapses to text (see
+   * `SamplePreview`).
+   */
+  heroImage?: string | null;
 }
 
 export interface CatalogIndex {

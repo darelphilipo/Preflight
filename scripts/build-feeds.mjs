@@ -710,6 +710,20 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
   return { articles, staleDropped };
 }
 
+/**
+ * Pick the chapter's index teasers, illustrated stories first.
+ *
+ * The peek cards paint a thumbnail from `heroImage`, so a chapter whose newest
+ * story is text-only should still show a photo when an older one has it. The
+ * newest text-only stories follow (never dropped), so a text-only chapter keeps
+ * its teasers.
+ */
+function sampleArticlesOf(articles, limit) {
+  const illustrated = articles.filter((article) => Boolean(article.heroImage));
+  const textOnly = articles.filter((article) => !article.heroImage);
+  return [...illustrated, ...textOnly].slice(0, limit);
+}
+
 async function main() {
   const config = JSON.parse(await fs.readFile(FEEDS_FILE, "utf-8"));
   await fs.rm(DATA_DIR, { recursive: true, force: true });
@@ -811,7 +825,7 @@ async function main() {
     // so a cold `#preflight` mount makes zero `/data/topics/*.json` requests.
     // Two newest teasers per chapter keep the payload tiny (~1 KB in total).
     sampleIndex.push(
-      ...topicArticles.slice(0, 2).map((article) => ({
+      ...sampleArticlesOf(topicArticles, 2).map((article) => ({
         id: article.id,
         topicId: topic.id,
         sourceName: article.sourceName,
@@ -821,6 +835,9 @@ async function main() {
           Number.isFinite(article.readMinutes) && article.readMinutes > 0
             ? article.readMinutes
             : Math.max(1, Math.round((article.wordCount ?? 0) / 220)),
+        // Issue — peek-card thumbnails: the photo path rides in the index so
+        // `#preflight` paints a picture without reading the chapter file.
+        ...(article.heroImage ? { heroImage: article.heroImage } : {}),
       }))
     );
 

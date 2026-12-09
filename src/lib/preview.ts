@@ -120,7 +120,23 @@ export function sampleOfArticle(article: CatalogArticle): CatalogSample {
     title: article.title,
     excerpt: article.excerpt,
     readMinutes: previewReadMinutes(article),
+    heroImage: article.heroImage ?? article.imageUrls?.[0] ?? undefined,
   };
+}
+
+/**
+ * Move teasers that carry a photo to the front of their chapter queue.
+ *
+ * Issue — thumbnails on the peek cards: a chapter whose lead story is text-only
+ * still gets a picture when a slightly older story has one. Text-only stories
+ * are never excluded, only pushed behind the illustrated ones (stable order, so
+ * each group stays newest-first).
+ */
+function photoFirst(samples: readonly CatalogSample[]): CatalogSample[] {
+  return [
+    ...samples.filter((sample) => Boolean(sample.heroImage)),
+    ...samples.filter((sample) => !sample.heroImage),
+  ];
 }
 
 /**
@@ -129,6 +145,8 @@ export function sampleOfArticle(article: CatalogArticle): CatalogSample {
  * The index ships its samples grouped by chapter and already newest-first, so
  * this keeps the same "one from each chapter" shape `pickPreviewStories()` uses:
  * Tech + Science yields tech-1, science-1, tech-2 rather than two Tech leads.
+ * A chapter's illustrated teasers are drawn before its text-only ones, so the
+ * peek cards show a photo whenever the feed has one.
  */
 export function pickTopicSamples(
   samples: readonly CatalogSample[],
@@ -138,7 +156,7 @@ export function pickTopicSamples(
   if (samples.length === 0 || topicIds.length === 0) return [];
 
   const queues = topicIds
-    .map((id) => samples.filter((sample) => sample.topicId === id))
+    .map((id) => photoFirst(samples.filter((sample) => sample.topicId === id)))
     .filter((queue) => queue.length > 0);
   const picked: CatalogSample[] = [];
   const seen = new Set<string>();
