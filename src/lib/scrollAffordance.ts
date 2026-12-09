@@ -68,6 +68,28 @@ export function useTrailingScrollHint<T extends HTMLElement>(
       return;
     }
 
+    // Measure the real pill edge, not the scroll box.
+    //
+    // The rail carries a decorative trailing gutter (`px-5`), so `scrollWidth`
+    // reports a few px of overflow even when every chapter is fully on screen.
+    // Comparing the last pill's right edge with the visible right edge tells the
+    // truth: a fade appears only when a pill is actually clipped, and it steps
+    // aside as soon as the row reaches its end.
+    const last = el.lastElementChild;
+    if (last instanceof HTMLElement) {
+      const railLeft = el.getBoundingClientRect().left;
+      const contentRight = last.getBoundingClientRect().right - railLeft;
+
+      setShowHint(
+        hasHiddenTrailingContent({
+          scrollLeft: 0,
+          scrollWidth: contentRight,
+          clientWidth: el.clientWidth,
+        })
+      );
+      return;
+    }
+
     setShowHint(hasHiddenTrailingContent(el));
   }, []);
 

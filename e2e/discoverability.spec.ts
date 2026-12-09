@@ -132,8 +132,17 @@ test.describe("trailing scroll hint", () => {
     await waitForCuriosityBoardingCard(page);
     await packAndOpenMagazine(page);
 
-    const { scrollWidth, clientWidth } = await railMetrics(page);
-    expect(scrollWidth - clientWidth).toBeLessThanOrEqual(RAIL_SCROLL_TOLERANCE_PX);
+    // One chapter + "All stories" + Photos fits the phone column: the last pill
+    // is fully visible, so there is no clipped chapter to promise. (The rail's
+    // decorative trailing gutter can extend the scroll box by a few px even
+    // when every pill is on screen — that is precisely what the fade must
+    // ignore.)
+    const lastPillFits = await page.getByTestId("chapter-rail").evaluate((rail) => {
+      const last = rail.lastElementChild;
+      if (!(last instanceof HTMLElement)) return true;
+      return last.getBoundingClientRect().right <= rail.getBoundingClientRect().right;
+    });
+    expect(lastPillFits).toBe(true);
     await expect(page.getByTestId("chapter-fade")).toHaveCount(0);
 
     await expectNoHorizontalOverflow(page);

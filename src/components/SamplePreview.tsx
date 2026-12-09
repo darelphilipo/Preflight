@@ -40,6 +40,12 @@ export type SamplePreviewProps = {
   expanded: boolean;
   /** The sample whose body is being fetched right now, if any. */
   openingId?: string | null;
+  /**
+   * A quiet, readable reason the last tap could not open a sample. A failed
+   * chapter read (or a tap made while offline) must never reset the spinner and
+   * look like nothing happened.
+   */
+  error?: string | null;
   onToggle: () => void;
   onFetch: () => void;
   onOpen: (sample: CatalogSample) => void;
@@ -125,6 +131,7 @@ export default function SamplePreview({
   collapsed,
   expanded,
   openingId = null,
+  error = null,
   onToggle,
   onFetch,
   onOpen,
@@ -172,6 +179,16 @@ export default function SamplePreview({
           </button>
         )}
       </div>
+
+      {error && (
+        <p
+          role="status"
+          data-testid="preview-error"
+          className="mt-2 rounded-lg border border-line bg-canvas px-2.5 py-2 text-[0.8rem] leading-relaxed text-muted"
+        >
+          {error}
+        </p>
+      )}
 
       {showCards && (
         <div id="sample-preview-cards" className="mt-2 space-y-1.5">

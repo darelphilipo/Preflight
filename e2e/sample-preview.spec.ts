@@ -9,6 +9,7 @@ import {
   mockSampleThumbnailCatalog,
   openSettingsSheet,
   pngBytes,
+  toggleSimulatedOffline,
   waitForBoardingCard,
 } from "./support/catalogFixture";
 import {
@@ -319,6 +320,121 @@ test.describe("sample preview", () => {
 });
 
 /**
+ * Issue — preview failures, offline guard & cache hygiene.
+ *
+ * A preview tap used to fail silently (spinner reset, nothing opened) when a
+ * chapter payload was down or a 2-hour deploy had rotated `index.json`. These
+ * cases prove the peek now reports the failure in place, refuses live reads in
+ * Simulated airplane mode, and can recover once from a stale cached payload.
+ */
+test.describe("preview resilience", () => {
+  test("shows a quiet inline error when the chapter read fails", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await mockCatalog(page);
+    // Registered after the shared route: this chapter is down when tapped.
+    await page.route("**/data/topics/tech.json", (route) =>
+      route.fulfill({ status: 503, body: "temporarily unavailable" })
+    );
+    await openBoardingCard(page);
+
+    const preview = page.getByTestId("sample-preview");
+    const card = preview.getByTestId("preview-card-tech-1");
+    await card.click();
+
+    const error = preview.getByTestId("preview-error");
+    await expect(error).toBeVisible();
+    await expect(error).toContainText("Couldn't open this preview");
+
+    // No reader, no stuck spinner: the card is tappable for a retry.
+    await expect(page.getByTestId("article-reader")).toHaveCount(0);
+    await expect(card).toBeEnabled();
+
+    await expectNoHorizontalOverflow(page);
+    // The 503 is injected on purpose; the app itself must stay quiet.
+    expectNoErrors(errors, { allowConsole: [/503/] });
+  });
+
+  test("evicts a stale cached chapter and retries once from the network", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+    let techCalls = 0;
+
+    await mockCatalog(page);
+    // The first read is a stale build that no longer carries `tech-2`; the
+    // second read is the fresh payload the retry must ask for.
+    await page.route("**/data/topics/tech.json", (route) => {
+      techCalls += 1;
+      const articles =
+        techCalls === 1
+          ? CATALOG_TOPICS.tech.articles.slice(0, 1)
+          : CATALOG_TOPICS.tech.articles;
+      return route.fulfill({ json: { ...CATALOG_TOPICS.tech, articles } });
+    });
+
+    await openBoardingCard(page);
+    const preview = page.getByTestId("sample-preview");
+
+    // Opening `tech-1` caches the stale chapter payload (only `tech-1`).
+    await preview.getByTestId("preview-card-tech-1").click();
+    await expect(page.getByTestId("reader-title")).toHaveText("tech story 1");
+    await page.getByTestId("reader-back").click();
+    await expect(page.getByTestId("article-reader")).toHaveCount(0);
+
+    // `tech-2` is missing from that cached payload: one live retry recovers it.
+    await preview.getByTestId("preview-card-tech-2").click();
+    await expect(page.getByTestId("reader-title")).toHaveText("tech story 2");
+    expect(techCalls).toBe(2);
+
+    await page.getByTestId("reader-back").click();
+    await expect(page.getByTestId("article-reader")).toHaveCount(0);
+    await expect(preview.getByTestId("preview-error")).toHaveCount(0);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("Simulated airplane mode reads no chapter and no thumbnail", async ({ page }) => {
+    const errors = watchForErrors(page);
+    const topicRequests: string[] = [];
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path.includes("/data/topics/")) topicRequests.push(path);
+    });
+
+    const { imageRequests } = await mockSampleThumbnailCatalog(page);
+    await openBoardingCard(page);
+
+    const preview = page.getByTestId("sample-preview");
+    // The illustrated cards really did paint their index-listed thumbnails.
+    await expect(preview.getByTestId("preview-thumb-tech-1")).toBeVisible();
+
+    await toggleSimulatedOffline(page);
+
+    // Airplane mode retires the thumbnails entirely rather than leaving a
+    // broken/live network image behind.
+    await expect(preview.locator("img")).toHaveCount(0);
+    const imagesBeforeTap = imageRequests();
+
+    await preview.getByTestId("preview-card-tech-1").click();
+
+    await expect(preview.getByTestId("preview-error")).toBeVisible();
+    await expect(preview.getByTestId("preview-error")).toContainText(
+      "Reconnect to preview stories."
+    );
+    await expect(page.getByTestId("article-reader")).toHaveCount(0);
+
+    // No live read was attempted while the simulator was on.
+    expect(topicRequests).toEqual([]);
+    expect(imageRequests()).toBe(imagesBeforeTap);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+});
+
+/**
  * Issue — region-aware peek cards.
  *
  * The teaser index now carries each story's coarse feed region, so the boarding
@@ -434,6 +550,44 @@ test.describe("region-aware samples", () => {
     await expect(
       preview.locator('button[data-testid^="preview-card-"]')
     ).toHaveCount(2);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("changing region after packing asks for a fresh download", async ({ page }) => {
+    const errors = watchForErrors(page);
+    await seedRegion(page, "global");
+    await mockRegionSampleCatalog(page);
+
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    // Pack a 1-hour flight, then the card offers the handoff.
+    await page.getByRole("button", { name: "Download for flight" }).click();
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
+      timeout: 20_000,
+    });
+    await expect(page.getByTestId("open-edition")).toBeVisible();
+
+    // A different region changes which stories that flight should carry, so the
+    // packed edition is stale even though the topic pills did not move.
+    await openSettingsSheet(page);
+    await page.getByTestId("region-select").selectOption("IN");
+    await closeSettingsSheet(page);
+
+    await expect(page.getByTestId("open-edition")).toHaveCount(0);
+    await expect(page.getByTestId("replace-reassurance")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Download a fresh copy" })
+    ).toBeVisible();
+
+    // A reload is a returning traveller, not a choice change: the handoff is
+    // back and the peek is folded (no dirty flag on hydration).
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await waitForBoardingCard(page);
+    await expect(page.getByTestId("open-edition")).toBeVisible();
+    await expect(page.getByTestId("replace-reassurance")).toHaveCount(0);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
