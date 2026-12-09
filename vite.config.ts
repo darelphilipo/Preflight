@@ -64,7 +64,9 @@ export default defineConfig({
         // though every asset is already on the device. Catalog/image URLs are
         // excluded so they keep flowing to their own runtime caches.
         navigateFallback: "index.html",
-        navigateFallbackDenylist: [/\/data\//],
+        // The two SEO landing pages are self-contained static documents. Let a
+        // direct visit reach that HTML instead of the precached app shell.
+        navigateFallbackDenylist: [/\/data\//, /\/(offline-reading-flights|pocket-alternative)\b/],
         runtimeCaching: [
           {
             urlPattern: /\/data\/images\/[^/]+\.(?:webp|png|jpe?g|avif)$/i,

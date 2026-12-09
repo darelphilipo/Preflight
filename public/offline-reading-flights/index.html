@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Offline Reading App for Flights — Read News &amp; Longreads in Airplane Mode | Preflight</title>
+    <meta
+      name="description"
+      content="Preflight is a free offline reading app for flights. Pick your topics and flight length, download a full magazine on Wi-Fi, then read news, essays and longreads in airplane mode with no in-flight Wi-Fi."
+    />
+    <link rel="canonical" href="https://pre-flight.in/offline-reading-flights/" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#f7f8fa" />
+    <meta name="color-scheme" content="light" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Preflight" />
+    <meta
+      property="og:title"
+      content="Offline Reading App for Flights — Read News &amp; Longreads in Airplane Mode | Preflight"
+    />
+    <meta
+      property="og:description"
+      content="Download a whole magazine on Wi-Fi, then read news, essays and longreads in airplane mode. Free, ad-free, no account, nothing to install first."
+    />
+    <meta property="og:url" content="https://pre-flight.in/offline-reading-flights/" />
+    <meta property="og:image" content="https://pre-flight.in/og-image.png" />
+    <meta property="og:image:alt" content="Preflight — offline reading for flights and airplane mode" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="Offline Reading App for Flights — Read in Airplane Mode"
+    />
+    <meta
+      name="twitter:description"
+      content="Pack a full magazine on Wi-Fi and read it in airplane mode. Free, ad-free, no account required."
+    />
+    <meta name="twitter:image" content="https://pre-flight.in/og-image.png" />
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: #f7f8fa;
+        color: #14181f;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+          Arial, sans-serif;
+        font-size: 16px;
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+      }
+      h1,
+      h2,
+      h3 {
+        margin: 0;
+        font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+        color: #14181f;
+      }
+      p {
+        margin: 0;
+        text-wrap: pretty;
+      }
+      a {
+        color: #1d4ed8;
+      }
+      .wrap {
+        width: 100%;
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 0 1.25rem;
+      }
+      .site-header {
+        background: #f7f8fa;
+        border-bottom: 1px solid #e2e7ee;
+      }
+      .header-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding-top: 0.75rem;
+        padding-bottom: 0.75rem;
+      }
+      .brand {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
+        font-size: 1.125rem;
+        font-weight: 600;
+        color: #14181f;
+        text-decoration: none;
+        letter-spacing: 0.01em;
+      }
+      .header-link {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: #1d4ed8;
+        text-decoration: none;
+      }
+      main {
+        padding: 1.5rem 0 2.5rem;
+      }
+      .hero {
+        background: #ffffff;
+        border: 1px solid #e2e7ee;
+        border-radius: 1.125rem;
+        padding: 1.5rem 1.25rem;
+        box-shadow: 0 1px 2px rgba(20, 24, 31, 0.04);
+      }
+      .eyebrow {
+        margin-bottom: 0.625rem;
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #1d4ed8;
+      }
+      h1 {
+        font-size: clamp(1.75rem, 6vw, 2.5rem);
+        line-height: 1.12;
+      }
+      .lede {
+        margin-top: 0.875rem;
+        max-width: 34rem;
+        font-size: 1.0625rem;
+        color: #525d6e;
+      }
+      .cta {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        min-height: 3.25rem;
+        margin-top: 1.25rem;
+        padding: 0.75rem 1.25rem;
+        border-radius: 0.75rem;
+        background: #1d4ed8;
+        color: #ffffff;
+        font-size: 1rem;
+        font-weight: 600;
+        text-align: center;
+        text-decoration: none;
+      }
+      .cta-note {
+        margin-top: 0.625rem;
+        font-size: 0.8125rem;
+        color: #525d6e;
+      }
+      section {
+        margin-top: 2.25rem;
+      }
+      h2 {
+        font-size: 1.375rem;
+        line-height: 1.25;
+      }
+      .section-note {
+        margin-top: 0.5rem;
+        font-size: 0.9375rem;
+        color: #525d6e;
+      }
+      .steps {
+        margin: 1.25rem 0 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 0.75rem;
+      }
+      .step {
+        display: flex;
+        gap: 0.875rem;
+        background: #ffffff;
+        border: 1px solid #e2e7ee;
+        border-radius: 0.875rem;
+        padding: 1rem;
+      }
+      .step-num {
+        flex: 0 0 auto;
+        width: 2rem;
+        height: 2rem;
+        border-radius: 999px;
+        background: #eef3fb;
+        color: #1d4ed8;
+        font-size: 0.875rem;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .step h3 {
+        font-size: 1rem;
+      }
+      .step p {
+        margin-top: 0.25rem;
+        font-size: 0.9375rem;
+        color: #525d6e;
+      }
+      .grid {
+        display: grid;
+        gap: 0.75rem;
+        margin-top: 1.25rem;
+      }
+      @media (min-width: 640px) {
+        .grid {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+      .card {
+        background: #ffffff;
+        border: 1px solid #e2e7ee;
+        border-radius: 0.875rem;
+        padding: 1rem;
+      }
+      .card h3 {
+        font-size: 1rem;
+      }
+      .card p {
+        margin-top: 0.375rem;
+        font-size: 0.9375rem;
+        color: #525d6e;
+      }
+      .faq details {
+        margin-top: 0.625rem;
+        background: #ffffff;
+        border: 1px solid #e2e7ee;
+        border-radius: 0.75rem;
+      }
+      .faq summary {
+        padding: 0.9375rem 1rem;
+        font-size: 0.9375rem;
+        font-weight: 600;
+        line-height: 1.45;
+        cursor: pointer;
+      }
+      .faq summary::marker {
+        color: #1d4ed8;
+      }
+      .faq details p {
+        padding: 0 1rem 1rem;
+        font-size: 0.9375rem;
+        color: #525d6e;
+      }
+      .site-footer {
+        margin-top: 2.75rem;
+        background: #ffffff;
+        border-top: 1px solid #e2e7ee;
+      }
+      .footer-inner {
+        padding-top: 1.5rem;
+        padding-bottom: 2rem;
+        font-size: 0.8125rem;
+        color: #525d6e;
+      }
+      .footer-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 1.25rem;
+        margin: 0 0 0.75rem;
+        padding: 0;
+        list-style: none;
+      }
+      .footer-links a {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .site-footer p {
+        max-width: 38rem;
+      }
+    </style>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "Preflight",
+            "url": "https://pre-flight.in/offline-reading-flights/",
+            "applicationCategory": "NewsApplication",
+            "operatingSystem": "Any (iOS, Android, desktop web browser)",
+            "description": "Free, browser-only offline reading app for flights: pick topics and a flight length, download a full magazine on Wi-Fi, then read news, essays and longreads in airplane mode.",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "How do I read offline on a flight with Preflight?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Before you board, open Preflight on Wi-Fi, pick your topics and a flight length, and tap Download for flight. Every article and its photos are verified onto your device, so the edition opens instantly in airplane mode with no in-flight Wi-Fi."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How much reading fits in a one-hour flight?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Preflight plans roughly 13,200 words per hour of reading at a calm 220 words a minute, then adds about 2.5 times the flight in spare stories so you can skip anything that does not suit your mood."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Do photos download too, and how much space does it use?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Photos are compressed to a sharp 840px WebP and stored with the stories, so pictures still open in airplane mode. A whole edition stays strictly under a 45 MB ceiling, and Text only skips pictures when airport Wi-Fi is slow."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I read at night without a bright screen?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Preflight has three reading themes: Daylight Paper, Warm Paperback and a black Cabin Night OLED theme. Font size and line spacing are adjustable, and the whole edition is readable with the radios off."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Do I need an account or an app store download?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. Preflight opens in Chrome, Safari or Firefox with no login, no subscription and no app store step. You can add it to your home screen for a full-screen, app-like reader."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="/">Preflight</a>
+        <a class="header-link" href="/">Open the app</a>
+      </div>
+    </header>
+
+    <main>
+      <div class="wrap">
+        <section class="hero" aria-labelledby="hero-title">
+          <p class="eyebrow">Offline reading for flights</p>
+          <h1 id="hero-title">Read a whole magazine in airplane mode.</h1>
+          <p class="lede">
+            Pick your topics and flight length on Wi&#8209;Fi. Preflight downloads complete articles,
+            essays and longreads — photos included — so your flight reads with the radios off and
+            no in-flight Wi&#8209;Fi.
+          </p>
+          <a class="cta" href="/">Pack your flight edition →</a>
+          <p class="cta-note">Free · No account · No ads · Nothing to install first</p>
+        </section>
+
+        <section aria-labelledby="how-title">
+          <h2 id="how-title">How it works</h2>
+          <ol class="steps">
+            <li class="step">
+              <span class="step-num" aria-hidden="true">1</span>
+              <div>
+                <h3>Pick topics and a flight length</h3>
+                <p>Choose 1h, 3h or 6h+ of reading from 13 curated chapters, from world news and longreads to science, culture and photography.</p>
+              </div>
+            </li>
+            <li class="step">
+              <span class="step-num" aria-hidden="true">2</span>
+              <div>
+                <h3>Preview, then download</h3>
+                <p>Peek inside real stories before you pack, then tap once. Preflight downloads and verifies every article and photo on Wi&#8209;Fi.</p>
+              </div>
+            </li>
+            <li class="step">
+              <span class="step-num" aria-hidden="true">3</span>
+              <div>
+                <h3>Read 100% offline in airplane mode</h3>
+                <p>The magazine opens from your device, not the network: no dead links, no loading spinners, even after a reload at 35,000 feet.</p>
+              </div>
+            </li>
+          </ol>
+        </section>
+
+        <section aria-labelledby="features-title">
+          <h2 id="features-title">Built for the cabin</h2>
+          <p class="section-note">Small choices that matter when the Wi&#8209;Fi is gone.</p>
+          <div class="grid">
+            <div class="card">
+              <h3>Text only when Wi&#8209;Fi is slow</h3>
+              <p>One switch skips pictures and keeps every article, so a weak airport hotspot still packs a full flight in seconds.</p>
+            </div>
+            <div class="card">
+              <h3>Light, Sepia and Cabin Night</h3>
+              <p>Daylight Paper by day, a warm paperback for evening, and a black OLED theme for night flights. Your pick is remembered.</p>
+            </div>
+            <div class="card">
+              <h3>Light on storage</h3>
+              <p>A whole edition stays under a 45 MB ceiling. Photos are compressed WebP that still look sharp on a phone screen.</p>
+            </div>
+            <div class="card">
+              <h3>Search and resume offline</h3>
+              <p>Search every downloaded story, keep your place across stories, save a passage, and read back through it after you land.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="faq" aria-labelledby="faq-title">
+          <h2 id="faq-title">Frequent questions</h2>
+          <details>
+            <summary>How do I read offline on a flight with Preflight?</summary>
+            <p>
+              Before you board, open Preflight on Wi&#8209;Fi, pick your topics and a flight length, and
+              tap <strong>Download for flight</strong>. Every article and its photos are verified
+              onto your device, so the edition opens instantly in airplane mode with no in-flight
+              Wi&#8209;Fi.
+            </p>
+          </details>
+          <details>
+            <summary>How much reading fits in a one-hour flight?</summary>
+            <p>
+              Preflight plans roughly 13,200 words per hour of reading at a calm 220 words a
+              minute, then adds about 2.5 times the flight in spare stories so you can skip
+              anything that does not suit your mood.
+            </p>
+          </details>
+          <details>
+            <summary>Do photos download too, and how much space does it use?</summary>
+            <p>
+              Yes. Photos are compressed to a sharp 840px WebP and stored with the stories, so
+              pictures still open in airplane mode. A whole edition stays strictly under a 45 MB
+              ceiling, and <strong>Text only</strong> skips pictures when airport Wi&#8209;Fi is slow.
+            </p>
+          </details>
+          <details>
+            <summary>Can I read at night without a bright screen?</summary>
+            <p>
+              Preflight has three reading themes: Daylight Paper, Warm Paperback and a black Cabin
+              Night OLED theme. Font size and line spacing are adjustable, and the whole edition is
+              readable with the radios off.
+            </p>
+          </details>
+          <details>
+            <summary>Do I need an account or an app store download?</summary>
+            <p>
+              No. Preflight opens in Chrome, Safari or Firefox with no login, no subscription and
+              no app store step. You can add it to your home screen for a full-screen, app-like
+              reader.
+            </p>
+          </details>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <ul class="footer-links">
+          <li><a href="/">Preflight home</a></li>
+          <li><a href="/pocket-alternative/">Free Pocket alternative</a></li>
+          <li><a href="/">Pack a flight →</a></li>
+        </ul>
+        <p>
+          Preflight is a free, browser-only offline reading app. No account, no ads, no backend —
+          your edition lives on your own device. Read more about
+          <a href="/pocket-alternative/">using Preflight instead of a link-clipper</a>.
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

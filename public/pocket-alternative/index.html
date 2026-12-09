@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Free Offline Pocket Alternative (No Account, No Ads) | Preflight</title>
+    <meta
+      name="description"
+      content="Looking for a free offline Pocket alternative? Preflight packs fresh curated articles and longreads for your flight, reads 100% in airplane mode, and asks for no account, no ads and no personal data."
+    />
+    <link rel="canonical" href="https://pre-flight.in/pocket-alternative/" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#f7f8fa" />
+    <meta name="color-scheme" content="light" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Preflight" />
+    <meta
+      property="og:title"
+      content="Free Offline Pocket Alternative (No Account, No Ads) | Preflight"
+    />
+    <meta
+      property="og:description"
+      content="Preflight packs a fresh offline edition of articles and longreads before your flight. No account, no ads, no tracking, and it reads 100% in airplane mode."
+    />
+    <meta property="og:url" content="https://pre-flight.in/pocket-alternative/" />
+    <meta property="og:image" content="https://pre-flight.in/og-image.png" />
+    <meta property="og:image:alt" content="Preflight — a free offline alternative to Pocket" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Free Offline Pocket Alternative — No Account, No Ads" />
+    <meta
+      name="twitter:description"
+      content="Pack a flight edition of curated articles and longreads, then read in airplane mode. No login, no ads, no tracking."
+    />
+    <meta name="twitter:image" content="https://pre-flight.in/og-image.png" />
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: #f7f8fa;
+        color: #14181f;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+          Arial, sans-serif;
+        font-size: 16px;
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+      }
+      h1,
+      h2,
+      h3 {
+        margin: 0;
+        font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+        color: #14181f;
+      }
+      p {
+        margin: 0;
+        text-wrap: pretty;
+      }
+      a {
+        color: #1d4ed8;
+      }
+      .wrap {
+        width: 100%;
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 0 1.25rem;
+      }
+      .site-header {
+        background: #f7f8fa;
+        border-bottom: 1px solid #e2e7ee;
+      }
+      .header-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding-top: 0.75rem;
+        padding-bottom: 0.75rem;
+      }
+      .brand {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
+        font-size: 1.125rem;
+        font-weight: 600;
+        color: #14181f;
+        text-decoration: none;
+        letter-spacing: 0.01em;
+      }
+      .header-link {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: #1d4ed8;
+        text-decoration: none;
+      }
+      main {
+        padding: 1.5rem 0 2.5rem;
+      }
+      .hero {
+        background: #ffffff;
+        border: 1px solid #e2e7ee;
+        border-radius: 1.125rem;
+        padding: 1.5rem 1.25rem;
+        box-shadow: 0 1px 2px rgba(20, 24, 31, 0.04);
+      }
+      .eyebrow {
+        margin-bottom: 0.625rem;
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #1d4ed8;
+      }
+      h1 {
+        font-size: clamp(1.75rem, 6vw, 2.5rem);
+        line-height: 1.12;
+      }
+      .lede {
+        margin-top: 0.875rem;
+        max-width: 34rem;
+        font-size: 1.0625rem;
+        color: #525d6e;
+      }
+      .cta {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        min-height: 3.25rem;
+        margin-top: 1.25rem;
+        padding: 0.75rem 1.25rem;
+        border-radius: 0.75rem;
+        background: #1d4ed8;
+        color: #ffffff;
+        font-size: 1rem;
+        font-weight: 600;
+        text-align: center;
+        text-decoration: none;
+      }
+      .cta-note {
+        margin-top: 0.625rem;
+        font-size: 0.8125rem;
+        color: #525d6e;
+      }
+      section {
+        margin-top: 2.25rem;
+      }
+      h2 {
+        font-size: 1.375rem;
+        line-height: 1.25;
+      }
+      .section-note {
+        margin-top: 0.5rem;
+        font-size: 0.9375rem;
+        color: #525d6e;
+      }
+      .compare-list {
+        margin: 1.25rem 0 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 0.75rem;
+      }
+      .compare-item {
+        background: #ffffff;
+        border: 1px solid #e2e7ee;
+        border-radius: 0.875rem;
+        padding: 1rem;
+      }
+      .compare-item h3 {
+        font-size: 1rem;
+      }
+      .compare-row {
+        margin-top: 0.5rem;
+        font-size: 0.9375rem;
+        color: #525d6e;
+      }
+      .tag {
+        display: inline-block;
+        margin-right: 0.375rem;
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .tag-muted {
+        color: #525d6e;
+      }
+      .tag-accent {
+        color: #1d4ed8;
+      }
+      .next-links {
+        margin-top: 0.875rem;
+        font-size: 0.9375rem;
+      }
+      .honest {
+        margin-top: 1.25rem;
+        padding: 1rem;
+        border-left: 3px solid #1d4ed8;
+        border-radius: 0 0.75rem 0.75rem 0;
+        background: #eef3fb;
+        font-size: 0.9375rem;
+        color: #14181f;
+      }
+      .faq details {
+        margin-top: 0.625rem;
+        background: #ffffff;
+        border: 1px solid #e2e7ee;
+        border-radius: 0.75rem;
+      }
+      .faq summary {
+        padding: 0.9375rem 1rem;
+        font-size: 0.9375rem;
+        font-weight: 600;
+        line-height: 1.45;
+        cursor: pointer;
+      }
+      .faq summary::marker {
+        color: #1d4ed8;
+      }
+      .faq details p {
+        padding: 0 1rem 1rem;
+        font-size: 0.9375rem;
+        color: #525d6e;
+      }
+      .site-footer {
+        margin-top: 2.75rem;
+        background: #ffffff;
+        border-top: 1px solid #e2e7ee;
+      }
+      .footer-inner {
+        padding-top: 1.5rem;
+        padding-bottom: 2rem;
+        font-size: 0.8125rem;
+        color: #525d6e;
+      }
+      .footer-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 1.25rem;
+        margin: 0 0 0.75rem;
+        padding: 0;
+        list-style: none;
+      }
+      .footer-links a {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .site-footer p {
+        max-width: 38rem;
+      }
+    </style>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "Preflight",
+            "url": "https://pre-flight.in/pocket-alternative/",
+            "applicationCategory": "NewsApplication",
+            "operatingSystem": "Any (iOS, Android, desktop web browser)",
+            "description": "A free, browser-only offline reading app and honest alternative to link-clippers like Pocket: no account, no ads, no tracking, and every edition reads 100% in airplane mode.",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Is Preflight a drop-in replacement for Pocket?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Not exactly, and that is deliberate. Pocket-style tools are link-clippers: you save individual pages as you browse. Preflight is an offline magazine: it packs a fresh edition of complete articles from curated feeds when you ask, and links you tap while offline wait in a Read After Landing queue. If saving any URL from anywhere is essential, keep a clipper too."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does Preflight need an account or a login?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. There is no sign-up, no email, no password and no sync account. Your edition, bookmarks, highlights and queue live in your own browser storage on your device."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does it really work with no internet, in airplane mode?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. After the download completes on Wi-Fi, every article and photo is stored on your device. The magazine opens with the radios off, even after reloading the app mid-flight."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Are there ads, paywalls or subscriptions?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. Preflight is free, has no ads, no paywall and no subscription. Publisher promos and membership asks are filtered out before a story reaches your edition."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "What does Preflight track?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "The public build sends nothing at all. A self-hosted copy can switch on anonymous counts of screens, topics and completed stories, never titles, quotes, search words, story links, IP addresses or device details, and one switch turns them off."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="/">Preflight</a>
+        <a class="header-link" href="/">Open the app</a>
+      </div>
+    </header>
+
+    <main>
+      <div class="wrap">
+        <section class="hero" aria-labelledby="hero-title">
+          <p class="eyebrow">A free offline Pocket alternative</p>
+          <h1 id="hero-title">Your flight reading, packed before you board.</h1>
+          <p class="lede">
+            Preflight is a browser-only reader with no account, no ads and no tracking. Instead of
+            clipping links one by one, pick topics and a flight length and it packs a fresh edition
+            of complete articles and longreads — then reads 100% in airplane mode.
+          </p>
+          <a class="cta" href="/">Try Preflight free →</a>
+          <p class="cta-note">No sign-up · No ads · No subscription · Works offline</p>
+        </section>
+
+        <section aria-labelledby="compare-title">
+          <h2 id="compare-title">How it differs from a link-clipper</h2>
+          <p class="section-note">An honest comparison, not a feature bingo card.</p>
+          <ul class="compare-list">
+            <li class="compare-item">
+              <h3>Getting a reading list ready</h3>
+              <p class="compare-row">
+                <span class="tag tag-muted">Typical clippers</span>You save links one at a time,
+                often weeks in advance, and hope each page is still reachable offline.
+              </p>
+              <p class="compare-row">
+                <span class="tag tag-accent">Preflight</span>Pick your topics and a flight length,
+                then download on Wi&#8209;Fi. The edition is packed on demand, so it is current for
+                today's flight.
+              </p>
+            </li>
+            <li class="compare-item">
+              <h3>How a story reads offline</h3>
+              <p class="compare-row">
+                <span class="tag tag-muted">Typical clippers</span>Article view that can lose
+                images, captions or the original layout once the network is gone.
+              </p>
+              <p class="compare-row">
+                <span class="tag tag-accent">Preflight</span>Each article is extracted, cleaned and
+                saved with its photos verified onto your device, then shown in a calm full-screen
+                reader.
+              </p>
+            </li>
+            <li class="compare-item">
+              <h3>Links you meet while offline</h3>
+              <p class="compare-row">
+                <span class="tag tag-muted">Typical clippers</span>An offline tap is usually a dead
+                end.
+              </p>
+              <p class="compare-row">
+                <span class="tag tag-accent">Preflight</span>A link tapped in the air waits in
+                <strong>Links for later</strong> with a plain "Saved for later" note, ready to open
+                the moment you land.
+              </p>
+            </li>
+            <li class="compare-item">
+              <h3>What it costs</h3>
+              <p class="compare-row">
+                <span class="tag tag-muted">Typical clippers</span>Free tiers with limits, ads or
+                an upsell to a subscription.
+              </p>
+              <p class="compare-row">
+                <span class="tag tag-accent">Preflight</span>Free, ad-free and subscription-free,
+                with no paid API or server behind it. A whole edition stays under 45 MB on your own
+                device.
+              </p>
+            </li>
+            <li class="compare-item">
+              <h3>What it knows about you</h3>
+              <p class="compare-row">
+                <span class="tag tag-muted">Typical clippers</span>An account, a synced reading
+                history and a profile on someone else's server.
+              </p>
+              <p class="compare-row">
+                <span class="tag tag-accent">Preflight</span>No login, no advertising cookies and no
+                personal data. Bookmarks, highlights and your place in a story stay in your browser.
+              </p>
+            </li>
+          </ul>
+          <p class="honest">
+            <strong>Where a clipper still wins:</strong> saving any page from any site the moment
+            you see it. Preflight draws from curated feeds instead, so keep a clipper for
+            one-off pages — or tap the link once you land and it reads like any other story.
+          </p>
+        </section>
+
+        <section class="faq" aria-labelledby="faq-title">
+          <h2 id="faq-title">Frequent questions</h2>
+          <details>
+            <summary>Is Preflight a drop-in replacement for Pocket?</summary>
+            <p>
+              Not exactly, and that is deliberate. Pocket-style tools are link-clippers: you save
+              individual pages as you browse. Preflight is an offline magazine: it packs a fresh
+              edition of complete articles from curated feeds when you ask, and links you tap while
+              offline wait in a <strong>Read After Landing</strong> queue. If saving any URL from
+              anywhere is essential, keep a clipper too.
+            </p>
+          </details>
+          <details>
+            <summary>Does Preflight need an account or a login?</summary>
+            <p>
+              No. There is no sign-up, no email, no password and no sync account. Your edition,
+              bookmarks, highlights and queue live in your own browser storage on your device.
+            </p>
+          </details>
+          <details>
+            <summary>Does it really work with no internet, in airplane mode?</summary>
+            <p>
+              Yes. After the download completes on Wi&#8209;Fi, every article and photo is stored on your
+              device. The magazine opens with the radios off, even after reloading the app
+              mid-flight.
+            </p>
+          </details>
+          <details>
+            <summary>Are there ads, paywalls or subscriptions?</summary>
+            <p>
+              No. Preflight is free, has no ads, no paywall and no subscription. Publisher promos
+              and membership asks are filtered out before a story reaches your edition.
+            </p>
+          </details>
+          <details>
+            <summary>What does Preflight track?</summary>
+            <p>
+              The public build sends nothing at all. A self-hosted copy can switch on anonymous
+              counts of screens, topics and completed stories — never titles, quotes, search words,
+              story links, IP addresses or device details — and one switch turns them off.
+            </p>
+          </details>
+        </section>
+
+        <section aria-labelledby="next-title">
+          <h2 id="next-title">Taking a flight soon?</h2>
+          <p class="section-note">
+            Read how Preflight packs and reads a whole magazine in airplane mode, then pack your
+            own edition on Wi&#8209;Fi.
+          </p>
+          <p class="next-links">
+            <a href="/offline-reading-flights/">Offline reading for flights →</a> ·
+            <a href="/">Open Preflight →</a>
+          </p>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <ul class="footer-links">
+          <li><a href="/">Preflight home</a></li>
+          <li><a href="/offline-reading-flights/">Offline reading for flights</a></li>
+          <li><a href="/">Try it free →</a></li>
+        </ul>
+        <p>
+          Preflight is a free, browser-only offline magazine. No account, no ads, no backend — your
+          edition lives on your own device. See
+          <a href="/offline-reading-flights/">how offline reading for flights works</a>.
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

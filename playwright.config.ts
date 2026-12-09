@@ -39,6 +39,7 @@ const UNIT_SPEC_FILES = [
   "promo-filter.spec.ts",
   "region.spec.ts",
   "session-exited.spec.ts",
+  "static-pages.spec.ts",
   "support-url.spec.ts",
   "t21-flight-buffer.spec.ts",
 ];

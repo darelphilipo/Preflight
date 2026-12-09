@@ -12,6 +12,10 @@ Preflight lets travellers pick topics and a flight length (1h, 3h, or 6h+), tap 
 
 The older `#edition` links still open the reading list and are redirected to `#read`.
 
+## Guides
+- Offline reading app for flights (airplane mode, no in-flight Wi-Fi): https://pre-flight.in/offline-reading-flights/
+- Free offline Pocket alternative (no account, no ads, no tracking): https://pre-flight.in/pocket-alternative/
+
 ## Key Features
 - **100% free, ad-free, no account required:** No login, no backend tracking, no paywalled teasers.
 - **13 curated chapters:** World News, Deep Longreads, Tech & AI, Science & Planet, Business & Economy, Culture/Art/History, Sports, Travel & Light Breaks, Indie Web, Memes & Visuals, Stories & Life, Food & Style, and Wikipedia Curiosity Reads.
