@@ -58,6 +58,8 @@ export type TestSample = {
   title: string;
   excerpt?: string;
   readMinutes?: number;
+  /** Issue — the teaser's optional thumbnail, resolved by the card on mount. */
+  heroImage?: string | null;
 };
 
 export type TestIndex = {
@@ -246,6 +248,60 @@ export async function mockPreviewImageCatalog(
   for (const name of ["preview-hero", "preview-inline"]) {
     await page.route(`**/data/images/${name}.webp`, (route) =>
       route.fulfill({ status: 200, contentType: "image/png", body: pngBytes(640, 360) })
+    );
+  }
+
+  return { imageRequests };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Issue — thumbnails on the three peek cards.                               */
+/* -------------------------------------------------------------------------- */
+
+/** The sample ids the thumbnail fixture illustrates (`tech-2` stays text-only). */
+export const SAMPLE_THUMB_IDS: readonly string[] = ["tech-1", "science-1"];
+
+export type SampleThumbnailOptions = {
+  /** Sample ids whose thumbnail URL 404s, so the collapse-to-text path is real. */
+  brokenIds?: string[];
+};
+
+/**
+ * The shared catalog with real thumbnail photos on two of its four teasers.
+ *
+ * The index itself carries each `heroImage`, exactly like `build-feeds.mjs`
+ * writes it, so the peek cards paint their pictures with zero
+ * `/data/topics/*.json` requests. `tech-2` deliberately stays text-only, which
+ * proves a teaser without a hero keeps the full-width text shape.
+ */
+export async function mockSampleThumbnailCatalog(
+  page: Page,
+  options: SampleThumbnailOptions = {}
+): Promise<{ imageRequests: () => number }> {
+  const { imageRequests } = await mockCatalog(page);
+  const broken = new Set(options.brokenIds ?? []);
+
+  const index: TestIndex = {
+    ...CATALOG_INDEX,
+    samples: (CATALOG_INDEX.samples ?? []).map((sample) =>
+      SAMPLE_THUMB_IDS.includes(sample.id)
+        ? { ...sample, heroImage: `./data/images/thumb-${sample.id}.webp` }
+        : sample
+    ),
+  };
+
+  await page.route("**/data/index.json", (route) => route.fulfill({ json: index }));
+
+  // Registered after the shared image route, so these win for the teasers.
+  for (const id of SAMPLE_THUMB_IDS) {
+    await page.route(`**/data/images/thumb-${id}.webp`, (route) =>
+      broken.has(id)
+        ? route.fulfill({ status: 404, body: "not found" })
+        : route.fulfill({
+            status: 200,
+            contentType: "image/png",
+            body: pngBytes(144, 144),
+          })
     );
   }
 

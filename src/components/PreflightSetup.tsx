@@ -1332,6 +1332,8 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       {hydrated && (
         <SamplePreview
           samples={previewSamples}
+          // Image-lite / Text only fetches zero sample photos: no `<img>` at all.
+          showImages={imageMode !== "lite"}
           loading={previewLoading}
           canFetch={previewCanFetch}
           collapsed={previewCollapsed}
