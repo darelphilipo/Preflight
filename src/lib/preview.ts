@@ -7,6 +7,7 @@ import type {
   TopicPayload,
 } from "./flightPacker";
 import type { EditionStory } from "./edition";
+import { filterArticlesByRegion, type Region } from "./region";
 import { DEFAULT_WPM } from "./readingSpeed";
 
 /**
@@ -44,14 +45,17 @@ function newestFirst(a: CatalogArticle, b: CatalogArticle): number {
  *
  * One story per chapter per pass (the same round-robin shape `planPack()` uses),
  * so a two-topic selection never shows three stories from the same feed. Duplicate
- * ids are skipped, because the same wire story can ship in two chapters.
+ * ids are skipped, because the same wire story can ship in two chapters. The
+ * active `region` filters the pool with the exact same matcher the packer uses,
+ * so a fallback peek can never offer an India-only story to a global visitor.
  */
 export function pickPreviewStories(
   payloads: TopicPayload[],
-  limit: number = PREVIEW_STORY_COUNT
+  limit: number = PREVIEW_STORY_COUNT,
+  region?: Region
 ): CatalogArticle[] {
   const queues = payloads.map((payload) =>
-    (payload.articles ?? []).slice().sort(newestFirst)
+    filterArticlesByRegion((payload.articles ?? []).slice().sort(newestFirst), region)
   );
   const stories: CatalogArticle[] = [];
   const seen = new Set<string>();
@@ -121,6 +125,9 @@ export function sampleOfArticle(article: CatalogArticle): CatalogSample {
     excerpt: article.excerpt,
     readMinutes: previewReadMinutes(article),
     heroImage: article.heroImage ?? article.imageUrls?.[0] ?? undefined,
+    // Carry the story's region tags so the same client-side matcher can filter a
+    // lazily read fallback exactly like the teasers embedded in `index.json`.
+    ...(article.regions && article.regions.length > 0 ? { regions: article.regions } : {}),
   };
 }
 
@@ -146,17 +153,27 @@ function photoFirst(samples: readonly CatalogSample[]): CatalogSample[] {
  * this keeps the same "one from each chapter" shape `pickPreviewStories()` uses:
  * Tech + Science yields tech-1, science-1, tech-2 rather than two Tech leads.
  * A chapter's illustrated teasers are drawn before its text-only ones, so the
- * peek cards show a photo whenever the feed has one.
+ * peek cards show a photo whenever the feed has one. The active `region` filters
+ * every chapter's queue with the packer's own matcher, so a Global/US/UK visitor
+ * never sees an India-only teaser while an India visitor does.
  */
 export function pickTopicSamples(
   samples: readonly CatalogSample[],
   topicIds: readonly string[],
-  limit: number = PREVIEW_STORY_COUNT
+  limit: number = PREVIEW_STORY_COUNT,
+  region?: Region
 ): CatalogSample[] {
   if (samples.length === 0 || topicIds.length === 0) return [];
 
   const queues = topicIds
-    .map((id) => photoFirst(samples.filter((sample) => sample.topicId === id)))
+    .map((id) =>
+      photoFirst(
+        filterArticlesByRegion(
+          samples.filter((sample) => sample.topicId === id),
+          region
+        )
+      )
+    )
     .filter((queue) => queue.length > 0);
   const picked: CatalogSample[] = [];
   const seen = new Set<string>();
@@ -184,9 +201,10 @@ export function pickTopicSamples(
 /** Teaser metadata derived from already-fetched topic payloads (legacy path). */
 export function samplesFromPayloads(
   payloads: TopicPayload[],
-  limit: number = PREVIEW_STORY_COUNT
+  limit: number = PREVIEW_STORY_COUNT,
+  region?: Region
 ): CatalogSample[] {
-  return pickPreviewStories(payloads, limit).map(sampleOfArticle);
+  return pickPreviewStories(payloads, limit, region).map(sampleOfArticle);
 }
 
 /**

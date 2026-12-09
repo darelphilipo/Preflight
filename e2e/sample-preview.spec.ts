@@ -2,9 +2,12 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   CATALOG_INDEX,
   CATALOG_TOPICS,
+  closeSettingsSheet,
   mockCatalog,
   mockPreviewImageCatalog,
+  mockRegionSampleCatalog,
   mockSampleThumbnailCatalog,
+  openSettingsSheet,
   pngBytes,
   waitForBoardingCard,
 } from "./support/catalogFixture";
@@ -39,6 +42,13 @@ async function openBoardingCard(page: Page) {
   await gotoApp(page);
   await waitForBoardingCard(page);
   await expect(page.getByTestId("sample-preview")).toBeVisible();
+}
+
+/** Seed the stored region before the app boots (a returning traveller). */
+async function seedRegion(page: Page, region: "IN" | "US" | "global" | "AU") {
+  await page.addInitScript((value) => {
+    window.localStorage.setItem("preflight:region", value);
+  }, region);
 }
 
 test.describe("sample preview", () => {
@@ -302,6 +312,128 @@ test.describe("sample preview", () => {
     expect(
       topicRequests.some((path) => path.endsWith("/data/topics/science.json"))
     ).toBe(true);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+});
+
+/**
+ * Issue — region-aware peek cards.
+ *
+ * The teaser index now carries each story's coarse feed region, so the boarding
+ * card's three samples obey the same matcher as the packer: a Global/US/UK
+ * visitor can never be offered an India-only story, an India visitor still sees
+ * The Hindu beside global news, and changing the region in Settings repaints the
+ * cards immediately (no reload).
+ */
+test.describe("region-aware samples", () => {
+  test("a Global visitor never sees India-only teasers", async ({ page }) => {
+    const errors = watchForErrors(page);
+    await seedRegion(page, "global");
+    await mockRegionSampleCatalog(page);
+
+    await openBoardingCard(page);
+
+    const preview = page.getByTestId("sample-preview");
+    await expect(preview.getByTestId("preview-card-tech-1")).toBeVisible();
+    await expect(preview.getByTestId("preview-card-science-1")).toBeVisible();
+    await expect(preview.getByTestId("preview-card-tech-2")).toHaveCount(0);
+    await expect(preview.getByTestId("preview-card-science-2")).toHaveCount(0);
+    await expect(
+      preview.locator('button[data-testid^="preview-card-"]')
+    ).toHaveCount(2);
+    await expect(preview).not.toContainText("The Hindu");
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("a US visitor also never sees India-only teasers", async ({ page }) => {
+    const errors = watchForErrors(page);
+    await seedRegion(page, "US");
+    await mockRegionSampleCatalog(page);
+
+    await openBoardingCard(page);
+
+    const preview = page.getByTestId("sample-preview");
+    await expect(preview.getByTestId("preview-card-tech-1")).toBeVisible();
+    await expect(preview.getByTestId("preview-card-science-1")).toBeVisible();
+    await expect(preview.getByTestId("preview-card-tech-2")).toHaveCount(0);
+    await expect(preview).not.toContainText("The Hindu");
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("an India visitor sees The Hindu beside the global stories", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+    await seedRegion(page, "IN");
+    await mockRegionSampleCatalog(page);
+
+    await openBoardingCard(page);
+
+    const preview = page.getByTestId("sample-preview");
+    await expect(preview.getByTestId("preview-card-tech-1")).toBeVisible();
+    await expect(preview.getByTestId("preview-card-science-1")).toBeVisible();
+
+    const india = preview.getByTestId("preview-card-tech-2");
+    await expect(india).toBeVisible();
+    await expect(india).toContainText("The Hindu");
+    await expect(india).toContainText("India tech story");
+    // Australia-only teasers stay out of an India flight.
+    await expect(preview.getByTestId("preview-card-science-2")).toHaveCount(0);
+    await expect(
+      preview.locator('button[data-testid^="preview-card-"]')
+    ).toHaveCount(3);
+
+    // The matching teaser still opens the real story in the reader.
+    await india.click();
+    await expect(page.getByTestId("reader-title")).toHaveText("India tech story");
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("changing region in Settings repaints the cards without a reload", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+    await seedRegion(page, "global");
+    await mockRegionSampleCatalog(page);
+
+    await openBoardingCard(page);
+
+    const preview = page.getByTestId("sample-preview");
+    await expect(preview.getByTestId("preview-card-tech-2")).toHaveCount(0);
+    await expect(
+      preview.locator('button[data-testid^="preview-card-"]')
+    ).toHaveCount(2);
+
+    await openSettingsSheet(page);
+    await page.getByTestId("region-select").selectOption("IN");
+    await closeSettingsSheet(page);
+
+    // Same page, same mounted card: the India teaser appears in place.
+    await expect(preview.getByTestId("preview-card-tech-2")).toBeVisible();
+    await expect(preview.getByTestId("preview-card-tech-2")).toContainText(
+      "The Hindu"
+    );
+    await expect(
+      preview.locator('button[data-testid^="preview-card-"]')
+    ).toHaveCount(3);
+
+    // Flipping back to Global hides it again, also with no reload.
+    await openSettingsSheet(page);
+    await page.getByTestId("region-select").selectOption("global");
+    await closeSettingsSheet(page);
+
+    await expect(preview.getByTestId("preview-card-tech-2")).toHaveCount(0);
+    await expect(
+      preview.locator('button[data-testid^="preview-card-"]')
+    ).toHaveCount(2);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowRight,
   CheckCircle2,
@@ -36,6 +36,7 @@ import {
 } from "../lib/flightPacker";
 import { useOverlayHistory } from "../lib/useOverlayHistory";
 import {
+  PREVIEW_STORY_COUNT,
   PREVIEW_TOPIC_LIMIT,
   catalogSamples,
   pickTopicSamples,
@@ -43,7 +44,7 @@ import {
   samplesFromPayloads,
 } from "../lib/preview";
 import { useOnlineStatus, useSimulatedOffline } from "../lib/useOnlineStatus";
-import { effectiveRegion } from "../lib/region";
+import { effectiveRegion, readRegionPreference, subscribeRegionChange } from "../lib/region";
 import {
   DEFAULT_SELECTED_TOPIC_IDS,
   PRIMARY_TOPIC_IDS,
@@ -672,11 +673,22 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // Teaser cards come from `index.json`, so mounting the card reads the catalog
   // index only — never `/data/topics/*.json`. The chapter payload is fetched
   // lazily when the traveller actually taps a card.
+  //
+  // Issue — region-aware peek: the same coarse region the packer filters with
+  // also filters the teasers, and a Settings change repaints them in place
+  // (no reload). `subscribeRegionChange` fires for the tab that wrote the key,
+  // which the browser's own `storage` event never does.
+  const regionPreference = useSyncExternalStore(
+    subscribeRegionChange,
+    readRegionPreference,
+    readRegionPreference
+  );
+  const activeRegion = effectiveRegion(regionPreference);
   const indexSampleList = useMemo(() => catalogSamples(catalog), [catalog]);
   const previewSamples = useMemo(() => {
     const source = indexSampleList.length > 0 ? indexSampleList : previewFallbackSamples;
-    return pickTopicSamples(source, selectedTopics);
-  }, [indexSampleList, previewFallbackSamples, selectedTopics]);
+    return pickTopicSamples(source, selectedTopics, PREVIEW_STORY_COUNT, activeRegion);
+  }, [indexSampleList, previewFallbackSamples, selectedTopics, activeRegion]);
 
   // Once an edition is on the device the peek is a folded row, not a second CTA.
   const previewCollapsed = packed !== null && !dirty;
@@ -728,7 +740,12 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     for (const outcome of results) {
       if (outcome.status === "fulfilled") payloads.push(outcome.value);
     }
-    setPreviewFallbackSamples(samplesFromPayloads(payloads));
+    // Keep every teaser the chapters can offer: the render memo applies the
+    // active region, so changing it in Settings can still reveal a story that a
+    // previous region had filtered out. Metadata only — no body is kept here.
+    setPreviewFallbackSamples(
+      samplesFromPayloads(payloads, Number.POSITIVE_INFINITY)
+    );
     setPreviewLoading(false);
   }, [catalog, selectedTopics, previewLoading, previewCanFetch, loadTopicPayload]);
 
@@ -791,7 +808,6 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
    * fetched. `imageShare` is the build's own image fraction, which is what lets
    * an Image-lite flight promise a smaller download.
    */
-  const activeRegion = effectiveRegion();
   const estimate = useMemo(() => {
     if (!catalog || selectedTopics.length === 0) return null;
 
