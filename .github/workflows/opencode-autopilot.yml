@@ -2,7 +2,7 @@ name: OpenCode Autopilot
 
 on:
   schedule:
-    - cron: "30 */3 * * *"
+    - cron: "41 */3 * * *"
   workflow_dispatch:
     inputs:
       task_hint:
