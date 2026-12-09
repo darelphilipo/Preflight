@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue #112** — teasers ship in `index.json` (zero topic fetch on mount), the sample pill is 12px, and one progress bar is guaranteed past the sample cards.
+
 - [x] **Issue — peek inside before packing** — `#preflight` shows three real stories in the reader with a download footer, catalog reads retry (tap/online), fresh packs lead with unread stories and rotate the cover, all gated on both viewports.
 
 - [x] **Issue — Settings → About contact link** — the credit line ends in a `Contact me` `mailto:hello@pre-flight.in` anchor styled like `u/darelphilip`, gated on both viewports.

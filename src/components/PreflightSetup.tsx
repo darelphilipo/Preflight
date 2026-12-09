@@ -27,7 +27,7 @@ import {
   fetchTopicPayload,
   packEdition,
   type CatalogIndex,
-  type CatalogArticle,
+  type CatalogSample,
   type PackProgress,
   type PackResult,
   type TopicPayload,
@@ -35,8 +35,10 @@ import {
 import { useOverlayHistory } from "../lib/useOverlayHistory";
 import {
   PREVIEW_TOPIC_LIMIT,
-  pickPreviewStories,
+  catalogSamples,
+  pickTopicSamples,
   previewStoryOf,
+  samplesFromPayloads,
 } from "../lib/preview";
 import { useOnlineStatus, useSimulatedOffline } from "../lib/useOnlineStatus";
 import { effectiveRegion } from "../lib/region";
@@ -293,13 +295,18 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // stay exactly where it landed.
   const revealReadyRef = useRef(false);
 
-  // Issue — "Peek inside before packing". The boarding card reads only the
-  // topic JSON it needs (never an image) and shows three real stories in the
-  // reader with a download footer. Payloads are cached per topic id so changing
-  // a pill back and forth never re-downloads the same chapter.
-  const [previewPayloads, setPreviewPayloads] = useState<TopicPayload[]>([]);
+  // Issue — "Peek inside before packing". The boarding card paints its three
+  // teasers straight from `index.json`; no `/data/topics/*.json` file is read on
+  // mount. A card tap lazily reads that one chapter's payload to get the body.
+  // An older deployed index carries no `samples`, so `previewFallbackSamples`
+  // holds the chapter teasers fetched after the traveller taps the quiet button.
+  const [previewFallbackSamples, setPreviewFallbackSamples] = useState<CatalogSample[]>([]);
   const [previewLoading, setPreviewLoading] = useState(false);
-  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewStory, setPreviewStory] = useState<ReturnType<typeof previewStoryOf> | null>(
+    null
+  );
+  const [previewOpeningId, setPreviewOpeningId] = useState<string | null>(null);
   const [previewExpanded, setPreviewExpanded] = useState(false);
   const previewCache = useRef(new Map<string, TopicPayload>());
   const previewTrigger = useRef<HTMLElement | null>(null);
@@ -602,83 +609,102 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   /*  Issue — "Peek inside before packing"                                    */
   /* ------------------------------------------------------------------------ */
 
-  const previewArticles = useMemo(
-    () => pickPreviewStories(previewPayloads),
-    [previewPayloads]
-  );
-  const previewStories = useMemo(() => {
-    const names = new Map(previewPayloads.map((payload) => [payload.topic.id, payload.topic.name]));
-    return previewArticles.map((article) =>
-      previewStoryOf(article, names.get(article.topicId) ?? article.topicId)
-    );
-  }, [previewArticles, previewPayloads]);
+  // Teaser cards come from `index.json`, so mounting the card reads the catalog
+  // index only — never `/data/topics/*.json`. The chapter payload is fetched
+  // lazily when the traveller actually taps a card.
+  const indexSampleList = useMemo(() => catalogSamples(catalog), [catalog]);
+  const previewSamples = useMemo(() => {
+    const source = indexSampleList.length > 0 ? indexSampleList : previewFallbackSamples;
+    return pickTopicSamples(source, selectedTopics);
+  }, [indexSampleList, previewFallbackSamples, selectedTopics]);
 
   // Once an edition is on the device the peek is a folded row, not a second CTA.
   const previewCollapsed = packed !== null && !dirty;
-  const previewVisible = !previewCollapsed || previewExpanded;
+  const previewCanFetch =
+    hydrated &&
+    catalog !== null &&
+    !catalogFailed &&
+    isOnline &&
+    !simulatedOffline &&
+    state !== "packing" &&
+    selectedTopics.length > 0;
 
-  useEffect(() => {
-    if (!hydrated || !previewVisible) {
-      setPreviewLoading(false);
-      return;
-    }
-    if (!catalog || selectedTopics.length === 0) return;
-    // Never peek offline: the topic JSON may not be cached, and a failed read
-    // would only paint a broken promise. A finished edition needs no peek.
-    if (!isOnline || simulatedOffline || state === "packing") {
-      setPreviewLoading(false);
-      return;
-    }
+  /**
+   * Read one chapter payload, at most once.
+   *
+   * The ref cache is the single source of truth so two taps (or a pill change)
+   * can never race two identical downloads; the legacy fallback reuses it to
+   * derive its teasers without a second read.
+   */
+  const loadTopicPayload = useCallback(
+    async (topicId: string): Promise<TopicPayload> => {
+      const cached = previewCache.current.get(topicId);
+      if (cached) return cached;
+
+      const topic = catalog?.topics.find((entry) => entry.id === topicId);
+      const payload = await fetchTopicPayload(
+        topic?.file || `./data/topics/${topicId}.json`
+      );
+      previewCache.current.set(topicId, payload);
+      return payload;
+    },
+    [catalog]
+  );
+
+  /** The older-index fallback: one quiet tap reads up to three chapters. */
+  const loadFallbackSamples = useCallback(async () => {
+    if (!catalog || previewLoading || !previewCanFetch) return;
 
     const chosen = catalog.topics
       .filter((topic) => selectedTopics.includes(topic.id))
       .slice(0, PREVIEW_TOPIC_LIMIT);
     if (chosen.length === 0) return;
 
-    let cancelled = false;
     setPreviewLoading(true);
-
-    void Promise.allSettled(
-      chosen.map(async (topic) => {
-        const cached = previewCache.current.get(topic.id);
-        if (cached) return cached;
-
-        const payload = await fetchTopicPayload(
-          topic.file || `./data/topics/${topic.id}.json`
-        );
-        previewCache.current.set(topic.id, payload);
-        return payload;
-      })
-    ).then((results) => {
-      if (cancelled) return;
-
-      const payloads: TopicPayload[] = [];
-      for (const outcome of results) {
-        if (outcome.status === "fulfilled") payloads.push(outcome.value);
-      }
-      setPreviewPayloads(payloads);
-      setPreviewLoading(false);
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [hydrated, previewVisible, catalog, selectedTopics, isOnline, simulatedOffline, state]);
+    const results = await Promise.allSettled(
+      chosen.map((topic) => loadTopicPayload(topic.id))
+    );
+    const payloads: TopicPayload[] = [];
+    for (const outcome of results) {
+      if (outcome.status === "fulfilled") payloads.push(outcome.value);
+    }
+    setPreviewFallbackSamples(samplesFromPayloads(payloads));
+    setPreviewLoading(false);
+  }, [catalog, selectedTopics, previewLoading, previewCanFetch, loadTopicPayload]);
 
   const openPreview = useCallback(
-    (article: CatalogArticle) => {
-      const index = previewArticles.findIndex((entry) => entry.id === article.id);
-      if (index < 0) return;
+    (sample: CatalogSample) => {
+      if (previewOpeningId) return;
 
       const active = document.activeElement;
       previewTrigger.current = active instanceof HTMLElement ? active : null;
-      setPreviewIndex(index);
+      setPreviewOpeningId(sample.id);
+
+      void (async () => {
+        try {
+          const payload = await loadTopicPayload(sample.topicId);
+          const article = payload.articles.find((entry) => entry.id === sample.id);
+          if (!article) {
+            setPreviewOpeningId(null);
+            return;
+          }
+
+          setPreviewStory(previewStoryOf(article, payload.topic.name));
+          setPreviewOpen(true);
+          void trackEvent("preview_sample_opened", { topicId: sample.topicId });
+        } catch {
+          // A dropped socket or a captive portal: the card stays tappable and
+          // the next tap retries rather than pretending the sample opened.
+        } finally {
+          setPreviewOpeningId(null);
+        }
+      })();
     },
-    [previewArticles]
+    [previewOpeningId, loadTopicPayload]
   );
 
   const closePreview = useCallback(() => {
-    setPreviewIndex(null);
+    setPreviewOpen(false);
 
     const trigger = previewTrigger.current;
     previewTrigger.current = null;
@@ -691,14 +717,11 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // A sample reader is an overlay, not a route: Back dismisses it and leaves the
   // boarding card exactly as it was.
   useOverlayHistory({
-    open: previewIndex !== null,
+    open: previewOpen,
     stateKey: "preflightPreview",
-    onOpen: () => setPreviewIndex(0),
+    onOpen: () => setPreviewOpen(true),
     onClose: closePreview,
   });
-
-  const previewStory =
-    previewIndex !== null ? (previewStories[previewIndex] ?? null) : null;
 
   /**
    * T5d — the pre-pack estimate.
@@ -1242,33 +1265,31 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
 
       {/*
         Issue — "Peek inside before packing". Three real stories from the
-        selected topics, drawn from the topic JSON alone (no image is downloaded
-        until the traveller actually packs). A sample opens in the real reader
-        with a download footer.
+        selected topics, painted straight from `index.json` (no topic file or
+        image is requested until the traveller opens one). A sample opens in the
+        real reader with a download footer.
       */}
       {hydrated && (
         <SamplePreview
-          stories={previewArticles}
+          samples={previewSamples}
           loading={previewLoading}
+          canFetch={previewCanFetch}
           collapsed={previewCollapsed}
           expanded={previewExpanded}
+          openingId={previewOpeningId}
           onToggle={() => setPreviewExpanded((open) => !open)}
+          onFetch={() => void loadFallbackSamples()}
           onOpen={openPreview}
         />
       )}
 
-      {previewStory && (
+      {previewOpen && previewStory && (
         <ArticleReader
           key={previewStory.article.id}
           story={previewStory}
-          stories={previewStories}
+          stories={[previewStory]}
           onClose={closePreview}
-          onNavigate={(next) => {
-            const index = previewStories.findIndex(
-              (entry) => entry.article.id === next.article.id
-            );
-            if (index >= 0) setPreviewIndex(index);
-          }}
+          onNavigate={() => {}}
           onStoryPatch={noopPreviewPatch}
           preview
           onDownloadForFlight={() => {

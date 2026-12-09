@@ -9,6 +9,7 @@ import {
   expectNoErrors,
   expectNoHorizontalOverflow,
   gotoApp,
+  waitForAnalyticsEvent,
   watchForErrors,
 } from "./support/harness";
 
@@ -16,9 +17,10 @@ import {
  * Issue — "Peek inside before packing".
  *
  * A cold visitor can read three real stories from the topics they already chose
- * before downloading anything. The sample comes from the topic JSON alone (no
- * image is requested), opens in the real cabin reader with a `Sample preview`
- * pill and a sticky **Download for flight** bar, and Back closes it cleanly.
+ * before downloading anything. The teaser cards are painted straight from
+ * `index.json` (mounting the card reads no `/data/topics/*.json` file); only the
+ * tapped sample's chapter is read, lazily, to fill the real cabin reader with its
+ * `Sample preview` pill and sticky **Download for flight** bar. Back closes it.
  *
  * A failed catalog read is also retryable here: one tap on **Retry** (or the
  * device coming back online) re-runs the index read instead of dead-ending.
@@ -35,6 +37,41 @@ async function openBoardingCard(page: Page) {
 }
 
 test.describe("sample preview", () => {
+  test("paints its cards without reading a topic file", async ({ page }) => {
+    const errors = watchForErrors(page);
+    const topicRequests: string[] = [];
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path.includes("/data/topics/")) topicRequests.push(path);
+    });
+
+    await mockCatalog(page);
+    await openBoardingCard(page);
+
+    const preview = page.getByTestId("sample-preview");
+    await expect(
+      preview.locator('button[data-testid^="preview-card-"]')
+    ).toHaveCount(3);
+
+    // The whole point of the index teasers: mounting `#preflight` reads no
+    // chapter payload at all.
+    expect(topicRequests.filter((path) => path.endsWith(".json"))).toEqual([]);
+
+    // The body is read lazily, and only for the chapter the traveller opened.
+    await preview.getByTestId("preview-card-tech-1").click();
+    await expect(page.getByTestId("reader-title")).toHaveText("tech story 1");
+    expect(topicRequests.some((path) => path.endsWith("/data/topics/tech.json"))).toBe(
+      true
+    );
+
+    // Anonymous receipt: the chapter slug only, never the title or URL.
+    const opened = await waitForAnalyticsEvent(page, "preview_sample_opened");
+    expect(opened.props).toEqual({ topicId: "tech" });
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
   test("shows three real stories from the selected topics", async ({ page }) => {
     const errors = watchForErrors(page);
     const { imageRequests } = await mockCatalog(page);
@@ -162,6 +199,57 @@ test.describe("sample preview", () => {
       { timeout: 20_000 }
     );
     await expect(page.getByTestId("open-edition")).toBeVisible();
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("an older index offers one quiet button before reading a chapter", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+    const topicRequests: string[] = [];
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path.includes("/data/topics/")) topicRequests.push(path);
+    });
+
+    await mockCatalog(page);
+    // A deployed index from before `samples` existed: no teasers to paint.
+    const legacyIndex = { ...CATALOG_INDEX };
+    delete legacyIndex.samples;
+    await page.route("**/data/index.json", (route) =>
+      route.fulfill({ json: legacyIndex })
+    );
+
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    // Nothing is fetched on mount; the card waits for a real tap.
+    const preview = page.getByTestId("sample-preview");
+    const fetchButton = preview.getByTestId("preview-fetch");
+    await expect(fetchButton).toBeVisible();
+    await expect(fetchButton).toHaveText("Preview sample stories");
+    expect(topicRequests).toEqual([]);
+
+    await fetchButton.click();
+
+    await expect(
+      preview.locator('button[data-testid^="preview-card-"]')
+    ).toHaveCount(3);
+    await expect(preview.getByTestId("preview-card-tech-1")).toBeVisible();
+    await expect(preview.getByTestId("preview-card-science-1")).toBeVisible();
+    await expect(preview.getByTestId("preview-card-tech-2")).toBeVisible();
+    await expect(preview.getByTestId("preview-fetch")).toHaveCount(0);
+
+    // Only the two selected chapters were read, never the third (there is none).
+    expect(topicRequests).toHaveLength(2);
+    expect(topicRequests.some((path) => path.endsWith("/data/topics/tech.json"))).toBe(
+      true
+    );
+    expect(
+      topicRequests.some((path) => path.endsWith("/data/topics/science.json"))
+    ).toBe(true);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

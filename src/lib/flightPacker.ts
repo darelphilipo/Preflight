@@ -138,6 +138,24 @@ export interface CatalogTopic {
   file: string;
 }
 
+/**
+ * A teaser story carried by `index.json`.
+ *
+ * The boarding card's "peek inside" block paints these without reading any
+ * `/data/topics/<id>.json` file, so a cold `#preflight` mount never spends a
+ * chapter-sized request just to show a preview. The full body (and therefore the
+ * reader) still comes from the topic file, fetched lazily when the traveller taps
+ * a card. Builds from before this field simply omit `samples`.
+ */
+export interface CatalogSample {
+  id: string;
+  topicId: string;
+  sourceName?: string;
+  title: string;
+  excerpt?: string;
+  readMinutes?: number;
+}
+
 export interface CatalogIndex {
   version: number;
   generatedAt: string;
@@ -145,6 +163,8 @@ export interface CatalogIndex {
   totalImagesBytes?: number;
   /** T9a: present only when the build shipped a photo gallery. */
   gallery?: { file?: string; count?: number };
+  /** Issue — one or two teaser stories per chapter, no topic fetch needed. */
+  samples?: CatalogSample[];
   topics: CatalogTopic[];
 }
 

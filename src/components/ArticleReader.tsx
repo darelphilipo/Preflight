@@ -1112,7 +1112,7 @@ export default function ArticleReader({
                 <span aria-hidden>·</span>
                 <span
                   data-testid="reader-sample-pill"
-                  className="rounded-full border border-accent/40 px-2 py-0.5 text-[0.7rem] font-semibold uppercase tracking-[0.12em] text-accent"
+                  className="rounded-full border border-accent/40 px-2 py-0.5 text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-accent"
                 >
                   Sample preview
                 </span>
