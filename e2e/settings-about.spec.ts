@@ -341,12 +341,15 @@ test.describe("settings & about sheet", () => {
     expectNoErrors(errors);
   });
 
-  test("hides the support link when no support URL is configured", async ({ page }) => {
+  test("hides the coffee link without a URL but still offers Share", async ({ page }) => {
     const errors = watchForErrors(page);
     await gotoApp(page);
 
     const dialog = await openSettings(page);
     await expect(dialog.getByTestId("settings-support")).toHaveCount(0);
+    // Issue — Share Preflight needs no support URL, so the public build still
+    // offers one way to pass the app on.
+    await expect(dialog.getByTestId("settings-share")).toBeVisible();
     expectNoErrors(errors);
   });
 

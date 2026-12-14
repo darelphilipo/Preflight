@@ -108,11 +108,16 @@ test.describe("end of edition colophon", () => {
     expectNoErrors(errors);
   });
 
-  test("keeps the support line off the page when no URL is configured", async ({ page }) => {
+  test("keeps the coffee link off the page without a URL, with Share still offered", async ({
+    page,
+  }) => {
     const errors = watchForErrors(page);
 
     await openPackedEdition(page);
-    await expect(page.getByTestId("edition-support")).toHaveCount(0);
+    await expect(page.getByTestId("edition-support-link")).toHaveCount(0);
+    // Issue — Share Preflight renders even in the public build, where the
+    // optional coffee link is deliberately absent.
+    await expect(page.getByTestId("edition-share")).toBeVisible();
 
     expectNoErrors(errors);
   });

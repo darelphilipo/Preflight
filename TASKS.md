@@ -15,6 +15,10 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue — Share Preflight** — `settings-share`/`edition-share` share natively or copy `https://pre-flight.in`, always render, and emit `app_shared`; gated on both viewports.
+
+- [x] **Issue — mid-pack cancel** — Cancel (card + dock) aborts the pack quietly, removes only new photos, keeps the prior edition, and never logs `pack_failed`; gated on both viewports.
+
 - [x] **Issue — static SEO landing pages** — two zero-JS guides, sitemap/llms linked, Service-Worker fallback denied; gated by unit + dual-viewport specs.
 
 - [x] **Issue — NASA thumbnail, excerpt spacing & preview footer** — image-only posts drop when their photo fails (25s fetch, `?w=1600` first, untyped RSS enclosures), `stripTags()` keeps drop caps/punctuation, and the sample reader covers the full viewport with `m-0`; gated by unit + dual-viewport specs.

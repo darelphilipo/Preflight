@@ -231,7 +231,7 @@ export interface TopicPayload {
   articles: CatalogArticle[];
 }
 
-export type PackErrorCode = "network" | "http" | "empty" | "invalid";
+export type PackErrorCode = "network" | "http" | "empty" | "invalid" | "cancelled";
 
 export class PackError extends Error {
   readonly code: PackErrorCode;
@@ -241,6 +241,23 @@ export class PackError extends Error {
     this.name = "PackError";
     this.code = code;
   }
+}
+
+/**
+ * Issue — mid-pack cancel: stop before the next phase touches the device.
+ *
+ * One shared `PackError("cancelled")` keeps the contract trivial: a cancel is a
+ * quiet outcome (no `pack_failed` receipt, no error banner, previous edition
+ * untouched), never a failure. Every caller checks this between phases.
+ */
+export function throwIfAborted(signal?: AbortSignal): void {
+  if (!signal?.aborted) return;
+  throw new PackError("cancelled", "Download cancelled.");
+}
+
+/** True when `error` is the deliberate "the traveller pressed Cancel" outcome. */
+export function isPackCancelled(error: unknown): boolean {
+  return error instanceof PackError && error.code === "cancelled";
 }
 
 /* -------------------------------------------------------------------------- */
@@ -392,12 +409,14 @@ async function readCachedCatalog<T>(
  */
 async function readCatalogJson<T>(
   path: string,
-  validate?: (value: unknown) => boolean
+  validate?: (value: unknown) => boolean,
+  signal?: AbortSignal
 ): Promise<T> {
   const url = resolveUrl(path);
   const cache = await openCache(CATALOG_CACHE_NAME);
 
   try {
+    throwIfAborted(signal);
     // Issue — repacking must pull the latest 2-hour catalog build, not a stale
     // browser/CDN copy of `index.json`. `no-store` bypasses the HTTP cache on
     // every online read; the Cache Storage copy below is still the offline
@@ -405,6 +424,7 @@ async function readCatalogJson<T>(
     const response = await fetch(url, {
       cache: "no-store",
       headers: { accept: "application/json" },
+      ...(signal ? { signal } : {}),
     });
 
     // P0 + T5a: any HTTP response is proof the radios really work. `navigator.onLine`
@@ -419,6 +439,9 @@ async function readCatalogJson<T>(
     const text = await response.text();
     const parsed = parseCatalogJson<T>(path, text, validate);
 
+    // A cancelled run must not leave a freshly mirrored chapter behind.
+    throwIfAborted(signal);
+
     if (cache) {
       try {
         await cache.put(
@@ -432,6 +455,11 @@ async function readCatalogJson<T>(
 
     return parsed;
   } catch (error) {
+    // A deliberate cancel is not a network failure, and it must never be masked
+    // by a cached copy: the traveller asked for this download to stop.
+    if (isPackCancelled(error)) throw error;
+    if (signal?.aborted) throw new PackError("cancelled", "Download cancelled.");
+
     // A definitive HTTP failure is not masked by stale cache data.
     if (error instanceof PackError && error.code === "http") throw error;
 
@@ -448,8 +476,8 @@ async function readCatalogJson<T>(
 }
 
 /** Load the topic index. Small enough to always fetch before packing. */
-export async function fetchCatalogIndex(): Promise<CatalogIndex> {
-  const index = await readCatalogJson<CatalogIndex>(INDEX_PATH, isCatalogIndexShape);
+export async function fetchCatalogIndex(signal?: AbortSignal): Promise<CatalogIndex> {
+  const index = await readCatalogJson<CatalogIndex>(INDEX_PATH, isCatalogIndexShape, signal);
   // Issue — remember it so a tab switch can repaint without the loader flash.
   memoryCatalogIndex = index;
   return index;
@@ -462,8 +490,11 @@ export async function fetchCatalogIndex(): Promise<CatalogIndex> {
  * JSONs it needs (and warms the catalog cache for a later pack). It deliberately
  * never downloads an image: only the article metadata and body markup travel.
  */
-export async function fetchTopicPayload(path: string): Promise<TopicPayload> {
-  return readCatalogJson<TopicPayload>(path, isTopicPayloadShape);
+export async function fetchTopicPayload(
+  path: string,
+  signal?: AbortSignal
+): Promise<TopicPayload> {
+  return readCatalogJson<TopicPayload>(path, isTopicPayloadShape, signal);
 }
 
 /**
@@ -475,17 +506,23 @@ export async function fetchTopicPayload(path: string): Promise<TopicPayload> {
  * advertises the entry count so a build without a gallery never even makes the
  * request — that keeps a missing `gallery.json` out of the console.
  */
-async function readGallery(index: CatalogIndex | null): Promise<GalleryEntry[]> {
+async function readGallery(
+  index: CatalogIndex | null,
+  signal?: AbortSignal
+): Promise<GalleryEntry[]> {
   const advertised = Number(index?.gallery?.count ?? 0);
   if (!Number.isFinite(advertised) || advertised <= 0) return [];
 
   try {
     const payload = await readCatalogJson<unknown>(
       index?.gallery?.file || GALLERY_PATH,
-      isGalleryPayload
+      isGalleryPayload,
+      signal
     );
     return galleryEntriesFrom(payload);
-  } catch {
+  } catch (error) {
+    // A cancel is not "no gallery" — it must reach the packer's cleanup path.
+    if (isPackCancelled(error)) throw error;
     return [];
   }
 }
@@ -908,7 +945,8 @@ function isImageContentType(value: string | null | undefined): boolean {
 export async function runWithConcurrency<T>(
   items: readonly T[],
   limit: number,
-  worker: (item: T, index: number) => Promise<void>
+  worker: (item: T, index: number) => Promise<void>,
+  signal?: AbortSignal
 ): Promise<void> {
   const size = Math.min(
     items.length,
@@ -918,7 +956,9 @@ export async function runWithConcurrency<T>(
 
   let next = 0;
   const runners = Array.from({ length: size }, async () => {
-    while (true) {
+    // Issue — mid-pack cancel: stop dispatching the moment the signal trips, so
+    // a cancelled run cannot keep downloading the rest of the queue.
+    while (!signal?.aborted) {
       const index = next;
       next += 1;
       if (index >= items.length) return;
@@ -994,18 +1034,26 @@ type ImageAttempt =
 async function fetchImageBlob(
   absolute: string,
   timeoutMs: number,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
+  signal?: AbortSignal
 ): Promise<ImageAttempt> {
   const controller = typeof AbortController === "undefined" ? null : new AbortController();
   const timer = controller
     ? setTimeout(() => controller.abort(), Math.max(1000, timeoutMs))
     : null;
+  // The per-image deadline and the traveller's Cancel share one controller, so
+  // either one really tears the request down instead of waiting it out.
+  const forwardAbort = () => controller?.abort();
+  if (signal?.aborted) controller?.abort();
+  else signal?.addEventListener("abort", forwardAbort, { once: true });
 
   try {
+    throwIfAborted(signal);
     const response = await fetchImpl(
       absolute,
       controller ? { signal: controller.signal } : undefined
     );
+    throwIfAborted(signal);
     if (!response.ok) {
       return {
         ok: false,
@@ -1019,15 +1067,18 @@ async function fetchImageBlob(
     if (!isImageContentType(contentType)) return { ok: false, retryable: false };
 
     const blob = await response.blob();
+    throwIfAborted(signal);
     if (blob.size === 0) return { ok: false, retryable: true };
     if (!isImageContentType(blob.type || contentType)) return { ok: false, retryable: false };
 
     return { ok: true, blob, contentType };
-  } catch {
+  } catch (error) {
+    if (isPackCancelled(error)) throw error;
     // Our own deadline abort or a transport reset: worth exactly one retry.
     return { ok: false, retryable: true };
   } finally {
     if (timer !== null) clearTimeout(timer);
+    signal?.removeEventListener("abort", forwardAbort);
   }
 }
 
@@ -1038,6 +1089,8 @@ export interface ImageFetchOptions {
   attempts?: number;
   /** Pause between attempts. `0` is allowed so tests stay instant. */
   backoffMs?: number;
+  /** Issue — mid-pack cancel: aborts the current attempt and stops retrying. */
+  signal?: AbortSignal;
   /** Test seams: no production caller passes these. */
   fetchImpl?: typeof fetch;
   wait?: (ms: number) => Promise<void>;
@@ -1082,7 +1135,13 @@ export async function fetchImageWithRetry(
     ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    const fetched = await fetchImageBlob(absolute, timeoutMs, options.fetchImpl);
+    throwIfAborted(options.signal);
+    const fetched = await fetchImageBlob(
+      absolute,
+      timeoutMs,
+      options.fetchImpl,
+      options.signal
+    );
     if (fetched.ok) return { blob: fetched.blob, contentType: fetched.contentType };
     // A permanent failure is final: retrying a 404 or an HTML portal changes
     // nothing, so the photo is skipped without the extra request.
@@ -1107,11 +1166,13 @@ async function verifyImage(
   url: string,
   cache: Cache,
   budget: ImageBudget,
-  timeoutMs: number = IMAGE_TIMEOUT_MS
+  timeoutMs: number = IMAGE_TIMEOUT_MS,
+  signal?: AbortSignal
 ): Promise<ImageVerdict> {
   const absolute = resolveUrl(url);
 
   try {
+    throwIfAborted(signal);
     const existing = await cache.match(absolute);
 
     if (existing) {
@@ -1126,15 +1187,19 @@ async function verifyImage(
 
       // A cache hit still has to earn its bytes before it may be counted.
       const accepted = await budget.commit(blob.size, async () => {});
+      throwIfAborted(signal);
       return { ok: accepted, bytes: accepted ? blob.size : 0 };
     }
 
-    const fetched = await fetchImageWithRetry(absolute, { timeoutMs });
+    const fetched = await fetchImageWithRetry(absolute, { timeoutMs, signal });
     if (!fetched) return { ok: false, bytes: 0 };
 
     const { blob, contentType } = fetched;
 
     const accepted = await budget.commit(blob.size, async () => {
+      // The last gate before bytes land in Cache Storage: a cancel that arrived
+      // while this photo was downloading must not leave it behind.
+      throwIfAborted(signal);
       await cache.put(
         absolute,
         new Response(blob, {
@@ -1146,8 +1211,10 @@ async function verifyImage(
       );
     });
 
+    throwIfAborted(signal);
     return { ok: accepted, bytes: accepted ? blob.size : 0 };
-  } catch {
+  } catch (error) {
+    if (isPackCancelled(error)) throw error;
     return { ok: false, bytes: 0 };
   }
 }
@@ -1177,6 +1244,41 @@ export async function pruneImageCache(keepUrls: Iterable<string> = []): Promise<
         if (await cache.delete(request)) removed += 1;
       } catch {
         // A single undeletable entry must never fail the pack.
+      }
+    }
+  } catch {
+    return removed;
+  }
+
+  return removed;
+}
+
+/**
+ * Issue — mid-pack cancel: undo only what *this* aborted run added.
+ *
+ * Cache Storage has no transaction, so a cancel can leave freshly downloaded
+ * photos behind. The snapshot taken just before the image phase is the whole
+ * safety story: an entry that existed beforehand (a kept bookmark's photo, the
+ * previous edition's gallery) is never touched, and anything new is deleted.
+ * Called only after every in-flight image has settled, so no late write races it.
+ */
+async function dropAbortedImageWrites(
+  state: { cache: Cache; before: Set<string> } | null,
+  keepUrls: Iterable<string> = []
+): Promise<number> {
+  if (!state) return 0;
+
+  const keep = new Set<string>();
+  for (const url of keepUrls) keep.add(resolveUrl(url));
+
+  let removed = 0;
+  try {
+    for (const request of await state.cache.keys()) {
+      if (state.before.has(request.url) || keep.has(request.url)) continue;
+      try {
+        if (await state.cache.delete(request)) removed += 1;
+      } catch {
+        // A single undeletable entry must never fail the cancel path.
       }
     }
   } catch {
@@ -1273,6 +1375,12 @@ export interface PackOptions {
    */
   region?: Region;
   onProgress?: (progress: PackProgress) => void;
+  /**
+   * Issue — mid-pack cancel. Aborting stops the download between phases (and
+   * tears down any in-flight request); nothing already on the device is touched,
+   * so a cancel can never cost the traveller the edition they were reading.
+   */
+  signal?: AbortSignal;
   /** Overridable for tests; never exposed in the UI. */
   maxBytes?: number;
   /** T15c-a: per-image download deadline. Overridable for tests only. */
@@ -1309,6 +1417,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
   const maxBytes = options.maxBytes ?? MAX_PACK_BYTES;
   const report = options.onProgress ?? (() => {});
   const progress = emptyProgress();
+  const signal = options.signal;
   // T18c-b: the ⚙ sheet can clear the edition while the card is still packing.
   // A module flag lets the sheet disable its destructive controls honestly.
   packInFlight = true;
@@ -1319,8 +1428,12 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     flightMinutes: null,
     imageMode: null,
   };
+  // Issue — mid-pack cancel: the pre-image-phase Cache Storage snapshot, read
+  // inside `try` but needed by the cleanup in `catch`.
+  let abortCache: { cache: Cache; before: Set<string> } | null = null;
 
   try {
+    throwIfAborted(signal);
     const prefs = await getPreferences();
     const imageMode = options.imageMode ?? prefs.imageMode;
     const flightMinutes = options.flightMinutes ?? prefs.flightMinutes;
@@ -1329,7 +1442,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
 
     report({ ...progress });
 
-    const index = await fetchCatalogIndex();
+    const index = await fetchCatalogIndex(signal);
     const available = index.topics ?? [];
     const chosen = requested.length
       ? available.filter((topic) => requested.includes(topic.id))
@@ -1373,6 +1486,10 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       report({ ...progress });
     }
 
+    // A cancel during the topic phase beats the "nothing loaded" verdict: the
+    // traveller stopped it on purpose, so it must not read as a network failure.
+    throwIfAborted(signal);
+
     if (payloads.length === 0) {
       // Keep the *real* reason (a captive-portal `invalid`, a dead `http`, a
       // `network` drop) so `pack_failed` is diagnosable, but keep the wording
@@ -1383,6 +1500,9 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
         { cause: firstFailure ?? undefined }
       );
     }
+
+    // A cancel between phases settles here, before any plan or device write.
+    throwIfAborted(signal);
 
     // Issue #45: a repack must never cost the traveller what they deliberately
     // kept. Issue — repack freshness: these same rows tell `planPack()` which
@@ -1428,7 +1548,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     // bonus. Only photos that really reached Cache Storage are recorded, and a
     // missing gallery photo never downgrades a full article pack to `partial`
     // (the boarding card's "images missing" warning is about stories).
-    const galleryEntries = imageMode === "lite" ? [] : await readGallery(index);
+    const galleryEntries = imageMode === "lite" ? [] : await readGallery(index, signal);
     const galleryUrls = galleryEntries.map((entry) => entry.src).filter(Boolean);
 
     const articleImageUrls =
@@ -1447,6 +1567,19 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     report({ ...progress });
 
     const imageCache = imageQueue.length > 0 ? await openCache(IMAGE_CACHE_NAME) : null;
+    // Snapshot before the first byte lands, so a cancel can tell this run's
+    // downloads apart from photos the traveller already owned.
+    if (imageCache) {
+      try {
+        abortCache = {
+          cache: imageCache,
+          before: new Set((await imageCache.keys()).map((request) => request.url)),
+        };
+      } catch {
+        abortCache = null;
+      }
+    }
+
     const budget = createImageBudget(maxBytes - jsonBytes);
     const articleImageSet = new Set(articleImageUrls);
     const verified = new Map<string, boolean>();
@@ -1455,29 +1588,48 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
 
     // Six at a time: the ceiling is enforced by the budget meter, so concurrency
     // can never overshoot it. Progress is reported as each image settles.
-    await runWithConcurrency(imageQueue, IMAGE_CONCURRENCY, async (url) => {
-      const verdict = imageCache
-        ? await verifyImage(
-            url,
-            imageCache,
-            budget,
-            options.imageTimeoutMs ?? IMAGE_TIMEOUT_MS
-          )
-        : { ok: false, bytes: 0 };
+    await runWithConcurrency(
+      imageQueue,
+      IMAGE_CONCURRENCY,
+      async (url) => {
+        // Stop before a cancelled run starts another download.
+        if (signal?.aborted) return;
 
-      verified.set(url, verdict.ok);
+        try {
+          const verdict = imageCache
+            ? await verifyImage(
+                url,
+                imageCache,
+                budget,
+                options.imageTimeoutMs ?? IMAGE_TIMEOUT_MS,
+                signal
+              )
+            : { ok: false, bytes: 0 };
 
-      if (verdict.ok) {
-        if (articleImageSet.has(url)) verifiedArticleImages.count += 1;
-      } else if (articleImageSet.has(url)) {
-        missingArticleImages += 1;
-      }
+          verified.set(url, verdict.ok);
 
-      progress.imagesDone += 1;
-      progress.verifiedImageCount = verifiedArticleImages.count;
-      progress.totalBytes = contentBytes + budget.used;
-      report({ ...progress });
-    });
+          if (verdict.ok) {
+            if (articleImageSet.has(url)) verifiedArticleImages.count += 1;
+          } else if (articleImageSet.has(url)) {
+            missingArticleImages += 1;
+          }
+
+          progress.imagesDone += 1;
+          progress.verifiedImageCount = verifiedArticleImages.count;
+          progress.totalBytes = contentBytes + budget.used;
+          report({ ...progress });
+        } catch (error) {
+          // A cancel is not a missing photo: it stops the whole pack once every
+          // other in-flight image has settled (the `throwIfAborted` below).
+          if (!isPackCancelled(error)) throw error;
+        }
+      },
+      signal
+    );
+
+    // Every in-flight image has settled, so the cleanup below cannot race a
+    // late cache write. A cancel between topics and images is caught here too.
+    throwIfAborted(signal);
 
     const imageBytes = budget.used;
 
@@ -1497,6 +1649,10 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     const editionId = `flight-${packedAt}`;
     const status: EditionStatus =
       plan.articles.length === 0 ? "failed" : missingArticleImages > 0 ? "partial" : "ready";
+
+    // The last gate: nothing below may touch IndexedDB, so a cancel that landed
+    // during the image phase stops here with the previous edition still intact.
+    throwIfAborted(signal);
 
     progress.phase = "saving";
     progress.totalBytes = contentBytes + imageBytes;
@@ -1641,6 +1797,28 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       durationMs,
     };
   } catch (error) {
+    // Issue — mid-pack cancel: a deliberate stop is not a failure. No
+    // `pack_failed` receipt, no IndexedDB write, and only this run's own new
+    // downloads are removed — the previous edition keeps every byte it had.
+    if (isPackCancelled(error)) {
+      try {
+        // Only the previous edition's *verified* image set (stories + gallery)
+        // is protected on top of the snapshot; unverified URLs listed on a
+        // text-only story row never claim a cache entry of their own.
+        const keep: string[] = [];
+        try {
+          const priorEdition = await db.editions.orderBy("packedAt").last();
+          if (priorEdition) keep.push(...(priorEdition.imageUrls ?? []));
+        } catch {
+          // Blocked storage means there is nothing to protect beyond the cache.
+        }
+        await dropAbortedImageWrites(abortCache, keep);
+      } catch {
+        // A cleanup hiccup must never turn a quiet cancel into an error.
+      }
+      throw error;
+    }
+
     // `reason` is the legacy alias kept so older receipts stay comparable;
     // `errorCode` is the canonical name for new analysis.
     await trackEvent("pack_failed", {
