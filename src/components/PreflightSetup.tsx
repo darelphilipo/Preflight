@@ -1289,7 +1289,10 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                     </span>
                   </p>
                 )}
-                {replacing && (
+                {/* Issue — pack progress in view: the replace reassurance is
+                    hidden while packing (exactly like the estimate above it), so
+                    the live progress bar never gets pushed behind the tab bar. */}
+                {!isPacking && replacing && (
                   <p
                     data-testid="replace-reassurance"
                     className="mt-1 text-[0.78rem] leading-relaxed text-muted"
@@ -1297,35 +1300,41 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                     Replaces downloaded stories · keeps your bookmarks &amp; highlights.
                   </p>
                 )}
-                <button
-                  type="button"
-                  onClick={() => void handlePack()}
-                  disabled={isPacking || selectedTopics.length === 0 || !isOnline}
-                  className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {isPacking ? (
-                    <Loader2 className="size-4 animate-spin" aria-hidden />
-                  ) : (
-                    <PlaneTakeoff className="size-4 -rotate-12" aria-hidden />
-                  )}
-                  {isPacking
-                    ? "Downloading…"
-                    : replacing
-                      ? "Download a fresh copy"
-                      : "Download for flight"}
-                </button>
-
-                {/* Issue — mid-pack cancel: a real, quiet stop beside the
-                    disabled CTA, so a traveller on slow Wi-Fi is never trapped
-                    waiting for a download they no longer want. */}
-                {isPacking && (
+                {/* Issue — pack progress in view: while packing, the disabled
+                    `Downloading…` CTA and Cancel share ONE row (no stacked second
+                    line), so the progress bar and its status stay on screen. */}
+                {isPacking ? (
+                  <div className="mt-2 flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void handlePack()}
+                      disabled
+                      className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <Loader2 className="size-4 animate-spin" aria-hidden />
+                      Downloading…
+                    </button>
+                    {/* Issue — mid-pack cancel: a real, quiet stop beside the
+                        disabled CTA, so a traveller on slow Wi-Fi is never
+                        trapped waiting for a download they no longer want. */}
+                    <button
+                      type="button"
+                      data-testid="pack-cancel"
+                      onClick={handleCancelPack}
+                      className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface px-4 text-sm font-semibold text-ink transition-colors hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
                   <button
                     type="button"
-                    data-testid="pack-cancel"
-                    onClick={handleCancelPack}
-                    className="mt-1 inline-flex min-h-11 w-full items-center justify-center rounded-full px-5 text-[0.78rem] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    onClick={() => void handlePack()}
+                    disabled={selectedTopics.length === 0 || !isOnline}
+                    className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    Cancel
+                    <PlaneTakeoff className="size-4 -rotate-12" aria-hidden />
+                    {replacing ? "Download a fresh copy" : "Download for flight"}
                   </button>
                 )}
 

@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue — pack progress in view** — `replace-reassurance` hides while packing and `Cancel` sits inline beside `Downloading…`, keeping the progress bar above the bottom nav; gated on both viewports.
+
 - [x] **Issue — Share Preflight** — `settings-share`/`edition-share` share natively or copy `https://pre-flight.in`, always render, and emit `app_shared`; gated on both viewports.
 
 - [x] **Issue — mid-pack cancel** — Cancel (card + dock) aborts the pack quietly, removes only new photos, keeps the prior edition, and never logs `pack_failed`; gated on both viewports.

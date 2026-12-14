@@ -12,6 +12,7 @@ import {
   expectNoHorizontalOverflow,
   gotoApp,
   readCachePaths,
+  primaryNav,
   readTable,
   waitForAnalyticsEvent,
   watchForErrors,
@@ -39,6 +40,8 @@ type SlowPackOptions = {
   /** One image path that answers late, so other photos really land first. */
   slowImagePath?: string;
   slowImageDelayMs?: number;
+  /** Hold every photo open, so a repack stays in its packing state to observe. */
+  imageDelayMs?: number;
 };
 
 async function mockSlowPack(page: Page, options: SlowPackOptions = {}): Promise<void> {
@@ -52,6 +55,9 @@ async function mockSlowPack(page: Page, options: SlowPackOptions = {}): Promise<
   });
   await page.route("**/data/images/**", async (route) => {
     const pathname = new URL(route.request().url()).pathname;
+    if (options.imageDelayMs) {
+      await new Promise((resolve) => setTimeout(resolve, options.imageDelayMs));
+    }
     if (options.slowImagePath && pathname.endsWith(`/${options.slowImagePath}`)) {
       await new Promise((resolve) =>
         setTimeout(resolve, options.slowImageDelayMs ?? 3_000)
@@ -203,6 +209,92 @@ test.describe("mid-pack cancel", () => {
     await expect(dock).toHaveCount(0);
     await expect(page.getByTestId("pack-cancelled")).toHaveText("Download cancelled.");
     await expect(page.getByRole("button", { name: "Download for flight" })).toBeEnabled();
+    await expect(page.getByTestId("pack-progress")).toHaveCount(0);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  /**
+   * Issue — keep download progress in view while packing.
+   *
+   * On a phone, a repack used to stack the reassurance line plus a second-line
+   * Cancel under the disabled `Downloading…` CTA, pushing the live progress bar
+   * behind the bottom tab bar. The reassurance is now hidden while packing and
+   * Cancel shares the CTA's row, so the bar stays on screen without scrolling.
+   */
+  test("keeps the progress bar on screen during a repack, with Cancel inline", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+
+    await mockSlowPack(page, { imageDelayMs: 4_000 });
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    // First edition: Text only, so it lands instantly with no photos.
+    await expandMoreOptions(page);
+    const textOnly = page.getByRole("switch", { name: "Text only" });
+    await textOnly.click();
+    await expect(textOnly).toHaveAttribute("aria-checked", "true");
+
+    await page.getByRole("button", { name: "Download for flight" }).click();
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
+      timeout: 20_000,
+    });
+
+    // Ask for a full-photo copy, then fold the disclosure again so the card is
+    // the ordinary phone-height surface when the repack starts.
+    await expandMoreOptions(page);
+    await textOnly.click();
+    await expect(textOnly).toHaveAttribute("aria-checked", "false");
+    await page.getByTestId("more-options-toggle").click();
+    await expect(page.getByTestId("more-options-region")).toHaveCount(0);
+
+    // `replacing` is honest before the tap: the reassurance line is on screen.
+    await expect(page.getByTestId("replace-reassurance")).toBeVisible();
+
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const repack = page.getByRole("button", { name: "Download a fresh copy" });
+    await expect(repack).toBeInViewport();
+    await repack.click();
+
+    const downloading = page.getByRole("button", { name: "Downloading…" });
+    await expect(downloading).toBeVisible();
+    await expect(downloading).toBeDisabled();
+
+    // 1. The reassurance is hidden while packing, exactly like the estimate.
+    await expect(page.getByTestId("replace-reassurance")).toHaveCount(0);
+    await expect(page.getByTestId("pack-estimate")).toHaveCount(0);
+
+    // 2. Cancel shares ONE row with the disabled CTA — never a stacked line.
+    const cancel = page.getByTestId("pack-cancel");
+    await expect(cancel).toBeVisible();
+    const ctaBox = await downloading.boundingBox();
+    const cancelBox = await cancel.boundingBox();
+    expect(ctaBox).not.toBeNull();
+    expect(cancelBox).not.toBeNull();
+    expect(cancelBox!.height).toBeGreaterThanOrEqual(44);
+    // Side by side: Cancel starts at/after the CTA's right edge…
+    expect(cancelBox!.x).toBeGreaterThanOrEqual(ctaBox!.x + ctaBox!.width - 1);
+    // …and the two really share a row (their vertical centres overlap).
+    const ctaCentre = ctaBox!.y + ctaBox!.height / 2;
+    expect(ctaCentre).toBeGreaterThanOrEqual(cancelBox!.y);
+    expect(ctaCentre).toBeLessThanOrEqual(cancelBox!.y + cancelBox!.height);
+
+    // 3. The live progress bar stays on screen, above the bottom tab bar.
+    const progress = page.getByTestId("pack-progress");
+    await expect(progress).toBeVisible();
+    const progressBox = await progress.boundingBox();
+    const navBox = await primaryNav(page).boundingBox();
+    expect(progressBox).not.toBeNull();
+    expect(navBox).not.toBeNull();
+    expect(progressBox!.y).toBeGreaterThanOrEqual(0);
+    expect(progressBox!.y + progressBox!.height).toBeLessThanOrEqual(navBox!.y + 1);
+
+    // A quiet stop still works from the new inline row.
+    await cancel.click();
+    await expect(page.getByTestId("pack-cancelled")).toHaveText("Download cancelled.");
     await expect(page.getByTestId("pack-progress")).toHaveCount(0);
 
     await expectNoHorizontalOverflow(page);
