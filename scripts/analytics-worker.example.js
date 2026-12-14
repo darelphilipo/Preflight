@@ -27,6 +27,7 @@
 export const KNOWN_EVENTS = new Set([
   "analytics_optout_changed",
   "app_opened",
+  "app_shared",
   "article_abandoned",
   "article_bookmarked",
   "article_completed",

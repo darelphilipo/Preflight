@@ -27,6 +27,7 @@ import {
   fetchCatalogIndex,
   fetchTopicPayload,
   getCachedCatalogIndex,
+  isPackCancelled,
   packEdition,
   type CatalogIndex,
   type CatalogSample,
@@ -287,6 +288,9 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // says nothing ("Ready when you are." was filler), so `pack-status` is not
   // painted at all until there is news.
   const [message, setMessage] = useState("");
+  // Issue — mid-pack cancel: a quiet, visible note beside the restored CTA (a
+  // cancel is not an error banner, and it still has to say what happened).
+  const [cancelledNotice, setCancelledNotice] = useState<string | null>(null);
   const [progress, setProgress] = useState<PackProgress | null>(null);
   const [result, setResult] = useState<PackResult | null>(null);
   // T5e: the edition currently on the device, and whether the traveller has
@@ -319,6 +323,10 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // armed until the edition is cleared, so a reload that merely finds an older
   // edition on the device shows the calm card, not a floating "Open Edition".
   const [dockArmed, setDockArmed] = useState(false);
+  // Issue — mid-pack cancel: one controller per pack, aborted by either Cancel
+  // button. A ref (not state) because the tap only needs to reach the running
+  // `packEdition()` call; the resulting quiet state flip is driven by state.
+  const packAbortRef = useRef<AbortController | null>(null);
   // Issue #23 / T20: the dock is a fallback for a handoff that scrolled away.
   // It now watches the whole action stub — the primary CTA *and* the in-card
   // progress track — so while packing there is only ever one progress bar on
@@ -641,9 +649,13 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       return;
     }
 
+    const controller = new AbortController();
+    packAbortRef.current = controller;
+
     setState("packing");
     setResult(null);
     setProgress(null);
+    setCancelledNotice(null);
     // T15b: a pack the traveller started on this screen earns the sticky dock,
     // so the finished handoff is reachable from wherever they scrolled to.
     setDockArmed(true);
@@ -655,6 +667,8 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         topicIds: selectedTopics,
         flightMinutes,
         imageMode,
+        // Issue — mid-pack cancel: either Cancel button aborts this run.
+        signal: controller.signal,
         onProgress: (update) => {
           setProgress(update);
           setMessage(progressMessage(update));
@@ -687,12 +701,40 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           : "Stories saved."
       );
     } catch (error) {
+      // Issue — mid-pack cancel: a quiet stop, never an error banner. Whatever
+      // was already on the device is untouched, so the card either returns to
+      // its ready handoff or to the ordinary "Download for flight" state.
+      if (isPackCancelled(error)) {
+        setResult(null);
+        setProgress(null);
+        setState(packed ? "done" : "idle");
+        setMessage("");
+        setCancelledNotice("Download cancelled.");
+        return;
+      }
+
       setState("error");
       setMessage(
         error instanceof Error ? error.message : "Could not download these stories."
       );
+    } finally {
+      if (packAbortRef.current === controller) packAbortRef.current = null;
     }
-  }, [state, selectedTopics, flightMinutes, imageMode, isOnline]);
+  }, [state, selectedTopics, flightMinutes, imageMode, isOnline, packed]);
+
+  /**
+   * Issue — mid-pack cancel.
+   *
+   * Aborts the one in-flight `packEdition()` call. The dock is disarmed here so
+   * a floating progress bar cannot outlive the download it was reporting; the
+   * state flip itself happens in `handlePack`'s catch (one owner, one message).
+   */
+  const handleCancelPack = useCallback(() => {
+    const controller = packAbortRef.current;
+    if (!controller || controller.signal.aborted) return;
+    setDockArmed(false);
+    controller.abort();
+  }, []);
 
   /* ------------------------------------------------------------------------ */
   /*  Issue — "Peek inside before packing"                                    */
@@ -1273,6 +1315,20 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                       : "Download for flight"}
                 </button>
 
+                {/* Issue — mid-pack cancel: a real, quiet stop beside the
+                    disabled CTA, so a traveller on slow Wi-Fi is never trapped
+                    waiting for a download they no longer want. */}
+                {isPacking && (
+                  <button
+                    type="button"
+                    data-testid="pack-cancel"
+                    onClick={handleCancelPack}
+                    className="mt-1 inline-flex min-h-11 w-full items-center justify-center rounded-full px-5 text-[0.78rem] font-medium text-muted underline underline-offset-4 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    Cancel
+                  </button>
+                )}
+
                 {!isOnline && (
                   <p
                     data-testid="offline-pack-hint"
@@ -1285,6 +1341,19 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                   </p>
                 )}
               </>
+            )}
+
+            {/* Issue — mid-pack cancel: one quiet line, visible in both the idle
+                and ready cards, and never styled like a failure. */}
+            {cancelledNotice && !isPacking && (
+              <p
+                role="status"
+                aria-live="polite"
+                data-testid="pack-cancelled"
+                className="mt-2 text-[0.78rem] leading-relaxed text-muted"
+              >
+                {cancelledNotice}
+              </p>
             )}
 
             {/*
@@ -1514,27 +1583,38 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                 </button>
               </div>
             ) : (
-              // Duplicate of the in-card live region on purpose: this one is a
-              // glance target, so it stays out of the accessibility tree and the
-              // card's `pack-status` remains the single announced narration.
+              // The dock mirrors the card's live stage as a glance target, and
+              // carries its own Cancel so a long download can be stopped from
+              // wherever the card was scrolled to. The card's `pack-status`
+              // remains the single announced narration.
               <div
-                aria-hidden="true"
                 data-testid="dock-packing"
                 className="flex items-center gap-2 rounded-2xl bg-ink px-3 py-2 text-canvas shadow-[0_14px_34px_-14px_rgba(0,0,0,0.6)]"
               >
                 <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
                 <p
                   data-testid="dock-packing-label"
-                  className="min-w-0 flex-1 text-[0.78rem] leading-tight font-semibold"
+                  className="min-w-0 flex-1 truncate text-[0.78rem] leading-tight font-semibold"
                 >
                   {dockPackingLabel(progress)}
                 </p>
-                <span className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-canvas/25">
+                <span
+                  aria-hidden
+                  className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-canvas/25"
+                >
                   <span
                     className="block h-full rounded-full bg-accent-solid transition-[width] duration-300"
                     style={{ width: `${progress ? progressPercent(progress) : 4}%` }}
                   />
                 </span>
+                <button
+                  type="button"
+                  data-testid="dock-pack-cancel"
+                  onClick={handleCancelPack}
+                  className="pointer-events-auto inline-flex min-h-11 shrink-0 items-center rounded-full border border-canvas/30 px-3 text-[0.78rem] font-semibold text-canvas transition-colors hover:bg-canvas/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  Cancel
+                </button>
               </div>
             )}
           </div>
