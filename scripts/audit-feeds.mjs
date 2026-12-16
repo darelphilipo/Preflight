@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   aggregatePromoRates,
   findPromoSignals,
@@ -14,7 +15,8 @@ const REPORT_FILE = path.resolve("feed-qa-report.md");
 const PAYWALL_RE =
   /subscribe to continue|already a subscriber|this post is for paid subscribers|sign up for our newsletter|enable javascript to view|accept all cookies/i;
 const RAW_MD_RE = /\[[^\]]{2,80}\]\(https?:\/\/[^)]+\)/;
-const BAD_IMG_RE = /<img[^>]+src=["'](https?:\/\/|\/(?!images\/))[^"']+["']/i;
+export const BAD_IMG_RE = /<img[^>]*\s+src=["'](https?:\/\/|\/(?!images\/))[^"']+["']/i;
+export const hasUnlocalizedImgSrc = (html) => BAD_IMG_RE.test(html || "");
 
 const median = (arr) => {
   if (!arr.length) return 0;
@@ -84,7 +86,7 @@ async function main() {
       if (PAYWALL_RE.test(html) || PAYWALL_RE.test(excerpt)) problems.push("paywall/banner text");
       if (RAW_MD_RE.test(excerpt)) problems.push("raw markdown in excerpt");
       if (/<h1\b/i.test(html)) problems.push("duplicate <h1> in body");
-      if (BAD_IMG_RE.test(html)) problems.push("unlocalized <img> src");
+      if (hasUnlocalizedImgSrc(html)) problems.push("unlocalized <img> src");
       if (problems.length) {
         if (entry) problems.forEach((p) => entry.issues.add(p));
         flaggedArticles.push({ topicId: t.id, source: a.sourceName, title: a.title, problems });
@@ -205,7 +207,9 @@ async function main() {
   console.log(md);
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

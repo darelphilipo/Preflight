@@ -187,10 +187,6 @@ test.describe("consolidated topic lineup", () => {
     const feed = (topicId: string, feedId: string) =>
       byTopic.get(topicId)?.find((entry) => entry.id === feedId);
 
-    expect(feed("entertainment", "ie-bollywood")).toMatchObject({
-      url: "https://indianexpress.com/section/entertainment/bollywood/feed/",
-      regions: ["IN"],
-    });
     expect(feed("entertainment", "hindu-ent")).toMatchObject({
       url: "https://www.thehindu.com/entertainment/feeder/default.rss",
       regions: ["IN"],
@@ -199,13 +195,20 @@ test.describe("consolidated topic lineup", () => {
       "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml"
     );
     expect(feed("light", "mental-floss")?.url).toBe("https://www.mentalfloss.com/rss.xml");
-    expect(feed("light", "ie-good-news")).toMatchObject({
-      url: "https://indianexpress.com/section/good-news/feed/",
-      regions: ["IN"],
-    });
+
+    // Weekly Feed QA removed Indian Express (WAF-blocked 403 from CI), The
+    // Ringer (feed 404s) and the 50%-promo A Cup of Jo.
+    for (const [topic, id] of [
+      ["entertainment", "ie-bollywood"],
+      ["entertainment", "the-ringer"],
+      ["light", "ie-good-news"],
+      ["life", "cup-of-jo"],
+    ]) {
+      expect(feed(topic, id), `${topic}/${id}`).toBeUndefined();
+    }
 
     // The premium film/games desks moved with the chapter consolidation.
-    for (const id of ["the-ringer", "indiewire", "polygon"]) {
+    for (const id of ["indiewire", "polygon"]) {
       expect(feed("entertainment", id), id).toBeTruthy();
     }
     for (const id of ["lobsters", "experimental-history"]) {

@@ -34,6 +34,7 @@ import {
   stripUnlocalizedImages,
 } from "../scripts/feed-cleanup.mjs";
 import { comicHeroImage } from "../scripts/comic-feeds.mjs";
+import { BAD_IMG_RE, hasUnlocalizedImgSrc } from "../scripts/audit-feeds.mjs";
 
 /**
  * P0 — live UI bug regression pack.
@@ -725,6 +726,7 @@ test.describe("feed scraper clean-up", () => {
       `<figure><img src="https://cdn.example.com/remote.jpg" alt="remote"><figcaption>Kept caption.</figcaption></figure>`,
       `<p><img src="/images/relative.jpg" alt="relative"></p>`,
       `<picture><source srcset="https://cdn.example.com/a.webp"><img src="./data/images/abc.webp" alt="local" srcset="https://cdn.example.com/a.webp 2x" data-src="https://cdn.example.com/a.jpg"></picture>`,
+      `<p><img src="./data/images/kept.webp" alt="kept" data-lazy-src="https://cdn.example.com/lazy.jpg" data-original="https://cdn.example.com/orig.jpg" data-srcset="https://cdn.example.com/x.webp 1x" data-caption="Safe text"></p>`,
       `<p>Closing paragraph.</p>`,
     ].join("");
 
@@ -736,6 +738,10 @@ test.describe("feed scraper clean-up", () => {
     expect(cleaned).not.toContain("<source");
     // A <picture> keeps its localized <img> but nothing that could override it.
     expect(cleaned).toContain('<picture><img src="./data/images/abc.webp" alt="local"></picture>');
+    // Every data-* attribute (data-lazy-src, data-original, data-srcset, …) is
+    // stripped from a kept localized <img>, not just data-src.
+    expect(cleaned).toContain('<img src="./data/images/kept.webp" alt="kept">');
+    expect(cleaned).not.toMatch(/\sdata-[a-z-]+=/i);
     // The caption and the prose stay; only the picture frame goes.
     expect(cleaned).toContain("Kept caption.");
     expect(cleaned).toContain("Closing paragraph.");
@@ -745,6 +751,39 @@ test.describe("feed scraper clean-up", () => {
     // The builder runs this guarantee over every localized body.
     const builder = readFileSync(path.join(ROOT, "scripts/build-feeds.mjs"), "utf8");
     expect(builder).toContain("stripUnlocalizedImages(dom.window.document.body.innerHTML)");
+  });
+
+  /**
+   * Feed QA — `BAD_IMG_RE` must key on a real `src=` attribute, not a
+   * `data-*-src` fallback. A localized `<img data-lazy-src="https://…" src="./data/images/…">`
+   * is safe offline and must not be flagged.
+   */
+  test("feed QA flags only real unlocalized <img src> attributes", () => {
+    expect(BAD_IMG_RE.test('<img src="https://cdn.example.com/a.jpg" alt="">')).toBe(true);
+    // Relative `/images/…` paths are local and allowed; other roots are flagged.
+    expect(BAD_IMG_RE.test('<img src="/images/a.jpg" alt="">')).toBe(false);
+    expect(BAD_IMG_RE.test('<img src="/other/a.jpg" alt="">')).toBe(true);
+    expect(BAD_IMG_RE.test('<img alt="" src="http://cdn.example.com/a.jpg">')).toBe(true);
+    // Localized images with external data-* fallbacks are offline-safe.
+    expect(
+      hasUnlocalizedImgSrc(
+        '<img src="./data/images/a.webp" data-lazy-src="https://cdn.example.com/a.jpg" alt="">'
+      )
+    ).toBe(false);
+    expect(
+      hasUnlocalizedImgSrc(
+        '<img src="./data/images/a.webp" data-src="https://cdn.example.com/a.jpg" alt="">'
+      )
+    ).toBe(false);
+    // A real external src beside a data-* attribute is still caught.
+    expect(
+      hasUnlocalizedImgSrc(
+        '<img src="https://cdn.example.com/a.jpg" data-src="./data/images/a.webp" alt="">'
+      )
+    ).toBe(true);
+    // Relative /images paths are local and allowed.
+    expect(hasUnlocalizedImgSrc('<img src="/images/a.jpg">')).toBe(false);
+    expect(hasUnlocalizedImgSrc("")).toBe(false);
   });
 
   /**

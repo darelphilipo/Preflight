@@ -58,7 +58,16 @@ test.describe("freshness caps", () => {
 
     // Issue #37 — four 0-image feeds were removed after the Feed QA audit.
     const allFeedIds = [...feedIdsByTopic.values()].flat();
-    for (const dead of ["asterisk-mag", "espncricinfo", "formula-1", "know-your-meme"]) {
+    for (const dead of [
+      "asterisk-mag",
+      "espncricinfo",
+      "formula-1",
+      "know-your-meme",
+      "ie-bollywood",
+      "the-ringer",
+      "ie-good-news",
+      "cup-of-jo",
+    ]) {
       expect(allFeedIds, dead).not.toContain(dead);
     }
 

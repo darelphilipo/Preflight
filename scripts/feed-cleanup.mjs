@@ -356,8 +356,11 @@ export function stripUnlocalizedImages(html, localPrefix = LOCAL_IMAGE_PREFIX) {
     }
     img.removeAttribute("srcset");
     img.removeAttribute("sizes");
-    img.removeAttribute("data-src");
-    img.removeAttribute("data-srcset");
+    // Strip every `data-*` attribute (data-src, data-lazy-src, data-original,
+    // …) so no external fallback URL survives in the offline HTML.
+    for (const attr of Array.from(img.attributes)) {
+      if (attr.name.startsWith("data-")) img.removeAttribute(attr.name);
+    }
   }
 
   // `<picture>` wrappers without a surviving <img> are dead shells.
