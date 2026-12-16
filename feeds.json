@@ -88,15 +88,6 @@
       "maxAgeDays": 21,
       "feeds": [
         {
-          "id": "ie-bollywood",
-          "name": "Indian Express Bollywood",
-          "url": "https://indianexpress.com/section/entertainment/bollywood/feed/",
-          "maxItems": 8,
-          "regions": [
-            "IN"
-          ]
-        },
-        {
           "id": "hindu-ent",
           "name": "The Hindu Entertainment",
           "url": "https://www.thehindu.com/entertainment/feeder/default.rss",
@@ -110,12 +101,6 @@
           "name": "BBC Entertainment & Arts",
           "url": "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml",
           "maxItems": 8
-        },
-        {
-          "id": "the-ringer",
-          "name": "The Ringer",
-          "url": "https://www.theringer.com/rss/index.xml",
-          "maxItems": 6
         },
         {
           "id": "indiewire",
@@ -148,15 +133,6 @@
           "name": "Mental Floss",
           "url": "https://www.mentalfloss.com/rss.xml",
           "maxItems": 8
-        },
-        {
-          "id": "ie-good-news",
-          "name": "Indian Express Good News",
-          "url": "https://indianexpress.com/section/good-news/feed/",
-          "maxItems": 8,
-          "regions": [
-            "IN"
-          ]
         },
         {
           "id": "atlas-obscura",
@@ -311,12 +287,6 @@
           "id": "guardian-books",
           "name": "The Guardian Books",
           "url": "https://www.theguardian.com/books/rss",
-          "maxItems": 6
-        },
-        {
-          "id": "cup-of-jo",
-          "name": "A Cup of Jo",
-          "url": "https://cupofjo.com/feed/",
           "maxItems": 6
         },
         {
