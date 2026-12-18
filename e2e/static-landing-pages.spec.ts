@@ -7,10 +7,10 @@ import {
 } from "./support/harness";
 
 /**
- * Static SEO landing pages (`/offline-reading-flights/` and
- * `/pocket-alternative/`).
+ * Static SEO landing pages (`/offline-reading-flights/`,
+ * `/pocket-alternative/` and `/offline-commute-reading/`).
  *
- * Both documents are plain HTML with zero JavaScript, so they must render
+ * All three documents are plain HTML with zero JavaScript, so they must render
  * without the app shell and without an internet connection: above-the-fold CTA
  * to `/`, readable comparison/FAQ copy, a 12px text floor and no horizontal
  * panning on a phone. Every case runs on BOTH viewports (`mobile` 390x844 and
@@ -20,25 +20,43 @@ import {
 test.use({ serviceWorkers: "block" });
 
 const DIST = path.join(process.cwd(), "dist");
-const LANDING_AT_ROOT = /^\/(offline-reading-flights|pocket-alternative)\/$/;
+const LANDING_AT_ROOT =
+  /^\/(offline-reading-flights|pocket-alternative|offline-commute-reading)\/$/;
 
 const LANDINGS = [
   {
     path: "/offline-reading-flights/",
+    canonical: "https://pre-flight.in/offline-reading-flights/",
     title:
       "Offline Reading App for Flights — Read News & Longreads in Airplane Mode | Preflight",
     heading: "Read a whole magazine in airplane mode.",
     cta: "Pack your flight edition →",
-    sibling: "/pocket-alternative/",
-    siblingLabel: "Free Pocket alternative",
+    siblings: [
+      { href: "/pocket-alternative/", label: "Free Pocket alternative" },
+      { href: "/offline-commute-reading/", label: "Commute reading guide" },
+    ],
   },
   {
     path: "/pocket-alternative/",
+    canonical: "https://pre-flight.in/pocket-alternative/",
     title: "Free Offline Pocket Alternative (No Account, No Ads) | Preflight",
     heading: "Your flight reading, packed before you board.",
     cta: "Try Preflight free →",
-    sibling: "/offline-reading-flights/",
-    siblingLabel: "Offline reading for flights",
+    siblings: [
+      { href: "/offline-reading-flights/", label: "Offline reading for flights" },
+      { href: "/offline-commute-reading/", label: "Commute reading guide" },
+    ],
+  },
+  {
+    path: "/offline-commute-reading/",
+    canonical: "https://pre-flight.in/offline-commute-reading/",
+    title: "Read News Offline on Your Subway or Train Commute | Preflight",
+    heading: "Read news offline on your subway or train commute.",
+    cta: "Pack your commute edition →",
+    siblings: [
+      { href: "/offline-reading-flights/", label: "Offline reading for flights" },
+      { href: "/pocket-alternative/", label: "Free Pocket alternative" },
+    ],
   },
 ] as const;
 
@@ -47,7 +65,7 @@ const LANDINGS = [
  *
  * `vite preview` mounts the whole build under the app base (`/preflight/` in
  * the test harness) while GitHub Pages ships with `VITE_BASE=/`. Routing the
- * two root URLs to the exact files in `dist/` keeps this spec pointed at the
+ * three root URLs to the exact files in `dist/` keeps this spec pointed at the
  * URLs Google, Bing and a real visitor will use, without changing the shared
  * base for every other spec.
  */
@@ -108,9 +126,7 @@ test.describe("static landing pages", () => {
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(landing.heading);
       await expect(page.locator('link[rel="canonical"]')).toHaveAttribute(
         "href",
-        landing.path === "/pocket-alternative/"
-          ? "https://pre-flight.in/pocket-alternative/"
-          : "https://pre-flight.in/offline-reading-flights/"
+        landing.canonical
       );
 
       // One primary CTA above the fold, pointing at the app root.
@@ -142,12 +158,14 @@ test.describe("static landing pages", () => {
       expect(await smallestFontSize(page)).toBeGreaterThanOrEqual(12);
       await expectNoHorizontalOverflow(page);
 
-      // Footer gives a way back to the app and to the sibling guide.
+      // Footer gives a way back to the app and to BOTH other guides.
       const footer = page.locator("footer");
-      await expect(footer.locator(`a[href="${landing.sibling}"]`).first()).toHaveText(
-        landing.siblingLabel
-      );
       await expect(footer.locator('a[href="/"]').first()).toBeVisible();
+      for (const sibling of landing.siblings) {
+        await expect(footer.locator(`a[href="${sibling.href}"]`).first()).toHaveText(
+          sibling.label
+        );
+      }
 
       expectNoErrors(errors);
     });
@@ -156,15 +174,17 @@ test.describe("static landing pages", () => {
       const errors = watchForErrors(page);
 
       await openLanding(page, landing.path);
-      await page.locator("footer").locator(`a[href="${landing.sibling}"]`).first().click();
-      await expect(page).toHaveURL(new RegExp(`${landing.sibling}$`));
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      for (const sibling of landing.siblings) {
+        await page.locator("footer").locator(`a[href="${sibling.href}"]`).first().click();
+        await expect(page).toHaveURL(new RegExp(`${sibling.href}$`));
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
-      // Browser / Android Back steps back to the guide you came from.
-      await page.goBack();
-      await expect(page).toHaveURL(new RegExp(`${landing.path}$`));
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText(landing.heading);
-      await expect(page.locator("a.cta").first()).toHaveAttribute("href", "/");
+        // Browser / Android Back steps back to the guide you came from.
+        await page.goBack();
+        await expect(page).toHaveURL(new RegExp(`${landing.path}$`));
+        await expect(page.getByRole("heading", { level: 1 })).toHaveText(landing.heading);
+        await expect(page.locator("a.cta").first()).toHaveAttribute("href", "/");
+      }
 
       await expectNoHorizontalOverflow(page);
       expectNoErrors(errors);

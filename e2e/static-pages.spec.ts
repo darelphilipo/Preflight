@@ -5,11 +5,12 @@ import { expect, test } from "@playwright/test";
 /**
  * Static SEO landing pages (pure Node).
  *
- * `public/offline-reading-flights/` and `public/pocket-alternative/` are
- * zero-JS, self-contained documents copied verbatim into `dist/` by Vite. They
- * earn search traffic for high-intent queries, so a later edit must not quietly
- * drop their title, description, canonical URL, structured data, home links or
- * sitemap entries — and the Service Worker must never hijack a direct visit.
+ * `public/offline-reading-flights/`, `public/pocket-alternative/` and
+ * `public/offline-commute-reading/` are zero-JS, self-contained documents copied
+ * verbatim into `dist/` by Vite. They earn search traffic for high-intent
+ * queries, so a later edit must not quietly drop their title, description,
+ * canonical URL, structured data, home links or sitemap entries — and the
+ * Service Worker must never hijack a direct visit.
  *
  * This spec reads files from disk, so it has no browser fixture and lives in the
  * `unit` project.
@@ -22,7 +23,7 @@ type Landing = {
   slug: string;
   url: string;
   title: string;
-  other: string;
+  others: string[];
   primaryCta: string;
 };
 
@@ -32,15 +33,22 @@ const LANDINGS: Landing[] = [
     url: "https://pre-flight.in/offline-reading-flights/",
     title:
       "Offline Reading App for Flights — Read News & Longreads in Airplane Mode | Preflight",
-    other: "/pocket-alternative/",
+    others: ["/pocket-alternative/", "/offline-commute-reading/"],
     primaryCta: "Pack your flight edition",
   },
   {
     slug: "pocket-alternative",
     url: "https://pre-flight.in/pocket-alternative/",
     title: "Free Offline Pocket Alternative (No Account, No Ads) | Preflight",
-    other: "/offline-reading-flights/",
+    others: ["/offline-reading-flights/", "/offline-commute-reading/"],
     primaryCta: "Try Preflight free",
+  },
+  {
+    slug: "offline-commute-reading",
+    url: "https://pre-flight.in/offline-commute-reading/",
+    title: "Read News Offline on Your Subway or Train Commute | Preflight",
+    others: ["/offline-reading-flights/", "/pocket-alternative/"],
+    primaryCta: "Pack your commute edition",
   },
 ];
 
@@ -143,27 +151,29 @@ test.describe("static SEO landing pages", () => {
       expect(html).not.toMatch(/<script(?![^>]*type="application\/ld\+json")[^>]*>/i);
       expect(html).not.toMatch(/<script[^>]+src=/i);
 
-      // The way into the app, and a cross-link to the sibling guide.
+      // The way into the app, and cross-links to the other two guides.
       expect(html).toContain(`<a class="cta" href="/">${landing.primaryCta}`);
-      expect(html).toContain(`href="${landing.other}"`);
+      for (const other of landing.others) {
+        expect(html, `missing cross-link to ${other}`).toContain(`href="${other}"`);
+      }
       expect(html).toContain('<li><a href="/">');
       expect(html).toContain("aria-labelledby");
     });
   }
 
-  test("the sitemap lists both landing URLs at weekly priority 0.8", async () => {
+  test("the sitemap lists all three landing URLs at weekly priority 0.8", async () => {
     const sitemap = await fs.readFile(path.join(PUBLIC_DIR, "sitemap.xml"), "utf8");
 
     for (const landing of LANDINGS) {
       expect(sitemap).toContain(`<loc>${landing.url}</loc>`);
     }
     expect(sitemap).toContain("<priority>1.0</priority>");
-    expect(sitemap.match(/<priority>0\.8<\/priority>/g)?.length).toBe(2);
-    expect(sitemap.match(/<changefreq>weekly<\/changefreq>/g)?.length).toBe(2);
+    expect(sitemap.match(/<priority>0\.8<\/priority>/g)?.length).toBe(LANDINGS.length);
+    expect(sitemap.match(/<changefreq>weekly<\/changefreq>/g)?.length).toBe(LANDINGS.length);
     expect(sitemap).not.toContain("darelphilipo.github.io");
   });
 
-  test("llms.txt points language models at both guides", async () => {
+  test("llms.txt points language models at all three guides", async () => {
     const llms = await fs.readFile(path.join(PUBLIC_DIR, "llms.txt"), "utf8");
 
     for (const landing of LANDINGS) {
@@ -174,17 +184,28 @@ test.describe("static SEO landing pages", () => {
   test("the Service Worker never serves the app shell over a landing page", async () => {
     const config = await fs.readFile(path.join(REPO_ROOT, "vite.config.ts"), "utf8");
 
-    expect(config).toContain(
-      "navigateFallbackDenylist: [/\\/data\\//, /\\/(offline-reading-flights|pocket-alternative)\\b/]"
-    );
     // The denylist must live inside the Workbox block that owns the fallback.
     const workboxStart = config.indexOf("workbox: {");
     expect(workboxStart).toBeGreaterThan(-1);
     const workbox = config.slice(workboxStart);
-    expect(workbox).toContain("offline-reading-flights|pocket-alternative");
+    const denylist = workbox.match(/navigateFallbackDenylist:\s*\[([\s\S]*?)\]/)?.[1] ?? "";
+    expect(denylist).toContain("/\\/data\\//");
+
+    // Pull the slug alternation out of the real regex literal in vite.config.ts
+    // and prove every landing URL matches it while the app root does not.
+    const slugGroup = denylist.match(/\/\\\/\(([^)]+)\)\\b\//)?.[1];
+    expect(slugGroup, "the landing-page denylist regex is missing").toBeTruthy();
+    const denied = new RegExp(`/(${slugGroup})\\b`);
+    expect(denied.test("/preflight/")).toBe(false);
+    for (const landing of LANDINGS) {
+      expect(
+        denied.test(new URL(landing.url).pathname),
+        `${landing.slug} must match the Workbox denylist`
+      ).toBe(true);
+    }
   });
 
-  test("both landing documents exist on disk", async () => {
+  test("all three landing documents exist on disk", async () => {
     for (const landing of LANDINGS) {
       const stats = await fs.stat(htmlPath(landing.slug));
       expect(stats.isFile(), `${landing.slug}/index.html is missing`).toBe(true);

@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue — 3 static SEO landing pages** — adds `/offline-commute-reading/` with cross-linked footers, sitemap/llms/Workbox denylist and dual-viewport + unit gates.
+
 - [x] **Issue — Weekly Feed QA cleanup** — `stripUnlocalizedImages` drops every `data-*` attr on kept images, `audit-feeds` keys `BAD_IMG_RE` on real `src=` (importable via a guarded `main()`), and `feeds.json` drops `cup-of-jo`, `ie-bollywood`, `the-ringer` and `ie-good-news`.
 
 - [x] **Issue — pack progress in view** — `replace-reassurance` hides while packing and `Cancel` sits inline beside `Downloading…`, keeping the progress bar above the bottom nav; gated on both viewports.

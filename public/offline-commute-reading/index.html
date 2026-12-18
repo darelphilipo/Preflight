@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Read News Offline on Your Subway or Train Commute | Preflight</title>
+    <meta
+      name="description"
+      content="Read news offline on your subway or train commute. Preflight packs a 1-hour commute magazine on Wi-Fi with instant sample previews, regional news filters and a one-tap refresh before you leave home."
+    />
+    <link rel="canonical" href="https://pre-flight.in/offline-commute-reading/" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#f7f8fa" />
+    <meta name="color-scheme" content="light" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Preflight" />
+    <meta
+      property="og:title"
+      content="Read News Offline on Your Subway or Train Commute | Preflight"
+    />
+    <meta
+      property="og:description"
+      content="Pack a commute edition of news, essays and longreads on Wi-Fi, preview real stories before downloading, and read 100% offline underground or on the train."
+    />
+    <meta property="og:url" content="https://pre-flight.in/offline-commute-reading/" />
+    <meta property="og:image" content="https://pre-flight.in/og-image.png" />
+    <meta property="og:image:alt" content="Preflight — offline reading for subway and train commutes" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="Read News Offline on Your Subway or Train Commute"
+    />
+    <meta
+      name="twitter:description"
+      content="Pack a commute magazine on Wi-Fi, preview real stories, filter regional news and read 100% offline underground."
+    />
+    <meta name="twitter:image" content="https://pre-flight.in/og-image.png" />
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: #f7f8fa;
+        color: #14181f;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+          Arial, sans-serif;
+        font-size: 16px;
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+      }
+      h1,
+      h2,
+      h3 {
+        margin: 0;
+        font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+        color: #14181f;
+      }
+      p {
+        margin: 0;
+        text-wrap: pretty;
+      }
+      a {
+        color: #1d4ed8;
+      }
+      .wrap {
+        width: 100%;
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 0 1.25rem;
+      }
+      .site-header {
+        background: #f7f8fa;
+        border-bottom: 1px solid #e2e7ee;
+      }
+      .header-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding-top: 0.75rem;
+        padding-bottom: 0.75rem;
+      }
+      .brand {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
+        font-size: 1.125rem;
+        font-weight: 600;
+        color: #14181f;
+        text-decoration: none;
+        letter-spacing: 0.01em;
+      }
+      .header-link {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: #1d4ed8;
+        text-decoration: none;
+      }
+      main {
+        padding: 1.5rem 0 2.5rem;
+      }
+      .hero {
+        background: #ffffff;
+        border: 1px solid #e2e7ee;
+        border-radius: 1.125rem;
+        padding: 1.5rem 1.25rem;
+        box-shadow: 0 1px 2px rgba(20, 24, 31, 0.04);
+      }
+      .eyebrow {
+        margin-bottom: 0.625rem;
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #1d4ed8;
+      }
+      h1 {
+        font-size: clamp(1.75rem, 6vw, 2.5rem);
+        line-height: 1.12;
+      }
+      .lede {
+        margin-top: 0.875rem;
+        max-width: 34rem;
+        font-size: 1.0625rem;
+        color: #525d6e;
+      }
+      .cta {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        min-height: 3.25rem;
+        margin-top: 1.25rem;
+        padding: 0.75rem 1.25rem;
+        border-radius: 0.75rem;
+        background: #1d4ed8;
+        color: #ffffff;
+        font-size: 1rem;
+        font-weight: 600;
+        text-align: center;
+        text-decoration: none;
+      }
+      .cta-note {
+        margin-top: 0.625rem;
+        font-size: 0.8125rem;
+        color: #525d6e;
+      }
+      section {
+        margin-top: 2.25rem;
+      }
+      h2 {
+        font-size: 1.375rem;
+        line-height: 1.25;
+      }
+      .section-note {
+        margin-top: 0.5rem;
+        font-size: 0.9375rem;
+        color: #525d6e;
+      }
+      .steps {
+        margin: 1.25rem 0 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 0.75rem;
+      }
+      .step {
+        display: flex;
+        gap: 0.875rem;
+        background: #ffffff;
+        border: 1px solid #e2e7ee;
+        border-radius: 0.875rem;
+        padding: 1rem;
+      }
+      .step-num {
+        flex: 0 0 auto;
+        width: 2rem;
+        height: 2rem;
+        border-radius: 999px;
+        background: #eef3fb;
+        color: #1d4ed8;
+        font-size: 0.875rem;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .step h3 {
+        font-size: 1rem;
+      }
+      .step p {
+        margin-top: 0.25rem;
+        font-size: 0.9375rem;
+        color: #525d6e;
+      }
+      .grid {
+        display: grid;
+        gap: 0.75rem;
+        margin-top: 1.25rem;
+      }
+      @media (min-width: 640px) {
+        .grid {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+      .card {
+        background: #ffffff;
+        border: 1px solid #e2e7ee;
+        border-radius: 0.875rem;
+        padding: 1rem;
+      }
+      .card h3 {
+        font-size: 1rem;
+      }
+      .card p {
+        margin-top: 0.375rem;
+        font-size: 0.9375rem;
+        color: #525d6e;
+      }
+      .faq details {
+        margin-top: 0.625rem;
+        background: #ffffff;
+        border: 1px solid #e2e7ee;
+        border-radius: 0.75rem;
+      }
+      .faq summary {
+        padding: 0.9375rem 1rem;
+        font-size: 0.9375rem;
+        font-weight: 600;
+        line-height: 1.45;
+        cursor: pointer;
+      }
+      .faq summary::marker {
+        color: #1d4ed8;
+      }
+      .faq details p {
+        padding: 0 1rem 1rem;
+        font-size: 0.9375rem;
+        color: #525d6e;
+      }
+      .site-footer {
+        margin-top: 2.75rem;
+        background: #ffffff;
+        border-top: 1px solid #e2e7ee;
+      }
+      .footer-inner {
+        padding-top: 1.5rem;
+        padding-bottom: 2rem;
+        font-size: 0.8125rem;
+        color: #525d6e;
+      }
+      .footer-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 1.25rem;
+        margin: 0 0 0.75rem;
+        padding: 0;
+        list-style: none;
+      }
+      .footer-links a {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .site-footer p {
+        max-width: 38rem;
+      }
+    </style>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "Preflight",
+            "url": "https://pre-flight.in/offline-commute-reading/",
+            "applicationCategory": "NewsApplication",
+            "operatingSystem": "Any (iOS, Android, desktop web browser)",
+            "description": "Free, browser-only offline news and magazine reader for subway and train commutes: pick topics and a 1-hour pack on Wi-Fi, preview real stories, filter regional news, and read 100% offline.",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "How do I read news offline on the subway?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Before you leave home or office Wi-Fi, open Preflight, pick your topics and the 1-hour pack, then tap Download for flight. Every article and its photos are verified onto your device, so the edition opens underground with no signal or in airplane mode."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Is the 1-hour pack enough for a 30-minute commute?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. The 1-hour pack plans 60 minutes of reading at a calm 220 words a minute and deliberately carries about 2.5 times that in spare stories, so a 30-minute subway ride or an hour-long train journey has extra reading to skip mood mismatches. Longer trips can pick 3h or 6h+."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I preview stories before downloading?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. The boarding card shows three real teaser stories from the chapters you picked, with source, reading time and an optional thumbnail, shipped in the catalog index so no chapter file is fetched until you tap. Tap one to read the full sample in the real reader with a Download for flight bar; Text only hides sample pictures."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How does regional news filtering work?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Preflight reads your phone's time zone, with language only as a fallback for missing or UTC zones, to choose a matching region — never GPS or an IP lookup — and interleaves local stories with global ones. In Settings you can switch News region to Auto, Global, India, US, UK, Europe, Australia, Canada or Asia-Pacific, and the sample previews follow the same choice."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How do I refresh my commute edition before leaving home?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Open Preflight on Wi-Fi, change topics or length if you like, and tap Download for flight or Download a fresh copy. One tap packs current stories, leads with what you have not read yet, keeps your bookmarks, highlights and kept photos, and stays strictly under a 45 MB ceiling."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does Preflight work with no signal on a train?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Once the download finishes, the stories, photos, offline search and saved library live in your browser's own storage on your device. You can reload on the train with no signal, and any link you tap offline waits in Links for later until you reconnect."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="/">Preflight</a>
+        <a class="header-link" href="/">Open the app</a>
+      </div>
+    </header>
+
+    <main>
+      <div class="wrap">
+        <section class="hero" aria-labelledby="hero-title">
+          <p class="eyebrow">Offline reading for your commute</p>
+          <h1 id="hero-title">Read news offline on your subway or train commute.</h1>
+          <p class="lede">
+            Pick your topics on Wi&#8209;Fi at home or the office and tap once. Preflight packs
+            complete news stories, essays and longreads — photos included — so the whole magazine
+            opens underground, on the train and in airplane mode with zero signal.
+          </p>
+          <a class="cta" href="/">Pack your commute edition →</a>
+          <p class="cta-note">Free · No account · No ads · Nothing to install first</p>
+        </section>
+
+        <section aria-labelledby="how-title">
+          <h2 id="how-title">Ready before you reach the platform</h2>
+          <ol class="steps">
+            <li class="step">
+              <span class="step-num" aria-hidden="true">1</span>
+              <div>
+                <h3>Pick topics and a commute length</h3>
+                <p>Choose the 1-hour pack for a 30-minute subway ride or an hour-long train commute, or 3h and 6h+ for longer trips across 13 curated chapters.</p>
+              </div>
+            </li>
+            <li class="step">
+              <span class="step-num" aria-hidden="true">2</span>
+              <div>
+                <h3>Preview real stories, then tap once</h3>
+                <p>Peek inside three real stories before packing, then tap Download for flight. Preflight downloads and verifies every article and photo on Wi&#8209;Fi.</p>
+              </div>
+            </li>
+            <li class="step">
+              <span class="step-num" aria-hidden="true">3</span>
+              <div>
+                <h3>Read underground with no signal</h3>
+                <p>The magazine opens from your device, not the network: no dead links, no loading spinners, even after a reload in a tunnel or in airplane mode.</p>
+              </div>
+            </li>
+          </ol>
+        </section>
+
+        <section aria-labelledby="features-title">
+          <h2 id="features-title">Built for the subway and train</h2>
+          <p class="section-note">Small choices that matter when the signal drops.</p>
+          <div class="grid">
+            <div class="card">
+              <h3>30-minute and 1-hour packs</h3>
+              <p>The 1-hour pack carries roughly 2.5 times its duration in reading, so a 30-minute ride or an hour-long train journey has spare stories to skip anything that does not suit your mood.</p>
+            </div>
+            <div class="card">
+              <h3>Instant sample previews</h3>
+              <p>Three real stories from the chapters you picked appear on the boarding pass with source and reading time — no chapter file downloads until you tap. A tap opens the full story with its pictures in the real reader.</p>
+            </div>
+            <div class="card">
+              <h3>Regional news filtering</h3>
+              <p>Auto matches your phone's time zone, never GPS or an IP lookup. In Settings → News region choose Auto, Global, India, US, UK, Europe, Australia, Canada or Asia-Pacific — and the previews follow the same choice.</p>
+            </div>
+            <div class="card">
+              <h3>One-tap refresh before leaving home</h3>
+              <p>Already have yesterday's edition? Tap Download a fresh copy on Wi&#8209;Fi and one tap packs current stories, puts unread ones first, and keeps bookmarks, highlights and kept photos under a 45 MB ceiling.</p>
+            </div>
+            <div class="card">
+              <h3>Slow café Wi&#8209;Fi? Text only</h3>
+              <p>One switch skips pictures and keeps every article, so a weak coffee-shop hotspot still packs a full commute in seconds. Photos are compressed WebP when you do download them.</p>
+            </div>
+            <div class="card">
+              <h3>Light, Sepia and Cabin Night</h3>
+              <p>Read on a bright platform, in a dim carriage or at night with a black OLED theme. Font size and line spacing are adjustable, and every choice is remembered for tomorrow's commute.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="faq" aria-labelledby="faq-title">
+          <h2 id="faq-title">Frequent questions</h2>
+          <details>
+            <summary>How do I read news offline on the subway?</summary>
+            <p>
+              Before you leave home or office Wi&#8209;Fi, open Preflight, pick your topics and the
+              1-hour pack, then tap <strong>Download for flight</strong>. Every article and its photos
+              are verified onto your device, so the edition opens underground with no signal or in
+              airplane mode.
+            </p>
+          </details>
+          <details>
+            <summary>Is the 1-hour pack enough for a 30-minute commute?</summary>
+            <p>
+              Yes. The 1-hour pack plans 60 minutes of reading at a calm 220 words a minute and
+              deliberately carries about 2.5 times that in spare stories, so a 30-minute subway ride
+              or an hour-long train journey has extra reading to skip mood mismatches. Longer trips
+              can pick 3h or 6h+.
+            </p>
+          </details>
+          <details>
+            <summary>Can I preview stories before downloading?</summary>
+            <p>
+              Yes. The boarding card shows three real teaser stories from the chapters you picked,
+              with source, reading time and an optional thumbnail, shipped in the catalog index so
+              no chapter file is fetched until you tap. Tap one to read the full sample in the real
+              reader with a <strong>Download for flight</strong> bar; <strong>Text only</strong>
+              hides sample pictures.
+            </p>
+          </details>
+          <details>
+            <summary>How does regional news filtering work?</summary>
+            <p>
+              Preflight reads your phone's time zone, with language only as a fallback for missing
+              or UTC zones, to choose a matching region — never GPS or an IP lookup — and
+              interleaves local stories with global ones. In Settings you can switch
+              <strong>News region</strong> to Auto, Global, India, US, UK, Europe, Australia, Canada
+              or Asia-Pacific, and the sample previews follow the same choice.
+            </p>
+          </details>
+          <details>
+            <summary>How do I refresh my commute edition before leaving home?</summary>
+            <p>
+              Open Preflight on Wi&#8209;Fi, change topics or length if you like, and tap
+              <strong>Download for flight</strong> or <strong>Download a fresh copy</strong>. One tap
+              packs current stories, leads with what you have not read yet, keeps your bookmarks,
+              highlights and kept photos, and stays strictly under a 45 MB ceiling.
+            </p>
+          </details>
+          <details>
+            <summary>Does Preflight work with no signal on a train?</summary>
+            <p>
+              Yes. Once the download finishes, the stories, photos, offline search and saved library
+              live in your browser's own storage on your device. You can reload on the train with no
+              signal, and any link you tap offline waits in <strong>Links for later</strong> until
+              you reconnect.
+            </p>
+          </details>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <ul class="footer-links">
+          <li><a href="/">Preflight home</a></li>
+          <li><a href="/offline-reading-flights/">Offline reading for flights</a></li>
+          <li><a href="/pocket-alternative/">Free Pocket alternative</a></li>
+          <li><a href="/">Pack a commute →</a></li>
+        </ul>
+        <p>
+          Preflight is a free, browser-only offline reading app. No account, no ads, no backend —
+          your edition lives on your own device. Read more about
+          <a href="/offline-reading-flights/">offline reading for flights</a> and
+          <a href="/pocket-alternative/">using Preflight instead of a link-clipper</a>.
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>
