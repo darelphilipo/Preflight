@@ -19,7 +19,6 @@ const COMIC_FEEDS = new Set([
   "existential-comics",
   "poorly-drawn-lines",
   "war-and-peas",
-  "loading-artist",
 ]);
 const OBVIOUS_PROMO_RE =
   /\b(store is back|end-of-year fundraiser|annual fundraiser|last order dates|holiday shipping|merch store|shirts,\s*stickers,\s*and posters)\b/i;

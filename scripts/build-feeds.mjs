@@ -19,7 +19,9 @@ import {
 import { describeImagePipeline, IMAGE_MAX_WIDTH_PX } from "./image-budget.mjs";
 import {
   MIN_IMAGE_WIDTH_PX,
+  isAcceptableImageContentType,
   isImageWideEnough,
+  pageImageUrlFromDocument,
   promoteImageSources,
   resolveImageSource,
   withWpImageWidth,
@@ -82,7 +84,11 @@ const FETCH_TIMEOUT_MS = 12000;
  * photo land inside the flight's byte budget.
  */
 const IMAGE_FETCH_TIMEOUT_MS = 25000;
+const IMAGE_RETRY_DELAY_MS = 400;
+const IMAGE_ACCEPT_HEADER = "image/avif,image/webp,image/jpeg,image/png,image/*;q=0.8,*/*;q=0.5";
 const WORDS_PER_MINUTE = 220;
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const PAYWALL_PATTERNS = [
   /subscribe to continue reading/i,
@@ -139,18 +145,62 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = FETCH_TIMEOUT_MS)
  *
  * NASA's Image of the Day links the full-resolution file. A `?w=1600` request
  * is a fraction of the bytes and arrives well inside the image timeout, so the
- * resized URL is tried first and the original remains the fallback.
+ * resized URL is tried first and the original remains the fallback. If both
+ * fail, wait 400ms and try the preferred copy once more — a single dropped
+ * connection or a redirect hiccup should not cost an image-only story its
+ * only picture.
  */
 async function fetchImageResponse(imgUrl) {
   const resizedUrl = withWpImageWidth(imgUrl);
-  if (resizedUrl && resizedUrl !== imgUrl) {
+  const candidates = [];
+  for (const candidate of [resizedUrl, imgUrl]) {
+    if (candidate && !candidates.includes(candidate)) candidates.push(candidate);
+  }
+
+  let lastError = null;
+  for (const candidate of candidates) {
     try {
-      return await fetchWithTimeout(resizedUrl, {}, IMAGE_FETCH_TIMEOUT_MS);
+      return await fetchWithTimeout(
+        candidate,
+        { headers: { Accept: IMAGE_ACCEPT_HEADER } },
+        IMAGE_FETCH_TIMEOUT_MS
+      );
     } catch (err) {
-      console.warn(`  [image-resize-failed] ${resizedUrl}: ${err.message}`);
+      lastError = err;
+      console.warn(`  [image-attempt-failed] ${candidate}: ${err.message}`);
     }
   }
-  return fetchWithTimeout(imgUrl, {}, IMAGE_FETCH_TIMEOUT_MS);
+
+  await wait(IMAGE_RETRY_DELAY_MS);
+  try {
+    return await fetchWithTimeout(
+      candidates[0],
+      { headers: { Accept: IMAGE_ACCEPT_HEADER } },
+      IMAGE_FETCH_TIMEOUT_MS
+    );
+  } catch (err) {
+    throw lastError || err;
+  }
+}
+
+/**
+ * Read an image-only article's own page and return its lead picture URL.
+ *
+ * Used only when the feed's declared enclosure could not be downloaded: NASA's
+ * Image of the Day page still carries the exact same photo in `og:image`, so a
+ * moving CDN or a full-resolution URL that stops resizing no longer empties the
+ * chapter.
+ */
+async function extractPageHeroImage(url) {
+  try {
+    const res = await fetchWithTimeout(url, { headers: { Accept: "text/html" } });
+    const pageHtml = await res.text();
+    const dom = new JSDOM(pageHtml, { url });
+    return pageImageUrlFromDocument(dom.window.document, url);
+  } catch (err) {
+    console.warn(`  [page-image-failed] ${url}: ${err.message}`);
+    return "";
+  }
 }
 
 function looksPaywalled(text) {
@@ -240,7 +290,7 @@ async function downloadAndCompressImage(imgUrl, maxWidthPx, budgetState, options
     try {
       const res = await fetchImageResponse(imgUrl);
       const contentType = res.headers.get("content-type") || "";
-      if (!contentType.startsWith("image/") || contentType.includes("svg")) {
+      if (!isAcceptableImageContentType(contentType, res.url || imgUrl)) {
         console.warn(`  [image-skipped] ${imgUrl}: ${contentType || "no content-type"}`);
         return null;
       }
@@ -692,6 +742,27 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
             imageUrls: [saved.publicPath],
             imageBytes: saved.bytes,
           };
+        }
+      }
+      // An image-only feed whose declared enclosure failed (or changed shape)
+      // still gets one more chance from its own page's `og:image`.
+      if (localized.imageUrls.length === 0 && isImageOnlyFeed(feed.id)) {
+        const pageHeroUrl = await extractPageHeroImage(link);
+        if (pageHeroUrl && pageHeroUrl !== item.imageUrl) {
+          const saved = await downloadAndCompressImage(
+            pageHeroUrl,
+            maxWidthPx,
+            budgetState,
+            imageOptions
+          );
+          if (saved) {
+            localized = {
+              html: `<figure><img src="${saved.publicPath}" alt="" loading="lazy" /></figure>${localized.html}`,
+              heroImage: saved.publicPath,
+              imageUrls: [saved.publicPath],
+              imageBytes: saved.bytes,
+            };
+          }
         }
       }
 

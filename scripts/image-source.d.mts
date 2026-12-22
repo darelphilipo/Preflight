@@ -52,3 +52,11 @@ export declare function isImageWideEnough(width: unknown, minWidthPx?: number): 
 
 export declare const WP_IMAGE_TARGET_WIDTH_PX: number;
 export declare function withWpImageWidth(url: unknown, width?: number): string;
+export declare function isAcceptableImageContentType(
+  contentType: unknown,
+  url: unknown
+): boolean;
+export declare function pageImageUrlFromDocument(
+  document: DocumentLike | null | undefined,
+  baseUrl?: string
+): string;
