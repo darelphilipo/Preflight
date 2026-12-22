@@ -327,7 +327,6 @@ test("normalises a Wikimedia featured day into a calm photo card", async () => {
       "smbc",
       "existential-comics",
       "war-and-peas",
-      "loading-artist",
       "poorly-drawn-lines",
       "nasa-iotd",
     ])

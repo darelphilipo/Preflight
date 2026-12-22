@@ -171,12 +171,6 @@
           "maxItems": 6
         },
         {
-          "id": "loading-artist",
-          "name": "Loading Artist",
-          "url": "https://loadingartist.com/index.xml",
-          "maxItems": 6
-        },
-        {
           "id": "poorly-drawn-lines",
           "name": "Poorly Drawn Lines",
           "url": "https://poorlydrawnlines.com/feed",
@@ -185,7 +179,7 @@
         {
           "id": "nasa-iotd",
           "name": "NASA Image of the Day",
-          "url": "https://www.nasa.gov/rss/dyn/lg_image_of_the_day.rss",
+          "url": "https://www.nasa.gov/feeds/iotd-feed",
           "maxItems": 8
         },
         {
@@ -214,7 +208,7 @@
         {
           "id": "strange-horizons",
           "name": "Strange Horizons",
-          "url": "https://strangehorizons.com/rss/weekly-rss-feed/",
+          "url": "https://strangehorizons.com/feed/",
           "maxItems": 6
         },
         {

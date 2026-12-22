@@ -227,3 +227,83 @@ export function withWpImageWidth(url, width = WP_IMAGE_TARGET_WIDTH_PX) {
   parsed.searchParams.set("w", String(size));
   return parsed.toString();
 }
+
+const IMAGE_EXTENSION_RE = /\.(?:jpe?g|png|webp|gif|avif)(?:[?#]|$)/i;
+
+/**
+ * Is this response body a picture `sharp` can safely try to decode?
+ *
+ * Most CDNs send `image/jpeg`, but NASA and several WordPress hosts answer an
+ * ordinary upload with `application/octet-stream` (or no Content-Type at all).
+ * A missing or generic type is accepted only when the URL names a picture
+ * extension; an HTML error page served under a `.jpg` URL is still rejected
+ * because its declared type is `text/html`.
+ */
+export function isAcceptableImageContentType(contentType, url) {
+  const type = String(contentType ?? "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+  if (type.startsWith("image/")) return !type.includes("svg");
+  if (type === "" || type === "application/octet-stream" || type === "binary/octet-stream") {
+    return IMAGE_EXTENSION_RE.test(String(url ?? ""));
+  }
+  return false;
+}
+
+function absoluteImageUrl(value, baseUrl) {
+  const raw = String(value ?? "").trim();
+  if (!raw || isPlaceholderImageUrl(raw)) return "";
+  try {
+    const resolved = new URL(raw, baseUrl || undefined).toString();
+    return /^https?:\/\//i.test(resolved) ? resolved : "";
+  } catch {
+    return "";
+  }
+}
+
+const PAGE_IMAGE_META_KEYS = [
+  "og:image",
+  "og:image:secure_url",
+  "twitter:image",
+  "twitter:image:src",
+];
+
+/**
+ * The lead picture advertised by an article page itself.
+ *
+ * Image-only publishers (NASA's Image of the Day) link a full-resolution
+ * enclosure that can change host or go missing; their own page still carries an
+ * `og:image` for the same photograph. Prefer that declared meta image, then a
+ * `link[rel=image_src]`, then the best real `<img>` on the page (lazy `data-src`
+ * and `srcset` rules included).
+ */
+export function pageImageUrlFromDocument(document, baseUrl = "") {
+  if (!document?.querySelectorAll) return "";
+
+  const metas = Array.from(document.querySelectorAll("meta[property], meta[name]"));
+  for (const key of PAGE_IMAGE_META_KEYS) {
+    for (const meta of metas) {
+      const name = String(
+        meta.getAttribute("property") || meta.getAttribute("name") || ""
+      )
+        .trim()
+        .toLowerCase();
+      if (name !== key) continue;
+      const resolved = absoluteImageUrl(meta.getAttribute("content"), baseUrl);
+      if (resolved && !/\.svg(?:[?#]|$)/i.test(resolved)) return resolved;
+    }
+  }
+
+  for (const link of Array.from(document.querySelectorAll('link[rel="image_src"]'))) {
+    const resolved = absoluteImageUrl(link.getAttribute("href"), baseUrl);
+    if (resolved && !/\.svg(?:[?#]|$)/i.test(resolved)) return resolved;
+  }
+
+  for (const img of Array.from(document.querySelectorAll("img"))) {
+    const resolved = absoluteImageUrl(resolveImageSource(img), baseUrl);
+    if (resolved && !/\.svg(?:[?#]|$)/i.test(resolved)) return resolved;
+  }
+
+  return "";
+}

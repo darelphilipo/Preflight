@@ -13,7 +13,9 @@ import {
   MIN_IMAGE_WIDTH_PX,
   WP_IMAGE_TARGET_WIDTH_PX,
   bestImageUrlFromSrcset,
+  isAcceptableImageContentType,
   isImageWideEnough,
+  pageImageUrlFromDocument,
   promoteImageSources,
   resolveImageSource,
   withWpImageWidth,
@@ -271,5 +273,55 @@ test.describe("image-only story pictures", () => {
     expect(builder).toContain("withWpImageWidth(imgUrl)");
     // A dropped photo must be visible in the CI log, never silent.
     expect(builder).toContain("[image-failed]");
+  });
+
+  test("accepts NASA's generic image content types and falls back to the page lead image", async () => {
+    // A real picture declared as generic bytes is fine; an HTML error page is not.
+    expect(isAcceptableImageContentType("image/jpeg", "https://www.nasa.gov/a.jpg")).toBe(true);
+    expect(isAcceptableImageContentType("image/webp; charset=binary", "https://cdn.test/a")).toBe(
+      true
+    );
+    expect(isAcceptableImageContentType("image/svg+xml", "https://cdn.test/a.svg")).toBe(false);
+    expect(
+      isAcceptableImageContentType(
+        "application/octet-stream",
+        "https://www.nasa.gov/wp-content/uploads/2026/12/lmc-bar.jpg?w=1600"
+      )
+    ).toBe(true);
+    expect(
+      isAcceptableImageContentType("application/octet-stream", "https://www.nasa.gov/feed")
+    ).toBe(false);
+    expect(isAcceptableImageContentType("", "https://www.nasa.gov/wp-content/uploads/a.png")).toBe(
+      true
+    );
+    expect(isAcceptableImageContentType("text/html", "https://www.nasa.gov/a.jpg")).toBe(false);
+
+    const fromMeta = new JSDOM(
+      `<!doctype html><html><head>
+        <meta property="og:image" content="/wp-content/uploads/2026/12/lmc-bar.jpg" />
+        <meta name="twitter:image" content="https://www.nasa.gov/twitter.jpg" />
+      </head><body></body></html>`,
+      { url: "https://www.nasa.gov/image-detail/lmc-bar/" }
+    );
+    expect(pageImageUrlFromDocument(fromMeta.window.document, "https://www.nasa.gov/image-detail/lmc-bar/")).toBe(
+      "https://www.nasa.gov/wp-content/uploads/2026/12/lmc-bar.jpg"
+    );
+
+    const fromImg = new JSDOM(
+      `<!doctype html><html><head>
+        <meta property="og:image" content="data:image/gif;base64,AAA" />
+      </head><body>
+        <img src="/blank.gif" data-src="/wp-content/uploads/2026/12/nebula.jpg" alt="" />
+      </body></html>`,
+      { url: "https://www.nasa.gov/image-detail/nebula/" }
+    );
+    expect(pageImageUrlFromDocument(fromImg.window.document, "https://www.nasa.gov/image-detail/nebula/")).toBe(
+      "https://www.nasa.gov/wp-content/uploads/2026/12/nebula.jpg"
+    );
+
+    const builder = await fs.readFile(path.join(ROOT, "scripts/build-feeds.mjs"), "utf8");
+    expect(builder).toContain("isAcceptableImageContentType(contentType");
+    expect(builder).toContain("extractPageHeroImage(link)");
+    expect(builder).toContain("IMAGE_RETRY_DELAY_MS");
   });
 });

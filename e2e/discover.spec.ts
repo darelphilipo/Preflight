@@ -196,6 +196,14 @@ test.describe("consolidated topic lineup", () => {
     );
     expect(feed("light", "mental-floss")?.url).toBe("https://www.mentalfloss.com/rss.xml");
 
+    // Weekly Feed QA — NASA moved its Image of the Day feed behind a redirect
+    // (canonical `/feeds/iotd-feed`), Strange Horizons' old weekly URL 404s
+    // (the site now serves `/feed/`), and Loading Artist went months without
+    // a post inside the 30-day Light cap, so it was retired.
+    expect(feed("light", "nasa-iotd")?.url).toBe("https://www.nasa.gov/feeds/iotd-feed");
+    expect(feed("life", "strange-horizons")?.url).toBe("https://strangehorizons.com/feed/");
+    expect(feed("light", "loading-artist")).toBeUndefined();
+
     // Weekly Feed QA removed Indian Express (WAF-blocked 403 from CI), The
     // Ringer (feed 404s) and the 50%-promo A Cup of Jo.
     for (const [topic, id] of [

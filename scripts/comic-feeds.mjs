@@ -1,8 +1,8 @@
 /**
  * Feeds whose story *is* an image.
  *
- * Comic strips (xkcd, SMBC, Existential Comics, War and Peas, Loading Artist,
- * Poorly Drawn Lines) and NASA's Image of the Day ship a picture in the feed
+ * Comic strips (xkcd, SMBC, Existential Comics, War and Peas, Poorly Drawn
+ * Lines) and NASA's Image of the Day ship a picture in the feed
  * description and little or no readable prose on the page. Scraping them with
  * Readability threw the picture away and left a body too short to pass the
  * chapter's word floor, so these feeds are trusted to keep their own RSS HTML
@@ -17,7 +17,6 @@ export const IMAGE_ONLY_FEED_IDS = Object.freeze([
   "smbc",
   "existential-comics",
   "war-and-peas",
-  "loading-artist",
   "poorly-drawn-lines",
   "nasa-iotd",
 ]);

@@ -67,6 +67,7 @@ test.describe("freshness caps", () => {
       "the-ringer",
       "ie-good-news",
       "cup-of-jo",
+      "loading-artist",
     ]) {
       expect(allFeedIds, dead).not.toContain(dead);
     }
