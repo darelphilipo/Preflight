@@ -44,6 +44,7 @@ const UNIT_SPEC_FILES = [
   "static-pages.spec.ts",
   "support-url.spec.ts",
   "t21-flight-buffer.spec.ts",
+  "triage.spec.ts",
 ];
 
 /** `testMatch` for `unit`, and the matching `testIgnore` for both browser projects. */
