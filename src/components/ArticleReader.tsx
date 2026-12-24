@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Bookmark,
+  ChevronDown,
   Coffee,
   Highlighter,
   MoonStar,
@@ -25,8 +26,18 @@ import {
   type ReaderImageZoom,
 } from "../db/preflightDb";
 import { trackEvent } from "../lib/analytics";
+import {
+  isArticleFiltered,
+  muteSource,
+  normalizeSourceKey,
+  readContentFilters,
+  unmuteSource,
+  useContentFilters,
+} from "../lib/contentFilters";
+import { overlayKeysFromHash } from "../lib/historyRouting";
 import ReaderImageViewer, { type ViewedImage } from "./ReaderImageViewer";
 import ReaderTypography, { LINE_SPACING_HEIGHT } from "./ReaderTypography";
+import SourceSheet from "./SourceSheet";
 import {
   MAX_HIGHLIGHT_NOTE_CHARS,
   addHighlight,
@@ -193,6 +204,7 @@ export default function ArticleReader({
 }: ArticleReaderProps) {
   const content = story.content;
   const { theme, setTheme } = useTheme();
+  const contentFilters = useContentFilters();
 
   /**
    * Issue #45 — defence in depth for the one place the app renders stored HTML.
@@ -228,6 +240,11 @@ export default function ArticleReader({
   const [fontFamily, setFontFamily] = useState<FontFamily>("serif");
   const [lineSpacing, setLineSpacing] = useState<ReaderLineSpacing>("calm");
   const [typographyOpen, setTypographyOpen] = useState(false);
+  // v2.2c — the source badge opens a source browse + quick-mute sheet.
+  const [sourceSheetOpen, setSourceSheetOpen] = useState(false);
+  const [pendingSourceJump, setPendingSourceJump] = useState<EditionStory | null>(null);
+  const sourceBadgeRef = useRef<HTMLButtonElement | null>(null);
+  const sourceSheetWasOpen = useRef(false);
   const [progressMode, setProgressMode] = useState<ReaderProgressMode>("remaining");
   // T19b-d-a — the picture viewer's zoom survives a close, a story and a reload.
   const [imageZoom, setImageZoom] = useState<ReaderImageZoom>(1);
@@ -254,6 +271,22 @@ export default function ArticleReader({
 
   const articleId = story.article.id;
   const topicId = content?.topicId ?? story.article.topicId;
+  // v2.2c — the publisher is matched by normalized display name, exactly like
+  // the content-filter store, so casing/spacing drift cannot split a source.
+  const sourceKey = normalizeSourceKey(content?.sourceName ?? "");
+  const sourceMuted = Boolean(
+    sourceKey && contentFilters.mutedSources.includes(sourceKey)
+  );
+  const sourceStories = useMemo(
+    () =>
+      !sourceKey
+        ? []
+        : stories.filter((entry) => {
+            if (entry.article.id === articleId || !entry.content) return false;
+            return normalizeSourceKey(entry.content.sourceName) === sourceKey;
+          }),
+    [stories, articleId, sourceKey]
+  );
   // T13a-b-b — the edition prices this story at the traveller's measured pace;
   // a bare Saved-library pair falls back to the packed estimate.
   const readMinutes =
@@ -433,6 +466,58 @@ export default function ArticleReader({
     },
     onClose: () => setViewedImage(null),
   });
+
+  // v2.2c — the Source sheet stacks above the reader on its own history entry,
+  // so browser/Android Back closes the sheet and leaves the story on screen.
+  useOverlayHistory({
+    open: sourceSheetOpen,
+    stateKey: "preflightSourceSheet",
+    onOpen: () => setSourceSheetOpen(true),
+    onClose: () => setSourceSheetOpen(false),
+  });
+
+  // Put focus back on the source badge after the sheet closes without leaving
+  // the story (a story jump unmounts this reader instead).
+  useEffect(() => {
+    if (sourceSheetOpen) {
+      sourceSheetWasOpen.current = true;
+      return;
+    }
+    if (!sourceSheetWasOpen.current) return;
+    sourceSheetWasOpen.current = false;
+    sourceBadgeRef.current?.focus({ preventScroll: true });
+  }, [sourceSheetOpen]);
+
+  // A story jump must consume the sheet's history entry *before* the new story
+  // pushes its own reader entry; otherwise Back would walk through a stale
+  // source-sheet stop. Wait for the popstate/hashchange from `useOverlayHistory`.
+  useEffect(() => {
+    if (!pendingSourceJump || sourceSheetOpen) return;
+
+    let finished = false;
+    const hasSheetEntry = () =>
+      overlayKeysFromHash(window.location.hash).includes("preflightSourceSheet");
+
+    const finish = () => {
+      if (finished || hasSheetEntry()) return;
+      finished = true;
+      const target = pendingSourceJump;
+      setPendingSourceJump(null);
+      onNavigate(target);
+    };
+
+    if (!hasSheetEntry()) {
+      finish();
+      return;
+    }
+
+    window.addEventListener("popstate", finish);
+    window.addEventListener("hashchange", finish);
+    return () => {
+      window.removeEventListener("popstate", finish);
+      window.removeEventListener("hashchange", finish);
+    };
+  }, [pendingSourceJump, sourceSheetOpen, onNavigate]);
 
   // The popover belongs to the bar, so a bar that slides away takes it along.
   useEffect(() => {
@@ -776,6 +861,12 @@ export default function ArticleReader({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
 
+      // v2.2c — the Source sheet is the topmost layer when it is open.
+      if (sourceSheetOpen) {
+        setSourceSheetOpen(false);
+        return;
+      }
+
       // Issue fix: the sheet owns Escape while it is open. Dismissing the sheet
       // must never close the story underneath it — and because Back now leaves
       // the sheet's own history entry in place, closing the reader here would
@@ -802,7 +893,14 @@ export default function ArticleReader({
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose, composerOpen, closeComposer, typographyOpen, viewedImage]);
+  }, [
+    onClose,
+    composerOpen,
+    closeComposer,
+    typographyOpen,
+    viewedImage,
+    sourceSheetOpen,
+  ]);
 
   const toggleBookmark = useCallback(() => {
     const next = !bookmarked;
@@ -815,6 +913,51 @@ export default function ArticleReader({
       sourceId: content?.sourceId ?? "unknown",
     });
   }, [bookmarked, articleId, topicId, onStoryPatch, content?.sourceId]);
+
+  /** v2.2c — open the Source sheet and count only its shape. */
+  const openSourceSheet = useCallback(() => {
+    if (!content) return;
+    setSourceSheetOpen(true);
+    void trackEvent("source_sheet_opened", {
+      stories: sourceStories.length,
+      muted: sourceMuted,
+      preview,
+    });
+  }, [content, sourceStories.length, sourceMuted, preview]);
+
+  /** v2.2c — jump to another story from the same publisher in this pack. */
+  const jumpToSourceStory = useCallback(
+    (target: EditionStory) => {
+      if (preview) return;
+      const index = sourceStories.findIndex(
+        (entry) => entry.article.id === target.article.id
+      );
+      void trackEvent("source_story_opened", {
+        position: index >= 0 ? index + 1 : 1,
+        total: sourceStories.length,
+      });
+      setPendingSourceJump(target);
+      setSourceSheetOpen(false);
+    },
+    [preview, sourceStories]
+  );
+
+  /** v2.2c — quick-mute/unmute this publisher from inside the reader. */
+  const toggleSourceMute = useCallback(() => {
+    if (preview || !content || !sourceKey) return;
+    const changed = sourceMuted
+      ? unmuteSource(content.sourceName)
+      : muteSource(content.sourceName);
+    if (!changed) return;
+
+    const next = readContentFilters();
+    void trackEvent("content_filter_changed", {
+      action: sourceMuted ? "source_unmuted" : "source_muted",
+      blockedWords: next.blockedWords.length,
+      mutedSources: next.mutedSources.length,
+      hidden: stories.filter((entry) => isArticleFiltered(entry.content, next)).length,
+    });
+  }, [preview, content, sourceKey, sourceMuted, stories]);
 
   const changeFontSize = useCallback(
     (delta: number) => {
@@ -1109,7 +1252,19 @@ export default function ArticleReader({
           <p className="flex flex-wrap items-center gap-x-2 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
             <span>{content.topicName}</span>
             <span aria-hidden>·</span>
-            <span className="normal-case tracking-normal">{content.sourceName}</span>
+            <button
+              ref={sourceBadgeRef}
+              type="button"
+              data-testid="reader-source-badge"
+              aria-haspopup="dialog"
+              aria-expanded={sourceSheetOpen}
+              aria-controls={sourceSheetOpen ? "source-sheet" : undefined}
+              onClick={openSourceSheet}
+              className="inline-flex min-h-11 max-w-full items-center gap-1 rounded-full border border-line bg-surface px-2.5 text-[0.75rem] font-semibold normal-case tracking-normal text-ink transition-colors hover:border-accent/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <span className="truncate">{content.sourceName}</span>
+              <ChevronDown className="size-3.5 shrink-0 text-muted" aria-hidden />
+            </button>
           </p>
 
           <h1
@@ -1315,6 +1470,20 @@ export default function ArticleReader({
             </div>
           </div>
         </div>
+      )}
+
+      {/* v2.2c — the Source sheet sits above the reader and below the picture
+          viewer. Preview samples hide its story list and mute control. */}
+      {sourceSheetOpen && (
+        <SourceSheet
+          sourceName={content.sourceName}
+          stories={preview ? [] : sourceStories}
+          muted={sourceMuted}
+          preview={preview}
+          onToggleMute={toggleSourceMute}
+          onOpenStory={jumpToSourceStory}
+          onClose={() => setSourceSheetOpen(false)}
+        />
       )}
 
       {/* T16b — the picture viewer sits above the bar, the sheet and the story. */}
