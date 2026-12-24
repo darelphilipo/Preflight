@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **v2.3a — custom feed registry, RSS proxy & OPML codec** — HTTPS-only proxy policy, capped local registry and pure OPML 2.0 parser/exporter ship with zero UI changes; gated by unit `custom-feeds.spec.ts`.
+
 - [x] **Issue #142 — Reader source badge & Source sheet** — tapping a story's publisher lists same-source stories with jump and quick Mute/Unmute; preview hides both and Back steps sheet → reader → Read, gated on both viewports.
 
 - [x] **Issue #141 — Content filters UI** — Settings adds blocked-word chips and muted-source controls; Edition/Triage filtering, hidden notice, all-hidden recovery and count-only `content_filter_changed` are gated on both viewports.
