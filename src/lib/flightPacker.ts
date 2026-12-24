@@ -8,9 +8,11 @@ import {
   type EditionStatus,
   type FlightMinutes,
   type ImageMode,
+  type MyFeedsMode,
 } from "../db/preflightDb";
 import { trackEvent } from "./analytics";
 import { readCustomFeeds } from "./customFeeds";
+import { recordCustomFeedStats } from "./customFeedStats";
 import {
   fetchCustomFeeds,
   isCustomFeedProxyConfigured,
@@ -612,6 +614,34 @@ function interleaveRegionLanes(articles: CatalogArticle[]): CatalogArticle[] {
 }
 
 /**
+ * Take turns between the publishers inside My Feeds.
+ *
+ * Newest-first alone lets one busy feed fill the whole chapter before a quieter
+ * blog gets a single story in. The feed with the newest story goes first, and
+ * each feed keeps its own order.
+ */
+function takeTurnsBySource(articles: CatalogArticle[]): CatalogArticle[] {
+  const lanes = new Map<string, CatalogArticle[]>();
+  for (const article of articles) {
+    const source = article.sourceId ?? "";
+    const lane = lanes.get(source);
+    if (lane) lane.push(article);
+    else lanes.set(source, [article]);
+  }
+  if (lanes.size < 2) return articles;
+
+  const queues = [...lanes.values()];
+  const longest = Math.max(...queues.map((queue) => queue.length));
+  const merged: CatalogArticle[] = [];
+  for (let index = 0; index < longest; index += 1) {
+    for (const queue of queues) {
+      if (queue[index]) merged.push(queue[index]);
+    }
+  }
+  return merged;
+}
+
+/**
  * T21 — the word budget for one flight, with an optional generosity buffer.
  *
  * One helper so the packer and the boarding card's estimate can never disagree
@@ -638,9 +668,10 @@ export function flightWordBudget(
  */
 function unreadFirst(
   articles: CatalogArticle[],
-  readIds: ReadonlySet<string> | undefined
+  readIds: ReadonlySet<string> | undefined,
+  arrange: (articles: CatalogArticle[]) => CatalogArticle[] = (list) => list
 ): CatalogArticle[] {
-  if (!readIds || readIds.size === 0) return articles;
+  if (!readIds || readIds.size === 0) return arrange(articles);
 
   const unread: CatalogArticle[] = [];
   const read: CatalogArticle[] = [];
@@ -648,7 +679,7 @@ function unreadFirst(
     (readIds.has(article.id) ? read : unread).push(article);
   }
 
-  return [...unread, ...read];
+  return [...arrange(unread), ...arrange(read)];
 }
 
 /**
@@ -681,7 +712,8 @@ export function planPack(
     interleaveRegionLanes(
       unreadFirst(
         filterArticlesByRegion(payload.articles ?? [], region).sort(newestFirst),
-        readIds
+        readIds,
+        payload.topic?.id === MY_FEEDS_TOPIC_ID ? takeTurnsBySource : undefined
       )
     )
   );
@@ -802,7 +834,10 @@ function storyBytesForTopic(
  * whole chapter, which is the only honest fallback available offline.
  */
 export type EstimateTopic = Pick<CatalogTopic, "articleCount" | "estimatedBytes"> &
-  Partial<Pick<CatalogTopic, "wordCount" | "regions">>;
+  Partial<Pick<CatalogTopic, "wordCount" | "regions">> & {
+    /** Carries no photos, so Text only saves nothing here (My Feeds). */
+    textOnly?: boolean;
+  };
 
 function topicForRegion(
   topic: EstimateTopic,
@@ -910,6 +945,7 @@ export function estimatePack(
   let picked = 0;
   let drawnWords = 0;
   let rawBytes = 0;
+  let photoTopicBytes = 0;
   let progressed = true;
 
   while (progressed && drawnWords < targetWords) {
@@ -931,6 +967,7 @@ export function estimatePack(
         picked += 1;
         drawnWords += nextWords;
         rawBytes += perStoryBytes[index];
+        if (!topics[index].textOnly) photoTopicBytes += perStoryBytes[index];
         progressed = true;
         break;
       }
@@ -939,7 +976,7 @@ export function estimatePack(
 
   const share =
     options.imageMode === "lite" ? Math.min(1, Math.max(0, options.imageShare ?? 0)) : 0;
-  const discountedBytes = rawBytes * (1 - share);
+  const discountedBytes = rawBytes - photoTopicBytes * share;
 
   return {
     stories: picked,
@@ -1387,8 +1424,13 @@ function toContentRow(
 /* -------------------------------------------------------------------------- */
 
 export interface PackOptions {
-  /** Omit to use the saved preference; an empty list means "every topic". */
+  /**
+   * Omit to use the saved preference; an empty list means "every topic", unless
+   * `myFeedsMode` is `only`.
+   */
   topicIds?: string[];
+  /** Whether enabled custom feeds ride along. Omit to use the saved preference. */
+  myFeedsMode?: MyFeedsMode;
   flightMinutes?: FlightMinutes;
   imageMode?: ImageMode;
   /**
@@ -1474,15 +1516,17 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
 
     const index = await fetchCatalogIndex(signal);
     const available = index.topics ?? [];
-    const chosen = requested.length
-      ? available.filter((topic) => requested.includes(topic.id))
-      : available;
+    const myFeedsMode = options.myFeedsMode ?? prefs.myFeedsMode;
+    const chosen =
+      requested.length || myFeedsMode === "only"
+        ? available.filter((topic) => requested.includes(topic.id))
+        : available;
 
     // v2.3d — enabled custom feeds ride the same download under `My Feeds`.
     // The local registry is read only when a feed proxy is actually configured,
     // so the public build (and any list with no enabled feed) makes zero extra
     // requests and leaves the catalog pack byte-for-byte unchanged.
-    const customFeeds = isCustomFeedProxyConfigured()
+    const customFeeds = myFeedsMode !== "off" && isCustomFeedProxyConfigured()
       ? readCustomFeeds().filter((feed) => feed.enabled)
       : [];
     const fetchingCustomFeeds = customFeeds.length > 0;
@@ -1546,6 +1590,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     if (customOutcome) {
       const customArticles = customOutcome.articles;
       customTopicPacked = customArticles.length > 0;
+      recordCustomFeedStats(customOutcome.results);
       // Counts only — never feed URLs, titles or story text.
       await trackEvent("custom_feeds_packed", {
         feeds: customFeeds.length,
@@ -1565,7 +1610,9 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       // human: the traveller only needs to know to try again on Wi-Fi.
       throw new PackError(
         firstFailure?.code ?? "empty",
-        "No topic data could be loaded. Try again on Wi-Fi.",
+        chosen.length === 0
+          ? "No stories could be loaded from your feeds. Check My Feeds, or try again on Wi-Fi."
+          : "No topic data could be loaded. Try again on Wi-Fi.",
         { cause: firstFailure ?? undefined }
       );
     }
@@ -1844,8 +1891,8 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     notifyEditionReplaced();
 
     await Promise.all([
-      // Custom feeds are additive whenever the proxy is configured, so
-      // `my-feeds` must never enter the catalog topic selection preference.
+      // `my-feeds` is not a catalog chapter: its choice lives in `myFeedsMode`
+      // and must never enter the catalog topic selection preference.
       ...(chosen.length > 0
         ? [setPreference("selectedTopics", chosen.map((topic) => topic.id)).catch(() => {})]
         : []),

@@ -17,9 +17,14 @@ import {
   setPreference,
   type FlightMinutes,
   type ImageMode,
+  type MyFeedsMode,
+  type Preferences,
 } from "../db/preflightDb";
 import { trackEvent } from "../lib/analytics";
 import { formatBytes } from "../lib/format";
+import { readCustomFeeds, resolveRssProxyUrl, useCustomFeeds } from "../lib/customFeeds";
+import { MY_FEEDS_TOPIC_ID, MY_FEEDS_TOPIC_NAME } from "../lib/customFeedFetcher";
+import { useCustomFeedsEstimate } from "../lib/customFeedStats";
 import { subscribeStorageCleared } from "../lib/localData";
 import {
   FLIGHT_BUFFER,
@@ -32,6 +37,7 @@ import {
   resolveCatalogUrl,
   type CatalogIndex,
   type CatalogSample,
+  type EstimateTopic,
   type PackProgress,
   type TopicPayload,
 } from "../lib/flightPacker";
@@ -126,13 +132,35 @@ const COMPACT_TOPIC_COUNT = 6;
  */
 export { DEFAULT_SELECTED_TOPIC_IDS };
 
-function primaryTopicList<T extends { id: string; name: string }>(topics: T[]): T[] {
+function primaryTopicList<T extends { id: string; name: string }>(
+  topics: T[],
+  limit: number = COMPACT_TOPIC_COUNT
+): T[] {
   const curated = PRIMARY_TOPIC_IDS.map((id) =>
     topics.find((topic) => topic.id === id)
   ).filter((topic): topic is T => Boolean(topic));
   const rest = topics.filter((topic) => !curated.includes(topic));
 
-  return [...curated, ...rest].slice(0, COMPACT_TOPIC_COUNT);
+  return [...curated, ...rest].slice(0, limit);
+}
+
+/** The saved lineup, or the defaults unless "just My Feeds" was a real choice. */
+function restoreTopicSelection(
+  topics: CatalogIndex["topics"],
+  prefs: Pick<Preferences, "selectedTopics" | "myFeedsMode">
+): string[] {
+  const saved = remapTopicSelection(prefs.selectedTopics).filter((id) =>
+    topics.some((topic) => topic.id === id)
+  );
+  if (saved.length > 0) return saved;
+  if (prefs.myFeedsMode === "only" && hasActiveFeeds()) return [];
+  return defaultTopicSelection(topics);
+}
+
+function hasActiveFeeds(): boolean {
+  return (
+    resolveRssProxyUrl() !== null && readCustomFeeds().some((feed) => feed.enabled)
+  );
 }
 
 /**
@@ -177,6 +205,7 @@ type PackedEdition = {
 type BoardingSnapshot = {
   catalog: CatalogIndex;
   selectedTopics: string[];
+  myFeedsOn: boolean;
   flightMinutes: FlightMinutes;
   imageMode: ImageMode;
   packed: PackedEdition | null;
@@ -195,6 +224,14 @@ type PreflightSetupProps = {
 
 function plural(count: number, one: string, many: string): string {
   return count === 1 ? one : many;
+}
+
+function topicPillClass(active: boolean): string {
+  return `inline-flex min-h-11 items-center gap-1.5 rounded-full border px-2.5 text-[0.8rem] font-medium transition-colors max-[380px]:px-2 ${
+    active
+      ? "border-accent/50 bg-accent/10 text-ink"
+      : "border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink"
+  }`;
 }
 
 /** The full names behind the short `+5 more` chip, for screen readers. */
@@ -351,6 +388,23 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   const [selectedTopics, setSelectedTopics] = useState<string[]>(
     () => initialSnapshot?.selectedTopics ?? []
   );
+  // My Feeds behaves like one more topic, but only once there is a feed to read.
+  const [myFeedsOn, setMyFeedsOn] = useState(() => initialSnapshot?.myFeedsOn ?? true);
+  const customFeeds = useCustomFeeds();
+  const activeFeeds = useMemo(
+    () =>
+      resolveRssProxyUrl() === null ? [] : customFeeds.filter((feed) => feed.enabled),
+    [customFeeds]
+  );
+  const feedsAvailable = activeFeeds.length > 0;
+  const feedsSelected = feedsAvailable && myFeedsOn;
+  const selectedCount = selectedTopics.length + (feedsSelected ? 1 : 0);
+  const myFeedsMode: MyFeedsMode = !feedsSelected
+    ? "off"
+    : selectedTopics.length > 0
+      ? "on"
+      : "only";
+  const feedsEstimate = useCustomFeedsEstimate(activeFeeds);
   const [flightMinutes, setFlightMinutes] = useState<FlightMinutes>(
     () => initialSnapshot?.flightMinutes ?? 60
   );
@@ -491,19 +545,15 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     setCatalogFailed(false);
     try {
       const [index, prefs] = await Promise.all([fetchCatalogIndex(), getPreferences()]);
-      const available = (index.topics ?? []).map((topic) => topic.id);
-
       setCatalog(index);
+      setMyFeedsOn(prefs.myFeedsMode !== "off");
       autoRetriedRef.current = false;
 
       // Only a card with no selection needs the saved/default lineup replayed;
       // an existing choice must survive a retry untouched.
       setSelectedTopics((current) => {
         if (current.length > 0) return current;
-
-        const remapped = remapTopicSelection(prefs.selectedTopics);
-        const saved = remapped.filter((id) => available.includes(id));
-        return saved.length > 0 ? saved : defaultTopicSelection(index.topics ?? []);
+        return restoreTopicSelection(index.topics ?? [], prefs);
       });
     } catch {
       setCatalogFailed(true);
@@ -562,13 +612,11 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         // every old choice to the prune.
         const remapped = remapTopicSelection(prefs.selectedTopics);
         const saved = remapped.filter((id) => available.includes(id));
-        const next =
-          saved.length > 0
-            ? saved
-            : defaultTopicSelection(index.topics ?? []);
+        const next = restoreTopicSelection(index.topics ?? [], prefs);
 
         setCatalog(index);
         setSelectedTopics(next);
+        setMyFeedsOn(prefs.myFeedsMode !== "off");
         setFlightMinutes(prefs.flightMinutes);
         setImageMode(prefs.imageMode);
 
@@ -608,6 +656,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     boardingSnapshot = {
       catalog,
       selectedTopics,
+      myFeedsOn,
       flightMinutes,
       imageMode,
       packed,
@@ -616,7 +665,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       revealReady: boardingSnapshot?.revealReady,
       dockArmed,
     };
-  }, [catalog, selectedTopics, flightMinutes, imageMode, packed, dockArmed]);
+  }, [catalog, selectedTopics, myFeedsOn, flightMinutes, imageMode, packed, dockArmed]);
 
   /**
    * Issue — cache hygiene for the peek.
@@ -665,6 +714,32 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     [refreshStoredEdition, retryCatalog]
   );
 
+  /** Save both halves of the choice together, and report it as one lineup. */
+  const saveSelection = useCallback(
+    (topicIds: string[], feedsOn: boolean) => {
+      setDirty(true);
+      void setPreference("selectedTopics", topicIds).catch(() => {});
+      // With no feed to read there is nothing to decide, so the choice stands.
+      if (feedsAvailable) {
+        void setPreference(
+          "myFeedsMode",
+          !feedsOn ? "off" : topicIds.length > 0 ? "on" : "only"
+        ).catch(() => {});
+      }
+      const lineup = feedsAvailable && feedsOn ? [...topicIds, MY_FEEDS_TOPIC_ID] : topicIds;
+      void trackEvent("topics_selected", {
+        count: lineup.length,
+        topicIds: lineup.join(","),
+      });
+    },
+    [feedsAvailable]
+  );
+
+  const handleMyFeedsToggle = useCallback(() => {
+    setMyFeedsOn(!myFeedsOn);
+    saveSelection(selectedTopics, !myFeedsOn);
+  }, [myFeedsOn, selectedTopics, saveSelection]);
+
   const handleTopicToggle = useCallback(
     (topicId: string) => {
       const next = selectedTopics.includes(topicId)
@@ -677,14 +752,9 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       setStickyTopics((current) =>
         current.includes(topicId) ? current : [...current, topicId]
       );
-      setDirty(true);
-      void setPreference("selectedTopics", next).catch(() => {});
-      void trackEvent("topics_selected", {
-        count: next.length,
-        topicIds: next.join(","),
-      });
+      saveSelection(next, myFeedsOn);
     },
-    [selectedTopics]
+    [selectedTopics, myFeedsOn, saveSelection]
   );
 
   // T15a: the Flight Mood presets and `handleVibe` were removed — the topic
@@ -807,7 +877,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   }, [followRun]);
 
   const handlePack = useCallback(async () => {
-    if (state === "packing" || getPackRun() || selectedTopics.length === 0) return;
+    if (state === "packing" || getPackRun() || selectedCount === 0) return;
     if (!isOnline) {
       setMessage("Reconnect to download a fresh copy.");
       return;
@@ -822,7 +892,12 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     setMessage("Preparing your stories…");
 
     // Explicit inputs: a tap is never lost to a stale preference read.
-    const run = startPackRun({ topicIds: selectedTopics, flightMinutes, imageMode });
+    const run = startPackRun({
+      topicIds: selectedTopics,
+      myFeedsMode,
+      flightMinutes,
+      imageMode,
+    });
 
     await followRun(run, (nextPacked) => {
       // Issue — a user-initiated download that really landed goes straight
@@ -841,6 +916,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         boardingSnapshot = {
           catalog,
           selectedTopics,
+          myFeedsOn,
           flightMinutes,
           imageMode,
           packed: nextPacked,
@@ -864,7 +940,19 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         onOpenMagazine();
       }
     });
-  }, [state, selectedTopics, flightMinutes, imageMode, isOnline, onOpenMagazine, catalog, followRun]);
+  }, [
+    state,
+    selectedTopics,
+    selectedCount,
+    myFeedsOn,
+    myFeedsMode,
+    flightMinutes,
+    imageMode,
+    isOnline,
+    onOpenMagazine,
+    catalog,
+    followRun,
+  ]);
 
   /**
    * Issue — mid-pack cancel.
@@ -1078,9 +1166,13 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
    * an Image-lite flight promise a smaller download.
    */
   const estimate = useMemo(() => {
-    if (!catalog || selectedTopics.length === 0) return null;
+    if (!catalog || selectedCount === 0) return null;
 
-    const chosen = catalog.topics.filter((topic) => selectedTopics.includes(topic.id));
+    const chosen: EstimateTopic[] = catalog.topics.filter((topic) =>
+      selectedTopics.includes(topic.id)
+    );
+    // The packer draws My Feeds last in each round, so it is counted last too.
+    if (feedsSelected && feedsEstimate) chosen.push(feedsEstimate);
     const totalBytes = catalog.topics.reduce(
       (sum, topic) => sum + Math.max(0, topic.estimatedBytes || 0),
       0
@@ -1097,7 +1189,19 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       // The estimate draws from the same region-filtered pool the packer will.
       region: activeRegion,
     });
-  }, [catalog, selectedTopics, flightMinutes, imageMode, activeRegion]);
+  }, [
+    catalog,
+    selectedTopics,
+    selectedCount,
+    feedsSelected,
+    feedsEstimate,
+    flightMinutes,
+    imageMode,
+    activeRegion,
+  ]);
+  // Imported feeds that were never read have no known size. Say they are coming
+  // rather than guess a number for them.
+  const feedsUnsized = feedsSelected && feedsEstimate === null;
 
   // Anonymous, once per boarding card: the size of the promise, counts only.
   const estimateReported = useRef(false);
@@ -1132,14 +1236,20 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   const visibleTopics = useMemo(() => {
     if (showAllTopics) return topics;
 
-    const primary = primaryTopicList(topics);
+    // The My Feeds chip takes one of the six places, so the card keeps its height.
+    const primary = primaryTopicList(
+      topics,
+      feedsAvailable && topics.length > COMPACT_TOPIC_COUNT
+        ? COMPACT_TOPIC_COUNT - 1
+        : COMPACT_TOPIC_COUNT
+    );
     const pinned = topics.filter(
       (topic) =>
         !primary.includes(topic) &&
         (selectedTopics.includes(topic.id) || stickyTopics.includes(topic.id))
     );
     return [...primary, ...pinned];
-  }, [showAllTopics, topics, selectedTopics, stickyTopics]);
+  }, [showAllTopics, topics, selectedTopics, stickyTopics, feedsAvailable]);
   const hiddenTopics = useMemo(
     () => topics.filter((topic) => !visibleTopics.includes(topic)),
     [topics, visibleTopics]
@@ -1323,10 +1433,10 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           <fieldset className="mt-2 min-w-0 border-0 p-0">
             <legend className="eyebrow">
               Topics
-              {selectedTopics.length > 0 && (
+              {selectedCount > 0 && (
                 <span className="font-normal tracking-normal normal-case">
                   {" "}
-                  · {selectedTopics.length} of {catalog?.topics.length ?? 0} selected
+                  · {selectedCount} of {topics.length + (feedsAvailable ? 1 : 0)} selected
                 </span>
               )}
             </legend>
@@ -1347,16 +1457,28 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                     )}`}
                     data-testid={`topic-pill-${topic.id}`}
                     onClick={() => handleTopicToggle(topic.id)}
-                    className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-2.5 text-[0.8rem] font-medium transition-colors max-[380px]:px-2 ${
-                      active
-                        ? "border-accent/50 bg-accent/10 text-ink"
-                        : "border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink"
-                    }`}
+                    className={topicPillClass(active)}
                   >
                     <span>{shortName}</span>
                   </button>
                 );
               })}
+              {catalog && feedsAvailable && (
+                <button
+                  type="button"
+                  aria-pressed={feedsSelected}
+                  aria-label={`${MY_FEEDS_TOPIC_NAME} — ${activeFeeds.length} ${plural(
+                    activeFeeds.length,
+                    "feed",
+                    "feeds"
+                  )}`}
+                  data-testid={`topic-pill-${MY_FEEDS_TOPIC_ID}`}
+                  onClick={handleMyFeedsToggle}
+                  className={topicPillClass(feedsSelected)}
+                >
+                  {MY_FEEDS_TOPIC_NAME}
+                </button>
+              )}
               {(showAllTopics || hiddenTopics.length > 0) && (
                 <button
                   type="button"
@@ -1390,7 +1512,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                 </div>
               )}
             </div>
-            {selectedTopics.length === 0 && (
+            {selectedCount === 0 && (
               <p className="mt-1 text-[0.75rem] leading-relaxed text-muted">
                 Pick at least one topic to download.
               </p>
@@ -1494,16 +1616,25 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
               </div>
             ) : (
               <>
-                {!isPacking && estimate && estimate.stories > 0 && (
+                {!isPacking && estimate && (estimate.stories > 0 || feedsUnsized) && (
                   <p
                     data-testid="pack-estimate"
                     className="mt-2 flex flex-wrap items-center gap-x-1.5 text-[0.8rem] leading-relaxed text-muted"
                   >
                     <HardDrive className="size-3.5 shrink-0" aria-hidden />
                     <span>
-                      ≈ {estimate.stories}{" "}
-                      {plural(estimate.stories, "story", "stories")} ·{" "}
-                      {formatBytes(estimate.bytes)}
+                      {estimate.stories > 0 && (
+                        <>
+                          ≈ {estimate.stories}{" "}
+                          {plural(estimate.stories, "story", "stories")} ·{" "}
+                          {formatBytes(estimate.bytes)}
+                        </>
+                      )}
+                      {feedsUnsized
+                        ? estimate.stories > 0
+                          ? " · plus My Feeds"
+                          : "Stories from My Feeds"
+                        : ""}
                       {estimate.cappedByBytes ? " · 45 MB cap" : ""}
                       {imageMode === "lite" ? " · Text only" : ""}
                     </span>
@@ -1551,7 +1682,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                     <button
                       type="button"
                       onClick={() => void handlePack()}
-                      disabled={selectedTopics.length === 0 || !isOnline}
+                      disabled={selectedCount === 0 || !isOnline}
                       className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       <PlaneTakeoff className="size-4 -rotate-12" aria-hidden />

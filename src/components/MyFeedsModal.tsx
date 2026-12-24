@@ -23,6 +23,7 @@ import {
   type CustomFeed,
 } from "../lib/customFeeds";
 import { fetchCustomFeedResult } from "../lib/customFeedFetcher";
+import { recordCustomFeedStats } from "../lib/customFeedStats";
 import { useOverlayHistory } from "../lib/useOverlayHistory";
 
 /**
@@ -203,7 +204,7 @@ export default function MyFeedsModal({ open, onOpen, onClose }: MyFeedsModalProp
       try {
         const result = await fetchCustomFeedResult(
           { url: normalized },
-          { maxArticles: 1, timeoutMs: 8_000 }
+          { timeoutMs: 8_000 }
         );
 
         if (!result.ok) {
@@ -228,6 +229,8 @@ export default function MyFeedsModal({ open, onOpen, onClose }: MyFeedsModalProp
           return;
         }
 
+        // The whole feed was just read, so the boarding card can size it now.
+        recordCustomFeedStats([result]);
         setUrlDraft("");
         setStatus({
           text: `Added ${added.title}.`,

@@ -45,8 +45,16 @@ export interface PreferenceRow {
   updatedAt: number;
 }
 
+/**
+ * Whether the traveller's own feeds ride along with the chosen topics.
+ * `only` records that every catalog topic was deliberately switched off, which
+ * an empty `selectedTopics` cannot say: that is also what a first visit has.
+ */
+export type MyFeedsMode = "on" | "off" | "only";
+
 export interface Preferences {
   selectedTopics: string[];
+  myFeedsMode: MyFeedsMode;
   flightMinutes: FlightMinutes;
   theme: Theme;
   fontFamily: FontFamily;
@@ -84,6 +92,7 @@ export interface Preferences {
 /** Defaults match the calm, text-first baseline the boarding card starts from. */
 export const DEFAULT_PREFERENCES: Preferences = {
   selectedTopics: [],
+  myFeedsMode: "on",
   flightMinutes: 60,
   theme: "light",
   fontFamily: "serif",

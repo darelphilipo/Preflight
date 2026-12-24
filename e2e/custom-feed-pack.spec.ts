@@ -1,10 +1,15 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import {
+  CATALOG_INDEX,
+  LANDING_CATALOG_INDEX,
+  LANDING_DEFAULT_TOPIC_IDS,
   downloadForFlight,
   mockCatalog,
+  mockLandingCatalog,
   openReadyPreflight,
   packAndOpenMagazine,
   waitForBoardingCard,
+  waitForLandingBoardingCard,
 } from "./support/catalogFixture";
 import {
   expectNoErrors,
@@ -535,5 +540,160 @@ test.describe("custom feeds in a packed flight", () => {
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
+  });
+
+  test("My Feeds is a topic: it can be left out, or be the whole download", async ({ page }) => {
+    const errors = watchForErrors(page);
+    const proxyRequests: string[] = [];
+
+    await seedCustomFeeds(page, {
+      proxyUrl: PROXY_URL,
+      feeds: [
+        { id: "feed-a", title: "Mock Feed A", url: FEED_A, enabled: true },
+        { id: "feed-b", title: "Mock Feed B", url: FEED_B, enabled: true },
+      ],
+    });
+    await page.route(/^https:\/\/proxy\.example\//, async (route) => {
+      proxyRequests.push(route.request().url());
+      const target = new URL(route.request().url()).searchParams.get("url");
+      await proxyXml(route, target === FEED_A ? FEED_A_XML : FEED_B_XML);
+    });
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    // On by default, and nothing is fetched just to paint the card. Feeds that
+    // were never read have no known size, so the line names them instead.
+    const pill = page.getByTestId("topic-pill-my-feeds");
+    const download = page.getByRole("button", { name: "Download to read offline" });
+    await expect(pill).toHaveAttribute("aria-pressed", "true");
+    await expect(pill).toHaveAccessibleName("My Feeds — 2 feeds");
+    await expect(page.getByTestId("topic-pills").locator("..")).toContainText("3 of 3 selected");
+    await expect(page.getByTestId("pack-estimate")).toContainText("≈ 4 stories");
+    await expect(page.getByTestId("pack-estimate")).toContainText("plus My Feeds");
+    expect(proxyRequests).toEqual([]);
+
+    // Left out: the feeds are not requested at all.
+    await pill.click();
+    await expect(pill).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByTestId("pack-estimate")).not.toContainText("My Feeds");
+    await downloadForFlight(page);
+    await expect(page.getByTestId("edition-summary")).toContainText("4 stories");
+    expect(proxyRequests).toEqual([]);
+
+    // The choice survives a reload.
+    await openReadyPreflight(page);
+    await page.reload();
+    await waitForBoardingCard(page);
+    await expect(pill).toHaveAttribute("aria-pressed", "false");
+
+    // Nothing selected at all cannot download; My Feeds alone can.
+    await page.getByTestId("topic-pill-tech").click();
+    await page.getByTestId("topic-pill-science").click();
+    await expect(page.getByText("Pick at least one topic to download.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Download a fresh copy" })).toBeDisabled();
+    await pill.click();
+    await expect(page.getByText("Pick at least one topic to download.")).toHaveCount(0);
+    await expect(page.getByTestId("pack-estimate")).toContainText("Stories from My Feeds");
+
+    // "Only my feeds" is a real choice, so a reload keeps it over the defaults.
+    await page.reload();
+    await expect(pill).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("topic-pill-tech")).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByTestId("topic-pill-science")).toHaveAttribute("aria-pressed", "false");
+
+    await page.getByTestId("repack").click();
+    await page.getByRole("button", { name: "Download a fresh copy" }).click();
+    await expect(page.getByTestId("ready-toast")).toContainText("3 stories");
+    await expect(page.getByTestId("edition-summary")).toContainText("3 stories");
+    const rows = (await readTable<{ topicId: string }>(page, "articles")) ?? [];
+    expect(rows.map((row) => row.topicId)).toEqual(["my-feeds", "my-feeds", "my-feeds"]);
+    expect(proxyRequests).toHaveLength(2);
+
+    // The download measured the feeds, so the estimate can now count them.
+    await openReadyPreflight(page);
+    await page.getByTestId("repack").click();
+    await expect(page.getByTestId("pack-estimate")).toContainText("≈ 3 stories");
+    await page.getByTestId("topic-pill-tech").click();
+    await expect(page.getByTestId("pack-estimate")).toContainText("≈ 5 stories");
+    await expect(download).toHaveCount(0);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("explains a feeds-only download that found nothing, and keeps the old edition", async ({
+    page,
+  }) => {
+    await seedCustomFeeds(page, {
+      proxyUrl: PROXY_URL,
+      feeds: [{ id: "feed-a", title: "Mock Feed A", url: FEED_A, enabled: true }],
+    });
+    await page.route(/^https:\/\/proxy\.example\//, (route) => route.abort());
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+    await downloadForFlight(page);
+    await openReadyPreflight(page);
+
+    await page.getByTestId("topic-pill-tech").click();
+    await page.getByTestId("topic-pill-science").click();
+    await page.getByRole("button", { name: "Download a fresh copy" }).click();
+    await expect(page.getByTestId("pack-status")).toContainText(
+      "No stories could be loaded from your feeds."
+    );
+    expect((await readTable(page, "articles")) ?? []).toHaveLength(4);
+  });
+
+  test("a feed added in the sheet joins the topics, already counted, and Back returns to it", async ({
+    page,
+  }) => {
+    await seedCustomFeeds(page, { proxyUrl: PROXY_URL });
+    await page.route(/^https:\/\/proxy\.example\//, (route) => proxyXml(route, FEED_A_XML));
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+    await expect(page.getByTestId("topic-pill-my-feeds")).toHaveCount(0);
+
+    await page.getByTestId("more-options-toggle").click();
+    await page.getByTestId("open-my-feeds").click();
+    await page.getByTestId("my-feeds-url-input").fill(FEED_A);
+    await page.getByTestId("my-feeds-add").click();
+    await expect(page.getByTestId("my-feed-row")).toHaveCount(1);
+    await page.goBack();
+    await expect(page.getByTestId("my-feeds-modal")).toHaveCount(0);
+
+    await expect(page.getByTestId("topic-pill-my-feeds")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("pack-estimate")).toContainText("≈ 6 stories");
+  });
+
+  test("the extra chip keeps the download button in the first view on a small phone", async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "mobile", "models a small phone browser");
+    await seedCustomFeeds(page, {
+      proxyUrl: PROXY_URL,
+      feeds: [{ id: "feed-a", title: "Mock Feed A", url: FEED_A, enabled: true }],
+    });
+    await mockLandingCatalog(page);
+    const samples = (CATALOG_INDEX.samples ?? []).map((sample, index) => ({
+      ...sample,
+      topicId: LANDING_DEFAULT_TOPIC_IDS[index % LANDING_DEFAULT_TOPIC_IDS.length],
+    }));
+    await page.route("**/data/index.json*", (route) =>
+      route.fulfill({ json: { ...LANDING_CATALOG_INDEX, samples } })
+    );
+    await page.setViewportSize({ width: 360, height: 640 });
+    await gotoApp(page);
+    await waitForLandingBoardingCard(page);
+    await expect(page.getByTestId("topic-pill-my-feeds")).toBeVisible();
+    await expect(page.getByTestId("topics-toggle")).toHaveText("+6 more");
+
+    const button = (await page
+      .getByRole("button", { name: "Download to read offline" })
+      .boundingBox())!;
+    expect(button.y + button.height).toBeLessThanOrEqual(
+      (await primaryNav(page).boundingBox())!.y
+    );
   });
 });
