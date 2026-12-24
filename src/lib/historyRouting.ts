@@ -220,6 +220,7 @@ const EPHEMERAL_OVERLAY_KEYS = [
   "preflightSourceSheet",
   "preflightWindDown",
   "preflightSettings",
+  "preflightMyFeeds",
   "preflightPreview",
   "preflightTriage",
   "preflightTriageReader",
