@@ -62,6 +62,7 @@ import {
   shortTopicName,
 } from "../lib/topics";
 import ArticleReader from "./ArticleReader";
+import GuideLinks from "./GuideLinks";
 import IosInstallTip from "./IosInstallTip";
 import MyFeedsModal from "./MyFeedsModal";
 import SamplePreview from "./SamplePreview";
@@ -1802,6 +1803,9 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         something is packed (it stays unconditional in the Saved tab).
       */}
       {packed && <IosInstallTip surface="preflight" />}
+
+      {/* Leaving the page would stop a running download, so the links wait. */}
+      {!isPacking && <GuideLinks />}
 
       {/*
         T15b — the sticky pack dock.

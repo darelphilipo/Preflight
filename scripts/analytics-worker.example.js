@@ -48,6 +48,7 @@ export const KNOWN_EVENTS = new Set([
   "flight_length_changed",
   "font_size_changed",
   "gallery_expanded",
+  "guide_opened",
   "hide_read_toggled",
   "highlight_created",
   "highlight_removed",

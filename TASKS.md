@@ -15,6 +15,7 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue — guide links and share image** — quiet guide links at the bottom of the home page and a share card that no longer speaks only to fliers.
 - [x] **Issue — broader SEO** — wider home metadata (including the title the app sets at runtime) and 3 new guides for distraction-free, Omnivore/Instapaper and no-Wi-Fi readers.
 - [x] **Issue — download lifecycle fixes** — bookmarks made mid-download survive, one resumable download with working Cancel, honest airplane banner, and Read/Saved follow the device.
 
