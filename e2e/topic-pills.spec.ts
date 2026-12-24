@@ -133,7 +133,7 @@ test.describe("topic pills", () => {
     await waitForLandingBoardingCard(page);
 
     const toggle = page.getByTestId("topics-toggle");
-    await expect(toggle).toContainText("+ Health, Food & 3 more");
+    await expect(toggle).toHaveText("+5 more");
 
     // Health is neither primary nor a first-visit default, so it starts folded.
     // Select it from the expanded list, then collapse: an active choice is

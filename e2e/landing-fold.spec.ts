@@ -127,7 +127,7 @@ test.describe("pre-flight landing", () => {
     }
   });
 
-  test("the download button is in the first view on small phone browsers", async ({ page }) => {
+  test("one story and the download button share the first view on small phones", async ({ page }) => {
     test.skip(!onMobile(), "these sizes model phone browsers with their own bars showing");
 
     // The production shape: every topic plus the teasers a real build ships.
@@ -135,6 +135,9 @@ test.describe("pre-flight landing", () => {
     const samples = (CATALOG_INDEX.samples ?? []).map((sample, index) => ({
       ...sample,
       topicId: LANDING_DEFAULT_TOPIC_IDS[index % LANDING_DEFAULT_TOPIC_IDS.length],
+      // Long names are normal in the real catalog and must not add a line.
+      sourceName: "Smithsonian Magazine",
+      title: "A long headline that would happily run on to a second or a third line",
     }));
     await page.route("**/data/index.json*", (route) =>
       route.fulfill({ json: { ...LANDING_CATALOG_INDEX, samples } })
@@ -150,9 +153,13 @@ test.describe("pre-flight landing", () => {
       await waitForLandingBoardingCard(page);
       await expect(page.getByTestId("try-one-story")).toBeVisible();
 
+      // Both ways in: try a story first, or download straight away.
       const cta = page.getByRole("button", { name: "Download to read offline" });
       const navTop = (await primaryNav(page).boundingBox())!.y;
       expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      expect((await page.getByTestId("try-one-story").boundingBox())!.y).toBeLessThan(
+        (await page.getByTestId("topic-pills").boundingBox())!.y
+      );
       expect(await bottomOf(cta), `button at ${width}x${height}`).toBeLessThanOrEqual(navTop);
     }
   });
@@ -270,9 +277,7 @@ test.describe("pre-flight landing", () => {
     await expect(page.getByTestId("topic-pill-world")).toHaveText("News");
     await expect(page.getByTestId("topic-pill-light")).toHaveText("Light & Fun");
     await expect(page.getByTestId("boarding-pass-header")).not.toContainText(/\d+ stories?/);
-    await expect(page.getByTestId("topics-toggle")).toContainText(
-      "+ Health, Food & 3 more"
-    );
+    await expect(page.getByTestId("topics-toggle")).toHaveText("+5 more");
 
     const chipTops = await page
       .getByTestId("topic-pills")
@@ -361,7 +366,8 @@ test.describe("pre-flight landing", () => {
     const toggle = page.getByTestId("topics-toggle");
     await expect(toggle).toBeVisible();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(toggle).toContainText("+ Health, Food & 3 more");
+    await expect(toggle).toHaveText("+5 more");
+    await expect(toggle).toHaveAccessibleName(/^Show 5 more topics: Health, Food, /);
 
     // First visit: the four mainstream chapters are lit and the rest are not.
     for (const id of ["world", "entertainment", "light", "longreads"]) {
@@ -407,7 +413,7 @@ test.describe("pre-flight landing", () => {
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByTestId("topic-pill-sports")).toBeVisible();
     await expect(page.getByTestId("topic-pill-sports")).toHaveAttribute("aria-pressed", "true");
-    await expect(toggle).toContainText("+ Health, Food & 2 more");
+    await expect(toggle).toHaveText("+4 more");
     // The four chapters that are neither primary nor chosen stay folded.
     await expect(page.getByTestId("topic-pill-health")).toHaveCount(0);
     await expect(page.getByTestId("topic-pill-food")).toHaveCount(0);

@@ -52,7 +52,7 @@ test.describe("pre-flight clarity", () => {
     await expect(page.getByTestId("topic-pill-health")).toHaveCount(0);
 
     const toggle = page.getByTestId("topics-toggle");
-    await expect(toggle).toContainText("+ Health, Food & 3 more");
+    await expect(toggle).toHaveText("+5 more");
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
 
     await toggle.click();

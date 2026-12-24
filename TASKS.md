@@ -15,7 +15,7 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
-- [x] **Issue — download button in the first view** — one-line hero copy and a tighter card keep **Download to read offline** above the tab bar on 360x640 phones.
+- [x] **Issue — download button in the first view** — one-line hero copy and a tighter card keep **Try one story** and **Download to read offline** above the tab bar at 360x640.
 - [x] **Issue — broader button wording** — **Download to read offline**, **Reading time** and *Enjoyed the read?* replace the flight-only labels in the app, guides and tests.
 - [x] **Issue — guide links and share image** — quiet guide links at the bottom of the home page and a share card that no longer speaks only to fliers.
 - [x] **Issue — broader SEO** — wider home metadata (including the title the app sets at runtime) and 3 new guides for distraction-free, Omnivore/Instapaper and no-Wi-Fi readers.

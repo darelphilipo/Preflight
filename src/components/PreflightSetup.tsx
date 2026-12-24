@@ -197,20 +197,11 @@ function plural(count: number, one: string, many: string): string {
   return count === 1 ? one : many;
 }
 
-/**
- * Issue — the fold should say what is behind it.
- *
- * `+ 3 more` asks the traveller to spend a tap on a mystery. With three or more
- * hidden chapters the pill names the first two (`+ Business, Sports & 3 more`);
- * with only one or two left a count is clearer than repeating the chip labels.
- * The full list is still one tap away, and `Fewer topics` closes it again.
- */
-function topicsToggleLabel(hidden: { id: string; name: string }[]): string {
-  if (hidden.length === 0) return "";
-  if (hidden.length <= 2) return `+ ${hidden.length} more`;
-
-  const names = hidden.slice(0, 2).map(shortTopicName).join(", ");
-  return `+ ${names} & ${hidden.length - 2} more`;
+/** The full names behind the short `+5 more` chip, for screen readers. */
+function topicsToggleName(hidden: { id: string; name: string }[]): string {
+  return `Show ${hidden.length} more ${plural(hidden.length, "topic", "topics")}: ${hidden
+    .map(shortTopicName)
+    .join(", ")}`;
 }
 
 /** A short human sentence for the live pack status region. */
@@ -316,11 +307,11 @@ function TryStoryCard({ sample, showImages, opening, onOpen }: TryStoryCardProps
       className="mt-2 flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-accent/30 bg-accent/5 px-2.5 py-1.5 text-left transition-colors hover:border-accent/60 hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-70"
     >
       <span className="min-w-0 flex-1">
-        <span className="block text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-accent">
+        <span className="block truncate text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-accent max-[380px]:tracking-[0.06em]">
           Try one story
           <span className="text-muted">
             {" · "}
-            {sample.sourceName} · {sampleReadMinutes(sample)} min
+            {sampleReadMinutes(sample)} min · {sample.sourceName}
           </span>
         </span>
         <span className="mt-0.5 block truncate font-serif text-[0.95rem] leading-tight font-semibold">
@@ -1317,6 +1308,18 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
             )}
           </div>
 
+          {/* One real story above the choices, so a visitor can try the app before
+              committing. The button below must still fit in the first view. */}
+          {heroSample && (
+            <TryStoryCard
+              key={heroSample.id}
+              sample={heroSample}
+              showImages={imageMode !== "lite" && isOnline && !simulatedOffline}
+              opening={previewOpeningId === heroSample.id}
+              onOpen={openPreview}
+            />
+          )}
+
           <fieldset className="mt-2 min-w-0 border-0 p-0">
             <legend className="eyebrow">
               Topics
@@ -1327,7 +1330,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                 </span>
               )}
             </legend>
-            <div className="mt-1.5 flex flex-wrap gap-1.5" data-testid="topic-pills">
+            <div className="mt-1.5 flex flex-wrap gap-1.5 max-[380px]:gap-x-1" data-testid="topic-pills">
               {visibleTopics.map((topic) => {
                 const active = selectedTopics.includes(topic.id);
                 const shortName = shortTopicName(topic);
@@ -1344,7 +1347,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                     )}`}
                     data-testid={`topic-pill-${topic.id}`}
                     onClick={() => handleTopicToggle(topic.id)}
-                    className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-2.5 text-[0.8rem] font-medium transition-colors ${
+                    className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-2.5 text-[0.8rem] font-medium transition-colors max-[380px]:px-2 ${
                       active
                         ? "border-accent/50 bg-accent/10 text-ink"
                         : "border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink"
@@ -1359,10 +1362,11 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                   type="button"
                   data-testid="topics-toggle"
                   aria-expanded={showAllTopics}
+                  aria-label={showAllTopics ? undefined : topicsToggleName(hiddenTopics)}
                   onClick={handleTopicsToggle}
-                  className="inline-flex min-h-11 items-center rounded-full border border-dashed border-line px-2.5 text-[0.8rem] font-medium text-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  className="inline-flex min-h-11 items-center rounded-full border border-dashed border-line px-2.5 text-[0.8rem] font-medium whitespace-nowrap text-muted transition-colors max-[380px]:px-2 hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
-                  {showAllTopics ? "Fewer topics" : topicsToggleLabel(hiddenTopics)}
+                  {showAllTopics ? "Fewer topics" : `+${hiddenTopics.length} more`}
                 </button>
               )}
               {!catalog && (
@@ -1559,17 +1563,6 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                     >
                       No signup · No ads · Delete anytime
                     </p>
-                    {/* One real story, for anyone not ready to commit. It sits
-                        under the button so the button stays in the first view. */}
-                    {heroSample && (
-                      <TryStoryCard
-                        key={heroSample.id}
-                        sample={heroSample}
-                        showImages={imageMode !== "lite" && isOnline && !simulatedOffline}
-                        opening={previewOpeningId === heroSample.id}
-                        onOpen={openPreview}
-                      />
-                    )}
                   </>
                 )}
 
