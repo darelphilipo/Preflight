@@ -15,6 +15,7 @@ import ArticleReader, { type StoryPatch } from "./ArticleReader";
 import IosInstallTip from "./IosInstallTip";
 import type { EditionStory } from "../lib/edition";
 import { trackEvent } from "../lib/analytics";
+import { subscribeEditionReplaced } from "../lib/flightPacker";
 import { subscribeStorageCleared } from "../lib/localData";
 import { emptyInsights } from "../lib/readingInsights";
 import { consumeSavedHighlightsRequest } from "../lib/savedNavigation";
@@ -328,6 +329,9 @@ export default function SavedLibrary() {
       }),
     [refresh]
   );
+
+  // A download that finishes while this tab is open changes what is kept.
+  useEffect(() => subscribeEditionReplaced(() => void refresh()), [refresh]);
 
   const openSavedStory = useCallback((story: EditionStory) => {
     const active = document.activeElement;

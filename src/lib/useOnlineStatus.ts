@@ -105,7 +105,7 @@ function subscribe(listener: Listener): () => void {
 /**
  * Record that a real network round-trip just succeeded (T5a).
  *
- * Called by the packer after a live catalog response is parsed. It is deliberately
+ * Called after a request that really reached the network. It is deliberately
  * a one-way ratchet within a session: one working request proves the radios work,
  * and only the browser's own `offline` event clears it.
  */
@@ -127,6 +127,31 @@ export function noteNetworkUnreachable(): void {
   if (!networkProbePending) return;
   networkProbePending = false;
   notify();
+}
+
+/**
+ * Record a successful catalog response, checking where it came from first.
+ *
+ * With the radios off the service worker answers `index.json` from its own
+ * cache, which looks exactly like a live response. When the browser says it is
+ * offline, ask again with a query string: the worker's catalog route does not
+ * match it, so only the real network can answer.
+ */
+export async function noteCatalogResponse(url: string): Promise<void> {
+  if (liveNetworkConfirmed) return;
+  if (typeof navigator === "undefined" || navigator.onLine) {
+    noteNetworkReachable();
+    return;
+  }
+
+  try {
+    const probe = new URL(url);
+    probe.searchParams.set("live", String(Date.now()));
+    await fetch(probe, { method: "HEAD", cache: "no-store" });
+    noteNetworkReachable();
+  } catch {
+    noteNetworkUnreachable();
+  }
 }
 
 /** The browser's real connectivity, ignoring the simulation override. */

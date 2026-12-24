@@ -29,13 +29,18 @@ import {
   fetchTopicPayload,
   getCachedCatalogIndex,
   isPackCancelled,
-  packEdition,
   resolveCatalogUrl,
   type CatalogIndex,
   type CatalogSample,
   type PackProgress,
   type TopicPayload,
 } from "../lib/flightPacker";
+import {
+  getPackRun,
+  startPackRun,
+  subscribePackProgress,
+  type PackRun,
+} from "../lib/packRun";
 import { useOverlayHistory } from "../lib/useOverlayHistory";
 import {
   PREVIEW_STORY_COUNT,
@@ -360,21 +365,29 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   const [imageMode, setImageMode] = useState<ImageMode>(
     () => initialSnapshot?.imageMode ?? "full"
   );
-  const [state, setState] = useState<PackState>("idle");
+  const [state, setState] = useState<PackState>(() => (getPackRun() ? "packing" : "idle"));
   // T20 — the live region is reserved for packing and failures. An idle card
   // says nothing ("Ready when you are." was filler), so `pack-status` is not
   // painted at all until there is news.
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(() => {
+    const run = getPackRun();
+    if (!run) return "";
+    return run.progress ? progressMessage(run.progress) : "Preparing your stories…";
+  });
   // Issue — mid-pack cancel: a quiet, visible note beside the restored CTA (a
   // cancel is not an error banner, and it still has to say what happened).
   const [cancelledNotice, setCancelledNotice] = useState<string | null>(null);
-  const [progress, setProgress] = useState<PackProgress | null>(null);
+  const [progress, setProgress] = useState<PackProgress | null>(
+    () => getPackRun()?.progress ?? null
+  );
   // T5e: the edition currently on the device, and whether the traveller has
   // touched a choice since it was packed. Together they decide whether the
   // primary action reads "Open Edition →" or "Pack for flight".
   const [packed, setPacked] = useState<PackedEdition | null>(
     () => initialSnapshot?.packed ?? null
   );
+  const packedRef = useRef(packed);
+  packedRef.current = packed;
   const [dirty, setDirty] = useState(false);
   // Issue fix: the card used to paint `1h` / **Pack for flight** from its
   // defaults for a frame before Dexie answered, even when a saved 3h choice and
@@ -402,10 +415,6 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // armed until the edition is cleared, so a reload that merely finds an older
   // edition on the device shows the calm card, not a floating "Open Edition".
   const [dockArmed, setDockArmed] = useState(() => Boolean(initialSnapshot?.dockArmed));
-  // Issue — mid-pack cancel: one controller per pack, aborted by either Cancel
-  // button. A ref (not state) because the tap only needs to reach the running
-  // `packEdition()` call; the resulting quiet state flip is driven by state.
-  const packAbortRef = useRef<AbortController | null>(null);
   // Issue #23 / T20: the dock is a fallback for a handoff that scrolled away.
   // It now watches the whole action stub — the primary CTA *and* the in-card
   // progress track — so while packing there is only ever one progress bar on
@@ -736,37 +745,15 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     });
   }, [showAllTopics, catalog]);
 
-  const handlePack = useCallback(async () => {
-    if (state === "packing" || selectedTopics.length === 0) return;
-    if (!isOnline) {
-      setMessage("Reconnect to download a fresh copy.");
-      return;
-    }
-
-    const controller = new AbortController();
-    packAbortRef.current = controller;
-
-    setState("packing");
-    setProgress(null);
-    setCancelledNotice(null);
-    // T15b: a pack the traveller started on this screen earns the sticky dock,
-    // so the finished handoff is reachable from wherever they scrolled to.
-    setDockArmed(true);
-    setMessage("Preparing your stories…");
-
+  /**
+   * Follow a running download to its end and settle this card.
+   *
+   * The card that started the run also owns the one-time handoff to Read. A card
+   * that mounted later (the traveller left and came back) only mirrors it.
+   */
+  const followRun = useCallback(async (run: PackRun, handOff?: (packed: PackedEdition) => void) => {
     try {
-      const outcome = await packEdition({
-        // Explicit inputs: a tap is never lost to a stale preference read.
-        topicIds: selectedTopics,
-        flightMinutes,
-        imageMode,
-        // Issue — mid-pack cancel: either Cancel button aborts this run.
-        signal: controller.signal,
-        onProgress: (update) => {
-          setProgress(update);
-          setMessage(progressMessage(update));
-        },
-      });
+      const outcome = await run.promise;
 
       // T5e: a readable edition flips the primary CTA in place. A failed pack
       // keeps "Pack for flight" so the traveller can simply try again.
@@ -780,46 +767,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         setPacked(nextPacked);
         setDirty(false);
         revealReadyRef.current = true;
-
-        // Issue — a user-initiated download that really landed goes straight
-        // to #read instead of stopping at a second confirmation tap. Cancel
-        // and failure never reach here; a cold boot never calls handlePack.
-        if (outcome.articleCount > 0 && onOpenMagazine) {
-          // The download keeps running after a tab change, so only hand off
-          // when the traveller is still looking at the boarding card itself,
-          // not another tab or a sheet/preview opened on top of it.
-          const stillOnCard =
-            resolveTab() === "preflight" &&
-            overlayKeysFromHash(window.location.hash).length === 0;
-          // Keep the card's session snapshot ready so returning to Preflight
-          // paints the ready handoff immediately instead of re-hydrating.
-          if (catalog) {
-            boardingSnapshot = {
-              catalog,
-              selectedTopics,
-              flightMinutes,
-              imageMode,
-              packed: nextPacked,
-              revealReady: true,
-              dockArmed: true,
-            };
-          }
-          if (stillOnCard) {
-            announceReadyToast(
-              `Ready offline · ${outcome.articleCount} ${plural(
-                outcome.articleCount,
-                "story",
-                "stories"
-              )}`
-            );
-            void trackEvent("magazine_opened", {
-              articleCount: outcome.articleCount,
-              flightMinutes,
-              source: "auto",
-            });
-            onOpenMagazine();
-          }
-        }
+        handOff?.(nextPacked);
       } else {
         setPacked(null);
       }
@@ -839,7 +787,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       // its ready handoff or to the ordinary "Download for flight" state.
       if (isPackCancelled(error)) {
         setProgress(null);
-        setState(packed ? "done" : "idle");
+        setState(packedRef.current ? "done" : "idle");
         setMessage("");
         setCancelledNotice("Download cancelled.");
         return;
@@ -849,20 +797,92 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       setMessage(
         error instanceof Error ? error.message : "Could not download these stories."
       );
-    } finally {
-      if (packAbortRef.current === controller) packAbortRef.current = null;
     }
-  }, [state, selectedTopics, flightMinutes, imageMode, isOnline, packed, onOpenMagazine, catalog]);
+  }, []);
+
+  // Pick up a download that was already running when this card mounted.
+  useEffect(() => {
+    const unsubscribe = subscribePackProgress((update) => {
+      setProgress(update);
+      setMessage(progressMessage(update));
+    });
+    const run = getPackRun();
+    if (run) {
+      setDockArmed(true);
+      void followRun(run);
+    }
+    return unsubscribe;
+  }, [followRun]);
+
+  const handlePack = useCallback(async () => {
+    if (state === "packing" || getPackRun() || selectedTopics.length === 0) return;
+    if (!isOnline) {
+      setMessage("Reconnect to download a fresh copy.");
+      return;
+    }
+
+    setState("packing");
+    setProgress(null);
+    setCancelledNotice(null);
+    // T15b: a pack the traveller started on this screen earns the sticky dock,
+    // so the finished handoff is reachable from wherever they scrolled to.
+    setDockArmed(true);
+    setMessage("Preparing your stories…");
+
+    // Explicit inputs: a tap is never lost to a stale preference read.
+    const run = startPackRun({ topicIds: selectedTopics, flightMinutes, imageMode });
+
+    await followRun(run, (nextPacked) => {
+      // Issue — a user-initiated download that really landed goes straight
+      // to #read instead of stopping at a second confirmation tap. Cancel
+      // and failure never reach here; a cold boot never calls handlePack.
+      if (nextPacked.articleCount === 0 || !onOpenMagazine) return;
+      // The download keeps running after a tab change, so only hand off
+      // when the traveller is still looking at the boarding card itself,
+      // not another tab or a sheet/preview opened on top of it.
+      const stillOnCard =
+        resolveTab() === "preflight" &&
+        overlayKeysFromHash(window.location.hash).length === 0;
+      // Keep the card's session snapshot ready so returning to Preflight
+      // paints the ready handoff immediately instead of re-hydrating.
+      if (catalog) {
+        boardingSnapshot = {
+          catalog,
+          selectedTopics,
+          flightMinutes,
+          imageMode,
+          packed: nextPacked,
+          revealReady: true,
+          dockArmed: true,
+        };
+      }
+      if (stillOnCard) {
+        announceReadyToast(
+          `Ready offline · ${nextPacked.articleCount} ${plural(
+            nextPacked.articleCount,
+            "story",
+            "stories"
+          )}`
+        );
+        void trackEvent("magazine_opened", {
+          articleCount: nextPacked.articleCount,
+          flightMinutes,
+          source: "auto",
+        });
+        onOpenMagazine();
+      }
+    });
+  }, [state, selectedTopics, flightMinutes, imageMode, isOnline, onOpenMagazine, catalog, followRun]);
 
   /**
    * Issue — mid-pack cancel.
    *
    * Aborts the one in-flight `packEdition()` call. The dock is disarmed here so
    * a floating progress bar cannot outlive the download it was reporting; the
-   * state flip itself happens in `handlePack`'s catch (one owner, one message).
+   * state flip itself happens in `followRun`'s catch (one owner, one message).
    */
   const handleCancelPack = useCallback(() => {
-    const controller = packAbortRef.current;
+    const controller = getPackRun()?.controller;
     if (!controller || controller.signal.aborted) return;
     setDockArmed(false);
     controller.abort();

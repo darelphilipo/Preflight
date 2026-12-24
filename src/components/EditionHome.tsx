@@ -53,7 +53,7 @@ import {
   type EditionStory,
   type EditionView,
 } from "../lib/edition";
-import { resolveCatalogUrl } from "../lib/flightPacker";
+import { resolveCatalogUrl, subscribeEditionReplaced } from "../lib/flightPacker";
 import { ENABLE_PUZZLES } from "../lib/features";
 import { formatStoryDate } from "../lib/format";
 import { mergeGalleryEntries } from "../lib/gallery";
@@ -63,7 +63,8 @@ import { useTrailingScrollHint } from "../lib/scrollAffordance";
 import { clearSkipped, useTriageMap } from "../lib/triage";
 import { useOverlayHistory } from "../lib/useOverlayHistory";
 import { useReaderHistory } from "../lib/useReaderHistory";
-import { isRouteHash } from "../lib/historyRouting";
+import { isRouteHash, overlayKeysFromHash } from "../lib/historyRouting";
+import { subscribeStorageCleared } from "../lib/localData";
 import {
   PHOTOS_HASH,
   usePhotosHistory,
@@ -761,6 +762,12 @@ export default function EditionHome({
   // to the exact card rather than closing the whole sorting pass.
   const [triageOpen, setTriageOpen] = useState(false);
   const [triageReadingId, setTriageReadingId] = useState<string | null>(null);
+  // The open story, kept when a background download replaces the edition.
+  const [heldStory, setHeldStory] = useState<EditionStory | null>(null);
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const openStoryIdRef = useRef<string | null>(null);
+  openStoryIdRef.current = triageReadingId ?? readingId;
   const triageTrigger = useRef<HTMLElement | null>(null);
   const lastTriageReadingId = useRef<string | null>(null);
   const triageMap = useTriageMap();
@@ -883,6 +890,64 @@ export default function EditionHome({
   }, [reloadKey]);
 
   /**
+   * Follow the device: a download that finishes in the background, or a clear
+   * from Settings, replaces the stories this screen is showing.
+   *
+   * The swap is quiet (no loading skeleton, no scroll jump). A story open in the
+   * reader stays open even when the new edition does not carry it.
+   */
+  const refreshView = useCallback(async () => {
+    const next = await getEditionView();
+    const photos = mergeGalleryEntries(next?.edition.gallery, next?.stories ?? []).length;
+
+    const openId = openStoryIdRef.current;
+    const open = viewRef.current?.stories.find((story) => story.article.id === openId);
+
+    if (open) setHeldStory(open);
+    setView(
+      next && open?.content
+        ? {
+            ...next,
+            // Same body object, so the open reader does not treat it as new.
+            stories: next.stories.map((story) =>
+              story.article.id === openId ? { ...story, content: open.content } : story
+            ),
+          }
+        : next
+    );
+    setActiveTopic((topic) =>
+      topic === null || next?.chapters.some((chapter) => chapter.id === topic) ? topic : null
+    );
+    setInterludeIndex((index) => (index !== null && index >= photos ? null : index));
+    if (photos === 0) setPhotosOpen(false);
+  }, []);
+
+  useEffect(() => {
+    const stopReplaced = subscribeEditionReplaced(() => void refreshView());
+    const stopCleared = subscribeStorageCleared(() => void refreshView());
+    return () => {
+      stopReplaced();
+      stopCleared();
+    };
+  }, [refreshView]);
+
+  // Settings can clear the edition from on top of the Triage deck. Once Settings
+  // steps back, close the empty deck too instead of leaving a dead Back stop.
+  // `hashchange` is the last event of a Back step: closing on `popstate` would
+  // let the deck's own history hook reopen it and step back twice.
+  useEffect(() => {
+    if (view || loading || !triageOpen) return;
+    const closeEmptyDeck = () => {
+      if (overlayKeysFromHash(window.location.hash).at(-1) === "preflightTriage") {
+        setTriageOpen(false);
+      }
+    };
+    closeEmptyDeck();
+    window.addEventListener("hashchange", closeEmptyDeck);
+    return () => window.removeEventListener("hashchange", closeEmptyDeck);
+  }, [view, loading, triageOpen]);
+
+  /**
    * Issue fix — a shared `#article/<id>` link opens that story.
    *
    * The app captures the id before normalising the URL to `#read`, so the
@@ -931,6 +996,7 @@ export default function EditionHome({
   }, [loading]);
 
   // Instant offline search: debounce keystrokes, then filter the local edition.
+  // A replaced edition re-runs the current search against its new stories.
   useEffect(() => {
     const trimmed = query.trim();
 
@@ -960,7 +1026,7 @@ export default function EditionHome({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, view?.edition.id]);
 
   useEffect(() => {
     if (searchOpen) searchInput.current?.focus();
@@ -1030,6 +1096,11 @@ export default function EditionHome({
    */
   const patchStory = useCallback((articleId: string, patch: StoryPatch) => {
     setView((current) => (current ? patchEditionStory(current, articleId, patch) : current));
+    setHeldStory((held) =>
+      held?.article.id === articleId
+        ? { ...held, article: { ...held.article, ...patch } }
+        : held
+    );
     // Keep the search snapshot in sync for the same reason as `toggleRead`.
     setResults((current) =>
       current.map((entry) =>
@@ -1084,7 +1155,8 @@ export default function EditionHome({
 
   const triageReadingStory =
     triageReadingId && view
-      ? (view.stories.find((story) => story.article.id === triageReadingId) ?? null)
+      ? (view.stories.find((story) => story.article.id === triageReadingId) ??
+        (heldStory?.article.id === triageReadingId ? heldStory : null))
       : null;
 
   const openTriage = useCallback(() => {
@@ -1615,7 +1687,8 @@ export default function EditionHome({
   // The reader overlays the cover instead of replacing it, so the edition's own
   // scroll position survives a story being opened and closed.
   const readingStory = readingId
-    ? (view.stories.find((story) => story.article.id === readingId) ?? null)
+    ? (view.stories.find((story) => story.article.id === readingId) ??
+      (heldStory?.article.id === readingId ? heldStory : null))
     : null;
 
   return (

@@ -35,6 +35,7 @@ import {
   useContentFilters,
 } from "../lib/contentFilters";
 import { overlayKeysFromHash } from "../lib/historyRouting";
+import { holdOpenStory } from "../lib/openStory";
 import ReaderImageViewer, { type ViewedImage } from "./ReaderImageViewer";
 import ReaderTypography, { LINE_SPACING_HEIGHT } from "./ReaderTypography";
 import SourceSheet from "./SourceSheet";
@@ -699,6 +700,9 @@ export default function ArticleReader({
       void saveScrollProgress(articleId, progressRef.current);
     };
   }, [articleId, preview]);
+
+  // A background download keeps the story that is open (see `openStory.ts`).
+  useEffect(() => (preview ? undefined : holdOpenStory(articleId)), [articleId, preview]);
 
   /**
    * T13a — measure the story's *active* reading time.

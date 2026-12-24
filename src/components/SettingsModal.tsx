@@ -909,7 +909,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
                   type="button"
                   data-testid="clear-edition-cancel"
                   onClick={disarmClear}
-                  className="inline-flex min-h-11 items-center text-[0.78rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center text-[0.78rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   Cancel
                 </button>
@@ -961,7 +961,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
                   type="button"
                   data-testid="reset-all-cancel"
                   onClick={disarmReset}
-                  className="inline-flex min-h-11 items-center text-[0.78rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center text-[0.78rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 >
                   Cancel
                 </button>

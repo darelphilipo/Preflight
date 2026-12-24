@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue — download lifecycle fixes** — bookmarks made mid-download survive, one resumable download with working Cancel, honest airplane banner, and Read/Saved follow the device.
+
 - [x] **Issue — pre-merge triage & handoff fixes** — unread Later stories survive a repack, auto-open and Escape respect the open screen, and Next story passes over hidden stories.
 
 - [x] **Issue — dev E2E test fixes** — harness heading matches the new hero, and parallel-packing ignores `#read` image traffic so pack counters measure only the packer; all 56 targeted dual-viewport tests pass.

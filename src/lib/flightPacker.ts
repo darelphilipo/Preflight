@@ -27,7 +27,8 @@ import {
   isGlobalArticle,
   type Region,
 } from "./region";
-import { noteNetworkReachable, noteNetworkUnreachable } from "./useOnlineStatus";
+import { getOpenStoryId } from "./openStory";
+import { noteCatalogResponse, noteNetworkUnreachable } from "./useOnlineStatus";
 
 /**
  * T2c — Per-topic flight packer & offline verifier.
@@ -109,6 +110,26 @@ let packInFlight = false;
 
 export function isPackInFlight(): boolean {
   return packInFlight;
+}
+
+/** Screens showing the old edition re-read the device once a new one lands. */
+const editionReplacedListeners = new Set<() => void>();
+
+export function subscribeEditionReplaced(listener: () => void): () => void {
+  editionReplacedListeners.add(listener);
+  return () => {
+    editionReplacedListeners.delete(listener);
+  };
+}
+
+function notifyEditionReplaced(): void {
+  for (const listener of [...editionReplacedListeners]) {
+    try {
+      listener();
+    } catch {
+      // A screen that fails to refresh must not fail the download.
+    }
+  }
 }
 
 const INDEX_PATH = "./data/index.json";
@@ -435,10 +456,10 @@ async function readCatalogJson<T>(
       ...(signal ? { signal } : {}),
     });
 
-    // P0 + T5a: any HTTP response is proof the radios really work. `navigator.onLine`
+    // P0 + T5a: a live response is proof the radios really work. `navigator.onLine`
     // can be stuck at `false` behind a VPN/proxy, which would otherwise flash the
     // airplane banner and block packing for a demonstrably online traveller.
-    noteNetworkReachable();
+    void noteCatalogResponse(url);
 
     if (!response.ok) {
       throw new PackError("http", `${path} responded with ${response.status}`);
@@ -1494,7 +1515,8 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       chosen.map((topic) =>
         readCatalogJson<TopicPayload>(
           topic.file || `./data/topics/${topic.id}.json`,
-          isTopicPayloadShape
+          isTopicPayloadShape,
+          signal
         )
       )
     );
@@ -1553,15 +1575,13 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
 
     // Issue #45: a repack must never cost the traveller what they deliberately
     // kept. Issue — repack freshness: these same rows tell `planPack()` which
-    // stories were already finished. Read them once, *before* the plan is drawn
-    // and before the new rows are written, so the plan can deprioritise them.
-    let previousArticles: ArticleRow[] = [];
-    let previousContents: ArticleContentRow[] = [];
+    // stories were already finished, so the plan can deprioritise them. What to
+    // *keep* is decided later, inside the write, because the traveller can still
+    // bookmark or finish stories while the photos download.
+    let previousReadIds = new Set<string>();
     try {
-      [previousArticles, previousContents] = await Promise.all([
-        db.articles.toArray(),
-        db.articleContent.toArray(),
-      ]);
+      const rows = await db.articles.toArray();
+      previousReadIds = new Set(rows.filter((row) => row.isRead).map((row) => row.id));
     } catch {
       // Blocked storage simply means there is nothing to preserve.
     }
@@ -1574,7 +1594,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       options.region ?? effectiveRegion(),
       // Issue — repack freshness: stories finished in the previous edition are
       // deprioritised, so the same word budget buys new reading first.
-      { readIds: new Set(previousArticles.filter((row) => row.isRead).map((row) => row.id)) }
+      { readIds: previousReadIds }
     );
     const encoder = new TextEncoder();
     const jsonBytes = plan.articles.reduce(
@@ -1710,79 +1730,95 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     // T4a: the readable body lives in IndexedDB, so the cover and the offline
     // search work with the radios off and never re-fetch a topic payload.
     const topicNames = new Map(payloads.map((payload) => [payload.topic.id, payload.topic.name]));
-    const articleRows: ArticleRow[] = [];
-    const contentRows: ArticleContentRow[] = [];
-
-    const keptBookmarks = previousArticles.filter((row) => row.isBookmarked).length;
-    // "Later" is a promise too: those stories stay in Saved until they are read,
-    // so a repack that no longer carries them must not delete them. Once read,
-    // they leave with the old edition, which keeps storage from growing forever.
-    const triage = readTriageMap();
-    const keptArticleIds = new Set(
-      previousArticles
-        .filter((row) => row.isBookmarked || (triage[row.id] === "later" && !row.isRead))
-        .map((row) => row.id)
-    );
-    const previousById = new Map(previousArticles.map((row) => [row.id, row]));
-
-    for (const article of plan.articles) {
-      const readMinutes =
-        article.readMinutes ??
-        Math.max(1, Math.round((article.wordCount ?? 0) / DEFAULT_WPM));
-      const verifiedImages = (article.imageUrls ?? []).filter((url) => verified.get(url));
-      const heroImage =
-        article.heroImage && verified.get(article.heroImage)
-          ? article.heroImage
-          : (verifiedImages[0] ?? null);
-      // A story that is bookmarked in both editions keeps its reading state.
-      const previous = previousById.get(article.id);
-
-      articleRows.push({
-        id: article.id,
-        editionId,
-        topicId: article.topicId,
-        readMinutes,
-        isRead: previous?.isRead ?? false,
-        scrollProgress: previous?.scrollProgress ?? 0,
-        isBookmarked: previous?.isBookmarked ?? false,
-        // Legacy T8b-b column; the Edition view no longer reads it.
-        isDismissed: false,
-        verifiedOffline: true,
-        verifiedImageCount: (article.imageUrls ?? []).filter((url) => verified.get(url)).length,
-        packedAt,
-      });
-
-      contentRows.push(
-        toContentRow(
-          article,
-          editionId,
-          topicNames.get(article.topicId) ?? article.topicId,
-          readMinutes,
-          heroImage
-        )
-      );
-    }
-
-    // Photos belonging to a kept story must survive the prune below, whether
-    // or not that story made it into this edition.
-    const keptImageUrls = previousContents
-      .filter((content) => keptArticleIds.has(content.id))
-      .flatMap((content) => [content.heroImage, ...(content.imageUrls ?? [])])
-      .filter((url): url is string => typeof url === "string" && url.length > 0);
-
     const edition: EditionRow = {
       id: editionId,
       packedAt,
       flightMinutes,
       totalBytes: contentBytes + imageBytes,
-      articleCount: articleRows.length,
+      articleCount: plan.articles.length,
       verifiedImageCount,
       status,
       imageUrls,
       gallery: verifiedGallery,
     };
 
+    let keptBookmarks = 0;
+    let keptImageUrls: string[] = [];
+
     await db.transaction("rw", db.editions, db.articles, db.articleContent, async () => {
+      // Read the current rows inside the same transaction that replaces them, so
+      // a bookmark or read mark made at any point during the download counts.
+      const [previousArticles, previousContents] = await Promise.all([
+        db.articles.toArray(),
+        db.articleContent.toArray(),
+      ]);
+      const articleRows: ArticleRow[] = [];
+      const contentRows: ArticleContentRow[] = [];
+
+      keptBookmarks = previousArticles.filter((row) => row.isBookmarked).length;
+      // "Later" is a promise too: those stories stay in Saved until they are read,
+      // so a repack that no longer carries them must not delete them. Once read,
+      // they leave with the old edition, which keeps storage from growing forever.
+      // The story open in the reader stays as well, so it can still be bookmarked.
+      const triage = readTriageMap();
+      const openStoryId = getOpenStoryId();
+      const keptArticleIds = new Set(
+        previousArticles
+          .filter(
+            (row) =>
+              row.isBookmarked ||
+              row.id === openStoryId ||
+              (triage[row.id] === "later" && !row.isRead)
+          )
+          .map((row) => row.id)
+      );
+      const previousById = new Map(previousArticles.map((row) => [row.id, row]));
+
+      for (const article of plan.articles) {
+        const readMinutes =
+          article.readMinutes ??
+          Math.max(1, Math.round((article.wordCount ?? 0) / DEFAULT_WPM));
+        const verifiedImages = (article.imageUrls ?? []).filter((url) => verified.get(url));
+        const heroImage =
+          article.heroImage && verified.get(article.heroImage)
+            ? article.heroImage
+            : (verifiedImages[0] ?? null);
+        // A story that is bookmarked in both editions keeps its reading state.
+        const previous = previousById.get(article.id);
+
+        articleRows.push({
+          id: article.id,
+          editionId,
+          topicId: article.topicId,
+          readMinutes,
+          isRead: previous?.isRead ?? false,
+          scrollProgress: previous?.scrollProgress ?? 0,
+          isBookmarked: previous?.isBookmarked ?? false,
+          // Legacy T8b-b column; the Edition view no longer reads it.
+          isDismissed: false,
+          verifiedOffline: true,
+          verifiedImageCount: (article.imageUrls ?? []).filter((url) => verified.get(url)).length,
+          packedAt,
+        });
+
+        contentRows.push(
+          toContentRow(
+            article,
+            editionId,
+            topicNames.get(article.topicId) ?? article.topicId,
+            readMinutes,
+            heroImage
+          )
+        );
+      }
+
+      // Photos belonging to a kept story must survive the prune below, whether
+      // or not that story made it into this edition.
+      keptImageUrls = previousContents
+        .filter((content) => keptArticleIds.has(content.id))
+        .flatMap((content) => [content.heroImage, ...(content.imageUrls ?? [])])
+        .filter((url): url is string => typeof url === "string" && url.length > 0);
+
       // One active edition: repeated packs can never accumulate past 45 MB.
       // Issue #45: bookmarked rows (and their bodies) are the exception — only
       // everything the traveller did *not* keep is deleted here.
@@ -1805,6 +1841,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     // pack must never leave the traveller with an edition whose bytes vanished.
     // Kept bookmarks' photos ride along with the new edition's own images.
     const prunedImages = await pruneImageCache([...imageUrls, ...keptImageUrls]);
+    notifyEditionReplaced();
 
     await Promise.all([
       // Custom feeds are additive whenever the proxy is configured, so
@@ -1823,7 +1860,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     // are all derivable from the counts kept here (Issue #45).
     await trackEvent("pack_completed", {
       status,
-      articleCount: articleRows.length,
+      articleCount: plan.articles.length,
       topicCount: chosen.length + (customTopicPacked ? 1 : 0),
       verifiedImageCount,
       totalImages: articleImageUrls.length,
@@ -1843,7 +1880,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     return {
       editionId,
       status,
-      articleCount: articleRows.length,
+      articleCount: plan.articles.length,
       wordCount: plan.wordCount,
       totalBytes: edition.totalBytes,
       verifiedImageCount,
