@@ -1,5 +1,8 @@
 import { expect, test, type Locator } from "@playwright/test";
 import {
+  CATALOG_INDEX,
+  LANDING_CATALOG_INDEX,
+  LANDING_DEFAULT_TOPIC_IDS,
   LANDING_PRIMARY_TOPICS,
   LANDING_TOPICS,
   downloadForFlight,
@@ -52,10 +55,10 @@ test.describe("pre-flight landing", () => {
     // The value prop speaks to non-fliers too, with one honest proof line
     // naming real publications and no decorative stat tiles.
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Calm, ad-free reading — online or off."
+      "Ad-free offline reading."
     );
     await expect(page.getByTestId("hero-proof")).toHaveText(
-      "From The Guardian, NASA, Ars Technica, BBC & more."
+      "From The Guardian, NASA, BBC & more."
     );
     await expect(page.getByTestId("download-trust")).toHaveText(
       "No signup · No ads · Delete anytime"
@@ -121,6 +124,36 @@ test.describe("pre-flight landing", () => {
       await expectNoHorizontalOverflow(page);
       await page.goBack();
       await expect(page.getByTestId("article-reader")).toHaveCount(0);
+    }
+  });
+
+  test("the download button is in the first view on small phone browsers", async ({ page }) => {
+    test.skip(!onMobile(), "these sizes model phone browsers with their own bars showing");
+
+    // The production shape: every topic plus the teasers a real build ships.
+    await mockLandingCatalog(page);
+    const samples = (CATALOG_INDEX.samples ?? []).map((sample, index) => ({
+      ...sample,
+      topicId: LANDING_DEFAULT_TOPIC_IDS[index % LANDING_DEFAULT_TOPIC_IDS.length],
+    }));
+    await page.route("**/data/index.json*", (route) =>
+      route.fulfill({ json: { ...LANDING_CATALOG_INDEX, samples } })
+    );
+
+    for (const [width, height] of [
+      [390, 664],
+      [375, 667],
+      [360, 640],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await gotoApp(page);
+      await waitForLandingBoardingCard(page);
+      await expect(page.getByTestId("try-one-story")).toBeVisible();
+
+      const cta = page.getByRole("button", { name: "Download to read offline" });
+      const navTop = (await primaryNav(page).boundingBox())!.y;
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      expect(await bottomOf(cta), `button at ${width}x${height}`).toBeLessThanOrEqual(navTop);
     }
   });
 

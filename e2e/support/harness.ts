@@ -92,7 +92,7 @@ export function primaryNav(page: Page) {
 
 /** The three primary tabs, keyed by the label rendered in the bottom bar. */
 export const TABS = [
-  { label: "Preflight", heading: "Calm, ad-free reading — online or off." },
+  { label: "Preflight", heading: "Ad-free offline reading." },
   { label: "Read", heading: "Your magazine lands here." },
   { label: "Saved", heading: "Keep what stays with you." },
 ] as const;

@@ -88,17 +88,17 @@ test.describe("plain-English copy", () => {
     // The promise names what actually lands on the phone: articles, essays and
     // short stories — not "pack" or "edition".
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Calm, ad-free reading — online or off."
+      "Ad-free offline reading."
     );
     await expect(page.getByTestId("hero-proof")).toHaveText(
-      "From The Guardian, NASA, Ars Technica, BBC & more."
+      "From The Guardian, NASA, BBC & more."
     );
     await expect(page.getByTestId("download-trust")).toHaveText(
       "No signup · No ads · Delete anytime"
     );
     await expect(
       page.getByText(
-        /Pick your topics and download on Wi-Fi\. Read articles, essays, and short stories in airplane mode\./
+        "Pick topics, download once, read anywhere."
       )
     ).toBeVisible();
 
