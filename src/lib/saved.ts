@@ -14,6 +14,7 @@ import {
   type ReadingInsights,
 } from "./readingInsights";
 import { normalizePersonalWpm, scaleReadMinutes } from "./readingSpeed";
+import { readTriageMap } from "./triage";
 
 /**
  * T6a — The Saved library.
@@ -62,6 +63,15 @@ export interface SavedLibraryView {
   highlights: SavedHighlight[];
   /** "Read After Landing" links, newest first. */
   links: QueuedLinkRow[];
+  /**
+   * v2.1c — edition stories the traveller marked "Later" in triage, priced at
+   * the same measured pace as bookmarks.
+   */
+  later: SavedStory[];
+  /** v2.1c — packed stories already marked read. */
+  read: SavedStory[];
+  /** v2.1c — packed stories skipped in triage, until restored. */
+  skipped: SavedStory[];
   stats: LocalReadingStats;
   /** T13b-a — the on-device reading record shown above the privacy switch. */
   insights: ReadingInsights;
@@ -95,6 +105,9 @@ export async function getSavedLibrary(): Promise<SavedLibraryView> {
   let bookmarks: SavedStory[] = [];
   let highlights: SavedHighlight[] = [];
   let links: QueuedLinkRow[] = [];
+  let later: SavedStory[] = [];
+  let read: SavedStory[] = [];
+  let skipped: SavedStory[] = [];
   let contents: ArticleContentRow[] = [];
 
   try {
@@ -112,14 +125,30 @@ export async function getSavedLibrary(): Promise<SavedLibraryView> {
     const personalWpm = normalizePersonalWpm(storedWpm);
     const contentById = new Map(contents.map((content) => [content.id, content]));
     const articleById = new Map(articles.map((article) => [article.id, article]));
+    const pricedStory = (article: ArticleRow): SavedStory => {
+      const content = contentById.get(article.id) ?? null;
+      const base = content?.readMinutes ?? article.readMinutes ?? 0;
+      return { article, content, readMinutes: scaleReadMinutes(base, personalWpm) };
+    };
+    const newestFirst = (a: SavedStory, b: SavedStory) => publishedAtOf(b) - publishedAtOf(a);
+    const triage = readTriageMap();
+
     bookmarks = articles
       .filter((article) => article.isBookmarked)
-      .map((article) => {
-        const content = contentById.get(article.id) ?? null;
-        const base = content?.readMinutes ?? article.readMinutes ?? 0;
-        return { article, content, readMinutes: scaleReadMinutes(base, personalWpm) };
-      })
-      .sort((a, b) => publishedAtOf(b) - publishedAtOf(a));
+      .map(pricedStory)
+      .sort(newestFirst);
+    later = articles
+      .filter((article) => triage[article.id] === "later")
+      .map(pricedStory)
+      .sort(newestFirst);
+    read = articles
+      .filter((article) => article.isRead)
+      .map(pricedStory)
+      .sort(newestFirst);
+    skipped = articles
+      .filter((article) => triage[article.id] === "skipped")
+      .map(pricedStory)
+      .sort(newestFirst);
 
     highlights = keptPassages.map((highlight) => {
       const content = contentById.get(highlight.articleId);
@@ -151,7 +180,7 @@ export async function getSavedLibrary(): Promise<SavedLibraryView> {
     // A reading record that cannot be read must never block the library.
   }
 
-  return { bookmarks, highlights, links, stats, insights };
+  return { bookmarks, highlights, links, later, read, skipped, stats, insights };
 }
 
 /**
