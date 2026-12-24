@@ -42,6 +42,18 @@ async function openSavedTab(page: Page): Promise<void> {
   await expect(page.getByTestId("reading-stats")).toBeVisible();
 }
 
+async function dragCard(page: Page, dx: number): Promise<void> {
+  const box = await page.getByTestId("triage-card").boundingBox();
+  if (!box) throw new Error("The triage card has no bounding box.");
+
+  const startX = box.x + box.width / 2;
+  const y = box.y + Math.min(box.height / 2, 180);
+  await page.mouse.move(startX, y);
+  await page.mouse.down();
+  await page.mouse.move(startX + dx, y, { steps: 10 });
+  await page.mouse.up();
+}
+
 /** T18b-b: privacy moved into the header's ⚙ sheet. */
 async function openSettingsSheet(page: Page): Promise<void> {
   await page.getByTestId("open-settings").click();
@@ -305,14 +317,18 @@ test.describe("saved library", () => {
 
     await openSavedTab(page);
 
-    // Default pill is All Saved and renders all existing sections immediately.
+    // Default pill is All Saved with live counts and the Later section visible.
     await expect(page.getByTestId("saved-filter-all")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByTestId("saved-filter-all")).toHaveText("All Saved");
+    await expect(page.getByTestId("saved-filter-all")).toHaveText("All Saved (4)");
     await expect(page.getByTestId("saved-filter-later")).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByTestId("saved-filter-later")).toHaveText("Later (1)");
+    await expect(page.getByTestId("saved-filter-bookmarks")).toHaveText("Bookmarks (1)");
+    await expect(page.getByTestId("saved-filter-read")).toHaveText("Read (1)");
+    await expect(page.getByTestId("saved-filter-skipped")).toHaveText("Skipped (1)");
     await expect(page.getByTestId("saved-bookmarks")).toContainText("tech story 1");
     await expect(page.getByTestId("saved-highlights-empty")).toBeVisible();
     await expect(page.getByTestId("queued-links-empty")).toBeVisible();
-    await expect(page.getByTestId("saved-later")).toHaveCount(0);
+    await expect(page.getByTestId("saved-later")).toContainText("tech story 2");
     await expect(page.getByTestId("saved-read")).toHaveCount(0);
     await expect(page.getByTestId("saved-skipped")).toHaveCount(0);
 
@@ -388,6 +404,47 @@ test.describe("saved library", () => {
     );
 
     expect(requests, "the Saved tab must make zero network requests").toEqual([]);
+    expectNoErrors(errors);
+  });
+
+  test("right-swiped Later stories show on EditionHome and in Saved", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await openPackedEdition(page);
+    await page.getByTestId("open-triage").click();
+    await expect(page.getByTestId("triage-deck")).toBeVisible();
+
+    const card = page.getByTestId("triage-card");
+    const firstId = await card.getAttribute("data-story-id");
+    expect(firstId).toBeTruthy();
+    await dragCard(page, 130);
+    await expect(page.getByTestId("triage-count")).toHaveAttribute("data-count", "3");
+    await expect(page.getByTestId("triage-toast")).toHaveText("Saved to Later");
+
+    const secondId = await card.getAttribute("data-story-id");
+    expect(secondId).toBeTruthy();
+    expect(secondId).not.toBe(firstId);
+    await dragCard(page, 130);
+    await expect(page.getByTestId("triage-count")).toHaveAttribute("data-count", "2");
+
+    await page.getByTestId("triage-close").click();
+    await expect(page.getByTestId("triage-deck")).toHaveCount(0);
+
+    // Both the cover and a list card carry a compact Later pill.
+    await expect(page.getByTestId(`later-badge-${firstId!}`)).toBeVisible();
+    await expect(page.getByTestId(`later-badge-${secondId!}`)).toBeVisible();
+    await expect(page.getByTestId(`story-${secondId!}`)).toHaveAttribute("data-later", "true");
+
+    await openSavedTab(page);
+    await expect(page.getByTestId("saved-filter-all")).toContainText("All Saved (2)");
+    await expect(page.getByTestId("saved-filter-later")).toContainText("Later (2)");
+    await expect(page.getByTestId("saved-later").locator("li")).toHaveCount(2);
+    await page.getByTestId("saved-filter-later").click();
+    await expect(page.getByTestId("saved-filter-later")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("saved-later")).toContainText("tech story 1");
+    await expect(page.getByTestId("saved-later")).toContainText(`story 1`);
+
+    await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
   });
 

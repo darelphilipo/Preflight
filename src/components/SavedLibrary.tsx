@@ -57,6 +57,21 @@ const SAVED_FILTERS: { id: SavedFilter; label: string }[] = [
   { id: "skipped", label: "Skipped" },
 ];
 
+/** v2.1d — live counts for the filter pills (hidden while zero). */
+function savedFilterCounts(view: SavedLibraryView): Record<SavedFilter, number> {
+  const allIds = new Set<string>();
+  for (const list of [view.bookmarks, view.later, view.read, view.skipped]) {
+    for (const story of list) allIds.add(story.article.id);
+  }
+  return {
+    all: allIds.size,
+    later: view.later.length,
+    bookmarks: view.bookmarks.length,
+    read: view.read.length,
+    skipped: view.skipped.length,
+  };
+}
+
 function LibraryEmpty({
   testId,
   icon,
@@ -523,6 +538,7 @@ export default function SavedLibrary() {
   const hasAnything =
     view !== null &&
     view.bookmarks.length + view.highlights.length + view.links.length > 0;
+  const filterCounts = view ? savedFilterCounts(view) : null;
 
   return (
     <section aria-labelledby="saved-heading" className="space-y-6 pb-10">
@@ -584,11 +600,13 @@ export default function SavedLibrary() {
           >
             {SAVED_FILTERS.map((entry) => {
               const active = filter === entry.id;
+              const count = filterCounts?.[entry.id] ?? 0;
               return (
                 <button
                   key={entry.id}
                   type="button"
                   data-testid={`saved-filter-${entry.id}`}
+                  data-count={count}
                   aria-pressed={active}
                   data-active={active}
                   onClick={() => selectFilter(entry.id)}
@@ -599,10 +617,49 @@ export default function SavedLibrary() {
                   }`}
                 >
                   {entry.label}
+                  {count > 0 ? ` (${count})` : ""}
                 </button>
               );
             })}
           </div>
+
+          {/* v2.1d — Later appears inside All Saved whenever it has stories, so a
+              right-swiped keep-for-later can never hide behind its own pill. */}
+          {(filter === "later" || (filter === "all" && view.later.length > 0)) && (
+            <section aria-labelledby="later-heading" className="space-y-2">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2
+                  id="later-heading"
+                  className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-muted"
+                >
+                  Later
+                </h2>
+                <span className="text-[0.75rem] text-muted">{view.later.length}</span>
+              </div>
+              {view.later.length === 0 ? (
+                <LibraryEmpty
+                  testId="saved-later-empty"
+                  icon={<Clock3 className="size-5" aria-hidden />}
+                >
+                  Nothing marked later yet. Swipe right or tap Later in Triage and it waits here.
+                </LibraryEmpty>
+              ) : (
+                <ul
+                  data-testid="saved-later"
+                  className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface"
+                >
+                  {view.later.map((story) => (
+                    <SavedListRow
+                      key={story.article.id}
+                      story={story}
+                      kind="later"
+                      onOpen={openSavedStory}
+                    />
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
 
           {/* Bookmarks ------------------------------------------------------ */}
           {(filter === "all" || filter === "bookmarks") && (
@@ -918,43 +975,7 @@ export default function SavedLibrary() {
           </section>
           )}
 
-          {/* v2.1c — Later / Read / Skipped story filters ---------------- */}
-          {filter === "later" && (
-            <section aria-labelledby="later-heading" className="space-y-2">
-              <div className="flex items-baseline justify-between gap-3">
-                <h2
-                  id="later-heading"
-                  className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-muted"
-                >
-                  Later
-                </h2>
-                <span className="text-[0.75rem] text-muted">{view.later.length}</span>
-              </div>
-              {view.later.length === 0 ? (
-                <LibraryEmpty
-                  testId="saved-later-empty"
-                  icon={<Clock3 className="size-5" aria-hidden />}
-                >
-                  Nothing marked later yet. Tap Later in Triage or the reader and it waits here.
-                </LibraryEmpty>
-              ) : (
-                <ul
-                  data-testid="saved-later"
-                  className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface"
-                >
-                  {view.later.map((story) => (
-                    <SavedListRow
-                      key={story.article.id}
-                      story={story}
-                      kind="later"
-                      onOpen={openSavedStory}
-                    />
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
-
+          {/* v2.1c — Read / Skipped story filters ------------------------- */}
           {filter === "read" && (
             <section aria-labelledby="read-heading" className="space-y-2">
               <div className="flex items-baseline justify-between gap-3">
