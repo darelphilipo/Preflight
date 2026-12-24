@@ -10,6 +10,7 @@ import {
 } from "../src/lib/flightPacker";
 import { formatBytes } from "../src/lib/format";
 import {
+  downloadForFlight,
   expandMoreOptions,
   mockCatalog,
   mockPillCatalog,
@@ -480,12 +481,17 @@ test.describe("pack estimate on the boarding card", () => {
     await expect(estimate).toContainText("≈ 4 stories");
     await expect(estimate).toContainText("Text only");
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    await downloadForFlight(page);
+    await expect(page.getByTestId("cover-story")).toBeVisible();
 
-    // One primary action at a time: the estimate retires when the handoff lands.
+    // One primary action at a time: the estimate is gone once the flight lands.
+    await expect(estimate).toHaveCount(0);
+
+    // Returning to Preflight keeps the ready handoff.
+    await page
+      .getByRole("navigation", { name: "Primary" })
+      .getByRole("button", { name: "Preflight" })
+      .click();
     await expect(page.getByTestId("open-edition")).toBeVisible();
     await expect(estimate).toBeHidden();
 

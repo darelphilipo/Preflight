@@ -1,9 +1,11 @@
 import { expect, test } from "@playwright/test";
 import {
   closeSettingsSheet,
+  downloadForFlight,
   expandMoreOptions,
   mockCatalog,
   mockVibeCatalog,
+  openReadyPreflight,
   openSettingsSheet,
   waitForBoardingCard,
   waitForSixTopicBoardingCard,
@@ -69,11 +71,14 @@ test.describe("boarding card", () => {
     // segment is the single statement of the choice.
     await expect(page.getByTestId("flight-length-60")).toHaveAttribute("aria-pressed", "false");
 
-    // Tap 3 — pack.
-    await page.getByRole("button", { name: "Download for flight" }).click();
+    // Tap 3 — pack, which auto-opens #read with a confirmation toast.
+    await downloadForFlight(page);
+    await expect(page.getByTestId("ready-toast")).toContainText("2 stories");
 
+    // Returning to Preflight keeps the ready handoff intact.
+    await openReadyPreflight(page);
     const ready = page.getByTestId("flight-ready");
-    await expect(ready).toContainText("Ready offline", { timeout: 20_000 });
+    await expect(ready).toContainText("Ready offline");
     await expect(ready).toContainText("2 stories");
 
     // The storage meter always states the ceiling in plain megabytes. T18c-b
@@ -167,10 +172,12 @@ test.describe("boarding card", () => {
 
     await expandMoreOptions(page);
     await page.getByRole("switch", { name: "Text only" }).click();
-    await page.getByRole("button", { name: "Download for flight" }).click();
+    await downloadForFlight(page);
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+    await openReadyPreflight(page);
 
     const ready = page.getByTestId("flight-ready");
-    await expect(ready).toContainText("Ready offline", { timeout: 20_000 });
+    await expect(ready).toContainText("Ready offline");
     await expect(ready).not.toContainText("missing");
 
     expect(catalog.imageRequests()).toBe(0);
@@ -213,10 +220,8 @@ test.describe("boarding card", () => {
     await expect(longreads).toHaveAttribute("aria-pressed", "true");
     await longreads.click();
     await expect(longreads).toHaveAttribute("aria-pressed", "false");
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    await downloadForFlight(page);
+    await expect(page.getByTestId("cover-story")).toBeVisible();
 
     // And the retired preset event never fires.
     const rows = (await readTable<{ name: string }>(page, "analyticsQueue")) ?? [];

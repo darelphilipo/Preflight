@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import {
+  downloadForFlight,
   mockCatalog,
   packAndOpenMagazine,
   toggleSimulatedOffline,
@@ -150,15 +151,12 @@ test.describe("saved highlights & markdown export", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    // Pack on Wi-Fi, then fly, so a tapped link lands in Links for later.
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    // Pack on Wi-Fi (auto-opening Read), then fly, so a tapped link lands in
+    // Links for later.
+    await downloadForFlight(page);
     // T18b-c: the simulator now lives in the ⚙ sheet's Diagnostics section.
     await toggleSimulatedOffline(page);
     await expect(page.getByTestId("offline-banner")).toBeVisible();
-    await page.getByTestId("open-edition").click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
 
     await page.getByTestId("open-cover-story").click();

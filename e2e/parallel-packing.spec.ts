@@ -17,6 +17,7 @@ import {
   expectNoErrors,
   expectNoHorizontalOverflow,
   gotoApp,
+  primaryNav,
   readTable,
   waitForAnalyticsEvent,
   watchForErrors,
@@ -125,10 +126,12 @@ async function mockSlowImages(
 
 async function packFromBoardingCard(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Download for flight" }).click();
-  // The packed summary is the single completion line now (ready or partial),
-  // and `pack-status` only narrates packing and failures. The deadline case
-  // spends two 20 s attempts on one stalled photo, so allow for it here.
-  await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 60_000 });
+  // A finished user download lands on #read; return to Preflight so the spec
+  // can read the ready/partial handoff. The deadline case spends two 20 s
+  // attempts on one stalled photo, so allow for it here.
+  await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 60_000 });
+  await primaryNav(page).getByRole("button", { name: "Preflight" }).click();
+  await expect(page.getByTestId("flight-ready")).toBeVisible({ timeout: 60_000 });
 }
 
 test.describe("parallel packing", () => {

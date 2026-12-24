@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  downloadForFlight,
   mockCatalog,
   packAndOpenMagazine,
   toggleSimulatedOffline,
@@ -157,15 +158,11 @@ test.describe("cabin reader", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    // Pack on Wi-Fi, then fly.
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    // Pack on Wi-Fi (auto-opening Read), then fly.
+    await downloadForFlight(page);
     // T18b-c: the simulator now lives in the ⚙ sheet's Diagnostics section.
     await toggleSimulatedOffline(page);
     await expect(page.getByTestId("offline-banner")).toBeVisible();
-    await page.getByTestId("open-edition").click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
 
     await openCoverStory(page);
@@ -275,10 +272,7 @@ test.describe("live network confirmation", () => {
 
     const packButton = page.getByRole("button", { name: "Download for flight" });
     await expect(packButton).toBeEnabled();
-    await packButton.click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    await downloadForFlight(page);
 
     // Packing really happened online: the event is not marked offline.
     const packed = await waitForAnalyticsEvent(page, "pack_completed");

@@ -2,7 +2,9 @@ import { expect, test, type Locator } from "@playwright/test";
 import {
   LANDING_PRIMARY_TOPICS,
   LANDING_TOPICS,
+  downloadForFlight,
   mockCatalog,
+  openReadyPreflight,
   mockLandingCatalog,
   mockVibeCatalog,
   waitForBoardingCard,
@@ -265,10 +267,8 @@ test.describe("pre-flight landing", () => {
     await gotoApp(page);
     await waitForLandingBoardingCard(page);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    await downloadForFlight(page);
+    await openReadyPreflight(page);
 
     const navTop = (await primaryNav(page).boundingBox())!.y;
     for (const testId of ["open-edition", "repack"] as const) {

@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
 import {
+  downloadForFlight,
   mockCatalog,
   mockLandingCatalog,
+  openReadyPreflight,
   waitForBoardingCard,
   waitForLandingBoardingCard,
 } from "./support/catalogFixture";
@@ -72,10 +74,8 @@ test.describe("pre-flight clarity", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    await downloadForFlight(page);
+    await openReadyPreflight(page);
 
     // The ready-state secondary action now says what it does.
     const newEdition = page.getByTestId("repack");
@@ -92,7 +92,9 @@ test.describe("pre-flight clarity", () => {
     // Packing the replacement restores the normal handoff, and the reassurance
     // disappears with it.
     await replace.click();
-    await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 20_000 });
+    await openReadyPreflight(page);
+    await expect(page.getByTestId("open-edition")).toBeVisible();
     await expect(page.getByTestId("replace-reassurance")).toHaveCount(0);
 
     // A flight-length change is a replacement too, not a second pack.

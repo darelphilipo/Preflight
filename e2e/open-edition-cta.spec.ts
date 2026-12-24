@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { mockCatalog, waitForBoardingCard } from "./support/catalogFixture";
+import {
+  downloadForFlight,
+  mockCatalog,
+  openReadyPreflight,
+  waitForBoardingCard,
+} from "./support/catalogFixture";
 import {
   expectNoErrors,
   expectNoHorizontalOverflow,
@@ -37,11 +42,29 @@ test.describe("open edition CTA", () => {
     await expect(packButton).toBeVisible();
 
     await packButton.click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
+
+    // A finished user-initiated download lands straight on #read with a short
+    // confirmation toast, instead of stopping at a second confirmation tap.
+    await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("ready-toast")).toContainText("Ready offline · 4 stories");
+    await expect(page.getByTestId("packed-summary")).toHaveCount(0);
+    expect(new URL(page.url()).hash).toBe("#read");
+    await expect(primaryNav(page).getByRole("button", { name: "Read" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+
+    const autoOpened = await waitForAnalyticsEvent(page, "magazine_opened");
+    expect(autoOpened.props).toMatchObject({
+      articleCount: 4,
+      flightMinutes: 60,
+      source: "auto",
     });
 
-    // The same slot now holds the handoff, with a compact verified summary.
+    // Coming back to Preflight keeps the handoff: the edition is still there.
+    await openReadyPreflight(page);
+
+    // The same slot holds the handoff, with a compact verified summary.
     const openEdition = page.getByTestId("open-edition");
     await expect(openEdition).toBeVisible();
     await expect(openEdition).toContainText("Start reading");
@@ -63,11 +86,11 @@ test.describe("open edition CTA", () => {
     );
 
     const opened = await waitForAnalyticsEvent(page, "magazine_opened");
-    expect(opened.props).toMatchObject({ articleCount: 4, flightMinutes: 60 });
-
-    // Coming back to Preflight keeps the handoff: the edition is still there.
-    await primaryNav(page).getByRole("button", { name: "Preflight" }).click();
-    await expect(page.getByTestId("open-edition")).toBeVisible();
+    expect(opened.props).toMatchObject({
+      articleCount: 4,
+      flightMinutes: 60,
+      source: "cta",
+    });
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
@@ -82,8 +105,9 @@ test.describe("open edition CTA", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
+    await downloadForFlight(page);
+    await openReadyPreflight(page);
+    await expect(page.getByTestId("open-edition")).toBeVisible();
 
     // A topic change makes the packed edition no longer match the card, and the
     // CTA says plainly that packing again replaces it.
@@ -97,9 +121,11 @@ test.describe("open edition CTA", () => {
     );
     await expect(page.getByRole("button", { name: "Download for flight" })).toHaveCount(0);
 
-    // Repacking the changed choices restores the handoff.
+    // Repacking the changed choices auto-opens #read and restores the handoff.
     await replace.click();
-    await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 20_000 });
+    await openReadyPreflight(page);
+    await expect(page.getByTestId("open-edition")).toBeVisible();
     await expect(page.getByTestId("replace-reassurance")).toHaveCount(0);
 
     // A flight-length change also retires the handoff...
@@ -109,7 +135,9 @@ test.describe("open edition CTA", () => {
 
     // ...and the quiet Pack a new edition control does the same after a fresh pack.
     await replace.click();
-    await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 20_000 });
+    await openReadyPreflight(page);
+    await expect(page.getByTestId("open-edition")).toBeVisible();
     await page.getByTestId("repack").click();
     await expect(page.getByTestId("open-edition")).toHaveCount(0);
     await expect(replace).toBeVisible();
@@ -126,8 +154,8 @@ test.describe("open edition CTA", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
+    await downloadForFlight(page);
+    await openReadyPreflight(page);
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await waitForBoardingCard(page);
