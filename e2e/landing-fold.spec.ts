@@ -2,8 +2,10 @@ import { expect, test, type Locator } from "@playwright/test";
 import {
   LANDING_PRIMARY_TOPICS,
   LANDING_TOPICS,
+  mockCatalog,
   mockLandingCatalog,
   mockVibeCatalog,
+  waitForBoardingCard,
   waitForLandingBoardingCard,
   waitForSixTopicBoardingCard,
 } from "./support/catalogFixture";
@@ -45,9 +47,16 @@ test.describe("pre-flight landing", () => {
     await gotoApp(page);
     await waitForSixTopicBoardingCard(page);
 
-    // The 2-second value prop is literal, and the decorative stat tiles are gone.
+    // The value prop speaks to non-fliers too, with one honest proof line
+    // naming real publications and no decorative stat tiles.
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Offline reading for your flight."
+      "Calm, ad-free reading — online or off."
+    );
+    await expect(page.getByTestId("hero-proof")).toHaveText(
+      "From The Guardian, NASA, Ars Technica, BBC & more."
+    );
+    await expect(page.getByTestId("download-trust")).toHaveText(
+      "No signup · No ads · Delete anytime"
     );
     await expect(page.getByText("max reading")).toHaveCount(0);
     await expect(page.getByText("storage cap")).toHaveCount(0);
@@ -75,9 +84,93 @@ test.describe("pre-flight landing", () => {
       // The CTA is also fully inside the viewport, not merely above the nav.
       const ctaBox = await cta.boundingBox();
       expect((ctaBox as { y: number; height: number }).y).toBeGreaterThanOrEqual(0);
-      expect((ctaBox as { y: number }).y + (ctaBox as { height: number }).height).toBeLessThanOrEqual(
+      expect((ctaBox as { y: number; height: number }).y + (ctaBox as { height: number }).height).toBeLessThanOrEqual(
         (await page.evaluate(() => window.innerHeight)) + 0.5
       );
+    }
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("shows one live story teaser above the fold without fetching a chapter", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+    const topicRequests: string[] = [];
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path.includes("/data/topics/")) topicRequests.push(path);
+    });
+
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    const teaser = page.getByTestId("try-one-story");
+    await expect(teaser).toBeVisible();
+    await expect(teaser).toContainText("Try one story");
+    await expect(teaser).toContainText("science story 2");
+    await expect(page.getByTestId("download-trust")).toBeVisible();
+    await expect(page.getByTestId("download-trust")).toHaveCSS(
+      "text-align",
+      "center"
+    );
+    // The hero proof and trust line both respect the 12px floor.
+    for (const id of ["hero-proof", "download-trust"] as const) {
+      const fontSize = await page
+        .getByTestId(id)
+        .evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
+      expect(fontSize).toBeGreaterThanOrEqual(12);
+    }
+
+    // Mounting the card reads the index only — never a chapter payload.
+    expect(topicRequests.filter((path) => path.endsWith(".json"))).toEqual([]);
+
+    // Tapping the teaser opens the real reader with the download CTA pinned.
+    await teaser.click();
+    await expect(page.getByTestId("article-reader")).toBeVisible();
+    await expect(page.getByTestId("reader-title")).toHaveText("science story 2");
+    await expect(page.getByTestId("preview-download")).toContainText(
+      "Download for flight"
+    );
+    expect(topicRequests.some((path) => path.endsWith("/data/topics/science.json"))).toBe(
+      true
+    );
+
+    // Back closes the sample and leaves the boarding pass intact.
+    await page.goBack();
+    await expect(page.getByTestId("article-reader")).toHaveCount(0);
+    await expect(page.getByTestId("boarding-pass-header")).toBeVisible();
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("keeps the live teaser and trust line above the tab bar at 390x720", async ({
+    page,
+  }) => {
+    test.skip(!onMobile(), "390x720 models mobile browser chrome; desktop has room to spare");
+
+    const errors = watchForErrors(page);
+    await page.setViewportSize({ width: 390, height: 720 });
+
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    const navTop = (await primaryNav(page).boundingBox())!.y;
+    for (const [label, locator] of [
+      ["hero", page.getByRole("heading", { level: 1 })],
+      ["proof", page.getByTestId("hero-proof")],
+      ["live teaser", page.getByTestId("try-one-story")],
+      ["Download for flight", page.getByRole("button", { name: "Download for flight" })],
+      ["trust line", page.getByTestId("download-trust")],
+    ] as const) {
+      expect(
+        await bottomOf(locator),
+        `${label} must sit above the bottom tab bar at 390x720`
+      ).toBeLessThanOrEqual(navTop + 0.5);
     }
 
     await expectNoHorizontalOverflow(page);
