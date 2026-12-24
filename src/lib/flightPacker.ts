@@ -17,6 +17,7 @@ import {
   MY_FEEDS_TOPIC_ID,
   type CustomFeedsFetchResult,
 } from "./customFeedFetcher";
+import { readTriageMap } from "./triage";
 import { textByteLength } from "./format";
 import { galleryEntriesFrom, isGalleryPayload, type GalleryEntry } from "./gallery";
 import { DEFAULT_WPM } from "./readingSpeed";
@@ -1415,9 +1416,10 @@ export interface PackResult {
  * Build one verified, offline-ready edition on this device.
  *
  * Replaces any previous edition (single active pack) so storage can never grow
- * past the ceiling across repeated packing. Bookmarked stories are the one
- * exception: their rows, bodies, reading state and cached photos survive a
- * repack (Issue #45), so changing a topic can never silently lose a bookmark.
+ * past the ceiling across repeated packing. Bookmarked stories and unread
+ * "Later" stories are the exception: their rows, bodies, reading state and
+ * cached photos survive a repack (Issue #45), so changing a topic can never
+ * silently lose something the traveller chose to keep.
  */
 export async function packEdition(options: PackOptions = {}): Promise<PackResult> {
   const startedAt = Date.now();
@@ -1711,8 +1713,15 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     const articleRows: ArticleRow[] = [];
     const contentRows: ArticleContentRow[] = [];
 
+    const keptBookmarks = previousArticles.filter((row) => row.isBookmarked).length;
+    // "Later" is a promise too: those stories stay in Saved until they are read,
+    // so a repack that no longer carries them must not delete them. Once read,
+    // they leave with the old edition, which keeps storage from growing forever.
+    const triage = readTriageMap();
     const keptArticleIds = new Set(
-      previousArticles.filter((row) => row.isBookmarked).map((row) => row.id)
+      previousArticles
+        .filter((row) => row.isBookmarked || (triage[row.id] === "later" && !row.isRead))
+        .map((row) => row.id)
     );
     const previousById = new Map(previousArticles.map((row) => [row.id, row]));
 
@@ -1754,9 +1763,9 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       );
     }
 
-    // Photos belonging to a kept bookmark must survive the prune below, whether
+    // Photos belonging to a kept story must survive the prune below, whether
     // or not that story made it into this edition.
-    const bookmarkedImageUrls = previousContents
+    const keptImageUrls = previousContents
       .filter((content) => keptArticleIds.has(content.id))
       .flatMap((content) => [content.heroImage, ...(content.imageUrls ?? [])])
       .filter((url): url is string => typeof url === "string" && url.length > 0);
@@ -1795,7 +1804,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     // Only now that the swap committed may the old flight's images go: a failed
     // pack must never leave the traveller with an edition whose bytes vanished.
     // Kept bookmarks' photos ride along with the new edition's own images.
-    const prunedImages = await pruneImageCache([...imageUrls, ...bookmarkedImageUrls]);
+    const prunedImages = await pruneImageCache([...imageUrls, ...keptImageUrls]);
 
     await Promise.all([
       // Custom feeds are additive whenever the proxy is configured, so
@@ -1825,7 +1834,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       imageMode,
       packDurationMs: durationMs,
       // Issue #45: how many kept stories survived this repack (a count only).
-      keptBookmarks: keptArticleIds.size,
+      keptBookmarks,
     });
 
     progress.phase = "done";

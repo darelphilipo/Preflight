@@ -47,6 +47,7 @@ import {
   samplesFromPayloads,
 } from "../lib/preview";
 import { useOnlineStatus, useSimulatedOffline } from "../lib/useOnlineStatus";
+import { overlayKeysFromHash, resolveTab } from "../lib/historyRouting";
 import { announceReadyToast } from "../lib/readyToast";
 import { effectiveRegion, readRegionPreference, subscribeRegionChange } from "../lib/region";
 import {
@@ -784,6 +785,12 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         // to #read instead of stopping at a second confirmation tap. Cancel
         // and failure never reach here; a cold boot never calls handlePack.
         if (outcome.articleCount > 0 && onOpenMagazine) {
+          // The download keeps running after a tab change, so only hand off
+          // when the traveller is still looking at the boarding card itself,
+          // not another tab or a sheet/preview opened on top of it.
+          const stillOnCard =
+            resolveTab() === "preflight" &&
+            overlayKeysFromHash(window.location.hash).length === 0;
           // Keep the card's session snapshot ready so returning to Preflight
           // paints the ready handoff immediately instead of re-hydrating.
           if (catalog) {
@@ -797,19 +804,21 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
               dockArmed: true,
             };
           }
-          announceReadyToast(
-            `Ready offline · ${outcome.articleCount} ${plural(
-              outcome.articleCount,
-              "story",
-              "stories"
-            )}`
-          );
-          void trackEvent("magazine_opened", {
-            articleCount: outcome.articleCount,
-            flightMinutes,
-            source: "auto",
-          });
-          onOpenMagazine();
+          if (stillOnCard) {
+            announceReadyToast(
+              `Ready offline · ${outcome.articleCount} ${plural(
+                outcome.articleCount,
+                "story",
+                "stories"
+              )}`
+            );
+            void trackEvent("magazine_opened", {
+              articleCount: outcome.articleCount,
+              flightMinutes,
+              source: "auto",
+            });
+            onOpenMagazine();
+          }
         }
       } else {
         setPacked(null);

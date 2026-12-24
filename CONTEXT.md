@@ -115,4 +115,5 @@
 - **UI Floors:** 44x44px mobile touch targets (`min-h-11`), >= 12px micro-labels, WCAG AA (>= 4.5:1) across Light/Sepia/OLED.
 - **Workflow Protection:** Never edit `.github/workflows/`.
 - **Recent Notes:** `T13a-b-a` measures active reading time in `ArticleReader` and stores `personalWpm` median; masthead pricing follows it too; `T13a-b-b` prices every `EditionStory` once in `getEditionView()` (`personalWpm` via `readMinutesOf()`), re-prices live through `repriceEditionView()`/`onPaceMeasured`, and treats junk stored paces as uncalibrated.
+- **Kept stories:** `packEdition()` keeps bookmarks plus unread `later` triage rows; a clear from Settings keeps bookmarks only.
 - **Navigation Invariant:** Every overlay uses `useOverlayHistory`, every sub-view (e.g. `#edition/search`, `#edition/photos`) pushes a hash/history entry, and every new view/overlay ships with a `page.goBack()` E2E check.

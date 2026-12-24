@@ -112,6 +112,8 @@ type ArticleReaderProps = {
   story: EditionStory;
   /** The whole edition, newest first — used for the quiet "Next story →" link. */
   stories: EditionStory[];
+  /** Stories "Next story" must pass over (skipped or filtered in the edition). */
+  isStoryHidden?: (story: EditionStory) => boolean;
   onClose: () => void;
   onNavigate: (story: EditionStory) => void;
   onStoryPatch: (articleId: string, patch: StoryPatch) => void;
@@ -195,6 +197,7 @@ function BarButton({
 export default function ArticleReader({
   story,
   stories,
+  isStoryHidden,
   onClose,
   onNavigate,
   onStoryPatch,
@@ -1161,7 +1164,10 @@ export default function ArticleReader({
   );
 
   const index = stories.findIndex((entry) => entry.article.id === articleId);
-  const nextStory = index >= 0 ? (stories[index + 1] ?? null) : null;
+  const nextStory =
+    index >= 0
+      ? (stories.slice(index + 1).find((entry) => !isStoryHidden?.(entry)) ?? null)
+      : null;
   const themeEntry = THEME_CYCLE.find((entry) => entry.id === theme) ?? THEME_CYCLE[0];
   const ThemeIcon = themeEntry.icon;
 

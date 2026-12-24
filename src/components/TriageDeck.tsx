@@ -13,6 +13,7 @@ import { trackEvent } from "../lib/analytics";
 import { isArticleFiltered, useContentFilters } from "../lib/contentFilters";
 import { readMinutesOf, type EditionStory } from "../lib/edition";
 import { resolveCatalogUrl } from "../lib/flightPacker";
+import { overlayKeysFromHash } from "../lib/historyRouting";
 import {
   clearSkipped,
   setArticleTriage,
@@ -280,12 +281,14 @@ export default function TriageDeck({
     closeRef.current?.focus();
   }, [readerOpen]);
 
-  // Escape dismisses the deck, unless the reader above it owns the keyboard.
+  // Escape dismisses the deck, unless an overlay above it (the reader or the
+  // Settings sheet opened from "Change filters") owns the keyboard.
   useEffect(() => {
     if (readerOpen) return;
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      if (overlayKeysFromHash(window.location.hash).at(-1) !== "preflightTriage") return;
       event.preventDefault();
       onClose();
     };

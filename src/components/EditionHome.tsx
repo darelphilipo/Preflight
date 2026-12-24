@@ -823,6 +823,13 @@ export default function EditionHome({
     const hiddenIds = new Set(hiddenByFilters.map((story) => story.article.id));
     return unskippedStories.filter((story) => !hiddenIds.has(story.article.id));
   }, [unskippedStories, hiddenByFilters]);
+  // The reader's "Next story" honours the same sorting as the reading list.
+  const isStoryHidden = useCallback(
+    (story: EditionStory) =>
+      triageMap[story.article.id] === "skipped" ||
+      isArticleFiltered(story.content, contentFilters),
+    [triageMap, contentFilters]
+  );
   const skippedCount = view ? view.stories.length - unskippedStories.length : 0;
   const hiddenByFiltersCount = hiddenByFilters.length;
   const allSkipped = Boolean(
@@ -2050,6 +2057,7 @@ export default function EditionHome({
           key={`triage-${triageReadingStory.article.id}`}
           story={triageReadingStory}
           stories={view.stories}
+          isStoryHidden={isStoryHidden}
           onClose={() => closeTriageReader("control")}
           onNavigate={navigateTriageReader}
           onStoryPatch={patchStory}
@@ -2062,6 +2070,7 @@ export default function EditionHome({
           key={readingStory.article.id}
           story={readingStory}
           stories={view.stories}
+          isStoryHidden={isStoryHidden}
           onClose={() => closeReader("control")}
           onNavigate={(next) => setReadingId(next.article.id)}
           onStoryPatch={patchStory}
