@@ -412,12 +412,31 @@ function SupportFooter() {
  * "Read" / "Mark read" hug the same right edge on every card, with or without a
  * photo beside it.
  */
+/**
+ * v2.1d — a compact, theme-safe marker for stories kept for later in Triage.
+ * Uses the same accent tokens as the Triage "Later" action across all three
+ * themes and stays at the 12px micro-label floor.
+ */
+function LaterBadge({ articleId }: { articleId: string }) {
+  return (
+    <span
+      data-testid={`later-badge-${articleId}`}
+      className="inline-flex items-center gap-1 rounded-full border border-accent/50 bg-surface px-2.5 py-1 text-[0.75rem] font-semibold text-accent"
+    >
+      <Clock3 className="size-3" aria-hidden />
+      Later
+    </span>
+  );
+}
+
 function StoryCard({
   story,
+  isLater = false,
   onToggleRead,
   onOpen,
 }: {
   story: EditionStory;
+  isLater?: boolean;
   onToggleRead: (story: EditionStory) => void;
   onOpen: (story: EditionStory) => void;
 }) {
@@ -440,6 +459,7 @@ function StoryCard({
     <article
       data-testid={`story-${story.article.id}`}
       data-read={isRead ? "true" : "false"}
+      data-later={isLater ? "true" : "false"}
       className={`group relative rounded-xl transition-opacity duration-200 ${
         isRead ? "opacity-55" : "opacity-100"
       }`}
@@ -457,12 +477,15 @@ function StoryCard({
           {/* Issue #47 — the chapter eyebrow owns its own line, and the source
               and age share a second one. A single wrapping row used to strand a
               `·` at the start of the wrapped line on narrow phones. */}
-          <p
-            data-testid={`story-topic-${story.article.id}`}
-            className="text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted"
-          >
-            {content.topicName}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <p
+              data-testid={`story-topic-${story.article.id}`}
+              className="text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted"
+            >
+              {content.topicName}
+            </p>
+            {isLater && <LaterBadge articleId={story.article.id} />}
+          </div>
           <p
             data-testid={`story-source-${story.article.id}`}
             className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[0.75rem] font-medium text-muted"
@@ -543,10 +566,12 @@ function StoryCard({
 
 function CoverStory({
   story,
+  isLater = false,
   onToggleRead,
   onOpen,
 }: {
   story: EditionStory;
+  isLater?: boolean;
   onToggleRead: (story: EditionStory) => void;
   onOpen: (story: EditionStory) => void;
 }) {
@@ -563,6 +588,7 @@ function CoverStory({
     <article
       data-testid="cover-story"
       data-read={isRead ? "true" : "false"}
+      data-later={isLater ? "true" : "false"}
       className={`relative overflow-hidden rounded-card border border-line ${
         isRead ? "opacity-70" : ""
       }`}
@@ -590,13 +616,16 @@ function CoverStory({
         />
 
         <div className={`relative ${hero ? "text-white" : "text-ink"}`}>
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.75rem] font-semibold uppercase tracking-[0.16em] ${
-              hero ? "border-white/35 bg-black/25 backdrop-blur" : "border-ink/15 bg-surface/70"
-            }`}
-          >
-            Cover story
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[0.75rem] font-semibold uppercase tracking-[0.16em] ${
+                hero ? "border-white/35 bg-black/25 backdrop-blur" : "border-ink/15 bg-surface/70"
+              }`}
+            >
+              Cover story
+            </span>
+            {isLater && <LaterBadge articleId={story.article.id} />}
+          </div>
 
           <h2
             data-testid="cover-title"
@@ -1649,7 +1678,12 @@ export default function EditionHome({
           {/* T19-p1 — the Photos chapter opens straight onto the wall, so the
               cover steps aside rather than pushing the pictures down a screen. */}
           {!photosOpen && cover && (
-            <CoverStory story={cover} onToggleRead={toggleRead} onOpen={openStory} />
+            <CoverStory
+              story={cover}
+              isLater={triageMap[cover.article.id] === "later"}
+              onToggleRead={toggleRead}
+              onOpen={openStory}
+            />
           )}
 
           <div>
@@ -1878,7 +1912,12 @@ export default function EditionHome({
                     return (
                       <Fragment key={story.article.id}>
                         <li className="py-5 first:pt-0 last:pb-0">
-                          <StoryCard story={story} onToggleRead={toggleRead} onOpen={openStory} />
+                          <StoryCard
+                            story={story}
+                            isLater={triageMap[story.article.id] === "later"}
+                            onToggleRead={toggleRead}
+                            onOpen={openStory}
+                          />
                         </li>
                         {showInterlude && (
                           <li data-testid="story-interlude" className="py-5">

@@ -1,5 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mockCatalog, packAndOpenMagazine, waitForBoardingCard } from "./support/catalogFixture";
+import {
+  CATALOG_TOPICS,
+  mockCatalog,
+  packAndOpenMagazine,
+  waitForBoardingCard,
+} from "./support/catalogFixture";
 import {
   expectNoErrors,
   expectNoHorizontalOverflow,
@@ -119,7 +124,8 @@ test.describe("triage deck", () => {
     await expect(page.getByTestId("triage-hero")).toBeVisible();
     await expect(page.getByTestId("triage-headline")).not.toBeEmpty();
     await expect(page.getByTestId("triage-excerpt")).toBeVisible();
-    await expect(page.getByTestId("triage-excerpt")).toHaveClass(/line-clamp-4/);
+    await expect(page.getByTestId("triage-excerpt")).toHaveClass(/line-clamp-3/);
+    await expect(page.getByTestId("triage-headline")).toHaveClass(/line-clamp-3/);
     await expect(page.getByTestId("triage-meta")).toContainText(/Ars Technica|Quanta/);
     await expect(page.getByTestId("triage-meta")).toContainText("14 min read");
 
@@ -148,6 +154,7 @@ test.describe("triage deck", () => {
     await expect
       .poll(async () => (await readStoredStatuses(page))[initialId!])
       .toBe("later");
+    await expect(page.getByTestId("triage-toast")).toHaveText("Saved to Later");
     await waitForTriageEvent(page, { action: "later", via: "swipe", remaining: 3 });
 
     // The next card is now front and centre.
@@ -161,6 +168,7 @@ test.describe("triage deck", () => {
     await expect
       .poll(async () => (await readStoredStatuses(page))[secondId!])
       .toBe("skipped");
+    await expect(page.getByTestId("triage-toast")).toHaveText("Skipped");
     await waitForTriageEvent(page, { action: "skipped", via: "button", remaining: 2 });
 
     // Undo brings the skipped card straight back.
@@ -302,6 +310,76 @@ test.describe("triage deck", () => {
 
     const cleared = await waitForAnalyticsEvent(page, "triage_skipped_cleared");
     expect(cleared.props).toEqual({ cleared: 4 });
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("pins the action bar for short and tall cards and stacks the real next story", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+
+    await mockCatalog(page);
+    // Override the topics after the shared fixture: tech-1 stays tiny while
+    // every other story gets a long headline and excerpt.
+    await page.route("**/data/topics/*.json", (route) => {
+      const id = route.request().url().endsWith("/science.json") ? "science" : "tech";
+      const base = CATALOG_TOPICS[id];
+      return route.fulfill({
+        json: {
+          ...base,
+          articles: base.articles.map((article) =>
+            article.id === "tech-1"
+              ? { ...article, title: "Short", excerpt: "One line." }
+              : {
+                  ...article,
+                  title: "A very long headline that wraps across several card lines ".repeat(4).trim(),
+                  excerpt: "A long standfirst that wraps through several lines ".repeat(8).trim(),
+                }
+          ),
+        },
+      });
+    });
+
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+    await packAndOpenMagazine(page);
+    await page.getByTestId("open-triage").click();
+    await expect(page.getByTestId("triage-deck")).toBeVisible();
+    await expect(page.getByTestId("triage-card")).toHaveAttribute("data-story-id", "tech-1");
+
+    const card = page.getByTestId("triage-card");
+    const nextCard = page.getByTestId("triage-next-card");
+    await expect(nextCard).toBeVisible();
+    const shortBox = await card.boundingBox();
+    const shortNextBox = await nextCard.boundingBox();
+    const shortLaterY = (await page.getByTestId("triage-later").boundingBox())!.y;
+    expect(shortBox).not.toBeNull();
+    expect(shortNextBox).not.toBeNull();
+    expect(
+      shortNextBox!.y + shortNextBox!.height,
+      "the next-story stack must never extend below the active card"
+    ).toBeLessThanOrEqual(shortBox!.y + shortBox!.height + 0.5);
+
+    // Advance to a tall story; the pinned action bar must not move a pixel.
+    await page.getByTestId("triage-skip").click();
+    await expect(page.getByTestId("triage-count")).toHaveAttribute("data-count", "3");
+    await expect(card).not.toHaveAttribute("data-story-id", "tech-1");
+    await expect(page.getByTestId("triage-headline")).toContainText(
+      "A very long headline"
+    );
+    const tallBox = await card.boundingBox();
+    const tallNextBox = await page.getByTestId("triage-next-card").boundingBox();
+    const tallLaterY = (await page.getByTestId("triage-later").boundingBox())!.y;
+    expect(tallBox).not.toBeNull();
+    expect(tallNextBox).not.toBeNull();
+    expect(Math.abs(tallLaterY - shortLaterY)).toBeLessThan(1);
+    expect(Math.abs(tallBox!.height - shortBox!.height)).toBeLessThan(1);
+    expect(
+      tallNextBox!.y + tallNextBox!.height,
+      "the next-story stack must stay inside the card frame"
+    ).toBeLessThanOrEqual(tallBox!.y + tallBox!.height + 0.5);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
