@@ -39,6 +39,7 @@ import WindDownMode from "./WindDownMode";
 const PuzzleSpread = ENABLE_PUZZLES ? lazy(() => import("./PuzzleSection")) : null;
 import { getPreference, setPreference } from "../db/preflightDb";
 import { trackEvent } from "../lib/analytics";
+import { isArticleFiltered, useContentFilters } from "../lib/contentFilters";
 import { discoverOrder } from "../lib/discover";
 import {
   coverStoryOf,
@@ -326,6 +327,46 @@ function AllSkippedRecovery({
       >
         Bring skipped stories back
       </button>
+    </div>
+  );
+}
+
+/**
+ * v2.2b — every story hidden by filters.
+ *
+ * Distinct from End of Edition: nothing was read and nothing was deleted. The
+ * one way forward is the Settings sheet where the word or source can be removed.
+ */
+function AllFilteredRecovery({
+  hidden,
+  onOpenSettings,
+}: {
+  hidden: number;
+  onOpenSettings?: () => void;
+}) {
+  return (
+    <div
+      data-testid="filters-all-hidden"
+      className="rounded-card border border-line bg-surface p-6"
+    >
+      <p className="eyebrow">Content filters</p>
+      <h2 className="mt-2 font-serif text-[1.55rem] leading-[1.1] font-semibold tracking-tight text-balance">
+        Your filters hid every story.
+      </h2>
+      <p className="mt-2 text-[0.85rem] leading-relaxed text-muted">
+        Nothing was deleted. Change or remove a filter in Settings to bring{" "}
+        {hidden === 1 ? "it" : `all ${hidden}`} back to your reading list.
+      </p>
+      {onOpenSettings && (
+        <button
+          type="button"
+          data-testid="filters-all-hidden-open-settings"
+          onClick={onOpenSettings}
+          className="mt-4 inline-flex min-h-11 items-center rounded-full border border-ink bg-ink px-4 text-[0.75rem] font-semibold text-canvas transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          Change filters
+        </button>
+      )}
     </div>
   );
 }
@@ -656,10 +697,13 @@ function RepackNotice() {
 
 export default function EditionHome({
   onOpenSaved,
+  onOpenSettings,
   initialArticleId = null,
   onInitialArticleResolved,
 }: {
   onOpenSaved?: () => void;
+  /** v2.2b — the Settings sheet owns the content filter controls. */
+  onOpenSettings?: () => void;
   /** A shared `#article/<id>` link captured before the app normalised the URL. */
   initialArticleId?: string | null;
   /** Called once, after the link has been opened or proven absent. */
@@ -691,6 +735,7 @@ export default function EditionHome({
   const triageTrigger = useRef<HTMLElement | null>(null);
   const lastTriageReadingId = useRef<string | null>(null);
   const triageMap = useTriageMap();
+  const contentFilters = useContentFilters();
   // T12b: the Wind Down overlay (soundscapes + sleep timer) is its own full-screen
   // surface, reached from the back of the edition — never a fourth bottom tab.
   const [windDownOpen, setWindDownOpen] = useState(false);
@@ -728,18 +773,38 @@ export default function EditionHome({
   // counts, while the Triage deck and its recovery paths still see the whole
   // edition. The triage map lives outside Dexie, so `useTriageMap()` repaints
   // everything the moment a story is sorted or undone.
-  const visibleStories = useMemo(
+  // v2.2b — blocked words and muted sources narrow the same pool instantly
+  // from localStorage (`useContentFilters()`), never touching the network.
+  const unskippedStories = useMemo(
     () =>
       view
         ? view.stories.filter((story) => triageMap[story.article.id] !== "skipped")
         : [],
     [view, triageMap]
   );
-  const skippedCount = view ? view.stories.length - visibleStories.length : 0;
-  const allSkipped = Boolean(view && view.stories.length > 0 && visibleStories.length === 0);
+  const hiddenByFilters = useMemo(
+    () =>
+      unskippedStories.filter((story) =>
+        isArticleFiltered(story.content, contentFilters)
+      ),
+    [unskippedStories, contentFilters]
+  );
+  const visibleStories = useMemo(() => {
+    if (hiddenByFilters.length === 0) return unskippedStories;
+    const hiddenIds = new Set(hiddenByFilters.map((story) => story.article.id));
+    return unskippedStories.filter((story) => !hiddenIds.has(story.article.id));
+  }, [unskippedStories, hiddenByFilters]);
+  const skippedCount = view ? view.stories.length - unskippedStories.length : 0;
+  const hiddenByFiltersCount = hiddenByFilters.length;
+  const allSkipped = Boolean(
+    view && view.stories.length > 0 && unskippedStories.length === 0
+  );
+  const allFiltered = Boolean(
+    view && unskippedStories.length > 0 && visibleStories.length === 0
+  );
   const untriagedUnread = useMemo(
-    () => (view ? untriagedUnreadStories(view.stories, triageMap) : []),
-    [view, triageMap]
+    () => untriagedUnreadStories(visibleStories, triageMap),
+    [visibleStories, triageMap]
   );
 
   useEffect(() => {
@@ -1350,7 +1415,7 @@ export default function EditionHome({
    * moment the traveller reaches the end of the row.
    */
   const chapterRail = useTrailingScrollHint<HTMLDivElement>(
-    `${visibleChapters.length}:${visibleStoryCount}:${hideRead}:${activeTopic ?? "all"}:${skippedCount}`
+    `${visibleChapters.length}:${visibleStoryCount}:${hideRead}:${activeTopic ?? "all"}:${skippedCount}:${hiddenByFiltersCount}`
   );
 
   // With a filter on, the front page itself rolls forward to the newest story
@@ -1375,8 +1440,13 @@ export default function EditionHome({
   }, [view, filtersActive, filteredPool, visibleStories]);
 
   const visibleResults = useMemo(
-    () => results.filter((story) => triageMap[story.article.id] !== "skipped"),
-    [results, triageMap]
+    () =>
+      results.filter(
+        (story) =>
+          triageMap[story.article.id] !== "skipped" &&
+          !isArticleFiltered(story.content, contentFilters)
+      ),
+    [results, triageMap, contentFilters]
   );
 
   const listStories = useMemo(() => {
@@ -1535,10 +1605,35 @@ export default function EditionHome({
           {formatReadingTime(visibleTotalMinutes)} of reading
           {visibleReadCount > 0 ? ` · ${visibleReadCount} read` : ""}
         </p>
+        {hiddenByFiltersCount > 0 && (
+          <p
+            data-testid="filters-hidden-notice"
+            className="mt-1 flex flex-wrap items-center gap-x-2 text-[0.78rem] leading-relaxed text-muted"
+          >
+            <span>
+              {hiddenByFiltersCount} hidden by filters
+            </span>
+            {onOpenSettings && (
+              <button
+                type="button"
+                data-testid="open-content-filters"
+                onClick={onOpenSettings}
+                className="inline-flex min-h-11 items-center font-semibold text-accent underline decoration-line underline-offset-4 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                Change filters
+              </button>
+            )}
+          </p>
+        )}
       </header>
 
       {allSkipped ? (
         <AllSkippedRecovery skipped={skippedCount} onRestore={restoreSkipped} />
+      ) : allFiltered ? (
+        <AllFilteredRecovery
+          hidden={hiddenByFiltersCount}
+          onOpenSettings={onOpenSettings}
+        />
       ) : hideRead && everythingRead && !photosOpen ? (
         <EndOfEdition
           stories={visibleReadCount}
@@ -1894,6 +1989,7 @@ export default function EditionHome({
           readerOpen={Boolean(triageReadingStory)}
           onClose={() => closeTriage("control")}
           onOpenStory={openTriageStory}
+          onOpenSettings={onOpenSettings}
         />
       )}
 

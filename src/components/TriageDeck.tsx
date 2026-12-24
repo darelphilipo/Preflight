@@ -9,6 +9,7 @@ import {
 } from "react";
 import { Clock3, ListChecks, Undo2, X } from "lucide-react";
 import { trackEvent } from "../lib/analytics";
+import { isArticleFiltered, useContentFilters } from "../lib/contentFilters";
 import { readMinutesOf, type EditionStory } from "../lib/edition";
 import { resolveCatalogUrl } from "../lib/flightPacker";
 import {
@@ -73,20 +74,34 @@ export default function TriageDeck({
   readerOpen,
   onClose,
   onOpenStory,
+  onOpenSettings,
 }: {
   stories: EditionStory[];
   /** The stacked reader owns Escape/focus while it is open. */
   readerOpen: boolean;
   onClose: () => void;
   onOpenStory: (story: EditionStory) => void;
+  /** v2.2b — opens Settings so the traveller can change active filters. */
+  onOpenSettings?: () => void;
 }) {
   const triageMap = useTriageMap();
+  const contentFilters = useContentFilters();
   const { theme } = useTheme();
   const closeRef = useRef<HTMLButtonElement | null>(null);
 
+  // v2.2b — filtered-out stories never enter the deck queue or its counts.
+  const filterableStories = useMemo(
+    () =>
+      stories.filter(
+        (story) => !isArticleFiltered(story.content, contentFilters)
+      ),
+    [stories, contentFilters]
+  );
+  const hiddenByFiltersCount = stories.length - filterableStories.length;
+
   const queue = useMemo(
-    () => untriagedUnreadStories(stories, triageMap),
-    [stories, triageMap]
+    () => untriagedUnreadStories(filterableStories, triageMap),
+    [filterableStories, triageMap]
   );
   const current = queue[0] ?? null;
 
@@ -96,12 +111,16 @@ export default function TriageDeck({
   const [heroFailedId, setHeroFailedId] = useState<string | null>(null);
 
   const skippedCount = useMemo(
-    () => stories.filter((story) => triageMap[story.article.id] === "skipped").length,
-    [stories, triageMap]
+    () =>
+      filterableStories.filter(
+        (story) => triageMap[story.article.id] === "skipped"
+      ).length,
+    [filterableStories, triageMap]
   );
   const allSkipped =
-    stories.length > 0 &&
-    stories.every((story) => triageMap[story.article.id] === "skipped");
+    filterableStories.length > 0 &&
+    filterableStories.every((story) => triageMap[story.article.id] === "skipped");
+  const allFiltered = stories.length > 0 && filterableStories.length === 0;
   const hasAnyTriage = Object.keys(triageMap).length > 0;
 
   useViewportLock();
@@ -297,6 +316,24 @@ export default function TriageDeck({
               >
                 {queue.length} {plural(queue.length, "story", "stories")} left to sort
               </p>
+              {hiddenByFiltersCount > 0 && (
+                <p
+                  data-testid="triage-hidden-notice"
+                  className="mt-1 flex flex-wrap items-center gap-x-2 text-[0.75rem] font-medium text-muted"
+                >
+                  <span>{hiddenByFiltersCount} hidden by filters</span>
+                  {onOpenSettings && (
+                    <button
+                      type="button"
+                      data-testid="triage-open-content-filters"
+                      onClick={onOpenSettings}
+                      className="inline-flex min-h-11 items-center font-semibold text-accent underline decoration-line underline-offset-4 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >
+                      Change filters
+                    </button>
+                  )}
+                </p>
+              )}
             </div>
             <button
               ref={closeRef}
@@ -451,18 +488,34 @@ export default function TriageDeck({
               data-testid="triage-empty"
               className="mt-6 rounded-card border border-line bg-surface p-6 text-center"
             >
-              <p className="eyebrow">{allSkipped ? "Clean slate" : "All sorted"}</p>
+              <p className="eyebrow">
+                {allFiltered ? "Content filters" : allSkipped ? "Clean slate" : "All sorted"}
+              </p>
               <h2 className="mt-2 font-serif text-[1.55rem] leading-[1.1] font-semibold tracking-tight text-balance">
-                {allSkipped
-                  ? "You skipped every story."
-                  : "Nothing left to sort."}
+                {allFiltered
+                  ? "Your filters hid every story."
+                  : allSkipped
+                    ? "You skipped every story."
+                    : "Nothing left to sort."}
               </h2>
               <p className="mx-auto mt-2 max-w-[36ch] text-[0.85rem] leading-relaxed text-muted">
-                {allSkipped
-                  ? "Nothing was deleted. Bring them back to your reading list whenever you are ready."
-                  : "Stories you kept for later are still waiting in your reading list."}
+                {allFiltered
+                  ? "Nothing was deleted. Change or remove a filter in Settings to sort them again."
+                  : allSkipped
+                    ? "Nothing was deleted. Bring them back to your reading list whenever you are ready."
+                    : "Stories you kept for later are still waiting in your reading list."}
               </p>
               <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                {allFiltered && onOpenSettings && (
+                  <button
+                    type="button"
+                    data-testid="triage-empty-open-content-filters"
+                    onClick={onOpenSettings}
+                    className="inline-flex min-h-11 items-center rounded-full border border-ink bg-ink px-4 text-[0.75rem] font-semibold text-canvas transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    Change filters
+                  </button>
+                )}
                 {(allSkipped || skippedCount > 0) && (
                   <button
                     type="button"
