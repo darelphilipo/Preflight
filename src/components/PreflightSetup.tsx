@@ -7,6 +7,7 @@ import {
   HardDrive,
   Loader2,
   PlaneTakeoff,
+  Rss,
   ShieldCheck,
   WifiOff,
 } from "lucide-react";
@@ -54,6 +55,7 @@ import {
 } from "../lib/topics";
 import ArticleReader from "./ArticleReader";
 import IosInstallTip from "./IosInstallTip";
+import MyFeedsModal from "./MyFeedsModal";
 import SamplePreview from "./SamplePreview";
 import ToggleRow from "./ToggleRow";
 
@@ -310,6 +312,9 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // parks everything technical behind a single disclosure. It is deliberately
   // session-only: a reload should show the calm card again, not a settings wall.
   const [showOptions, setShowOptions] = useState(false);
+  // v2.3c — the My Feeds sheet is always mounted so its history hook can step
+  // Back cleanly; `open` only paints it over the boarding card.
+  const [myFeedsOpen, setMyFeedsOpen] = useState(false);
   // T17: the landing view shows six topics and folds the rest, so it fits one
   // phone screen. Session-only, like the options disclosure: a reload returns
   // to the calm first-visit view.
@@ -1480,6 +1485,29 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                   onChange={handleImageMode}
                 />
 
+                <button
+                  type="button"
+                  data-testid="open-my-feeds"
+                  onClick={() => setMyFeedsOpen(true)}
+                  className="flex min-h-11 w-full items-center justify-between gap-2 rounded-2xl border border-line bg-surface px-3 py-2 text-left transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Rss className="size-4 shrink-0 text-accent" aria-hidden />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-ink">
+                        My Feeds
+                      </span>
+                      <span className="block text-[0.75rem] leading-relaxed text-muted">
+                        Add your own RSS or Atom feeds.
+                      </span>
+                    </span>
+                  </span>
+                  <ChevronDown
+                    aria-hidden
+                    className="size-4 shrink-0 -rotate-90 text-muted"
+                  />
+                </button>
+
                 <div className="rounded-2xl border border-line bg-surface-2/40 p-4">
                   <h3 className="font-serif text-base font-semibold">How downloading works</h3>
                   <ul className="mt-3 space-y-3">
@@ -1629,6 +1657,12 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           </div>
         </div>
       )}
+
+      <MyFeedsModal
+        open={myFeedsOpen}
+        onOpen={() => setMyFeedsOpen(true)}
+        onClose={() => setMyFeedsOpen(false)}
+      />
     </>
   );
 }

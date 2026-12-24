@@ -5,6 +5,7 @@ import {
   HardDrive,
   Loader2,
   MoreVertical,
+  Rss,
   Share,
   ShieldCheck,
   Trash2,
@@ -46,6 +47,7 @@ import {
 } from "../lib/useOnlineStatus";
 import { useTheme } from "../lib/useTheme";
 import { ThemeSwitcher } from "./ThemeSwitcher";
+import MyFeedsModal from "./MyFeedsModal";
 import SupportCoffeeLink from "./SupportCoffeeLink";
 import ToggleRow from "./ToggleRow";
 
@@ -99,6 +101,9 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
   const contentFilters = useContentFilters();
   const [editionStories, setEditionStories] = useState<EditionStory[] | null>(null);
   const [blockedWordDraft, setBlockedWordDraft] = useState("");
+  // v2.3c — the My Feeds sheet stacks above Settings and owns its own history
+  // entry, so Back closes it back onto this sheet first.
+  const [myFeedsOpen, setMyFeedsOpen] = useState(false);
   // T18b-b: the analytics switch moved here with its explainer, so the Saved
   // tab stays a library and privacy has one discoverable home.
   const [optedOut, setOptedOut] = useState(false);
@@ -436,6 +441,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
   // Escape closes; Tab stays inside the sheet (same contract as Wind Down).
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (myFeedsOpen) return;
       if (event.key === "Escape") {
         event.preventDefault();
         onClose();
@@ -463,7 +469,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [onClose, myFeedsOpen]);
 
   // The sheet sits over a scrollable page; lock the page behind it and restore
   // whatever inline value was there before (a token override may have set it).
@@ -734,6 +740,39 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
                 </ul>
               </div>
             )}
+          </div>
+        </section>
+
+        {/* My Feeds ------------------------------------------------------- */}
+        <section aria-labelledby="settings-my-feeds-heading" className="mt-5">
+          <h3
+            id="settings-my-feeds-heading"
+            className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-muted"
+          >
+            My Feeds
+          </h3>
+          <div className="mt-2 rounded-2xl border border-line bg-surface-2 px-3 py-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-start gap-2">
+                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface text-accent">
+                  <Rss className="size-4" aria-hidden />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold">Your own feeds</p>
+                  <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
+                    Add RSS or Atom addresses, import OPML and export your list.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                data-testid="settings-my-feeds"
+                onClick={() => setMyFeedsOpen(true)}
+                className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-ink bg-ink px-4 text-[0.75rem] font-semibold text-canvas transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                Manage
+              </button>
+            </div>
           </div>
         </section>
 
@@ -1064,6 +1103,12 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
           </div>
         </section>
       </div>
+
+      <MyFeedsModal
+        open={myFeedsOpen}
+        onOpen={() => setMyFeedsOpen(true)}
+        onClose={() => setMyFeedsOpen(false)}
+      />
     </div>
   );
 }

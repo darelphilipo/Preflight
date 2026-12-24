@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **v2.3c — My Feeds modal** — add/toggle/delete custom feeds via the optional proxy plus OPML import/export, entry points in More options and Settings, stacked Back history and disabled-state copy; gated on both viewports.
+
 - [x] **v2.3b — RSS/Atom fetcher** — sanitized proxy parsing, timeout/abort/size caps and an SSRF-guarded Worker blueprint ship UI-free; unit + dual-viewport specs gate it.
 
 - [x] **v2.3a — custom feed registry, RSS proxy & OPML codec** — HTTPS-only proxy policy, capped local registry and pure OPML 2.0 parser/exporter ship with zero UI changes; gated by unit `custom-feeds.spec.ts`.
