@@ -67,6 +67,8 @@ export const ALLOWED_ANALYTICS_EVENTS = [
   "saved_skipped_restored",
   "session_exited",
   "settings_opened",
+  "source_sheet_opened",
+  "source_story_opened",
   "story_dates_shown",
   "story_marked_read",
   "support_link_tapped",

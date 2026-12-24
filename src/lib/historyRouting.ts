@@ -217,6 +217,7 @@ const EPHEMERAL_OVERLAY_KEYS = [
   "preflightInterlude",
   "preflightImageViewer",
   "preflightTypography",
+  "preflightSourceSheet",
   "preflightWindDown",
   "preflightSettings",
   "preflightPreview",
