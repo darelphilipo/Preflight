@@ -62,10 +62,11 @@ const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
  * The static `<title>` in `index.html` describes the app, but a browser history
  * entry (and a screen reader's arrival announcement) is far more useful when it
  * names the screen the traveller is actually on. The boarding card keeps the
- * shipped title verbatim, so a fresh load matches the manifest and the HTML.
+ * shipped title verbatim, because search engines run the app and index
+ * this value, not the one in the HTML.
  */
 const TAB_TITLES: Record<TabId, string> = {
-  preflight: "Preflight — Offline Magazine",
+  preflight: "Preflight — Free Offline, Ad-Free Reading App (No Login)",
   edition: "Reading — Preflight",
   saved: "Saved — Preflight",
 };

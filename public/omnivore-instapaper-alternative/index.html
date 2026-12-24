@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Free Omnivore &amp; Instapaper Alternative, No Account | Preflight</title>
+    <meta
+      name="description"
+      content="Looking for a free Omnivore or Instapaper alternative? Preflight finds full articles for you, reads offline and exports highlights to Markdown. No account."
+    />
+    <link rel="canonical" href="https://pre-flight.in/omnivore-instapaper-alternative/" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#f7f8fa" />
+    <meta name="color-scheme" content="light" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Preflight" />
+    <meta property="og:title" content="Free Omnivore &amp; Instapaper Alternative, No Account | Preflight" />
+    <meta
+      property="og:description"
+      content="Looking for a free Omnivore or Instapaper alternative? Preflight finds full articles for you, reads offline and exports highlights to Markdown. No account."
+    />
+    <meta property="og:url" content="https://pre-flight.in/omnivore-instapaper-alternative/" />
+    <meta property="og:image" content="https://pre-flight.in/og-image.png" />
+    <meta property="og:image:alt" content="Preflight — a free offline alternative to Omnivore and Instapaper" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Free Omnivore &amp; Instapaper Alternative, No Account" />
+    <meta
+      name="twitter:description"
+      content="Looking for a free Omnivore or Instapaper alternative? Preflight finds full articles for you, reads offline and exports highlights to Markdown. No account."
+    />
+    <meta name="twitter:image" content="https://pre-flight.in/og-image.png" />
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: #f7f8fa;
+        color: #14181f;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+          Arial, sans-serif;
+        font-size: 16px;
+        line-height: 1.6;
+        -webkit-font-smoothing: antialiased;
+      }
+      h1,
+      h2,
+      h3 {
+        margin: 0;
+        font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+        color: #14181f;
+      }
+      p {
+        margin: 0;
+        text-wrap: pretty;
+      }
+      a {
+        color: #1d4ed8;
+      }
+      .wrap {
+        width: 100%;
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 0 1.25rem;
+      }
+      .site-header {
+        background: #f7f8fa;
+        border-bottom: 1px solid #e2e7ee;
+      }
+      .header-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding-top: 0.75rem;
+        padding-bottom: 0.75rem;
+      }
+      .brand {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
+        font-size: 1.125rem;
+        font-weight: 600;
+        color: #14181f;
+        text-decoration: none;
+        letter-spacing: 0.01em;
+      }
+      .header-link {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        color: #1d4ed8;
+        text-decoration: none;
+      }
+      main {
+        padding: 1.5rem 0 2.5rem;
+      }
+      .hero {
+        background: #ffffff;
+        border: 1px solid #e2e7ee;
+        border-radius: 1.125rem;
+        padding: 1.5rem 1.25rem;
+        box-shadow: 0 1px 2px rgba(20, 24, 31, 0.04);
+      }
+      .eyebrow {
+        margin-bottom: 0.625rem;
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: #1d4ed8;
+      }
+      h1 {
+        font-size: clamp(1.75rem, 6vw, 2.5rem);
+        line-height: 1.12;
+      }
+      .lede {
+        margin-top: 0.875rem;
+        max-width: 34rem;
+        font-size: 1.0625rem;
+        color: #525d6e;
+      }
+      .cta {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        min-height: 3.25rem;
+        margin-top: 1.25rem;
+        padding: 0.75rem 1.25rem;
+        border-radius: 0.75rem;
+        background: #1d4ed8;
+        color: #ffffff;
+        font-size: 1rem;
+        font-weight: 600;
+        text-align: center;
+        text-decoration: none;
+      }
+      .cta-note {
+        margin-top: 0.625rem;
+        font-size: 0.8125rem;
+        color: #525d6e;
+      }
+      section {
+        margin-top: 2.25rem;
+      }
+      h2 {
+        font-size: 1.375rem;
+        line-height: 1.25;
+      }
+      .section-note {
+        margin-top: 0.5rem;
+        font-size: 0.9375rem;
+        color: #525d6e;
+      }
+      .compare-list {
+        margin: 1.25rem 0 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 0.75rem;
+      }
+      .compare-item {
+        background: #ffffff;
+        border: 1px solid #e2e7ee;
+        border-radius: 0.875rem;
+        padding: 1rem;
+      }
+      .compare-item h3 {
+        font-size: 1rem;
+      }
+      .compare-row {
+        margin-top: 0.5rem;
+        font-size: 0.9375rem;
+        color: #525d6e;
+      }
+      .tag {
+        display: inline-block;
+        margin-right: 0.375rem;
+        font-size: 0.75rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .tag-muted {
+        color: #525d6e;
+      }
+      .tag-accent {
+        color: #1d4ed8;
+      }
+      .next-links {
+        margin-top: 0.875rem;
+        font-size: 0.9375rem;
+      }
+      .honest {
+        margin-top: 1.25rem;
+        padding: 1rem;
+        border-left: 3px solid #1d4ed8;
+        border-radius: 0 0.75rem 0.75rem 0;
+        background: #eef3fb;
+        font-size: 0.9375rem;
+        color: #14181f;
+      }
+      .faq details {
+        margin-top: 0.625rem;
+        background: #ffffff;
+        border: 1px solid #e2e7ee;
+        border-radius: 0.75rem;
+      }
+      .faq summary {
+        padding: 0.9375rem 1rem;
+        font-size: 0.9375rem;
+        font-weight: 600;
+        line-height: 1.45;
+        cursor: pointer;
+      }
+      .faq summary::marker {
+        color: #1d4ed8;
+      }
+      .faq details p {
+        padding: 0 1rem 1rem;
+        font-size: 0.9375rem;
+        color: #525d6e;
+      }
+      .site-footer {
+        margin-top: 2.75rem;
+        background: #ffffff;
+        border-top: 1px solid #e2e7ee;
+      }
+      .footer-inner {
+        padding-top: 1.5rem;
+        padding-bottom: 2rem;
+        font-size: 0.8125rem;
+        color: #525d6e;
+      }
+      .footer-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0 1.25rem;
+        margin: 0 0 0.75rem;
+        padding: 0;
+        list-style: none;
+      }
+      .footer-links a {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      .site-footer p {
+        max-width: 38rem;
+      }
+    </style>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "Preflight",
+            "url": "https://pre-flight.in/omnivore-instapaper-alternative/",
+            "applicationCategory": "NewsApplication",
+            "operatingSystem": "Any (iOS, Android, desktop web browser)",
+            "description": "Free, browser-based alternative to Omnivore and Instapaper for people who want articles picked for them: offline reading, bookmarks, highlights with notes and Markdown export, with no account.",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Can I import my Omnivore or Instapaper library?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. Preflight has no import for saved articles or highlights. It downloads its own set of stories from the topics you choose."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I save any link to Preflight?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Not as a full article. If you tap a link inside a story while you're offline, it waits in Links for later until you reconnect. Preflight can't clip pages from other sites."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I export my highlights?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. The Saved tab exports your highlights, notes, bookmarked story links and saved links as a Markdown file, or copies them to your clipboard."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I add my own RSS feeds?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Not on pre-flight.in at the moment. It uses a curated list of sources. The code is on GitHub, and people who host their own copy can turn on custom feeds by setting up a feed proxy."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Do I need an account?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. There is no sign-up and no email. Your stories, bookmarks and highlights are stored in your own browser, so they do not sync between devices either."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="/">Preflight</a>
+        <a class="header-link" href="/">Open the app</a>
+      </div>
+    </header>
+
+    <main>
+      <div class="wrap">
+        <section class="hero" aria-labelledby="hero-title">
+          <p class="eyebrow">A free Omnivore and Instapaper alternative</p>
+          <h1 id="hero-title">A reading list that fills itself.</h1>
+          <p class="lede">
+            Omnivore's hosted service closed in November 2024. Instapaper is still around, and it's
+            a good fit if you save your own links. Preflight takes a different route: choose topics
+            and it downloads full articles for you to read offline, with no account.
+          </p>
+          <a class="cta" href="/">Try Preflight free →</a>
+          <p class="cta-note">Free · No account · No ads · Nothing to install first</p>
+        </section>
+
+        <section aria-labelledby="compare-title">
+          <h2 id="compare-title">How Preflight compares</h2>
+          <p class="section-note">It isn't a like-for-like swap, so here is where it differs.</p>
+          <ul class="compare-list">
+            <li class="compare-item">
+              <h3>Where the articles come from</h3>
+              <p class="compare-row">
+                <span class="tag tag-muted">Read-it-later apps</span>
+                You save each page yourself, from a browser or a share menu.
+              </p>
+              <p class="compare-row">
+                <span class="tag tag-accent">Preflight</span>
+                You pick topics and a reading length. It downloads recent stories from a curated
+                list of publishers.
+              </p>
+            </li>
+            <li class="compare-item">
+              <h3>Keeping track of what you've read</h3>
+              <p class="compare-row">
+                <span class="tag tag-muted">Read-it-later apps</span>
+                You file, tag or archive saved links yourself.
+              </p>
+              <p class="compare-row">
+                <span class="tag tag-accent">Preflight</span>
+                Swipe stories to Later or Skip. The Saved tab then sorts them into Later, Bookmarks,
+                Read and Skipped.
+              </p>
+            </li>
+            <li class="compare-item">
+              <h3>Highlights and notes</h3>
+              <p class="compare-row">
+                <span class="tag tag-muted">Read-it-later apps</span>
+                Highlights usually live in your account.
+              </p>
+              <p class="compare-row">
+                <span class="tag tag-accent">Preflight</span>
+                Highlight a passage, add a note, and export everything as one Markdown file for
+                Obsidian, Notion or any text editor.
+              </p>
+            </li>
+            <li class="compare-item">
+              <h3>Account and sync</h3>
+              <p class="compare-row">
+                <span class="tag tag-muted">Read-it-later apps</span>
+                You sign in, and your library follows you across devices.
+              </p>
+              <p class="compare-row">
+                <span class="tag tag-accent">Preflight</span>
+                There is no account. Everything stays in one browser on one device, so there is no
+                sync.
+              </p>
+            </li>
+          </ul>
+          <p class="honest">
+            <strong>When to pick something else:</strong> if you need to save any page from any
+            site, or read the same library on your phone and laptop, a read-it-later app such as
+            Instapaper will suit you better.
+          </p>
+        </section>
+
+        <section class="faq" aria-labelledby="faq-title">
+          <h2 id="faq-title">Frequent questions</h2>
+          <details>
+            <summary>Can I import my Omnivore or Instapaper library?</summary>
+            <p>
+              No. Preflight has no import for saved articles or highlights. It downloads its own set
+              of stories from the topics you choose.
+            </p>
+          </details>
+          <details>
+            <summary>Can I save any link to Preflight?</summary>
+            <p>
+              Not as a full article. If you tap a link inside a story while you're offline, it waits
+              in <strong>Links for later</strong> until you reconnect. Preflight can't clip pages
+              from other sites.
+            </p>
+          </details>
+          <details>
+            <summary>Can I export my highlights?</summary>
+            <p>
+              Yes. The Saved tab exports your highlights, notes, bookmarked story links and saved
+              links as a Markdown file, or copies them to your clipboard.
+            </p>
+          </details>
+          <details>
+            <summary>Can I add my own RSS feeds?</summary>
+            <p>
+              Not on pre-flight.in at the moment. It uses a curated list of sources. The code is on
+              GitHub, and people who host their own copy can turn on custom feeds by setting up a
+              feed proxy.
+            </p>
+          </details>
+          <details>
+            <summary>Do I need an account?</summary>
+            <p>
+              No. There is no sign-up and no email. Your stories, bookmarks and highlights are
+              stored in your own browser, so they do not sync between devices either.
+            </p>
+          </details>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <ul class="footer-links">
+          <li><a href="/">Preflight home</a></li>
+          <li><a href="/offline-reading-flights/">Offline reading for flights</a></li>
+          <li><a href="/offline-commute-reading/">Commute reading guide</a></li>
+          <li><a href="/offline-reading-without-wifi/">Reading without Wi-Fi</a></li>
+          <li><a href="/distraction-free-reading/">Distraction-free reading</a></li>
+          <li><a href="/pocket-alternative/">Free Pocket alternative</a></li>
+          <li><a href="/">Try it free →</a></li>
+        </ul>
+        <p>
+          Preflight is a free offline reading app that runs in your browser. Your stories, bookmarks
+          and highlights stay on your own device.
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

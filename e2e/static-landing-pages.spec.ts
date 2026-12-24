@@ -7,10 +7,9 @@ import {
 } from "./support/harness";
 
 /**
- * Static SEO landing pages (`/offline-reading-flights/`,
- * `/pocket-alternative/` and `/offline-commute-reading/`).
+ * Static SEO landing pages (the guides under `public/<slug>/`).
  *
- * All three documents are plain HTML with zero JavaScript, so they must render
+ * Every document is plain HTML with zero JavaScript, so it must render
  * without the app shell and without an internet connection: above-the-fold CTA
  * to `/`, readable comparison/FAQ copy, a 12px text floor and no horizontal
  * panning on a phone. Every case runs on BOTH viewports (`mobile` 390x844 and
@@ -21,7 +20,7 @@ test.use({ serviceWorkers: "block" });
 
 const DIST = path.join(process.cwd(), "dist");
 const LANDING_AT_ROOT =
-  /^\/(offline-reading-flights|pocket-alternative|offline-commute-reading)\/$/;
+  /^\/(offline-reading-flights|pocket-alternative|offline-commute-reading|distraction-free-reading|omnivore-instapaper-alternative|offline-reading-without-wifi)\/$/;
 
 const LANDINGS = [
   {
@@ -31,10 +30,6 @@ const LANDINGS = [
       "Offline Reading App for Flights — Read News & Longreads in Airplane Mode | Preflight",
     heading: "Read a whole magazine in airplane mode.",
     cta: "Pack your flight edition →",
-    siblings: [
-      { href: "/pocket-alternative/", label: "Free Pocket alternative" },
-      { href: "/offline-commute-reading/", label: "Commute reading guide" },
-    ],
   },
   {
     path: "/pocket-alternative/",
@@ -42,10 +37,6 @@ const LANDINGS = [
     title: "Free Offline Pocket Alternative (No Account, No Ads) | Preflight",
     heading: "Your flight reading, packed before you board.",
     cta: "Try Preflight free →",
-    siblings: [
-      { href: "/offline-reading-flights/", label: "Offline reading for flights" },
-      { href: "/offline-commute-reading/", label: "Commute reading guide" },
-    ],
   },
   {
     path: "/offline-commute-reading/",
@@ -53,19 +44,51 @@ const LANDINGS = [
     title: "Read News Offline on Your Subway or Train Commute | Preflight",
     heading: "Read news offline on your subway or train commute.",
     cta: "Pack your commute edition →",
-    siblings: [
-      { href: "/offline-reading-flights/", label: "Offline reading for flights" },
-      { href: "/pocket-alternative/", label: "Free Pocket alternative" },
-    ],
+  },
+  {
+    path: "/distraction-free-reading/",
+    canonical: "https://pre-flight.in/distraction-free-reading/",
+    title: "Distraction-Free Reading App: No Ads, No Feed | Preflight",
+    heading: "Read something good, then stop.",
+    cta: "Start reading →",
+  },
+  {
+    path: "/omnivore-instapaper-alternative/",
+    canonical: "https://pre-flight.in/omnivore-instapaper-alternative/",
+    title: "Free Omnivore & Instapaper Alternative, No Account | Preflight",
+    heading: "A reading list that fills itself.",
+    cta: "Try Preflight free →",
+  },
+  {
+    path: "/offline-reading-without-wifi/",
+    canonical: "https://pre-flight.in/offline-reading-without-wifi/",
+    title: "Read Articles Offline Without Wi-Fi (Free) | Preflight",
+    heading: "Read articles without Wi‑Fi, wherever you end up.",
+    cta: "Download something to read →",
   },
 ] as const;
+
+/** The footer label every guide uses for each of the others. */
+const FOOTER_LABELS: Record<string, string> = {
+  "/offline-reading-flights/": "Offline reading for flights",
+  "/offline-commute-reading/": "Commute reading guide",
+  "/offline-reading-without-wifi/": "Reading without Wi-Fi",
+  "/distraction-free-reading/": "Distraction-free reading",
+  "/pocket-alternative/": "Free Pocket alternative",
+  "/omnivore-instapaper-alternative/": "Omnivore & Instapaper alternative",
+};
+
+const siblingsOf = (landingPath: string) =>
+  Object.entries(FOOTER_LABELS)
+    .filter(([href]) => href !== landingPath)
+    .map(([href, label]) => ({ href, label }));
 
 /**
  * Serve the built landing documents from their production root paths.
  *
  * `vite preview` mounts the whole build under the app base (`/preflight/` in
  * the test harness) while GitHub Pages ships with `VITE_BASE=/`. Routing the
- * three root URLs to the exact files in `dist/` keeps this spec pointed at the
+ * root URLs to the exact files in `dist/` keeps this spec pointed at the
  * URLs Google, Bing and a real visitor will use, without changing the shared
  * base for every other spec.
  */
@@ -158,10 +181,10 @@ test.describe("static landing pages", () => {
       expect(await smallestFontSize(page)).toBeGreaterThanOrEqual(12);
       await expectNoHorizontalOverflow(page);
 
-      // Footer gives a way back to the app and to BOTH other guides.
+      // Footer gives a way back to the app and to every other guide.
       const footer = page.locator("footer");
       await expect(footer.locator('a[href="/"]').first()).toBeVisible();
-      for (const sibling of landing.siblings) {
+      for (const sibling of siblingsOf(landing.path)) {
         await expect(footer.locator(`a[href="${sibling.href}"]`).first()).toHaveText(
           sibling.label
         );
@@ -174,7 +197,7 @@ test.describe("static landing pages", () => {
       const errors = watchForErrors(page);
 
       await openLanding(page, landing.path);
-      for (const sibling of landing.siblings) {
+      for (const sibling of siblingsOf(landing.path)) {
         await page.locator("footer").locator(`a[href="${sibling.href}"]`).first().click();
         await expect(page).toHaveURL(new RegExp(`${sibling.href}$`));
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();

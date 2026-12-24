@@ -1,9 +1,9 @@
 # Preflight
 
-> Free, ad-free, browser-only offline reading app (PWA) for flights, commutes, and airplane mode.
+> Free, ad-free, browser-only offline reading app (PWA) for everyday life, commutes, flights, and anywhere without Wi-Fi.
 
 ## What Preflight Does
-Preflight lets travellers pick topics and a flight length (1h, 3h, or 6h+), tap once on Wi-Fi, and download a full offline magazine — complete articles, verified photos, a Wikimedia photo gallery, and two bundled Wind Down ambient loops — directly into browser storage (IndexedDB + Cache Storage). Once downloaded, everything reads in airplane mode with zero network requests.
+Preflight lets readers pick topics and a reading length (1h, 3h, or 6h+), tap once on Wi-Fi, and download a full offline magazine — complete articles, verified photos, a Wikimedia photo gallery, and two bundled Wind Down ambient loops — directly into browser storage (IndexedDB + Cache Storage). Once downloaded, everything reads in airplane mode with zero network requests.
 
 ## App Sections
 - Home / boarding card: `https://pre-flight.in/#preflight`
@@ -16,11 +16,17 @@ The older `#edition` links still open the reading list and are redirected to `#r
 - Offline reading app for flights (airplane mode, no in-flight Wi-Fi): https://pre-flight.in/offline-reading-flights/
 - Free offline Pocket alternative (no account, no ads, no tracking): https://pre-flight.in/pocket-alternative/
 - Offline commute reading for subways and trains (30-min/1-hour packs, sample previews, regional news): https://pre-flight.in/offline-commute-reading/
+- Distraction-free, ad-free reading (a finite edition instead of a feed, blocked words, muted sources, swipe to sort): https://pre-flight.in/distraction-free-reading/
+- Free Omnivore and Instapaper alternative (curated articles, no account, highlights with Markdown export; it does not clip arbitrary pages or import libraries): https://pre-flight.in/omnivore-instapaper-alternative/
+- Reading articles without Wi-Fi (road trips, camping, patchy signal, bedtime reading): https://pre-flight.in/offline-reading-without-wifi/
 
 ## Key Features
 - **100% free, ad-free, no account required:** No login, no backend tracking, no paywalled teasers.
 - **13 curated chapters:** World News, Deep Longreads, Tech & AI, Science & Planet, Business & Economy, Culture/Art/History, Sports, Travel & Light Breaks, Indie Web, Memes & Visuals, Stories & Life, Food & Style, and Wikipedia Curiosity Reads.
 - **Reader-first experience:** Light, Sepia, and Cabin Night (OLED) themes, adjustable font size and line spacing, offline full-text search, bookmarks, passage highlights with Markdown export, and Read After Landing link queueing.
+- **Triage:** Sort unread stories one at a time. Swipe right for Later, left to Skip, with Undo.
+- **Saved library:** Kept stories are grouped into Later, Bookmarks, Read, and Skipped.
+- **Blocked Words and Source Mute:** Hide stories by a word or phrase in the headline or summary, or mute a publisher. Filters are stored only on the device.
 - **Wind Down mode:** Two bundled, offline ambient loops — Cabin Rain and Deep Sleep — with a gentle sleep timer.
 
 ## Links

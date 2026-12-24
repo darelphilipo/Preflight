@@ -66,7 +66,7 @@ test("the edition and the saved tab keep the same structure", async ({ page }) =
   const errors = watchForErrors(page);
   await mockGalleryCatalog(page);
   await gotoApp(page);
-  await expect(page).toHaveTitle(/Offline Magazine/);
+  await expect(page).toHaveTitle(/Free Offline, Ad-Free Reading App/);
 
   await packAndOpenMagazine(page);
   // T14c: the title names the screen the history entry will reopen.

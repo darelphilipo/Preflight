@@ -5,8 +5,7 @@ import { expect, test } from "@playwright/test";
 /**
  * Static SEO landing pages (pure Node).
  *
- * `public/offline-reading-flights/`, `public/pocket-alternative/` and
- * `public/offline-commute-reading/` are zero-JS, self-contained documents copied
+ * The guides under `public/<slug>/` are zero-JS, self-contained documents copied
  * verbatim into `dist/` by Vite. They earn search traffic for high-intent
  * queries, so a later edit must not quietly drop their title, description,
  * canonical URL, structured data, home links or sitemap entries — and the
@@ -23,7 +22,6 @@ type Landing = {
   slug: string;
   url: string;
   title: string;
-  others: string[];
   primaryCta: string;
 };
 
@@ -33,22 +31,37 @@ const LANDINGS: Landing[] = [
     url: "https://pre-flight.in/offline-reading-flights/",
     title:
       "Offline Reading App for Flights — Read News & Longreads in Airplane Mode | Preflight",
-    others: ["/pocket-alternative/", "/offline-commute-reading/"],
     primaryCta: "Pack your flight edition",
   },
   {
     slug: "pocket-alternative",
     url: "https://pre-flight.in/pocket-alternative/",
     title: "Free Offline Pocket Alternative (No Account, No Ads) | Preflight",
-    others: ["/offline-reading-flights/", "/offline-commute-reading/"],
     primaryCta: "Try Preflight free",
   },
   {
     slug: "offline-commute-reading",
     url: "https://pre-flight.in/offline-commute-reading/",
     title: "Read News Offline on Your Subway or Train Commute | Preflight",
-    others: ["/offline-reading-flights/", "/pocket-alternative/"],
     primaryCta: "Pack your commute edition",
+  },
+  {
+    slug: "distraction-free-reading",
+    url: "https://pre-flight.in/distraction-free-reading/",
+    title: "Distraction-Free Reading App: No Ads, No Feed | Preflight",
+    primaryCta: "Start reading",
+  },
+  {
+    slug: "omnivore-instapaper-alternative",
+    url: "https://pre-flight.in/omnivore-instapaper-alternative/",
+    title: "Free Omnivore & Instapaper Alternative, No Account | Preflight",
+    primaryCta: "Try Preflight free",
+  },
+  {
+    slug: "offline-reading-without-wifi",
+    url: "https://pre-flight.in/offline-reading-without-wifi/",
+    title: "Read Articles Offline Without Wi-Fi (Free) | Preflight",
+    primaryCta: "Download something to read",
   },
 ];
 
@@ -151,17 +164,28 @@ test.describe("static SEO landing pages", () => {
       expect(html).not.toMatch(/<script(?![^>]*type="application\/ld\+json")[^>]*>/i);
       expect(html).not.toMatch(/<script[^>]+src=/i);
 
-      // The way into the app, and cross-links to the other two guides.
+      // The way into the app, and footer links to every other guide.
       expect(html).toContain(`<a class="cta" href="/">${landing.primaryCta}`);
-      for (const other of landing.others) {
-        expect(html, `missing cross-link to ${other}`).toContain(`href="${other}"`);
+      const footer = html.match(/<footer[\s\S]*<\/footer>/)?.[0] ?? "";
+      for (const other of LANDINGS.filter((entry) => entry.slug !== landing.slug)) {
+        expect(footer, `missing cross-link to ${other.slug}`).toContain(`href="/${other.slug}/"`);
       }
       expect(html).toContain('<li><a href="/">');
       expect(html).toContain("aria-labelledby");
     });
   }
 
-  test("the sitemap lists all three landing URLs at weekly priority 0.8", async () => {
+  test("the app sets the same title that index.html ships", async () => {
+    // Crawlers run the app, so a stale runtime title would replace the good one.
+    const html = await fs.readFile(path.join(REPO_ROOT, "index.html"), "utf8");
+    const app = await fs.readFile(path.join(REPO_ROOT, "src/App.tsx"), "utf8");
+    const title = decode(html.match(/<title>([\s\S]*?)<\/title>/i)?.[1] ?? "");
+
+    expect(title).toBe("Preflight — Free Offline, Ad-Free Reading App (No Login)");
+    expect(app).toContain(`preflight: "${title}"`);
+  });
+
+  test("the sitemap lists every landing URL at weekly priority 0.8", async () => {
     const sitemap = await fs.readFile(path.join(PUBLIC_DIR, "sitemap.xml"), "utf8");
 
     for (const landing of LANDINGS) {
@@ -173,7 +197,7 @@ test.describe("static SEO landing pages", () => {
     expect(sitemap).not.toContain("darelphilipo.github.io");
   });
 
-  test("llms.txt points language models at all three guides", async () => {
+  test("llms.txt points language models at every guide", async () => {
     const llms = await fs.readFile(path.join(PUBLIC_DIR, "llms.txt"), "utf8");
 
     for (const landing of LANDINGS) {
@@ -205,7 +229,7 @@ test.describe("static SEO landing pages", () => {
     }
   });
 
-  test("all three landing documents exist on disk", async () => {
+  test("every landing document exists on disk", async () => {
     for (const landing of LANDINGS) {
       const stats = await fs.stat(htmlPath(landing.slug));
       expect(stats.isFile(), `${landing.slug}/index.html is missing`).toBe(true);
