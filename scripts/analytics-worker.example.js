@@ -42,6 +42,7 @@ export const KNOWN_EVENTS = new Set([
   "custom_feed_added",
   "custom_feed_removed",
   "custom_feed_toggled",
+  "custom_feeds_packed",
   "edition_completed",
   "filter_used",
   "flight_length_changed",
