@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **v2.1c — Library filter pills** — Saved's All Saved/Later/Bookmarks/Read/Skipped pills, one-tap Restore and two-tap Clear skipped work offline; gated by dual-viewport `e2e/saved-library.spec.ts`.
+
 - [x] **v2.1b — Swipe-to-triage deck** — offline sorting hides skipped stories from feed/cover, stacks reader Back, and shows all-skipped recovery; dual-viewport `e2e/triage-deck.spec.ts`.
 
 - [x] **Issue — v2.1a triage state store** — `src/lib/triage.ts` persists later/skipped under `preflight:triage` with a bounded undo stack and silent fallback; pure-Node `e2e/triage.spec.ts` gates it.

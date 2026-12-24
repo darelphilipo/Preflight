@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Bookmark,
+  Check,
   ChevronRight,
+  Clock3,
   Copy,
   Download,
   Highlighter,
   Link2,
+  RotateCcw,
   Trash2,
 } from "lucide-react";
 import ArticleReader, { type StoryPatch } from "./ArticleReader";
@@ -15,6 +18,7 @@ import { trackEvent } from "../lib/analytics";
 import { subscribeStorageCleared } from "../lib/localData";
 import { emptyInsights } from "../lib/readingInsights";
 import { consumeSavedHighlightsRequest } from "../lib/savedNavigation";
+import { clearSkipped, setArticleTriage } from "../lib/triage";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { useReaderHistory } from "../lib/useReaderHistory";
 import {
@@ -27,6 +31,7 @@ import {
   removeQueuedLink,
   safeHttpUrl,
   type SavedLibraryView,
+  type SavedStory,
 } from "../lib/saved";
 
 /**
@@ -40,6 +45,86 @@ import {
 
 function formatMinutes(minutes: number): string {
   return minutes > 0 ? `${minutes} min read` : "Quick read";
+}
+
+type SavedFilter = "all" | "later" | "bookmarks" | "read" | "skipped";
+
+const SAVED_FILTERS: { id: SavedFilter; label: string }[] = [
+  { id: "all", label: "All Saved" },
+  { id: "later", label: "Later" },
+  { id: "bookmarks", label: "Bookmarks" },
+  { id: "read", label: "Read" },
+  { id: "skipped", label: "Skipped" },
+];
+
+function LibraryEmpty({
+  testId,
+  icon,
+  children,
+}: {
+  testId: string;
+  icon: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      data-testid={testId}
+      className="rounded-card border border-dashed border-line bg-surface/60 px-6 py-6 text-center"
+    >
+      <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-surface-2 text-muted">
+        {icon}
+      </span>
+      <p className="mx-auto mt-3 max-w-[36ch] text-[0.85rem] leading-relaxed text-muted">
+        {children}
+      </p>
+    </div>
+  );
+}
+
+/** v2.1c — one row for Later / Read / Skipped, opened in the same cabin reader. */
+function SavedListRow({
+  story,
+  kind,
+  onOpen,
+  action,
+}: {
+  story: SavedStory;
+  kind: "later" | "read" | "skipped";
+  onOpen: (story: EditionStory) => void;
+  action?: ReactNode;
+}) {
+  const title = story.content?.title ?? "Untitled story";
+  const source = story.content?.sourceName ?? story.article.topicId;
+  const minutes =
+    story.readMinutes ?? story.content?.readMinutes ?? story.article.readMinutes;
+
+  return (
+    <li
+      data-testid={`saved-${kind}-story-${story.article.id}`}
+      className="flex items-start gap-3 px-4 py-3.5"
+    >
+      <button
+        type="button"
+        data-testid={`open-saved-${kind}-${story.article.id}`}
+        onClick={() => onOpen(story)}
+        className="flex min-w-0 flex-1 items-start gap-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block font-serif text-[1.02rem] leading-snug font-semibold text-balance">
+            {title}
+          </span>
+          <span className="mt-1 block text-[0.75rem] text-muted">
+            {source} · {formatMinutes(minutes)}
+          </span>
+        </span>
+        <ChevronRight
+          className="mt-0.5 size-4 shrink-0 text-muted"
+          aria-hidden="true"
+        />
+      </button>
+      {action}
+    </li>
+  );
 }
 
 function StatTile({
@@ -82,6 +167,9 @@ export default function SavedLibrary() {
   const [reloadKey, setReloadKey] = useState(0);
   // "Clear all" is destructive and un-undoable, so it takes a second tap.
   const [confirmingClear, setConfirmingClear] = useState(false);
+  // v2.1c — library filter pills; `all` keeps every existing section visible.
+  const [filter, setFilter] = useState<SavedFilter>("all");
+  const [confirmingClearSkipped, setConfirmingClearSkipped] = useState(false);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [passageMessage, setPassageMessage] = useState<string | null>(null);
   // A saved link tapped in the air must answer instead of looking dead.
@@ -89,6 +177,7 @@ export default function SavedLibrary() {
   const isOnline = useOnlineStatus();
   const openedTracked = useRef(false);
   const confirmTimer = useRef<number | null>(null);
+  const clearSkippedTimer = useRef<number | null>(null);
   // A transient "Copied…" receipt should not sit there for the rest of the visit.
   const exportTimer = useRef<number | null>(null);
   // The button that opened the reader, so focus can come home on close.
@@ -99,6 +188,11 @@ export default function SavedLibrary() {
     setView(next);
     // An emptied queue must also disarm the confirm prompt.
     if (next.links.length === 0) setConfirmingClear(false);
+    if (next.skipped.length === 0) {
+      if (clearSkippedTimer.current) window.clearTimeout(clearSkippedTimer.current);
+      clearSkippedTimer.current = null;
+      setConfirmingClearSkipped(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -129,6 +223,7 @@ export default function SavedLibrary() {
   useEffect(() => {
     return () => {
       if (confirmTimer.current) window.clearTimeout(confirmTimer.current);
+      if (clearSkippedTimer.current) window.clearTimeout(clearSkippedTimer.current);
       if (exportTimer.current) window.clearTimeout(exportTimer.current);
     };
   }, []);
@@ -162,6 +257,46 @@ export default function SavedLibrary() {
     // A confirm prompt that waits forever is its own hazard: disarm after 5s.
     confirmTimer.current = window.setTimeout(() => setConfirmingClear(false), 5_000);
   }, []);
+
+  const disarmClearSkipped = useCallback(() => {
+    if (clearSkippedTimer.current) window.clearTimeout(clearSkippedTimer.current);
+    clearSkippedTimer.current = null;
+    setConfirmingClearSkipped(false);
+  }, []);
+
+  const armClearSkipped = useCallback(() => {
+    setConfirmingClearSkipped(true);
+    if (clearSkippedTimer.current) window.clearTimeout(clearSkippedTimer.current);
+    clearSkippedTimer.current = window.setTimeout(() => setConfirmingClearSkipped(false), 5_000);
+  }, []);
+
+  const selectFilter = useCallback(
+    (next: SavedFilter) => {
+      disarmClearSkipped();
+      setFilter(next);
+      void trackEvent("saved_filter_changed", { filter: next });
+    },
+    [disarmClearSkipped]
+  );
+
+  const restoreSkipped = useCallback(
+    async (story: EditionStory) => {
+      disarmClearSkipped();
+      if (!setArticleTriage(story.article.id, null)) return;
+      void trackEvent("saved_skipped_restored", {
+        topicId: story.content?.topicId ?? story.article.topicId,
+      });
+      await refresh();
+    },
+    [disarmClearSkipped, refresh]
+  );
+
+  const clearAllSkipped = useCallback(async () => {
+    disarmClearSkipped();
+    const cleared = clearSkipped();
+    if (cleared > 0) void trackEvent("triage_skipped_cleared", { cleared });
+    await refresh();
+  }, [disarmClearSkipped, refresh]);
 
   /**
    * T18c-b — the destructive reset moved into the ⚙ sheet, but this tab stays
@@ -200,7 +335,13 @@ export default function SavedLibrary() {
   // T5b — browser/Android Back closes a saved story too, instead of leaving.
   const openSavedFromHistory = useCallback(
     (articleId: string) => {
-      const story = view?.bookmarks.find((entry) => entry.article.id === articleId);
+      if (!view) return;
+      const story = [
+        ...view.bookmarks,
+        ...view.later,
+        ...view.read,
+        ...view.skipped,
+      ].find((entry) => entry.article.id === articleId);
       if (story) setReading(story);
     },
     [view]
@@ -347,18 +488,34 @@ export default function SavedLibrary() {
 
     setView((current) => {
       if (!current) return current;
-      return {
-        ...current,
-        bookmarks: current.bookmarks
-          .filter((story) => !(story.article.id === articleId && patch.isBookmarked === false))
+      const apply = (stories: SavedStory[], dropUnbookmarked: boolean) =>
+        stories
+          .filter(
+            (story) =>
+              !(dropUnbookmarked && story.article.id === articleId && patch.isBookmarked === false)
+          )
           .map((story) =>
             story.article.id === articleId
               ? { ...story, article: { ...story.article, ...patch } }
               : story
-          ),
+          );
+      return {
+        ...current,
+        bookmarks: apply(current.bookmarks, true),
+        later: apply(current.later, false),
+        read: apply(current.read, false),
+        skipped: apply(current.skipped, false),
       };
     });
   }, []);
+
+  const readerStories = useMemo<SavedStory[]>(() => {
+    if (!view) return [];
+    if (filter === "later") return view.later;
+    if (filter === "read") return view.read;
+    if (filter === "skipped") return view.skipped;
+    return view.bookmarks;
+  }, [filter, view]);
 
   const storiesOpened =
     view?.stats.eventCounts.find((entry) => entry.name === "article_opened")?.count ?? 0;
@@ -418,7 +575,37 @@ export default function SavedLibrary() {
         )
       ) : (
         <>
+          {/* v2.1c — one horizontal rail filters the library without leaving the tab. */}
+          <div
+            role="group"
+            aria-label="Filter saved library"
+            data-testid="saved-filters"
+            className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {SAVED_FILTERS.map((entry) => {
+              const active = filter === entry.id;
+              return (
+                <button
+                  key={entry.id}
+                  type="button"
+                  data-testid={`saved-filter-${entry.id}`}
+                  aria-pressed={active}
+                  data-active={active}
+                  onClick={() => selectFilter(entry.id)}
+                  className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-[0.78rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                    active
+                      ? "border-ink bg-ink text-canvas"
+                      : "border-line bg-surface text-muted hover:text-ink"
+                  }`}
+                >
+                  {entry.label}
+                </button>
+              );
+            })}
+          </div>
+
           {/* Bookmarks ------------------------------------------------------ */}
+          {(filter === "all" || filter === "bookmarks") && (
           <section aria-labelledby="bookmarks-heading" className="space-y-2">
             <div className="flex items-baseline justify-between gap-3">
               <h2
@@ -498,8 +685,10 @@ export default function SavedLibrary() {
               </ul>
             )}
           </section>
+          )}
 
           {/* Kept passages ------------------------------------------------- */}
+          {filter === "all" && (
           <section
             aria-labelledby="highlights-heading"
             className="scroll-mt-24 space-y-2"
@@ -584,8 +773,10 @@ export default function SavedLibrary() {
               </p>
             )}
           </section>
+          )}
 
           {/* Read after landing -------------------------------------------- */}
+          {filter === "all" && (
           <section aria-labelledby="links-heading" className="space-y-2">
             <div className="flex items-baseline justify-between gap-3">
               <h2
@@ -725,6 +916,160 @@ export default function SavedLibrary() {
               </p>
             )}
           </section>
+          )}
+
+          {/* v2.1c — Later / Read / Skipped story filters ---------------- */}
+          {filter === "later" && (
+            <section aria-labelledby="later-heading" className="space-y-2">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2
+                  id="later-heading"
+                  className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-muted"
+                >
+                  Later
+                </h2>
+                <span className="text-[0.75rem] text-muted">{view.later.length}</span>
+              </div>
+              {view.later.length === 0 ? (
+                <LibraryEmpty
+                  testId="saved-later-empty"
+                  icon={<Clock3 className="size-5" aria-hidden />}
+                >
+                  Nothing marked later yet. Tap Later in Triage or the reader and it waits here.
+                </LibraryEmpty>
+              ) : (
+                <ul
+                  data-testid="saved-later"
+                  className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface"
+                >
+                  {view.later.map((story) => (
+                    <SavedListRow
+                      key={story.article.id}
+                      story={story}
+                      kind="later"
+                      onOpen={openSavedStory}
+                    />
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {filter === "read" && (
+            <section aria-labelledby="read-heading" className="space-y-2">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2
+                  id="read-heading"
+                  className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-muted"
+                >
+                  Read
+                </h2>
+                <span className="text-[0.75rem] text-muted">{view.read.length}</span>
+              </div>
+              {view.read.length === 0 ? (
+                <LibraryEmpty
+                  testId="saved-read-empty"
+                  icon={<Check className="size-5" aria-hidden />}
+                >
+                  No finished stories yet. Mark a story read and it appears here.
+                </LibraryEmpty>
+              ) : (
+                <ul
+                  data-testid="saved-read"
+                  className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface"
+                >
+                  {view.read.map((story) => (
+                    <SavedListRow
+                      key={story.article.id}
+                      story={story}
+                      kind="read"
+                      onOpen={openSavedStory}
+                    />
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {filter === "skipped" && (
+            <section aria-labelledby="skipped-heading" className="space-y-2">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2
+                  id="skipped-heading"
+                  className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-muted"
+                >
+                  Skipped
+                </h2>
+                {view.skipped.length > 0 &&
+                  (confirmingClearSkipped ? (
+                    <span className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        data-testid="clear-skipped"
+                        onClick={() => void clearAllSkipped()}
+                        className="inline-flex min-h-11 items-center text-[0.75rem] font-semibold text-accent underline decoration-accent/40 underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      >
+                        Confirm clear?
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="clear-skipped-cancel"
+                        onClick={disarmClearSkipped}
+                        className="inline-flex min-h-11 items-center text-[0.75rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      >
+                        Cancel
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid="clear-skipped"
+                      onClick={armClearSkipped}
+                      className="inline-flex min-h-11 items-center text-[0.75rem] font-semibold text-muted underline decoration-line underline-offset-4 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >
+                      Clear skipped
+                    </button>
+                  ))}
+              </div>
+              {view.skipped.length === 0 ? (
+                <LibraryEmpty
+                  testId="saved-skipped-empty"
+                  icon={<RotateCcw className="size-5" aria-hidden />}
+                >
+                  No skipped stories. Anything you skip in Triage waits here until you restore it.
+                </LibraryEmpty>
+              ) : (
+                <ul
+                  data-testid="saved-skipped"
+                  className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface"
+                >
+                  {view.skipped.map((story) => {
+                    const title = story.content?.title ?? "Untitled story";
+                    return (
+                      <SavedListRow
+                        key={story.article.id}
+                        story={story}
+                        kind="skipped"
+                        onOpen={openSavedStory}
+                        action={
+                          <button
+                            type="button"
+                            data-testid={`restore-skipped-${story.article.id}`}
+                            aria-label={`Restore ${title} to your reading list`}
+                            onClick={() => void restoreSkipped(story)}
+                            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-[0.75rem] font-semibold text-accent transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                          >
+                            <RotateCcw className="size-3.5" aria-hidden />
+                            Restore
+                          </button>
+                        }
+                      />
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          )}
 
           {/* Portable copy ------------------------------------------------ */}
           <section aria-labelledby="export-heading" className="space-y-2">
@@ -847,7 +1192,7 @@ export default function SavedLibrary() {
         <ArticleReader
           key={reading.article.id}
           story={reading}
-          stories={view?.bookmarks ?? []}
+          stories={readerStories}
           onClose={() => closeReader("control")}
           onNavigate={setReading}
           onStoryPatch={patchStory}
