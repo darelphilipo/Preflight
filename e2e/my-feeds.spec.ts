@@ -134,7 +134,7 @@ test.describe("My Feeds sheet", () => {
     await expect(page.getByTestId("my-feeds-modal")).toHaveCount(0);
     await expect(page).toHaveURL(/#preflight$/);
     await expect(primaryNav(page)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Download for flight" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Download to read offline" })).toBeVisible();
 
     // Second entry point: Settings → My Feeds stacks above the settings sheet.
     await openSettingsSheet(page);

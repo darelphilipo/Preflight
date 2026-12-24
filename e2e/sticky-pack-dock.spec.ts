@@ -81,7 +81,7 @@ test.describe("sticky pack dock", () => {
     // Nothing floats over the card before a pack starts.
     await expect(dock).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
+    await page.getByRole("button", { name: "Download to read offline" }).click();
 
     // T20: while the card's own action stub (CTA + progress track) is on
     // screen, the card owns the only progress bar — the dock stays away.

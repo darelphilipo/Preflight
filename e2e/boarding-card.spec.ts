@@ -246,7 +246,7 @@ test.describe("boarding card", () => {
     // The one path is on screen: topics, flight length and the primary action.
     await expect(page.getByTestId("topic-pills")).toBeVisible();
     await expect(page.getByTestId("flight-length-60")).toBeVisible();
-    const packButton = page.getByRole("button", { name: "Download for flight" });
+    const packButton = page.getByRole("button", { name: "Download to read offline" });
     await expect(packButton).toBeVisible();
 
     // ... and nothing technical is painted until it is asked for.
@@ -260,7 +260,7 @@ test.describe("boarding card", () => {
     // The disclosure sits below the primary button, not above it.
     const geometry = await page.evaluate(() => {
       const button = Array.from(document.querySelectorAll("button")).find(
-        (element) => (element.textContent ?? "").trim() === "Download for flight"
+        (element) => (element.textContent ?? "").trim() === "Download to read offline"
       );
       const trigger = document.querySelector('[data-testid="more-options-toggle"]');
       if (!button || !trigger) return null;
@@ -320,7 +320,7 @@ test.describe("boarding card", () => {
     await page.getByTestId("topic-pill-science").click();
 
     await expect(page.getByText("Pick at least one topic to download.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Download for flight" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Download to read offline" })).toBeDisabled();
 
     const editions = (await readTable<TestEdition>(page, "editions")) ?? [];
     expect(editions).toHaveLength(0);

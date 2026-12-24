@@ -83,7 +83,7 @@ test.describe("mid-pack cancel", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
+    await page.getByRole("button", { name: "Download to read offline" }).click();
 
     const cancel = page.getByTestId("pack-cancel");
     await expect(cancel).toBeVisible();
@@ -99,7 +99,7 @@ test.describe("mid-pack cancel", () => {
     await expect(page.getByTestId("pack-status")).toHaveCount(0);
 
     // The card hands the ordinary CTA back, and no floating progress lingers.
-    await expect(page.getByRole("button", { name: "Download for flight" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Download to read offline" })).toBeEnabled();
     await expect(page.getByTestId("sticky-pack-dock")).toHaveCount(0);
     await expect(page.getByTestId("pack-progress")).toHaveCount(0);
 
@@ -192,7 +192,7 @@ test.describe("mid-pack cancel", () => {
     await waitForBoardingCard(page);
     await expandMoreOptions(page);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
+    await page.getByRole("button", { name: "Download to read offline" }).click();
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
 
     const dock = page.getByTestId("sticky-pack-dock");
@@ -208,7 +208,7 @@ test.describe("mid-pack cancel", () => {
     // The dock retires with the download it was reporting.
     await expect(dock).toHaveCount(0);
     await expect(page.getByTestId("pack-cancelled")).toHaveText("Download cancelled.");
-    await expect(page.getByRole("button", { name: "Download for flight" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Download to read offline" })).toBeEnabled();
     await expect(page.getByTestId("pack-progress")).toHaveCount(0);
 
     await expectNoHorizontalOverflow(page);

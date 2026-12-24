@@ -87,7 +87,7 @@ test.describe("pre-flight clarity", () => {
     await expect(page.getByTestId("replace-reassurance")).toHaveText(
       "Replaces downloaded stories · keeps your bookmarks & highlights."
     );
-    await expect(page.getByRole("button", { name: "Download for flight" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Download to read offline" })).toHaveCount(0);
 
     // Packing the replacement restores the normal handoff, and the reassurance
     // disappears with it.

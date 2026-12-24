@@ -22,7 +22,7 @@ import { SUPPORT_LINK_REL } from "../lib/supportUrl";
 type SupportCoffeeLinkProps = {
   surface: SupportSurface;
   variant?: "button" | "quiet";
-  /** Lead-in printed before the quiet link (defaults to "Enjoyed your flight?"). */
+  /** Lead-in printed before the quiet link (defaults to "Enjoyed the read?"). */
   prompt?: string;
   className?: string;
   /** When set, the content is wrapped in a `<footer>` with this test id. */
@@ -44,7 +44,7 @@ const SHARE_QUIET_CLASS =
 export default function SupportCoffeeLink({
   surface,
   variant = "button",
-  prompt = "Enjoyed your flight?",
+  prompt = "Enjoyed the read?",
   className,
   containerTestId,
 }: SupportCoffeeLinkProps) {

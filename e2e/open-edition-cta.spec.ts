@@ -21,7 +21,7 @@ import {
  * storage meter, so on a phone the traveller packed and then saw nothing
  * change above the fold. Now the same button they pressed becomes
  * "Open Edition →" with a one-line verified summary, and only reverts to
- * "Download for flight" when a choice actually changes (or Repack is tapped).
+ * "Download to read offline" when a choice actually changes (or Repack is tapped).
  *
  * The service worker is blocked so `page.route` can serve the catalog itself.
  */
@@ -38,7 +38,7 @@ test.describe("open edition CTA", () => {
 
     // Before packing the primary action is still the pack button.
     await expect(page.getByTestId("open-edition")).toHaveCount(0);
-    const packButton = page.getByRole("button", { name: "Download for flight" });
+    const packButton = page.getByRole("button", { name: "Download to read offline" });
     await expect(packButton).toBeVisible();
 
     await packButton.click();
@@ -73,7 +73,7 @@ test.describe("open edition CTA", () => {
     await expect(page.getByTestId("packed-summary")).toContainText("offline");
     await expect(page.getByTestId("repack")).toBeVisible();
     await expect(page.getByTestId("repack")).toContainText("Download a fresh copy");
-    await expect(page.getByRole("button", { name: "Download for flight" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Download to read offline" })).toHaveCount(0);
 
     // Above the fold on both viewports — no scrolling needed to find the way in.
     await expect(openEdition).toBeInViewport();
@@ -119,7 +119,7 @@ test.describe("open edition CTA", () => {
     await expect(page.getByTestId("replace-reassurance")).toHaveText(
       "Replaces downloaded stories · keeps your bookmarks & highlights."
     );
-    await expect(page.getByRole("button", { name: "Download for flight" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Download to read offline" })).toHaveCount(0);
 
     // Repacking the changed choices auto-opens #read and restores the handoff.
     await replace.click();

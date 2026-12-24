@@ -44,7 +44,7 @@ test.describe("QA stress-test fixes", () => {
     await waitForBoardingCard(page);
 
     const banner = page.getByTestId("offline-banner");
-    const packButton = page.getByRole("button", { name: "Download for flight" });
+    const packButton = page.getByRole("button", { name: "Download to read offline" });
 
     // Toggle ON, then OFF while the sheet is still open: every subscriber must
     // follow the store immediately, not on the next visit or reload.

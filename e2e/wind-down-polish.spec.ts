@@ -304,7 +304,7 @@ test.describe("wind down polish", () => {
     const errors = watchForErrors(page);
 
     // The public build bakes `VITE_SUPPORT_URL`; point this page at a fixture so
-    // the "Enjoyed your flight? Buy me a coffee" footer is really rendered.
+    // the "Enjoyed the read? Buy me a coffee" footer is really rendered.
     await page.addInitScript(() => {
       (window as unknown as { __PREFLIGHT_SUPPORT_URL__?: string }).__PREFLIGHT_SUPPORT_URL__ =
         "https://example.com/preflight-support";
@@ -315,7 +315,7 @@ test.describe("wind down polish", () => {
 
     const footer = page.getByTestId("edition-support");
     await footer.scrollIntoViewIfNeeded();
-    await expect(footer).toContainText("Enjoyed your flight?");
+    await expect(footer).toContainText("Enjoyed the read?");
     await expect(page.getByTestId("edition-support-link")).toBeVisible();
 
     const metrics = await page.evaluate(() => {

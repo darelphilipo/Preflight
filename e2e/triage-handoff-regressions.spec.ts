@@ -150,7 +150,7 @@ test.describe("download handoff", () => {
     const release = await holdTopics(page);
     await gotoApp(page);
     await waitForBoardingCard(page);
-    await page.getByRole("button", { name: "Download for flight" }).click();
+    await page.getByRole("button", { name: "Download to read offline" }).click();
     await primaryNav(page).getByRole("button", { name: "Saved" }).click();
     release();
     await waitForPack(page);
@@ -168,7 +168,7 @@ test.describe("download handoff", () => {
     const release = await holdTopics(page);
     await gotoApp(page);
     await waitForBoardingCard(page);
-    await page.getByRole("button", { name: "Download for flight" }).click();
+    await page.getByRole("button", { name: "Download to read offline" }).click();
     await page.getByRole("button", { name: "Settings & About" }).click();
     await expect(page.getByTestId("settings-content-filters")).toBeVisible();
     release();
@@ -206,9 +206,10 @@ test.describe("hidden stories and stacked sheets", () => {
         .find((article) => article.id === id)!.title;
 
     // Skip the very next story: the reader offers the one after it.
-    await page.goto("./#read");
+    // Opened by its own link, because a slow run can finish the first story and
+    // the cover then moves on to the next unread one.
+    await page.goto(`./#article/${order[0]}`);
     await setTriage(page, { [order[1]]: "skipped" });
-    await page.getByTestId("open-cover-story").click();
     await expect(page.getByTestId("reader-next")).toContainText(title(order[2]));
 
     // Mute the open story's publisher: its other stories are passed over too.

@@ -1577,12 +1577,15 @@ export default function ArticleReader({
                 onClick={onDownloadForFlight}
                 className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-3 text-sm font-semibold whitespace-nowrap text-accent-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
+                {/* Narrow phones give the space to Back and Theme (44px each). */}
                 <PlaneTakeoff
-                  className="size-4 shrink-0 -rotate-12 text-accent-ink"
+                  className="size-4 shrink-0 -rotate-12 text-accent-ink max-[429px]:hidden"
                   strokeWidth={2.2}
                   aria-hidden
                 />
-                Download for flight
+                <span>
+                  Download<span className="max-[359px]:sr-only"> to read offline</span>
+                </span>
               </button>
             </div>
           </div>

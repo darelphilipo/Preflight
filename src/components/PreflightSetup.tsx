@@ -91,7 +91,7 @@ const FLIGHT_LENGTHS: { minutes: FlightMinutes; label: string; title: string }[]
  *
  * Real-device testing showed the three mood pills competed with the topic
  * chips for the same decision ("do I pick a mood or a topic?"), so the card
- * now offers exactly one path: Topics → Flight length → Pack for flight.
+ * now offers exactly one path: Topics → Reading time → Pack for flight.
  * The `vibe_selected` analytics event is gone with them; the catalog-slug
  * preset idea lives on in `ADR-026` only as history.
  */
@@ -396,7 +396,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // state renders until both reads settle. A session snapshot means both reads
   // already settled for this page, so a tab return paints immediately.
   const [hydrated, setHydrated] = useState(() => initialSnapshot !== null);
-  // T15a-b: the card keeps the one path (Topics → Flight length → Pack) and
+  // T15a-b: the card keeps the one path (Topics → Reading time → Pack) and
   // parks everything technical behind a single disclosure. It is deliberately
   // session-only: a reload should show the calm card again, not a settings wall.
   const [showOptions, setShowOptions] = useState(false);
@@ -785,7 +785,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     } catch (error) {
       // Issue — mid-pack cancel: a quiet stop, never an error banner. Whatever
       // was already on the device is untouched, so the card either returns to
-      // its ready handoff or to the ordinary "Download for flight" state.
+      // its ready handoff or to the ordinary "Download to read offline" state.
       if (isPackCancelled(error)) {
         setProgress(null);
         setState(packedRef.current ? "done" : "idle");
@@ -1401,7 +1401,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           </fieldset>
 
           <fieldset className="mt-2 min-w-0 border-0 p-0">
-            <legend className="eyebrow">Flight length</legend>
+            <legend className="eyebrow">Reading time</legend>
             <div className="mt-1.5 grid grid-cols-3 gap-2">
               {FLIGHT_LENGTHS.map((option) => {
                 const active = flightMinutes === option.minutes;
@@ -1558,7 +1558,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                       className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       <PlaneTakeoff className="size-4 -rotate-12" aria-hidden />
-                      {replacing ? "Download a fresh copy" : "Download for flight"}
+                      {replacing ? "Download a fresh copy" : "Download to read offline"}
                     </button>
                     <p
                       data-testid="download-trust"
@@ -1674,7 +1674,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
 
           {/*
             T15a-b — one disclosure, below the primary action.
-            The traveller's path stays Topics → Flight length → Pack for flight;
+            The traveller's path stays Topics → Reading time → Pack for flight;
             Text only is maintenance, not configuration, so it waits here until
             asked for. T18c-b: the storage meter and its clear control moved into
             the ⚙ sheet's Storage section, so `#preflight` stays a packing card.

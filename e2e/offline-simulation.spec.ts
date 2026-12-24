@@ -90,7 +90,7 @@ test.describe("offline simulation", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    const packButton = page.getByRole("button", { name: "Download for flight" });
+    const packButton = page.getByRole("button", { name: "Download to read offline" });
 
     await expect(packButton).toBeEnabled();
 

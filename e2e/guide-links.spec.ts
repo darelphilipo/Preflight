@@ -71,7 +71,7 @@ test.describe("home page guide links", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
+    await page.getByRole("button", { name: "Download to read offline" }).click();
     await expect(page.getByTestId("pack-cancel")).toBeVisible();
     await expect(page.getByTestId("guide-links")).toHaveCount(0);
 

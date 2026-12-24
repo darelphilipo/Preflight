@@ -482,9 +482,9 @@ export async function toggleSimulatedOffline(page: Page): Promise<void> {
   await closeSettingsSheet(page);
 }
 
-/** Click Download for flight and wait for the automatic #read handoff. */
+/** Click Download to read offline and wait for the automatic #read handoff. */
 export async function downloadForFlight(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Download for flight" }).click();
+  await page.getByRole("button", { name: "Download to read offline" }).click();
   await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId("ready-toast")).toContainText("Ready offline");
 }

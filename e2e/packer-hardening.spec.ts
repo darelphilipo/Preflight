@@ -347,7 +347,7 @@ test.describe("packer hardening", () => {
     await gotoApp(page);
     await waitForCatalogReady(page);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
+    await page.getByRole("button", { name: "Download to read offline" }).click();
 
     await expect(page.getByTestId("pack-status")).toContainText(
       "No topic data could be loaded. Try again on Wi-Fi.",
@@ -382,7 +382,7 @@ test.describe("packer hardening", () => {
     await gotoApp(page);
     await waitForCatalogReady(page);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
+    await page.getByRole("button", { name: "Download to read offline" }).click();
 
     const status = page.getByTestId("pack-status");
     await expect(status).toContainText("Nothing could be downloaded", { timeout: 20_000 });

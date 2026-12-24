@@ -122,7 +122,7 @@ test.describe("issue 47 polish", () => {
 
     if (onMobile()) {
       const navTop = (await primaryNav(page).boundingBox())!.y;
-      const cta = await page.getByRole("button", { name: "Download for flight" }).boundingBox();
+      const cta = await page.getByRole("button", { name: "Download to read offline" }).boundingBox();
       expect(cta).not.toBeNull();
       expect(
         cta!.y + cta!.height,

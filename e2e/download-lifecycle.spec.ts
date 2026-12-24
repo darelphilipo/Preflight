@@ -136,13 +136,13 @@ test.describe("while a download runs", () => {
     const topics = await hold(page, "**/data/topics/*.json*");
     await gotoApp(page);
     await waitForBoardingCard(page);
-    await page.getByRole("button", { name: "Download for flight" }).click();
+    await page.getByRole("button", { name: "Download to read offline" }).click();
     await expect.poll(topics.count).toBe(2);
 
     await openTab(page, "Saved");
     await openTab(page, "Preflight");
     await expect(page.getByTestId("pack-cancel")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Download for flight" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Download to read offline" })).toHaveCount(0);
 
     topics.release();
     await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 20_000 });
@@ -155,14 +155,14 @@ test.describe("while a download runs", () => {
     const topics = await hold(page, "**/data/topics/*.json*");
     await gotoApp(page);
     await waitForBoardingCard(page);
-    await page.getByRole("button", { name: "Download for flight" }).click();
+    await page.getByRole("button", { name: "Download to read offline" }).click();
     await expect.poll(topics.count).toBe(2);
 
     await openTab(page, "Saved");
     await openTab(page, "Preflight");
     await page.getByTestId("pack-cancel").click();
     await expect(page.getByTestId("pack-cancelled")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Download for flight" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Download to read offline" })).toBeEnabled();
     expect(await readRows(page)).toHaveLength(0);
 
     // The card is not stuck: the next download runs normally.

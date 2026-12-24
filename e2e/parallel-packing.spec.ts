@@ -132,7 +132,7 @@ async function mockSlowImages(
 }
 
 async function packFromBoardingCard(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Download for flight" }).click();
+  await page.getByRole("button", { name: "Download to read offline" }).click();
   // A finished user download lands on #read; return to Preflight so the spec
   // can read the ready/partial handoff. The deadline case spends two 20 s
   // attempts on one stalled photo, so allow for it here.

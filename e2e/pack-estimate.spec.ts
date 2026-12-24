@@ -421,7 +421,7 @@ test.describe("pack estimate on the boarding card", () => {
     await expect(estimate).not.toContainText("Text only");
 
     // The estimate sits above the primary action, never below the fold.
-    const packButton = page.getByRole("button", { name: "Download for flight" });
+    const packButton = page.getByRole("button", { name: "Download to read offline" });
     const estimateBox = await estimate.boundingBox();
     const packBox = await packButton.boundingBox();
     expect(estimateBox).not.toBeNull();

@@ -31,7 +31,7 @@ import {
  * before downloading anything. The teaser cards are painted straight from
  * `index.json` (mounting the card reads no `/data/topics/*.json` file); only the
  * tapped sample's chapter is read, lazily, to fill the real cabin reader with its
- * `Sample preview` pill and sticky **Download for flight** bar. Back closes it.
+ * `Sample preview` pill and sticky **Download to read offline** bar. Back closes it.
  *
  * A failed catalog read is also retryable here: one tap on **Retry** (or the
  * device coming back online) re-runs the index read instead of dead-ending.
@@ -228,21 +228,19 @@ test.describe("sample preview", () => {
     // The sticky footer keeps the one next step in reach.
     const download = page.getByTestId("preview-download");
     await expect(download).toBeVisible();
-    await expect(download).toContainText("Download for flight");
+    await expect(download).toContainText("Download to read offline");
     const downloadLayout = await download.evaluate((element) => {
       const style = window.getComputedStyle(element);
       const icon = element.querySelector("svg");
-      const textNode = Array.from(element.childNodes).find(
-        (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()
-      );
       const range = document.createRange();
-      if (textNode) range.selectNodeContents(textNode);
-      const textRects = textNode ? Array.from(range.getClientRects()) : [];
+      range.selectNodeContents(element.querySelector(":scope > span") ?? element);
+      // One line of text, however many inline pieces the label is made of.
+      const lines = new Set(Array.from(range.getClientRects(), (rect) => Math.round(rect.top)));
       const buttonRect = element.getBoundingClientRect();
       return {
         whiteSpace: style.whiteSpace,
         iconShrink: icon ? window.getComputedStyle(icon).flexShrink : null,
-        textLines: textRects.length,
+        textLines: lines.size,
         overflow: element.scrollWidth - element.clientWidth,
         left: buttonRect.left,
         right: buttonRect.right,

@@ -20,7 +20,7 @@ import { DEFAULT_WPM } from "./readingSpeed";
  * download ahead of the tap. Pictures in a sample are fetched by the browser
  * only once the traveller actually opens it (see `previewHtml()`). The boarding
  * card opens one of them in the existing `ArticleReader` with a `Sample preview`
- * pill and a "Download for flight" footer.
+ * pill and a "Download to read offline" footer.
  */
 
 /** How many sample stories the boarding card shows. */

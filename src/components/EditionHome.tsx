@@ -386,7 +386,7 @@ function SupportFooter() {
     <SupportCoffeeLink
       surface="colophon"
       variant="quiet"
-      prompt="Enjoyed your flight?"
+      prompt="Enjoyed the read?"
       containerTestId="edition-support"
       className="border-t border-line pt-5"
     />

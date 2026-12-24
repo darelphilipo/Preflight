@@ -96,7 +96,7 @@ async function readTrack(page: Page): Promise<TrackSnapshot> {
 
 /** Start a pack and wait for the track to report its first real value. */
 async function startPacking(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Download for flight" }).click();
+  await page.getByRole("button", { name: "Download to read offline" }).click();
   await expect(page.getByTestId("pack-progress")).toBeVisible();
 
   await page.waitForFunction(() => {
@@ -356,7 +356,7 @@ test.describe("flight-path packing track", () => {
 
     await gotoApp(page);
     await waitForBoardingCard(page);
-    await page.getByRole("button", { name: "Download for flight" }).click();
+    await page.getByRole("button", { name: "Download to read offline" }).click();
 
     const status = page.getByTestId("pack-status");
     await expect(status).toContainText("No topic data could be loaded", { timeout: 20_000 });

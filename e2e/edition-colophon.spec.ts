@@ -143,7 +143,7 @@ test.describe("end of edition colophon", () => {
     await expect(link).toHaveAttribute("href", supportUrl);
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", "noopener noreferrer");
-    await expect(footer).toContainText("Enjoyed your flight?");
+    await expect(footer).toContainText("Enjoyed the read?");
     await expect(link).toHaveText(/Buy me a coffee/);
 
     // Fly first: the ⚙ sheet owns the simulator, one tap away.

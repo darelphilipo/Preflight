@@ -115,7 +115,7 @@ test.describe("plain-English copy", () => {
     }
 
     // One plain download action, and no insider verbs anywhere on the card.
-    await expect(page.getByRole("button", { name: "Download for flight" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Download to read offline" })).toBeVisible();
     await expect(page.getByRole("button", { name: /Pack|Edition/ })).toHaveCount(0);
 
     // The middle tab reads READ while the route keeps its long-standing

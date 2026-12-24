@@ -183,7 +183,7 @@ test.describe("boarding pass silhouette", () => {
 
     // The action stub still holds the one CTA.
     await expect(page.getByTestId("boarding-action-stub")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Download for flight" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Download to read offline" })).toBeVisible();
 
     // Vertical clearance: the 20px notches protrude 10px above and below the
     // dashed line, so neither the flight-length row nor the stub content may touch them.
@@ -241,7 +241,7 @@ test.describe("boarding pass silhouette", () => {
     expectNoErrors(errors);
   });
 
-  test("keeps Download for flight above the tab bar at 390x720", async ({ page }) => {
+  test("keeps Download to read offline above the tab bar at 390x720", async ({ page }) => {
     test.skip(!onMobile(), "390x720 models mobile browser chrome; desktop has room to spare");
 
     const errors = watchForErrors(page);
@@ -254,7 +254,7 @@ test.describe("boarding pass silhouette", () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
     const navTop = (await primaryNav(page).boundingBox())!.y;
-    const cta = page.getByRole("button", { name: "Download for flight" });
+    const cta = page.getByRole("button", { name: "Download to read offline" });
     const ctaBox = await cta.boundingBox();
     expect(ctaBox).not.toBeNull();
     expect(ctaBox!.y + ctaBox!.height).toBeLessThanOrEqual(navTop + 0.5);
@@ -352,7 +352,7 @@ test.describe("boarding pass silhouette", () => {
     const progress = page.getByTestId("pack-progress");
     const dock = page.getByTestId("sticky-pack-dock");
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
+    await page.getByRole("button", { name: "Download to read offline" }).click();
 
     // With the action stub on screen, the card owns the only progress bar.
     await expect(progress).toBeVisible();

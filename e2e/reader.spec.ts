@@ -270,7 +270,7 @@ test.describe("live network confirmation", () => {
     await waitForBoardingCard(page);
     await expect(page.getByTestId("offline-pack-hint")).toHaveCount(0);
 
-    const packButton = page.getByRole("button", { name: "Download for flight" });
+    const packButton = page.getByRole("button", { name: "Download to read offline" });
     await expect(packButton).toBeEnabled();
     await downloadForFlight(page);
 

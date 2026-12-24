@@ -191,7 +191,7 @@ test.describe("share preflight", () => {
     await expect(share).toBeVisible();
     expect((await share.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
 
-    // One quiet line: "Enjoyed your flight? Buy me a coffee · Share Preflight".
+    // One quiet line: "Enjoyed the read? Buy me a coffee · Share Preflight".
     await expect(footer).toContainText("Buy me a coffee · Share Preflight");
     expect(
       await footer.evaluate((root) => {

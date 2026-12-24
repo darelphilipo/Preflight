@@ -69,13 +69,13 @@ test.describe("pre-flight landing", () => {
       expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
       const navTop = (await primaryNav(page).boundingBox())!.y;
-      const cta = page.getByRole("button", { name: "Download for flight" });
+      const cta = page.getByRole("button", { name: "Download to read offline" });
 
       for (const [label, locator] of [
         ["hero", page.getByRole("heading", { level: 1 })],
         ["topic chips", page.getByTestId("topic-pills")],
         ["flight length", page.getByTestId("flight-length-60")],
-        ["Download for flight", cta],
+        ["Download to read offline", cta],
       ] as const) {
         expect(
           await bottomOf(locator),
@@ -93,6 +93,35 @@ test.describe("pre-flight landing", () => {
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
+  });
+
+  test("the download buttons fit on one line on small phones", async ({ page }) => {
+    await mockCatalog(page);
+
+    for (const width of onMobile() ? [390, 360, 320] : [1280]) {
+      await page.setViewportSize({ width, height: 700 });
+      await gotoApp(page);
+      await waitForBoardingCard(page);
+      await expect(page.getByRole("group", { name: "Reading time" })).toBeVisible();
+
+      const cta = page.getByRole("button", { name: "Download to read offline" });
+      expect((await cta.boundingBox())!.height, `one line at ${width}px`).toBeLessThanOrEqual(48);
+
+      // The preview bar keeps its full name and leaves its neighbours tappable.
+      await page.getByTestId("try-one-story").click();
+      await expect(page.getByTestId("preview-download")).toHaveAccessibleName(
+        "Download to read offline"
+      );
+      for (const id of ["reader-back", "reader-theme", "reader-typography"]) {
+        expect(
+          (await page.getByTestId(id).boundingBox())!.width,
+          `${id} at ${width}px`
+        ).toBeGreaterThanOrEqual(43.5);
+      }
+      await expectNoHorizontalOverflow(page);
+      await page.goBack();
+      await expect(page.getByTestId("article-reader")).toHaveCount(0);
+    }
   });
 
   test("shows one live story teaser above the fold without fetching a chapter", async ({
@@ -134,7 +163,7 @@ test.describe("pre-flight landing", () => {
     await expect(page.getByTestId("article-reader")).toBeVisible();
     await expect(page.getByTestId("reader-title")).toHaveText("science story 2");
     await expect(page.getByTestId("preview-download")).toContainText(
-      "Download for flight"
+      "Download to read offline"
     );
     expect(topicRequests.some((path) => path.endsWith("/data/topics/science.json"))).toBe(
       true
@@ -166,7 +195,7 @@ test.describe("pre-flight landing", () => {
       ["hero", page.getByRole("heading", { level: 1 })],
       ["proof", page.getByTestId("hero-proof")],
       ["live teaser", page.getByTestId("try-one-story")],
-      ["Download for flight", page.getByRole("button", { name: "Download for flight" })],
+      ["Download to read offline", page.getByRole("button", { name: "Download to read offline" })],
       ["trust line", page.getByTestId("download-trust")],
     ] as const) {
       expect(
@@ -231,13 +260,13 @@ test.describe("pre-flight landing", () => {
     }
 
     const navTop = (await primaryNav(page).boundingBox())!.y;
-    const cta = page.getByRole("button", { name: "Download for flight" });
+    const cta = page.getByRole("button", { name: "Download to read offline" });
 
     for (const [label, locator] of [
       ["hero", page.getByRole("heading", { level: 1 })],
       ["topic chips", page.getByTestId("topic-pills")],
       ["flight length", page.getByTestId("flight-length-60")],
-      ["Download for flight", cta],
+      ["Download to read offline", cta],
     ] as const) {
       const bottom = await bottomOf(locator);
       expect(
