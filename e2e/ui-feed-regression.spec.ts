@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
 import {
+  downloadForFlight,
   mockCatalog,
   mockInterludeCatalog,
+  openReadyPreflight,
   packAndOpenMagazine,
   waitForBoardingCard,
   waitForInterludeBoardingCard,
@@ -129,10 +131,11 @@ test.describe("reader & photos UX fixes", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
+    await downloadForFlight(page);
+    await openReadyPreflight(page);
 
     const summary = page.getByTestId("packed-summary");
-    await expect(summary).toContainText("Ready offline", { timeout: 20_000 });
+    await expect(summary).toContainText("Ready offline");
     await expect(summary).toContainText("4 stories");
     await expect(summary).toContainText("offline");
     await expect(page.getByTestId("open-edition")).toBeVisible();

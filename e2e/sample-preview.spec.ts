@@ -3,10 +3,12 @@ import {
   CATALOG_INDEX,
   CATALOG_TOPICS,
   closeSettingsSheet,
+  downloadForFlight,
   mockCatalog,
   mockPreviewImageCatalog,
   mockRegionSampleCatalog,
   mockSampleThumbnailCatalog,
+  openReadyPreflight,
   openSettingsSheet,
   pngBytes,
   toggleSimulatedOffline,
@@ -297,12 +299,12 @@ test.describe("sample preview", () => {
 
     await page.getByTestId("preview-download").click();
 
-    // The sample closes and the boarding card packs the chosen flight.
+    // The sample closes, the chosen flight downloads, and the app lands on
+    // Read with the ready handoff retained on Preflight.
     await expect(page.getByTestId("article-reader")).toHaveCount(0);
-    await expect(page.getByTestId("flight-ready")).toContainText(
-      "Ready offline",
-      { timeout: 20_000 }
-    );
+    await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 20_000 });
+    await openReadyPreflight(page);
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline");
     await expect(page.getByTestId("open-edition")).toBeVisible();
 
     await expectNoHorizontalOverflow(page);
@@ -394,9 +396,9 @@ test.describe("preview reader geometry", () => {
     await page.getByTestId("preview-card-tech-1").click();
     await expect(page.getByTestId("article-reader")).toBeVisible();
     await page.getByTestId("preview-download").click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 20_000 });
+    await openReadyPreflight(page);
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline");
     await expect(page.getByTestId("ios-install-tip-preflight")).toBeVisible();
 
     // A packed edition folds the peek, so open it again before reopening a sample.
@@ -679,11 +681,10 @@ test.describe("region-aware samples", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    // Pack a 1-hour flight, then the card offers the handoff.
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    // Pack a 1-hour flight, then return to the card that offers the handoff.
+    await downloadForFlight(page);
+    await openReadyPreflight(page);
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline");
     await expect(page.getByTestId("open-edition")).toBeVisible();
 
     // A different region changes which stories that flight should carry, so the
@@ -847,10 +848,8 @@ test.describe("sample thumbnails", () => {
     await mockSampleThumbnailCatalog(page);
     await openBoardingCard(page);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    await downloadForFlight(page);
+    await openReadyPreflight(page);
 
     // A returning traveller opens the card with the peek already folded.
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -948,12 +947,8 @@ test.describe("boarding card cache", () => {
     await mockCatalog(page);
     await openBoardingCard(page);
 
-    // Pack and walk into the edition, which unmounts the boarding card.
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
-    await page.getByTestId("open-edition").click();
+    // Pack and land in the edition, which unmounts the boarding card.
+    await downloadForFlight(page);
     await expect(page.getByTestId("cover-story")).toBeVisible();
 
     // Watch every DOM mutation from here: the remount must never paint the

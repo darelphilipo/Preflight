@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  downloadForFlight,
   expandMoreOptions,
   mockCatalog,
   mockGalleryCatalog,
@@ -161,11 +162,7 @@ test.describe("Photos chapter", () => {
     // T15a-b: Image-lite lives behind the technical disclosure.
     await expandMoreOptions(page);
     await page.getByRole("switch", { name: "Text only" }).click();
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
-    await page.getByTestId("open-edition").click();
+    await downloadForFlight(page);
     await expect(page.getByTestId("cover-story")).toBeVisible();
 
     // No verified photos on the device means no chapter pill promising any.

@@ -4,8 +4,11 @@ import {
   CATALOG_TOPICS,
   IMAGE_BYTES,
   closeSettingsSheet,
+  downloadForFlight,
+  downloadFreshCopy,
   expandMoreOptions,
   mockCatalog,
+  openReadyPreflight,
   openSettingsSheet,
   waitForBoardingCard,
 } from "./support/catalogFixture";
@@ -105,9 +108,13 @@ test.describe("sticky pack dock", () => {
       })
       .toMatch(/^(dock|card)$/);
 
-    // When the edition lands, the card's own handoff is the one way in.
+    // When the edition lands, the automatic Read handoff replaces the card
+    // (and its dock). Returning keeps the ready handoff one tap away.
+    await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 20_000 });
+    await expect(dock).toHaveCount(0);
+    await openReadyPreflight(page);
     const cardCta = page.getByTestId("open-edition");
-    await expect(cardCta).toBeVisible({ timeout: 20_000 });
+    await expect(cardCta).toBeVisible();
     await cardCta.click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
     await expect(primaryNav(page).getByRole("button", { name: "Read" })).toHaveAttribute(
@@ -139,8 +146,12 @@ test.describe("sticky pack dock", () => {
     const nav = page.getByRole("navigation", { name: "Primary" });
     const cardCta = page.getByTestId("open-edition");
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(cardCta).toBeVisible({ timeout: 20_000 });
+    await downloadForFlight(page);
+    await openReadyPreflight(page);
+    // The card remounts after the automatic Read handoff, so reopen the
+    // session disclosure that gives a 480px screen something to scroll.
+    await expandMoreOptions(page);
+    await expect(cardCta).toBeVisible();
     await expect(cardCta).toBeInViewport();
 
     // The card already shows the handoff, so no duplicate floats over it.
@@ -201,8 +212,10 @@ test.describe("sticky pack dock", () => {
 
     const dock = page.getByTestId("sticky-pack-dock");
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
+    await downloadForFlight(page);
+    await openReadyPreflight(page);
+    await expandMoreOptions(page);
+    await expect(page.getByTestId("open-edition")).toBeVisible();
 
     // Scroll the card's handoff out of view: the dock is the one on screen.
     expect(await scrollToBottom(page)).toBeGreaterThan(0);
@@ -215,8 +228,10 @@ test.describe("sticky pack dock", () => {
     await expect(dock).toHaveCount(0);
 
     // Packing again re-arms it, and Pack a new edition retires it once more.
-    await page.getByRole("button", { name: "Download a fresh copy" }).click();
-    await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
+    await downloadFreshCopy(page);
+    await openReadyPreflight(page);
+    await expandMoreOptions(page);
+    await expect(page.getByTestId("open-edition")).toBeVisible();
     expect(await scrollToBottom(page)).toBeGreaterThan(0);
     await expect(page.getByTestId("dock-ready")).toBeVisible();
     await page.getByTestId("repack").scrollIntoViewIfNeeded();
@@ -225,8 +240,10 @@ test.describe("sticky pack dock", () => {
     await expect(page.getByTestId("open-edition")).toHaveCount(0);
 
     // Clearing the cached edition leaves nothing to open, so the dock stays away.
-    await page.getByRole("button", { name: "Download a fresh copy" }).click();
-    await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
+    await downloadFreshCopy(page);
+    await openReadyPreflight(page);
+    await expandMoreOptions(page);
+    await expect(page.getByTestId("open-edition")).toBeVisible();
     expect(await scrollToBottom(page)).toBeGreaterThan(0);
     await expect(page.getByTestId("dock-ready")).toBeVisible();
     // T18c-b: the clear control lives in the ⚙ sheet's Storage section.

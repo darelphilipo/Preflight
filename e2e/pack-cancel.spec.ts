@@ -3,7 +3,9 @@ import {
   CATALOG_INDEX,
   CATALOG_TOPICS,
   IMAGE_BYTES,
+  downloadForFlight,
   expandMoreOptions,
+  openReadyPreflight,
   openSettingsSheet,
   waitForBoardingCard,
 } from "./support/catalogFixture";
@@ -135,10 +137,8 @@ test.describe("mid-pack cancel", () => {
     await textOnly.click();
     await expect(textOnly).toHaveAttribute("aria-checked", "true");
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    await downloadForFlight(page);
+    await openReadyPreflight(page);
 
     const firstEditions = (await readTable<{ id: string }>(page, "editions")) ?? [];
     expect(firstEditions).toHaveLength(1);
@@ -238,10 +238,8 @@ test.describe("mid-pack cancel", () => {
     await textOnly.click();
     await expect(textOnly).toHaveAttribute("aria-checked", "true");
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    await downloadForFlight(page);
+    await openReadyPreflight(page);
 
     // Ask for a full-photo copy, then fold the disclosure again so the card is
     // the ordinary phone-height surface when the repack starts.

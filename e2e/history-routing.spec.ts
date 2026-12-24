@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   GALLERY_ENTRIES,
+  downloadForFlight,
   mockCatalog,
   mockGalleryCatalog,
   mockInterludeCatalog,
@@ -111,12 +112,7 @@ test.describe("history routing", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
-
-    await page.getByTestId("open-edition").click();
+    await downloadForFlight(page);
     await expect(page.getByTestId("cover-story")).toBeVisible();
     await expect(page).toHaveURL(/#read$/);
 

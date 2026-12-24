@@ -1,5 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mockCatalog, waitForBoardingCard } from "./support/catalogFixture";
+import {
+  downloadForFlight,
+  mockCatalog,
+  waitForBoardingCard,
+} from "./support/catalogFixture";
 import {
   armInstallPrompt,
   expectNoErrors,
@@ -46,7 +50,13 @@ type PreferenceRecord = { key: string; value: unknown };
  * something worth losing to a browser's storage sweep.
  */
 async function packEdition(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Download for flight" }).click();
+  // A finished download lands on #read; the install advice lives on the
+  // boarding card, so return to Preflight with its ready state intact.
+  await downloadForFlight(page);
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "Preflight" })
+    .click();
   await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
     timeout: 20_000,
   });

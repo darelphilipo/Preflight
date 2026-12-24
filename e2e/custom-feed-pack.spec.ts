@@ -1,6 +1,8 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import {
+  downloadForFlight,
   mockCatalog,
+  openReadyPreflight,
   packAndOpenMagazine,
   waitForBoardingCard,
 } from "./support/catalogFixture";
@@ -264,11 +266,8 @@ test.describe("custom feeds in a packed flight", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
-    await expect(page.getByTestId("flight-ready")).toContainText("7 stories");
+    await downloadForFlight(page);
+    await expect(page.getByTestId("ready-toast")).toContainText("7 stories");
 
     // Both enabled feeds were fetched through the mocked proxy, once each.
     expect(proxyRequests.sort()).toEqual(
@@ -336,8 +335,7 @@ test.describe("custom feeds in a packed flight", () => {
       })
       .toEqual(["tech", "science"]);
 
-    // Open the magazine and go completely offline.
-    await page.getByTestId("open-edition").click();
+    // The completed download already opened the magazine; go completely offline.
     await expect(page.getByTestId("cover-story")).toBeVisible();
     await expect(page.getByTestId("edition-summary")).toContainText("7 stories");
 
@@ -493,11 +491,9 @@ test.describe("custom feeds in a packed flight", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
-    await expect(page.getByTestId("flight-ready")).toContainText("6 stories");
+    await downloadForFlight(page);
+    await expect(page.getByTestId("ready-toast")).toContainText("6 stories");
+    await openReadyPreflight(page);
 
     const firstEditions =
       (await readTable<{ id: string; articleCount: number }>(page, "editions")) ?? [];

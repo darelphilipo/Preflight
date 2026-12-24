@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  downloadForFlight,
   expandMoreOptions,
   mockCatalog,
   mockCoverPhotoCatalog,
@@ -228,19 +229,13 @@ test.describe("edition cover", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    // Pack on Wi-Fi first: packing is deliberately blocked while offline.
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    // Pack on Wi-Fi first: the finished download auto-opens the magazine.
+    await downloadForFlight(page);
+    await expect(page.getByTestId("cover-story")).toBeVisible();
 
     // Simulated airplane mode: no network is touched, but the app is offline.
     // T18b-c: the simulator now lives in the ⚙ sheet's Diagnostics section.
     await toggleSimulatedOffline(page);
-    await expect(page.getByTestId("offline-banner")).toBeVisible();
-
-    await page.getByTestId("open-edition").click();
-    await expect(page.getByTestId("cover-story")).toBeVisible();
     await expect(page.getByTestId("offline-banner")).toBeVisible();
 
     await page.getByTestId("search-toggle").click();

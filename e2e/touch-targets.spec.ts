@@ -8,9 +8,11 @@ import {
 } from "./support/harness";
 import {
   closeSettingsSheet,
+  downloadForFlight,
   expandMoreOptions,
   mockCatalog,
   mockGalleryCatalog,
+  openReadyPreflight,
   openSettingsSheet,
   packAndOpenMagazine,
   waitForBoardingCard,
@@ -226,11 +228,11 @@ test.describe("touch targets", () => {
     await expect(offlineSwitch).toHaveAttribute("aria-checked", "false");
     await closeSettingsSheet(page);
 
-    // Pack so the quiet Pack a new edition link appears beside the handoff.
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    // Pack, then return to the card so the quiet Pack a new edition link
+    // appears beside the retained handoff.
+    await downloadForFlight(page);
+    await openReadyPreflight(page);
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline");
 
     if (onMobile()) {
       await expectTouchTarget(page.getByTestId("repack"), "Pack a new edition link");

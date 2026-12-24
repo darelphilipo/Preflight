@@ -5,7 +5,9 @@ import { stripExcerptChrome } from "../scripts/feed-cleanup.mjs";
 import { ENABLE_PUZZLES } from "../src/lib/features";
 import {
   closeSettingsSheet,
+  downloadForFlight,
   mockCatalog,
+  openReadyPreflight,
   mockDuplicateCatalog,
   openSettingsSheet,
   packAndOpenMagazine,
@@ -137,9 +139,7 @@ test.describe("live regression fixes", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 20_000 });
-    await page.getByTestId("open-edition").click();
+    await downloadForFlight(page);
     await expect(page.getByTestId("edition-summary")).toBeVisible();
 
     // Read down the magazine, then leave it for the boarding card.
@@ -157,10 +157,11 @@ test.describe("live regression fixes", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
+    await downloadForFlight(page);
+    await openReadyPreflight(page);
 
     const ready = page.getByTestId("flight-ready");
-    await expect(ready).toContainText("Ready offline", { timeout: 20_000 });
+    await expect(ready).toContainText("Ready offline");
     // tech-1 appears in both `tech` and `science`; it must not be counted twice.
     await expect(ready).toContainText("3 stories");
 
@@ -244,10 +245,8 @@ test.describe("live regression fixes", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    await downloadForFlight(page);
+    await openReadyPreflight(page);
 
     // T18c-b: the meter and both destructive actions moved into the ⚙ sheet.
     // The sheet is capped at 88dvh and scrolls, so the last control must still

@@ -18,7 +18,10 @@ import {
   type AnalyticsEventRow,
 } from "./support/harness";
 import {
+  downloadForFlight,
+  downloadFreshCopy,
   mockCatalog,
+  openReadyPreflight,
   packAndOpenMagazine,
   toggleSimulatedOffline,
   waitForBoardingCard,
@@ -221,10 +224,8 @@ test.describe("flight packer", () => {
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.getByRole("navigation", { name: "Primary" })).toBeVisible();
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    await downloadForFlight(page);
+    await expect(page.getByTestId("cover-story")).toBeVisible();
 
     // Only the selected topic was downloaded — never the unselected chapter.
     expect(requested.some((path) => path.endsWith("/data/topics/tech.json"))).toBe(true);
@@ -295,10 +296,10 @@ test.describe("flight packer", () => {
     });
 
     await gotoApp(page);
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("1 photo missing", {
-      timeout: 20_000,
-    });
+    await downloadForFlight(page);
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+    await openReadyPreflight(page);
+    await expect(page.getByTestId("flight-ready")).toContainText("1 photo missing");
 
     const editions = (await readTable<TestEdition>(page, "editions")) ?? [];
     expect(editions).toHaveLength(1);
@@ -435,10 +436,7 @@ test.describe("flight packer", () => {
       "aria-pressed",
       "false"
     );
-    await page.getByRole("button", { name: "Download a fresh copy" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    await downloadFreshCopy(page);
 
     // Dexie: the two new tech stories plus the kept science bookmark.
     const articles =
@@ -537,11 +535,9 @@ test.describe("flight packer", () => {
       })
       .toEqual(["tech", "science"]);
 
-    // And the card can pack immediately.
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    // And the card can pack immediately, auto-opening the magazine.
+    await downloadForFlight(page);
+    await expect(page.getByTestId("cover-story")).toBeVisible();
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

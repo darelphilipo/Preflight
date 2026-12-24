@@ -1,5 +1,10 @@
 import { expect, test, type Locator } from "@playwright/test";
-import { mockCatalog, waitForBoardingCard } from "./support/catalogFixture";
+import {
+  downloadForFlight,
+  mockCatalog,
+  openReadyPreflight,
+  waitForBoardingCard,
+} from "./support/catalogFixture";
 import {
   TABS,
   expectNoErrors,
@@ -150,10 +155,11 @@ test.describe("compact phone shell", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
+    await downloadForFlight(page);
+    await openReadyPreflight(page);
 
     const summary = page.getByTestId("packed-summary");
-    await expect(summary).toContainText("Ready offline", { timeout: 20_000 });
+    await expect(summary).toContainText("Ready offline");
     await expect(page.getByTestId("open-edition")).toBeVisible();
 
     const geometry = await summary.evaluate((node) => {

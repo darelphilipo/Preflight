@@ -1,8 +1,10 @@
 import { expect, test } from "@playwright/test";
 import {
   closeSettingsSheet,
+  downloadForFlight,
   expandMoreOptions,
   mockCatalog,
+  openReadyPreflight,
   openSettingsSheet,
   waitForBoardingCard,
 } from "./support/catalogFixture";
@@ -121,28 +123,30 @@ test.describe("plain-English copy", () => {
     await expect(primaryNav(page).getByTestId("nav-label-edition")).toHaveText("Read");
     await expect(primaryNav(page).getByRole("button", { name: "Edition" })).toHaveCount(0);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("packed-summary")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
-    await expect(page.getByTestId("open-edition")).toHaveText(/Start reading/);
-    await expect(page.getByTestId("repack")).toHaveText("Download a fresh copy");
-
-    await page.getByTestId("open-edition").click();
+    // A finished download lands straight on Read with a plain confirmation.
+    await downloadForFlight(page);
     await expect(page.getByTestId("cover-story")).toBeVisible();
+    await expect(page.getByTestId("ready-toast")).toContainText("Ready offline · 4 stories");
     expect(new URL(page.url()).hash).toBe("#read");
     await expect(primaryNav(page).getByRole("button", { name: "Read" })).toHaveAttribute(
       "aria-current",
       "page"
     );
 
-    // Browser / Android Back still hands the READ tab back to PRE-FLIGHT.
+    // Browser / Android Back hands the READ tab back to PRE-FLIGHT with the
+    // ready handoff still intact.
     await page.goBack();
     await expect(page.getByTestId("boarding-pass-header")).toBeVisible();
     await expect(primaryNav(page).getByRole("button", { name: "Preflight" })).toHaveAttribute(
       "aria-current",
       "page"
     );
+    await expect(page.getByTestId("packed-summary")).toContainText("Ready offline");
+    await expect(page.getByTestId("open-edition")).toHaveText(/Start reading/);
+    await expect(page.getByTestId("repack")).toHaveText("Download a fresh copy");
+
+    await page.getByTestId("open-edition").click();
+    await expect(page.getByTestId("cover-story")).toBeVisible();
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
@@ -154,16 +158,20 @@ test.describe("plain-English copy", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    // The ready receipt is stories, not megabytes or verified images.
-    await page.getByRole("button", { name: "Download for flight" }).click();
+    // The finished download opens Read straight away.
+    await downloadForFlight(page);
+    await expect(page.getByTestId("cover-story")).toBeVisible();
+
+    // Returning to Preflight keeps the ready receipt: stories, not megabytes
+    // or verified images — and the technical disclosure stays behind words.
+    await openReadyPreflight(page);
     const summary = page.getByTestId("packed-summary");
-    await expect(summary).toContainText("Ready offline", { timeout: 20_000 });
+    await expect(summary).toContainText("Ready offline");
     await expect(summary).toContainText("stories");
     await expect(summary).not.toContainText("MB");
     await expect(summary).not.toContainText("verified");
     await expect(summary).not.toContainText("Flight ready");
 
-    // The technical disclosure hides behind plain choices.
     await expandMoreOptions(page);
     const textOnly = page.getByTestId("image-lite-row");
     await expect(textOnly).toContainText("Text only");
@@ -221,11 +229,7 @@ test.describe("plain-English copy", () => {
 
     // Read screen: a reading list with topics, a search that says what it
     // searches, and a Wind Down line made of weather and music — not "pads".
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("open-edition")).toHaveText(/Start reading/, {
-      timeout: 20_000,
-    });
-    await page.getByTestId("open-edition").click();
+    await downloadForFlight(page);
     await expect(page.getByRole("heading", { name: "Your reading list" })).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Search downloaded stories — works offline" })

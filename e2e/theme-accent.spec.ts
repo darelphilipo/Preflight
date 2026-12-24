@@ -8,7 +8,12 @@ import {
   gotoApp,
   watchForErrors,
 } from "./support/harness";
-import { mockCatalog, waitForBoardingCard } from "./support/catalogFixture";
+import {
+  downloadForFlight,
+  mockCatalog,
+  openReadyPreflight,
+  waitForBoardingCard,
+} from "./support/catalogFixture";
 
 /**
  * T14b-a — one selected-state accent token.
@@ -167,10 +172,8 @@ test.describe("selected-state accent tokens", () => {
       })
       .toBe(boarding.solidInk);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    await downloadForFlight(page);
+    await openReadyPreflight(page);
 
     const packed = await read("packed");
     expect(packed.cta, "Open Edition must exist after a verified pack").not.toBeNull();

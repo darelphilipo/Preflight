@@ -482,14 +482,39 @@ export async function toggleSimulatedOffline(page: Page): Promise<void> {
   await closeSettingsSheet(page);
 }
 
-export async function packAndOpenMagazine(page: Page): Promise<void> {
+/** Click Download for flight and wait for the automatic #read handoff. */
+export async function downloadForFlight(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Download for flight" }).click();
+  await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("ready-toast")).toContainText("Ready offline");
+}
+
+/** Click the replace CTA and wait for the automatic #read handoff. */
+export async function downloadFreshCopy(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Download a fresh copy" }).click();
+  await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId("ready-toast")).toContainText("Ready offline");
+}
+
+/** Return to Preflight and wait for the retained ready handoff card. */
+export async function openReadyPreflight(page: Page): Promise<void> {
+  await page
+    .getByRole("navigation", { name: "Primary" })
+    .getByRole("button", { name: "Preflight" })
+    .click();
   await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
     timeout: 20_000,
   });
+}
 
-  await page.getByTestId("open-edition").click();
-  await expect(page.getByTestId("cover-story")).toBeVisible();
+/**
+ * Pack the mocked 1-hour edition and land straight on the read handoff.
+ *
+ * A completed user-initiated download opens `#read` automatically; the toast
+ * confirms what landed above the magazine.
+ */
+export async function packAndOpenMagazine(page: Page): Promise<void> {
+  await downloadForFlight(page);
 }
 
 /* -------------------------------------------------------------------------- */

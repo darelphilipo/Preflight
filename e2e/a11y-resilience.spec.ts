@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  downloadForFlight,
   mockCatalog,
   openSettingsSheet,
   packAndOpenMagazine,
@@ -55,15 +56,11 @@ async function openPackedEditionOffline(page: Page): Promise<void> {
   await gotoApp(page);
   await waitForBoardingCard(page);
 
-  await page.getByRole("button", { name: "Download for flight" }).click();
-  await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-    timeout: 20_000,
-  });
+  await downloadForFlight(page);
   await openSettingsSheet(page);
   await page.getByTestId("simulate-offline").click();
   await page.getByTestId("settings-close").click();
   await expect(page.getByTestId("offline-banner")).toBeVisible();
-  await page.getByTestId("open-edition").click();
   await expect(page.getByTestId("cover-story")).toBeVisible();
 }
 
