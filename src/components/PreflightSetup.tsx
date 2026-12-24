@@ -30,6 +30,7 @@ import {
   getCachedCatalogIndex,
   isPackCancelled,
   packEdition,
+  resolveCatalogUrl,
   type CatalogIndex,
   type CatalogSample,
   type PackProgress,
@@ -43,6 +44,7 @@ import {
   catalogSamples,
   pickTopicSamples,
   previewStoryOf,
+  sampleReadMinutes,
   samplesFromPayloads,
 } from "../lib/preview";
 import { useOnlineStatus, useSimulatedOffline } from "../lib/useOnlineStatus";
@@ -264,6 +266,72 @@ function progressPercent(progress: PackProgress): number {
     case "done":
       return 100;
   }
+}
+
+type TryStoryCardProps = {
+  sample: CatalogSample;
+  showImages: boolean;
+  opening: boolean;
+  onOpen: (sample: CatalogSample) => void;
+};
+
+/**
+ * Issue — one live story above the download commitment.
+ *
+ * A single compact "Try one story" strip painted from the index's own teaser
+ * metadata, so a cold visitor can open the real reader before committing to a
+ * download. Like `SampleCard`, the optional thumbnail is decorative, lazy, and
+ * collapses on failure; passing `showImages={false}` (Text only or offline)
+ * renders no `<img>` at all.
+ */
+function TryStoryCard({ sample, showImages, opening, onOpen }: TryStoryCardProps) {
+  const [failed, setFailed] = useState(false);
+  const thumbnail =
+    showImages && !failed && sample.heroImage
+      ? resolveCatalogUrl(sample.heroImage)
+      : null;
+
+  return (
+    <button
+      type="button"
+      data-testid="try-one-story"
+      data-sample-id={sample.id}
+      aria-label={`Try one story: ${sample.title}`}
+      aria-busy={opening || undefined}
+      disabled={opening}
+      onClick={() => onOpen(sample)}
+      className="mt-2 flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-accent/30 bg-accent/5 px-2.5 py-1.5 text-left transition-colors hover:border-accent/60 hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-70"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-accent">
+          Try one story
+          <span className="text-muted">
+            {" · "}
+            {sample.sourceName} · {sampleReadMinutes(sample)} min
+          </span>
+        </span>
+        <span className="mt-0.5 block truncate font-serif text-[0.95rem] leading-tight font-semibold">
+          {sample.title}
+        </span>
+      </span>
+      {thumbnail && (
+        <img
+          src={thumbnail}
+          alt=""
+          data-testid="try-one-story-thumb"
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailed(true)}
+          className="size-10 shrink-0 rounded-md object-cover"
+        />
+      )}
+      {opening ? (
+        <Loader2 className="size-4 shrink-0 animate-spin text-accent" aria-hidden />
+      ) : (
+        <ArrowRight className="size-4 shrink-0 text-accent" aria-hidden />
+      )}
+    </button>
+  );
 }
 
 export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) {
@@ -1018,6 +1086,48 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // an addition. The CTA says so plainly and the line under the estimate keeps
   // the promise: downloaded stories are replaced, bookmarks and highlights stay.
   const replacing = dirty && packed !== null;
+
+  /**
+   * Issue — Front-page value proof: one compact "Try one story" strip sits at
+   * the top of the boarding card while the traveller is still deciding. It uses
+   * only the index teasers already in memory (zero topic requests on mount) and
+   * prefers a teaser the full peek below is not also showing, so the same story
+   * never repeats. If no extra teaser exists, the lead story moves up here and
+   * is filtered out of the full peek instead.
+   */
+  const previewSampleIds = useMemo(
+    () => new Set(previewSamples.map((sample) => sample.id)),
+    [previewSamples]
+  );
+  const heroSample = useMemo(() => {
+    if (!hydrated || showPacked || isPacking || previewSamples.length === 0) return null;
+
+    const source = indexSampleList.length > 0 ? indexSampleList : previewFallbackSamples;
+    const eligible = pickTopicSamples(
+      source,
+      selectedTopics,
+      Number.POSITIVE_INFINITY,
+      activeRegion
+    );
+    return eligible.find((sample) => !previewSampleIds.has(sample.id)) ?? previewSamples[0];
+  }, [
+    hydrated,
+    showPacked,
+    isPacking,
+    previewSamples,
+    indexSampleList,
+    previewFallbackSamples,
+    selectedTopics,
+    activeRegion,
+    previewSampleIds,
+  ]);
+  const sampleBlock = useMemo(
+    () =>
+      heroSample
+        ? previewSamples.filter((sample) => sample.id !== heroSample.id)
+        : previewSamples,
+    [previewSamples, heroSample]
+  );
   // T15b: while packing the dock is progress; once verified it is the handoff.
   // A choice change (dirty), a clear, or leaving for #read retires it.
   // T20: the dock only takes over once the card's own action stub (CTA or
@@ -1080,11 +1190,17 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
             id="preflight-heading"
             className="font-serif text-[1.55rem] leading-[1.08] font-semibold tracking-tight text-balance"
           >
-            Offline reading for your flight.
+            Calm, ad-free reading — online or off.
           </h1>
           <p className="mt-0.5 text-[0.9rem] leading-snug text-muted">
             Pick your topics and download on Wi-Fi. Read articles, essays, and short
             stories in airplane mode.
+          </p>
+          <p
+            data-testid="hero-proof"
+            className="mt-1 text-[0.8rem] leading-snug text-muted"
+          >
+            From The Guardian, NASA, Ars Technica, BBC &amp; more.
           </p>
         </div>
 
@@ -1111,6 +1227,18 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
               </p>
             )}
           </div>
+
+          {/* Issue — Front-page value proof: one real story from the already-loaded
+              index teasers above the topic/download commitment. */}
+          {heroSample && (
+            <TryStoryCard
+              key={heroSample.id}
+              sample={heroSample}
+              showImages={imageMode !== "lite" && isOnline && !simulatedOffline}
+              opening={previewOpeningId === heroSample.id}
+              onOpen={openPreview}
+            />
+          )}
 
           <fieldset className="mt-2 min-w-0 border-0 p-0">
             <legend className="eyebrow">Topics</legend>
@@ -1332,15 +1460,23 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                     </button>
                   </div>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => void handlePack()}
-                    disabled={selectedTopics.length === 0 || !isOnline}
-                    className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <PlaneTakeoff className="size-4 -rotate-12" aria-hidden />
-                    {replacing ? "Download a fresh copy" : "Download for flight"}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void handlePack()}
+                      disabled={selectedTopics.length === 0 || !isOnline}
+                      className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <PlaneTakeoff className="size-4 -rotate-12" aria-hidden />
+                      {replacing ? "Download a fresh copy" : "Download for flight"}
+                    </button>
+                    <p
+                      data-testid="download-trust"
+                      className="mt-1.5 text-center text-[0.75rem] leading-snug text-muted"
+                    >
+                      No signup · No ads · Delete anytime
+                    </p>
+                  </>
                 )}
 
                 {!isOnline && (
@@ -1537,7 +1673,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         */}
         {hydrated && (
           <SamplePreview
-            samples={previewSamples}
+            samples={sampleBlock}
             // Image-lite / Text only and airplane mode fetch zero sample photos:
             // a thumbnail must never be a live network request while offline.
             showImages={imageMode !== "lite" && isOnline && !simulatedOffline}

@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue — front-page value proof** — broader hero copy with a publication proof line, a compact index-only Try one story teaser, and a centered trust micro-line under the unchanged Download for flight CTA; gated on both viewports.
+
 - [x] **v2.1d — Triage deck polish & Later visibility** — fixed card frame, pinned actions, throw/swipe physics with stamps and toast, real next-card peek and Later badges/counts in Edition + Saved; gated on both viewports.
 
 - [x] **v2.3d — Custom feeds in offline editions** — enabled My Feeds pack in parallel under a My Feeds chapter with offline reading, isolated failures and quiet cancel; gated on both viewports.
