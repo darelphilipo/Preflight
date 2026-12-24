@@ -98,6 +98,13 @@ async function mockSlowImages(
   );
   await page.route("**/data/topics/tech.json", (route) => route.fulfill({ json: payload }));
   await page.route("**/data/images/**", async (route) => {
+    // Ignore <img> requests from the auto-opened #read edition so only the
+    // packer's own fetch() traffic is measured.
+    if (route.request().resourceType() === "image") {
+      await route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES });
+      return;
+    }
+
     requests += 1;
     inFlight += 1;
     peak = Math.max(peak, inFlight);
@@ -265,6 +272,12 @@ test.describe("parallel packing", () => {
     );
     await page.route("**/data/topics/tech.json", (route) => route.fulfill({ json: payload }));
     await page.route("**/data/images/**", (route) => {
+      // Ignore <img> requests from the auto-opened #read edition so only the
+      // packer's own fetch() attempts are counted.
+      if (route.request().resourceType() === "image") {
+        return route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES });
+      }
+
       const path = new URL(route.request().url()).pathname;
       const count = (attempts.get(path) ?? 0) + 1;
       attempts.set(path, count);
