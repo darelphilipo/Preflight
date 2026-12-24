@@ -16,12 +16,14 @@ import {
   EyeOff,
   Highlighter,
   Images,
+  ListChecks,
   Search,
   X,
 } from "lucide-react";
 import ArticleReader, { type StoryPatch } from "./ArticleReader";
 import PhotoGallery, { GalleryViewer, PhotoInterlude } from "./PhotoGallery";
 import SupportCoffeeLink from "./SupportCoffeeLink";
+import TriageDeck, { untriagedUnreadStories } from "./TriageDeck";
 // Issue #85 — Wind Down is imported eagerly. Its code is now a small set of
 // controls over two bundled M4A loops, so a lazy chunk plus a blocking black
 // splash only created a way to be trapped on a blank screen when the request
@@ -39,6 +41,7 @@ import { getPreference, setPreference } from "../db/preflightDb";
 import { trackEvent } from "../lib/analytics";
 import { discoverOrder } from "../lib/discover";
 import {
+  coverStoryOf,
   formatReadingTime,
   getEditionView,
   patchEditionStory,
@@ -56,6 +59,7 @@ import { mergeGalleryEntries } from "../lib/gallery";
 import { countHighlights } from "../lib/saved";
 import { requestSavedHighlights } from "../lib/savedNavigation";
 import { useTrailingScrollHint } from "../lib/scrollAffordance";
+import { clearSkipped, useTriageMap } from "../lib/triage";
 import { useOverlayHistory } from "../lib/useOverlayHistory";
 import { useReaderHistory } from "../lib/useReaderHistory";
 import { isRouteHash } from "../lib/historyRouting";
@@ -284,6 +288,44 @@ function EndOfEdition({
         </button>
         <HideReadSwitch hidden={hideRead} onToggle={onToggleHideRead} />
       </div>
+    </div>
+  );
+}
+
+/**
+ * v2.1b — every story skipped.
+ *
+ * Distinct from End of Edition: nothing was read, the traveller sorted the
+ * whole flight away. Offer the one recovery path back instead of a dead end.
+ */
+function AllSkippedRecovery({
+  skipped,
+  onRestore,
+}: {
+  skipped: number;
+  onRestore: () => void;
+}) {
+  return (
+    <div
+      data-testid="triage-all-skipped"
+      className="rounded-card border border-line bg-surface p-6"
+    >
+      <p className="eyebrow">Triage</p>
+      <h2 className="mt-2 font-serif text-[1.55rem] leading-[1.1] font-semibold tracking-tight text-balance">
+        You skipped every story.
+      </h2>
+      <p className="mt-2 text-[0.85rem] leading-relaxed text-muted">
+        Nothing was deleted. Bring {skipped === 1 ? "it" : `all ${skipped}`} back to your reading
+        list whenever you are ready.
+      </p>
+      <button
+        type="button"
+        data-testid="restore-skipped-stories"
+        onClick={onRestore}
+        className="mt-4 inline-flex min-h-11 items-center rounded-full border border-ink bg-ink px-4 text-[0.75rem] font-semibold text-canvas transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      >
+        Bring skipped stories back
+      </button>
     </div>
   );
 }
@@ -641,6 +683,14 @@ export default function EditionHome({
   const [searchSettled, setSearchSettled] = useState(false);
   // T5: the story currently open in the zero-chrome reader (null = on the cover).
   const [readingId, setReadingId] = useState<string | null>(null);
+  // v2.1b: the Triage deck overlay and the story it has open in the reader.
+  // The reader stacks above the deck (`preflightTriageReader`), so Back returns
+  // to the exact card rather than closing the whole sorting pass.
+  const [triageOpen, setTriageOpen] = useState(false);
+  const [triageReadingId, setTriageReadingId] = useState<string | null>(null);
+  const triageTrigger = useRef<HTMLElement | null>(null);
+  const lastTriageReadingId = useRef<string | null>(null);
+  const triageMap = useTriageMap();
   // T12b: the Wind Down overlay (soundscapes + sleep timer) is its own full-screen
   // surface, reached from the back of the edition — never a fourth bottom tab.
   const [windDownOpen, setWindDownOpen] = useState(false);
@@ -672,6 +722,24 @@ export default function EditionHome({
   const galleryPhotos = useMemo(
     () => mergeGalleryEntries(view?.edition.gallery, view?.stories ?? []),
     [view]
+  );
+
+  // v2.1b — skipped stories disappear from the default feed, cover and chapter
+  // counts, while the Triage deck and its recovery paths still see the whole
+  // edition. The triage map lives outside Dexie, so `useTriageMap()` repaints
+  // everything the moment a story is sorted or undone.
+  const visibleStories = useMemo(
+    () =>
+      view
+        ? view.stories.filter((story) => triageMap[story.article.id] !== "skipped")
+        : [],
+    [view, triageMap]
+  );
+  const skippedCount = view ? view.stories.length - visibleStories.length : 0;
+  const allSkipped = Boolean(view && view.stories.length > 0 && visibleStories.length === 0);
+  const untriagedUnread = useMemo(
+    () => (view ? untriagedUnreadStories(view.stories, triageMap) : []),
+    [view, triageMap]
   );
 
   useEffect(() => {
@@ -909,6 +977,86 @@ export default function EditionHome({
 
   useReaderHistory(readingId, openStoryFromHistory, closeReaderFromHistory);
 
+  /* ------------------------------------------------------------------------ */
+  /*  v2.1b — Triage deck + its stacked reader                                */
+  /* ------------------------------------------------------------------------ */
+
+  const triageReadingStory =
+    triageReadingId && view
+      ? (view.stories.find((story) => story.article.id === triageReadingId) ?? null)
+      : null;
+
+  const openTriage = useCallback(() => {
+    const active = document.activeElement;
+    triageTrigger.current = active instanceof HTMLElement ? active : null;
+    setTriageOpen(true);
+    void trackEvent("triage_opened", { remaining: untriagedUnread.length });
+  }, [untriagedUnread.length]);
+
+  const closeTriage = useCallback((_via: "control" | "history" = "control") => {
+    setTriageOpen(false);
+    setTriageReadingId(null);
+    const trigger = triageTrigger.current;
+    triageTrigger.current = null;
+    if (trigger) requestAnimationFrame(() => trigger.focus());
+  }, []);
+
+  const reopenTriage = useCallback(() => setTriageOpen(true), []);
+  const closeTriageFromHistory = useCallback(() => closeTriage("history"), [closeTriage]);
+
+  useOverlayHistory({
+    open: triageOpen,
+    stateKey: "preflightTriage",
+    onOpen: reopenTriage,
+    onClose: closeTriageFromHistory,
+  });
+
+  const openTriageStory = useCallback((story: EditionStory) => {
+    lastTriageReadingId.current = story.article.id;
+    setTriageReadingId(story.article.id);
+  }, []);
+
+  const navigateTriageReader = useCallback((story: EditionStory) => {
+    lastTriageReadingId.current = story.article.id;
+    setTriageReadingId(story.article.id);
+  }, []);
+
+  const closeTriageReader = useCallback((via: "control" | "history" = "control") => {
+    setTriageReadingId(null);
+    void trackEvent("reader_closed", { via });
+  }, []);
+
+  const reopenTriageReader = useCallback(() => {
+    if (!view) return;
+    const candidate =
+      lastTriageReadingId.current ??
+      view.stories.find(
+        (story) => !story.article.isRead && triageMap[story.article.id] == null
+      )?.article.id ??
+      view.stories[0]?.article.id ??
+      null;
+    if (!candidate) return;
+    lastTriageReadingId.current = candidate;
+    setTriageReadingId(candidate);
+  }, [view, triageMap]);
+
+  const closeTriageReaderFromHistory = useCallback(
+    () => closeTriageReader("history"),
+    [closeTriageReader]
+  );
+
+  useOverlayHistory({
+    open: Boolean(triageReadingStory),
+    stateKey: "preflightTriageReader",
+    onOpen: reopenTriageReader,
+    onClose: closeTriageReaderFromHistory,
+  });
+
+  const restoreSkipped = useCallback(() => {
+    const cleared = clearSkipped();
+    if (cleared > 0) void trackEvent("triage_skipped_cleared", { cleared });
+  }, []);
+
   const retryLoad = useCallback(() => {
     void trackEvent("load_retried", { surface: "edition" });
     setReloadKey((current) => current + 1);
@@ -1090,16 +1238,41 @@ export default function EditionHome({
   /** T19-p1 — the rail's two "not a topic" pages: All stories and Photos. */
   const allStoriesActive = activeTopic === null && !photosOpen;
 
-  const unread = useMemo(() => (view ? view.stories.filter((s) => !s.article.isRead) : []), [view]);
+  const unread = useMemo(
+    () => visibleStories.filter((story) => !story.article.isRead),
+    [visibleStories]
+  );
+
+  const visibleTotalMinutes = useMemo(
+    () => visibleStories.reduce((sum, story) => sum + readMinutesOf(story), 0),
+    [visibleStories]
+  );
+  const visibleRemainingMinutes = useMemo(
+    () => unread.reduce((sum, story) => sum + readMinutesOf(story), 0),
+    [unread]
+  );
+  const visibleReadCount = visibleStories.length - unread.length;
+  const visibleChapters = useMemo(() => {
+    if (!view) return [];
+    const counts = new Map<string, number>();
+    for (const story of visibleStories) {
+      const id = topicIdOf(story);
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    return view.chapters.filter((chapter) => (counts.get(chapter.id) ?? 0) > 0);
+  }, [view, visibleStories]);
 
   /**
    * T8b-c — the finished-flight receipt is derived from the same view the
    * masthead renders: an edition is complete only when every packed story is
    * read, and "minutes read" is the time actually spent (total minus remaining).
    */
+  /** Hidden skipped stories are not "read": completion counts the visible flight. */
   const everythingRead =
-    view !== null && view.stories.length > 0 && view.readCount === view.stories.length;
-  const minutesRead = view ? Math.max(0, view.totalReadMinutes - view.remainingMinutes) : 0;
+    view !== null &&
+    visibleStories.length > 0 &&
+    visibleReadCount === visibleStories.length;
+  const minutesRead = Math.max(0, visibleTotalMinutes - visibleRemainingMinutes);
 
   useEffect(() => {
     if (!view || !everythingRead || highlightCount === null) return;
@@ -1108,11 +1281,11 @@ export default function EditionHome({
     completedEditionIds.add(view.edition.id);
     // Counts only — no story title, topic or URL leaves the device.
     void trackEvent("edition_completed", {
-      stories: view.readCount,
+      stories: visibleReadCount,
       minutes: minutesRead,
       highlights: highlightCount,
     });
-  }, [view, everythingRead, minutesRead, highlightCount]);
+  }, [view, everythingRead, minutesRead, highlightCount, visibleReadCount]);
 
   /**
    * T8b-c — the colophon's way back into the edition.
@@ -1144,9 +1317,9 @@ export default function EditionHome({
    * (it searches the whole edition), exactly as it already ignored chapters.
    */
   const filteredPool = useMemo(() => {
-    const base = hideRead ? unread : (view?.stories ?? []);
+    const base = hideRead ? unread : visibleStories;
     return base.filter((story) => matchesLength(story, lengthFilter));
-  }, [view, hideRead, unread, lengthFilter]);
+  }, [visibleStories, hideRead, unread, lengthFilter]);
 
   /**
    * P0 — chapter pills must tell the truth while any filter is on.
@@ -1177,7 +1350,7 @@ export default function EditionHome({
    * moment the traveller reaches the end of the row.
    */
   const chapterRail = useTrailingScrollHint<HTMLDivElement>(
-    `${view?.chapters.length ?? 0}:${visibleStoryCount}:${hideRead}:${activeTopic ?? "all"}`
+    `${visibleChapters.length}:${visibleStoryCount}:${hideRead}:${activeTopic ?? "all"}:${skippedCount}`
   );
 
   // With a filter on, the front page itself rolls forward to the newest story
@@ -1187,7 +1360,7 @@ export default function EditionHome({
   // would leave the cover blank *and* vanish from the list.
   const cover = useMemo(() => {
     if (!view) return null;
-    if (!filtersActive) return view.cover;
+    if (!filtersActive) return coverStoryOf(visibleStories);
 
     const unreadPool = filteredPool.filter(
       (story) => !story.article.isRead && Boolean(story.content)
@@ -1199,11 +1372,16 @@ export default function EditionHome({
       pool.find((story) => story.content) ??
       null
     );
-  }, [view, filtersActive, filteredPool]);
+  }, [view, filtersActive, filteredPool, visibleStories]);
+
+  const visibleResults = useMemo(
+    () => results.filter((story) => triageMap[story.article.id] !== "skipped"),
+    [results, triageMap]
+  );
 
   const listStories = useMemo(() => {
     if (!view) return [];
-    const pool = searching ? results : filteredPool;
+    const pool = searching ? visibleResults : filteredPool;
 
     if (searching) return pool;
 
@@ -1222,7 +1400,7 @@ export default function EditionHome({
       topicOf: topicIdOf,
       sourceOf: sourceIdOf,
     });
-  }, [view, searching, results, filteredPool, cover, activeTopic]);
+  }, [view, searching, visibleResults, filteredPool, cover, activeTopic]);
 
   /**
    * T19-p2 — pictures only interrupt the calm, unfiltered front page.
@@ -1325,7 +1503,6 @@ export default function EditionHome({
 
   if (!view.hasContent) return <RepackNotice />;
 
-  const editionMinutes = view.totalReadMinutes;
   // The reader overlays the cover instead of replacing it, so the edition's own
   // scroll position survives a story being opened and closed.
   const readingStory = readingId
@@ -1346,23 +1523,25 @@ export default function EditionHome({
           </h1>
           <p data-testid="edition-time-left" className="shrink-0 text-right">
             <span className="block font-serif text-2xl leading-none font-semibold tabular-nums">
-              {formatReadingTime(view.remainingMinutes)}
+              {formatReadingTime(visibleRemainingMinutes)}
             </span>
             <span className="eyebrow">left</span>
           </p>
         </div>
 
         <p data-testid="edition-summary" className="mt-2 text-[0.82rem] leading-relaxed text-muted">
-          {view.stories.length} {plural(view.stories.length, "story", "stories")} ·{" "}
-          {view.chapters.length} {plural(view.chapters.length, "topic", "topics")} ·{" "}
-          {formatReadingTime(editionMinutes)} of reading
-          {view.readCount > 0 ? ` · ${view.readCount} read` : ""}
+          {visibleStories.length} {plural(visibleStories.length, "story", "stories")} ·{" "}
+          {visibleChapters.length} {plural(visibleChapters.length, "topic", "topics")} ·{" "}
+          {formatReadingTime(visibleTotalMinutes)} of reading
+          {visibleReadCount > 0 ? ` · ${visibleReadCount} read` : ""}
         </p>
       </header>
 
-      {hideRead && everythingRead && !photosOpen ? (
+      {allSkipped ? (
+        <AllSkippedRecovery skipped={skippedCount} onRestore={restoreSkipped} />
+      ) : hideRead && everythingRead && !photosOpen ? (
         <EndOfEdition
-          stories={view.readCount}
+          stories={visibleReadCount}
           minutes={minutesRead}
           highlights={highlightCount ?? 0}
           hideRead={hideRead}
@@ -1381,9 +1560,29 @@ export default function EditionHome({
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-serif text-lg font-semibold">Topics</h2>
-              {/* Photos have no read state, so the toggle steps aside while the
-                  chapter is open and returns with the story list. */}
-              {!photosOpen && <HideReadSwitch hidden={hideRead} onToggle={toggleHideRead} />}
+              <div className="flex flex-wrap items-center gap-2">
+                {/* v2.1b — one compact entry point to the swipe deck. Kept
+                    outside `chapter-rail` so the rail's fit/fade geometry is
+                    untouched on a phone. */}
+                {!photosOpen && (
+                  <button
+                    type="button"
+                    data-testid="open-triage"
+                    data-count={untriagedUnread.length}
+                    onClick={openTriage}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-accent/50 bg-accent/10 px-3 text-[0.75rem] font-semibold text-accent transition-colors hover:bg-accent/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  >
+                    <ListChecks className="size-3.5" aria-hidden />
+                    Triage
+                    <span className="text-[0.75rem] font-semibold tabular-nums">
+                      {untriagedUnread.length}
+                    </span>
+                  </button>
+                )}
+                {/* Photos have no read state, so the toggle steps aside while the
+                    chapter is open and returns with the story list. */}
+                {!photosOpen && <HideReadSwitch hidden={hideRead} onToggle={toggleHideRead} />}
+              </div>
             </div>
 
             <div className="relative">
@@ -1442,7 +1641,7 @@ export default function EditionHome({
                   </button>
                 )}
 
-                {view.chapters.map((chapter) => (
+                {visibleChapters.map((chapter) => (
                   <button
                     key={chapter.id}
                     type="button"
@@ -1458,7 +1657,7 @@ export default function EditionHome({
                   >
                     {chapter.name}
                     <span className="text-[0.75rem] font-semibold tabular-nums">
-                      {filtersActive ? (visibleChapterCounts.get(chapter.id) ?? 0) : chapter.count}
+                      {visibleChapterCounts.get(chapter.id) ?? 0}
                     </span>
                   </button>
                 ))}
@@ -1558,7 +1757,7 @@ export default function EditionHome({
                   >
                     {searching
                       ? searchSettled
-                        ? `${results.length} ${plural(results.length, "story", "stories")} found`
+                        ? `${visibleResults.length} ${plural(visibleResults.length, "story", "stories")} found`
                         : "Searching this device…"
                       : "Every story on this device is searchable, even in airplane mode."}
                   </p>
@@ -1685,6 +1884,30 @@ export default function EditionHome({
       <SupportFooter />
 
       {windDownOpen && <WindDownMode onClose={closeWindDown} />}
+
+      {/* v2.1b — the triage deck sits above the edition and below its stacked
+          reader. Both overlays own a chained history entry, so Back peels
+          reader -> deck -> reading list without leaving the app. */}
+      {triageOpen && !windDownOpen && (
+        <TriageDeck
+          stories={view.stories}
+          readerOpen={Boolean(triageReadingStory)}
+          onClose={() => closeTriage("control")}
+          onOpenStory={openTriageStory}
+        />
+      )}
+
+      {triageReadingStory && triageOpen && (
+        <ArticleReader
+          key={`triage-${triageReadingStory.article.id}`}
+          story={triageReadingStory}
+          stories={view.stories}
+          onClose={() => closeTriageReader("control")}
+          onNavigate={navigateTriageReader}
+          onStoryPatch={patchStory}
+          onPaceMeasured={handlePaceMeasured}
+        />
+      )}
 
       {readingStory && (
         <ArticleReader
