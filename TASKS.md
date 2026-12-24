@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue — polish: Triage toast/card gaps, My Feeds copy, mobile rail clipping & preview chrome** — toast slot + compact text-only cards, plain My Feeds copy, rail fades/chevron alignment, collapsed preview subtitle and mobile theme track; gated on both viewports.
+
 - [x] **Issue — front-page value proof** — broader hero copy with a publication proof line, a compact index-only Try one story teaser, and a centered trust micro-line under the unchanged Download for flight CTA; gated on both viewports.
 
 - [x] **v2.1d — Triage deck polish & Later visibility** — fixed card frame, pinned actions, throw/swipe physics with stamps and toast, real next-card peek and Later badges/counts in Edition + Saved; gated on both viewports.

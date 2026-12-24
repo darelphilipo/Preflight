@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   CATALOG_TOPICS,
   mockCatalog,
+  mockCoverPhotoCatalog,
   packAndOpenMagazine,
   waitForBoardingCard,
 } from "./support/catalogFixture";
@@ -157,6 +158,17 @@ test.describe("triage deck", () => {
     await expect(page.getByTestId("triage-toast")).toHaveText("Saved to Later");
     await waitForTriageEvent(page, { action: "later", via: "swipe", remaining: 3 });
 
+    // The toast sits in its own slot above the card stack, never covering the
+    // next card's source/read-time metadata line on a phone.
+    const toastBox = await page.getByTestId("triage-toast").boundingBox();
+    const currentCardBox = await card.boundingBox();
+    const metaBox = await page.getByTestId("triage-meta").boundingBox();
+    expect(toastBox).not.toBeNull();
+    expect(currentCardBox).not.toBeNull();
+    expect(metaBox).not.toBeNull();
+    expect(toastBox!.y + toastBox!.height).toBeLessThanOrEqual(currentCardBox!.y + 0.5);
+    expect(metaBox!.y).toBeGreaterThanOrEqual(currentCardBox!.y);
+
     // The next card is now front and centre.
     const secondId = await card.getAttribute("data-story-id");
     expect(secondId).toBeTruthy();
@@ -310,6 +322,41 @@ test.describe("triage deck", () => {
 
     const cleared = await waitForAnalyticsEvent(page, "triage_skipped_cleared");
     expect(cleared.props).toEqual({ cleared: 4 });
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("uses a slim accent strip and tight spacing for text-only cards", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+
+    await mockCoverPhotoCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+    await packAndOpenMagazine(page);
+
+    await page.getByTestId("open-triage").click();
+    await expect(page.getByTestId("triage-deck")).toBeVisible();
+    await expect(page.getByTestId("triage-card")).toHaveAttribute("data-story-id", "tech-1");
+
+    // The newest story really has no verified hero photo: no image frame, no
+    // tall blurry skeleton, just a compact accent strip.
+    await expect(page.getByTestId("triage-hero")).toHaveCount(0);
+    const fallback = page.getByTestId("triage-hero-fallback");
+    await expect(fallback).toBeVisible();
+    const fallbackBox = await fallback.boundingBox();
+    expect(fallbackBox).not.toBeNull();
+    expect(fallbackBox!.height).toBeLessThanOrEqual(16);
+
+    // Metadata sits right under the excerpt instead of at the bottom of a huge
+    // empty gap, while the fixed-height card frame still stays intact.
+    const excerptBox = await page.getByTestId("triage-excerpt").boundingBox();
+    const metaBox = await page.getByTestId("triage-meta").boundingBox();
+    expect(excerptBox).not.toBeNull();
+    expect(metaBox).not.toBeNull();
+    expect(metaBox!.y - (excerptBox!.y + excerptBox!.height)).toBeLessThanOrEqual(32);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

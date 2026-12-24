@@ -94,7 +94,13 @@ test.describe("My Feeds sheet", () => {
 
     const disabled = modal.getByTestId("my-feeds-disabled");
     await expect(disabled).toBeVisible();
-    await expect(disabled).toContainText("VITE_RSS_PROXY_URL");
+    await expect(disabled).toContainText(
+      "Custom feeds are not enabled in this copy of Preflight."
+    );
+    await expect(disabled).toContainText("Export unlocks once you save a feed.");
+    await expect(disabled).not.toContainText("VITE_RSS_PROXY_URL");
+    await expect(disabled).not.toContainText("proxy");
+    await expect(modal).toContainText("It is checked before saving.");
     await expect(modal.getByTestId("my-feeds-url-input")).toBeDisabled();
     await expect(modal.getByTestId("my-feeds-add")).toBeDisabled();
     await expect(modal.getByTestId("my-feeds-opml-import")).toBeDisabled();
@@ -148,6 +154,56 @@ test.describe("My Feeds sheet", () => {
     await expect(settings).toHaveCount(0);
     await expect(primaryNav(page)).toBeVisible();
 
+    expectNoErrors(errors);
+  });
+
+  test("keeps OPML export available for saved feeds when custom feeds are off", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+    const proxyRequests: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().startsWith(PROXY_URL)) proxyRequests.push(request.url());
+    });
+    await page.addInitScript(() => {
+      window.localStorage.setItem(
+        "preflight:customFeeds",
+        JSON.stringify([
+          {
+            id: "feed-saved",
+            title: "Saved Journal",
+            url: "https://journal.example/feed.xml",
+            addedAt: 1,
+            enabled: true,
+          },
+        ])
+      );
+    });
+
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    const modal = await openMyFeedsFromPreflight(page);
+    const disabled = modal.getByTestId("my-feeds-disabled");
+    await expect(disabled).toContainText(
+      "Custom feeds are not enabled in this copy of Preflight."
+    );
+    await expect(disabled).toContainText("Your saved list can still be exported.");
+    await expect(disabled).not.toContainText("Export unlocks once you save a feed.");
+
+    // The saved row renders and export stays enabled without any proxy.
+    await expect(modal.getByTestId("my-feed-row")).toHaveCount(1);
+    await expect(modal.getByTestId("my-feed-row")).toContainText("Saved Journal");
+    await expect(modal.getByTestId("my-feeds-opml-export")).toBeEnabled();
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      modal.getByTestId("my-feeds-opml-export").click(),
+    ]);
+    expect(download.suggestedFilename()).toBe("preflight-feeds.opml");
+    expect(proxyRequests).toEqual([]);
+
+    await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
   });
 

@@ -1565,9 +1565,13 @@ export default function ArticleReader({
                 type="button"
                 data-testid="preview-download"
                 onClick={onDownloadForFlight}
-                className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-3 text-sm font-semibold text-accent-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-3 text-sm font-semibold whitespace-nowrap text-accent-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
-                <PlaneTakeoff className="size-4 -rotate-12" aria-hidden />
+                <PlaneTakeoff
+                  className="size-4 shrink-0 -rotate-12 text-accent-ink"
+                  strokeWidth={2.2}
+                  aria-hidden
+                />
                 Download for flight
               </button>
             </div>

@@ -64,7 +64,7 @@ export function ThemeSwitcher() {
       role="group"
       aria-label="Reading theme"
       data-active-theme={selected}
-      className="flex items-center gap-1 rounded-full border border-line bg-surface p-1"
+      className="flex w-full items-center gap-1 rounded-full border border-line bg-surface p-1 sm:w-auto"
     >
       {OPTIONS.map(({ id, label, icon: Icon }) => {
         const isActive = selected === id;
@@ -82,7 +82,7 @@ export function ThemeSwitcher() {
             aria-pressed={isActive}
             aria-label={`${label} theme`}
             title={`${label} theme`}
-            className={`flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-full px-2 py-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+            className={`flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-2 py-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:flex-none ${
               isActive
                 ? "bg-accent-solid text-accent-solid-ink shadow-sm"
                 : "text-muted hover:bg-surface-2 hover:text-ink"

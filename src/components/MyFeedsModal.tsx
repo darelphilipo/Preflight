@@ -73,11 +73,11 @@ function validationMessageFor(code: string | undefined, status?: number): string
         ? `That feed answered with an error (${status}).`
         : "That feed answered with an error.";
     case "network":
-      return "Couldn't reach that feed through the proxy.";
+      return "Couldn't reach that feed.";
     case "aborted":
       return "Feed check was cancelled.";
     case "unconfigured":
-      return "Custom feeds need a feed proxy in this build.";
+      return "Custom feeds are not enabled in this copy of Preflight.";
     default:
       return "Couldn't read that feed.";
   }
@@ -198,7 +198,7 @@ export default function MyFeedsModal({ open, onOpen, onClose }: MyFeedsModalProp
       }
 
       setValidating(true);
-      setStatus({ text: "Checking that feed through the proxy…", tone: "info" });
+      setStatus({ text: "Checking that feed…", tone: "info" });
 
       try {
         const result = await fetchCustomFeedResult(
@@ -386,11 +386,10 @@ export default function MyFeedsModal({ open, onOpen, onClose }: MyFeedsModalProp
             data-testid="my-feeds-disabled"
             className="mt-4 rounded-xl border border-dashed border-line bg-surface-2 px-3 py-3 text-[0.82rem] leading-relaxed text-muted"
           >
-            Custom feeds are turned off in this copy. Set{" "}
-            <code className="text-[0.75rem] font-semibold text-ink">
-              VITE_RSS_PROXY_URL
-            </code>{" "}
-            when building to add your own feeds. Your saved list can still be exported.
+            Custom feeds are not enabled in this copy of Preflight.{" "}
+            {feeds.length > 0
+              ? "Your saved list can still be exported."
+              : "Export unlocks once you save a feed."}
           </p>
         )}
 
@@ -402,8 +401,7 @@ export default function MyFeedsModal({ open, onOpen, onClose }: MyFeedsModalProp
             Feed URL
           </label>
           <p className="mt-0.5 text-[0.75rem] leading-relaxed text-muted">
-            Paste an RSS or Atom address. It is checked through the feed proxy before
-            saving.
+            Paste an RSS or Atom address. It is checked before saving.
           </p>
           <div className="mt-2 flex flex-col gap-2 sm:flex-row">
             <input
