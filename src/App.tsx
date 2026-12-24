@@ -330,6 +330,7 @@ export default function App() {
         ) : activeTab === "edition" ? (
           <EditionHome
             onOpenSaved={openSaved}
+            onOpenSettings={openSettings}
             initialArticleId={deepLinkArticleId}
             onInitialArticleResolved={resolveDeepLink}
           />

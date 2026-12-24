@@ -37,6 +37,7 @@ export const KNOWN_EVENTS = new Set([
   "cache_cleared",
   "chapter_selected",
   "contact_link_tapped",
+  "content_filter_changed",
   "edition_completed",
   "filter_used",
   "flight_length_changed",
