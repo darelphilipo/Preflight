@@ -6,6 +6,7 @@ import {
   type EditionRow,
 } from "../db/preflightDb";
 import { normalizePersonalWpm, scaleReadMinutes } from "./readingSpeed";
+import { readTriageMap, type TriageValue } from "./triage";
 
 /**
  * T4 — Reading the packed edition.
@@ -109,15 +110,40 @@ function newestFirst(a: EditionStory, b: EditionStory): number {
  * headline must not sit on a flat block while a real picture waits one card down.
  * Once every story is read the photo-first fallback takes over, so an edition
  * that is entirely finished still has a front page.
+ *
+ * v2.1b — stories the traveller skipped are hidden from the front page. Accepts
+ * the triage map, a set of skipped ids, or a predicate so the view builder and
+ * the live Edition screen can both ask the same question. When every story is
+ * skipped the cover is `null` (the screen owns its dedicated recovery state).
  */
-export function coverStoryOf(stories: EditionStory[]): EditionStory | null {
-  const unread = stories.filter((story) => !story.article.isRead && story.content);
-  const pool = unread.length > 0 ? unread : stories;
+export type CoverSkipFilter =
+  | ReadonlySet<string>
+  | Readonly<Record<string, TriageValue | null | undefined>>
+  | ((articleId: string) => boolean);
+
+function isCoverSkipped(articleId: string, skipped?: CoverSkipFilter): boolean {
+  if (!skipped) return false;
+  if (typeof skipped === "function") return skipped(articleId);
+  if (skipped instanceof Set) return skipped.has(articleId);
+  return (skipped as Record<string, TriageValue | null | undefined>)[articleId] === "skipped";
+}
+
+export function coverStoryOf(
+  stories: EditionStory[],
+  skipped?: CoverSkipFilter
+): EditionStory | null {
+  const visible = skipped
+    ? stories.filter((story) => !isCoverSkipped(story.article.id, skipped))
+    : stories;
+  if (visible.length === 0) return null;
+
+  const unread = visible.filter((story) => !story.article.isRead && story.content);
+  const pool = unread.length > 0 ? unread : visible;
 
   return (
     pool.find((story) => Boolean(story.content?.heroImage)) ??
     pool.find((story) => story.content) ??
-    stories[0] ??
+    visible[0] ??
     null
   );
 }
@@ -180,7 +206,7 @@ export async function getEditionView(): Promise<EditionView | null> {
       edition,
       stories,
       chapters: [...chapters.values()].sort((a, b) => b.count - a.count),
-      cover: coverStoryOf(stories),
+      cover: coverStoryOf(stories, readTriageMap()),
       totalReadMinutes,
       remainingMinutes,
       readCount: stories.filter((story) => story.article.isRead).length,
@@ -263,7 +289,7 @@ export function patchEditionStory(
   return {
     ...view,
     stories,
-    cover: coverStoryOf(stories),
+    cover: coverStoryOf(stories, readTriageMap()),
     readCount: stories.filter((story) => story.article.isRead).length,
     remainingMinutes: stories
       .filter((story) => !story.article.isRead)
@@ -304,7 +330,7 @@ export function repriceEditionView(view: EditionView, personalWpm: number): Edit
     ...view,
     stories,
     chapters: [...chapters.values()].sort((a, b) => b.count - a.count),
-    cover: coverStoryOf(stories),
+    cover: coverStoryOf(stories, readTriageMap()),
     personalWpm: pace,
     totalReadMinutes: stories.reduce((sum, story) => sum + readMinutesOf(story), 0),
     remainingMinutes: stories
