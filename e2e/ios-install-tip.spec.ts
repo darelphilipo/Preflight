@@ -90,6 +90,13 @@ test.describe("install tip", () => {
       await expect(tip).toContainText("Add to Home Screen");
       await expect(tip.getByTestId("install-app")).toHaveCount(0);
 
+      const gap = await tip.evaluate((tipNode) => {
+        const preview = document.querySelector('[data-testid="sample-preview"]');
+        if (!preview) return null;
+        return tipNode.getBoundingClientRect().top - preview.getBoundingClientRect().bottom;
+      });
+      if (gap !== null) expect(gap).toBeGreaterThanOrEqual(8);
+
       // …and so does the Saved tab, from the same piece of state.
       await primaryNav(page).getByRole("button", { name: "Saved" }).click();
       await expect(page.getByTestId("ios-install-tip-saved")).toBeVisible();

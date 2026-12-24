@@ -185,6 +185,20 @@ test.describe("boarding pass silhouette", () => {
     await expect(page.getByTestId("boarding-action-stub")).toBeVisible();
     await expect(page.getByRole("button", { name: "Download for flight" })).toBeVisible();
 
+    // Vertical clearance: the 20px notches protrude 10px above and below the
+    // dashed line, so neither the flight-length row nor the stub content may touch them.
+    const clearance = await page.getByTestId("boarding-tear").evaluate((node) => {
+      const tearRect = node.getBoundingClientRect();
+      const prevRect = node.previousElementSibling?.getBoundingClientRect();
+      const nextChild = node.nextElementSibling?.firstElementChild?.getBoundingClientRect();
+      return {
+        above: prevRect ? tearRect.top - prevRect.bottom : 0,
+        below: nextChild ? nextChild.top - tearRect.bottom : 0,
+      };
+    });
+    expect(clearance.above).toBeGreaterThanOrEqual(12);
+    expect(clearance.below).toBeGreaterThanOrEqual(12);
+
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
   });

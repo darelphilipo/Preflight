@@ -1401,7 +1401,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
               flight, the bottom stub is the one action. It is full-bleed inside
               the card's padding so the two canvas-coloured notches read at the
               card's real edges. */}
-          <div aria-hidden data-testid="boarding-tear" className="boarding-tear mt-2" />
+          <div aria-hidden data-testid="boarding-tear" className="boarding-tear my-4" />
 
           {/*
             T20 — the action stub is one measured block: the in-card CTA, the
