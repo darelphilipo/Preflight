@@ -3,7 +3,9 @@ import {
   CATALOG_INDEX,
   CATALOG_TOPICS,
   IMAGE_BYTES,
+  downloadForFlight,
   mockCatalog,
+  openReadyPreflight,
   mockLandingCatalog,
   waitForBoardingCard,
   waitForLandingBoardingCard,
@@ -183,6 +185,20 @@ test.describe("boarding pass silhouette", () => {
     await expect(page.getByTestId("boarding-action-stub")).toBeVisible();
     await expect(page.getByRole("button", { name: "Download for flight" })).toBeVisible();
 
+    // Vertical clearance: the 20px notches protrude 10px above and below the
+    // dashed line, so neither the flight-length row nor the stub content may touch them.
+    const clearance = await page.getByTestId("boarding-tear").evaluate((node) => {
+      const tearRect = node.getBoundingClientRect();
+      const prevRect = node.previousElementSibling?.getBoundingClientRect();
+      const nextChild = node.nextElementSibling?.firstElementChild?.getBoundingClientRect();
+      return {
+        above: prevRect ? tearRect.top - prevRect.bottom : 0,
+        below: nextChild ? nextChild.top - tearRect.bottom : 0,
+      };
+    });
+    expect(clearance.above).toBeGreaterThanOrEqual(12);
+    expect(clearance.below).toBeGreaterThanOrEqual(12);
+
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
   });
@@ -268,10 +284,8 @@ test.describe("boarding pass silhouette", () => {
     await gotoApp(page);
     await waitForLandingBoardingCard(page);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    await downloadForFlight(page);
+    await openReadyPreflight(page);
 
     // The whole ready stub — summary, Open Edition and the quiet new-edition
     // link — ends above the tab bar, so nothing is half-hidden behind it.
@@ -299,10 +313,8 @@ test.describe("boarding pass silhouette", () => {
       await gotoApp(page);
       await waitForLandingBoardingCard(page);
 
-      await page.getByRole("button", { name: "Download for flight" }).click();
-      await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-        timeout: 20_000,
-      });
+      await downloadForFlight(page);
+      await openReadyPreflight(page);
 
       await expect(() => expectReadyStubClearsNav(page)).toPass();
 
@@ -352,11 +364,9 @@ test.describe("boarding pass silhouette", () => {
     await expect(dock).toBeVisible();
     await expect(dock).toHaveAttribute("data-dock-state", /packing|ready/);
 
-    // Coming back to the card retires the floating copy, and once the pack has
-    // landed the in-card progress track is gone too — never two at once.
-    const cardCta = page.getByTestId("open-edition");
-    await expect(cardCta).toBeVisible({ timeout: 30_000 });
-    await cardCta.scrollIntoViewIfNeeded();
+    // Once the pack lands, the automatic #read handoff retires the card and
+    // with it the floating progress indicator — never left over another screen.
+    await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 30_000 });
     await expect(dock).toHaveCount(0);
     await expect(progress).toHaveCount(0);
 

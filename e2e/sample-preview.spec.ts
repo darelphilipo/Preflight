@@ -3,10 +3,12 @@ import {
   CATALOG_INDEX,
   CATALOG_TOPICS,
   closeSettingsSheet,
+  downloadForFlight,
   mockCatalog,
   mockPreviewImageCatalog,
   mockRegionSampleCatalog,
   mockSampleThumbnailCatalog,
+  openReadyPreflight,
   openSettingsSheet,
   pngBytes,
   toggleSimulatedOffline,
@@ -99,6 +101,9 @@ test.describe("sample preview", () => {
 
     const preview = page.getByTestId("sample-preview");
     await expect(preview).toContainText("Peek inside before packing");
+    await expect(preview).toContainText(
+      "Three real stories from your topics — no download yet."
+    );
 
     // Round-robin across tech + science: tech-1, science-1, tech-2.
     await expect(preview.getByTestId("preview-card-tech-1")).toBeVisible();
@@ -173,14 +178,24 @@ test.describe("sample preview", () => {
       page.getByTestId("topic-pill-science")
     ).toHaveAttribute("aria-pressed", "false");
     await expect(preview.getByTestId("preview-card-science-1")).toHaveCount(0);
+    // The lead Tech story moves up to the single compact teaser, so the full
+    // peek holds just the other one and never repeats the same story id.
+    await expect(page.getByTestId("try-one-story")).toHaveAttribute(
+      "data-sample-id",
+      "tech-1"
+    );
     await expect(
       preview.locator('button[data-testid^="preview-card-"]')
-    ).toHaveCount(2);
-    await expect(preview.getByTestId("preview-card-tech-1")).toBeVisible();
+    ).toHaveCount(1);
+    await expect(preview.getByTestId("preview-card-tech-1")).toHaveCount(0);
     await expect(preview.getByTestId("preview-card-tech-2")).toBeVisible();
 
-    // Add it back: the three-story mix returns.
+    // Add it back: the three-story mix returns, with the extra teaser up top.
     await page.getByTestId("topic-pill-science").click();
+    await expect(page.getByTestId("try-one-story")).toHaveAttribute(
+      "data-sample-id",
+      "science-2"
+    );
     await expect(preview.getByTestId("preview-card-science-1")).toBeVisible();
     await expect(
       preview.locator('button[data-testid^="preview-card-"]')
@@ -214,6 +229,32 @@ test.describe("sample preview", () => {
     const download = page.getByTestId("preview-download");
     await expect(download).toBeVisible();
     await expect(download).toContainText("Download for flight");
+    const downloadLayout = await download.evaluate((element) => {
+      const style = window.getComputedStyle(element);
+      const icon = element.querySelector("svg");
+      const textNode = Array.from(element.childNodes).find(
+        (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()
+      );
+      const range = document.createRange();
+      if (textNode) range.selectNodeContents(textNode);
+      const textRects = textNode ? Array.from(range.getClientRects()) : [];
+      const buttonRect = element.getBoundingClientRect();
+      return {
+        whiteSpace: style.whiteSpace,
+        iconShrink: icon ? window.getComputedStyle(icon).flexShrink : null,
+        textLines: textRects.length,
+        overflow: element.scrollWidth - element.clientWidth,
+        left: buttonRect.left,
+        right: buttonRect.right,
+        viewportWidth: window.innerWidth,
+      };
+    });
+    expect(downloadLayout.whiteSpace).toBe("nowrap");
+    expect(downloadLayout.iconShrink).toBe("0");
+    expect(downloadLayout.textLines).toBe(1);
+    expect(downloadLayout.overflow).toBeLessThanOrEqual(1);
+    expect(downloadLayout.left).toBeGreaterThanOrEqual(0);
+    expect(downloadLayout.right).toBeLessThanOrEqual(downloadLayout.viewportWidth);
     await expect(page.getByTestId("reader-bar")).toHaveAttribute(
       "data-hidden",
       "false"
@@ -258,12 +299,12 @@ test.describe("sample preview", () => {
 
     await page.getByTestId("preview-download").click();
 
-    // The sample closes and the boarding card packs the chosen flight.
+    // The sample closes, the chosen flight downloads, and the app lands on
+    // Read with the ready handoff retained on Preflight.
     await expect(page.getByTestId("article-reader")).toHaveCount(0);
-    await expect(page.getByTestId("flight-ready")).toContainText(
-      "Ready offline",
-      { timeout: 20_000 }
-    );
+    await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 20_000 });
+    await openReadyPreflight(page);
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline");
     await expect(page.getByTestId("open-edition")).toBeVisible();
 
     await expectNoHorizontalOverflow(page);
@@ -355,9 +396,9 @@ test.describe("preview reader geometry", () => {
     await page.getByTestId("preview-card-tech-1").click();
     await expect(page.getByTestId("article-reader")).toBeVisible();
     await page.getByTestId("preview-download").click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 20_000 });
+    await openReadyPreflight(page);
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline");
     await expect(page.getByTestId("ios-install-tip-preflight")).toBeVisible();
 
     // A packed edition folds the peek, so open it again before reopening a sample.
@@ -517,14 +558,18 @@ test.describe("region-aware samples", () => {
     await openBoardingCard(page);
 
     const preview = page.getByTestId("sample-preview");
-    await expect(preview.getByTestId("preview-card-tech-1")).toBeVisible();
+    await expect(page.getByTestId("try-one-story")).toHaveAttribute(
+      "data-sample-id",
+      "tech-1"
+    );
     await expect(preview.getByTestId("preview-card-science-1")).toBeVisible();
+    await expect(preview.getByTestId("preview-card-tech-1")).toHaveCount(0);
     await expect(preview.getByTestId("preview-card-tech-2")).toHaveCount(0);
     await expect(preview.getByTestId("preview-card-science-2")).toHaveCount(0);
     await expect(
       preview.locator('button[data-testid^="preview-card-"]')
-    ).toHaveCount(2);
-    await expect(preview).not.toContainText("The Hindu");
+    ).toHaveCount(1);
+    await expect(page.getByTestId("sample-preview")).not.toContainText("The Hindu");
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
@@ -538,8 +583,12 @@ test.describe("region-aware samples", () => {
     await openBoardingCard(page);
 
     const preview = page.getByTestId("sample-preview");
-    await expect(preview.getByTestId("preview-card-tech-1")).toBeVisible();
+    await expect(page.getByTestId("try-one-story")).toHaveAttribute(
+      "data-sample-id",
+      "tech-1"
+    );
     await expect(preview.getByTestId("preview-card-science-1")).toBeVisible();
+    await expect(preview.getByTestId("preview-card-tech-1")).toHaveCount(0);
     await expect(preview.getByTestId("preview-card-tech-2")).toHaveCount(0);
     await expect(preview).not.toContainText("The Hindu");
 
@@ -557,8 +606,12 @@ test.describe("region-aware samples", () => {
     await openBoardingCard(page);
 
     const preview = page.getByTestId("sample-preview");
-    await expect(preview.getByTestId("preview-card-tech-1")).toBeVisible();
+    await expect(page.getByTestId("try-one-story")).toHaveAttribute(
+      "data-sample-id",
+      "tech-1"
+    );
     await expect(preview.getByTestId("preview-card-science-1")).toBeVisible();
+    await expect(preview.getByTestId("preview-card-tech-1")).toHaveCount(0);
 
     const india = preview.getByTestId("preview-card-tech-2");
     await expect(india).toBeVisible();
@@ -568,7 +621,7 @@ test.describe("region-aware samples", () => {
     await expect(preview.getByTestId("preview-card-science-2")).toHaveCount(0);
     await expect(
       preview.locator('button[data-testid^="preview-card-"]')
-    ).toHaveCount(3);
+    ).toHaveCount(2);
 
     // The matching teaser still opens the real story in the reader.
     await india.click();
@@ -591,7 +644,7 @@ test.describe("region-aware samples", () => {
     await expect(preview.getByTestId("preview-card-tech-2")).toHaveCount(0);
     await expect(
       preview.locator('button[data-testid^="preview-card-"]')
-    ).toHaveCount(2);
+    ).toHaveCount(1);
 
     await openSettingsSheet(page);
     await page.getByTestId("region-select").selectOption("IN");
@@ -604,7 +657,7 @@ test.describe("region-aware samples", () => {
     );
     await expect(
       preview.locator('button[data-testid^="preview-card-"]')
-    ).toHaveCount(3);
+    ).toHaveCount(2);
 
     // Flipping back to Global hides it again, also with no reload.
     await openSettingsSheet(page);
@@ -614,7 +667,7 @@ test.describe("region-aware samples", () => {
     await expect(preview.getByTestId("preview-card-tech-2")).toHaveCount(0);
     await expect(
       preview.locator('button[data-testid^="preview-card-"]')
-    ).toHaveCount(2);
+    ).toHaveCount(1);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
@@ -628,11 +681,10 @@ test.describe("region-aware samples", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    // Pack a 1-hour flight, then the card offers the handoff.
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    // Pack a 1-hour flight, then return to the card that offers the handoff.
+    await downloadForFlight(page);
+    await openReadyPreflight(page);
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline");
     await expect(page.getByTestId("open-edition")).toBeVisible();
 
     // A different region changes which stories that flight should carry, so the
@@ -796,10 +848,8 @@ test.describe("sample thumbnails", () => {
     await mockSampleThumbnailCatalog(page);
     await openBoardingCard(page);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    await downloadForFlight(page);
+    await openReadyPreflight(page);
 
     // A returning traveller opens the card with the peek already folded.
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -807,6 +857,8 @@ test.describe("sample thumbnails", () => {
 
     const preview = page.getByTestId("sample-preview");
     await expect(preview).toHaveAttribute("data-collapsed", "true");
+    await expect(preview).toContainText("Three real stories from your topics.");
+    await expect(preview).not.toContainText("no download yet");
     await expect(
       preview.locator('button[data-testid^="preview-card-"]')
     ).toHaveCount(0);
@@ -816,6 +868,48 @@ test.describe("sample thumbnails", () => {
     await preview.getByTestId("preview-toggle").click();
     await expect(preview.getByTestId("preview-thumb-tech-1")).toBeVisible();
     await expect(preview.getByTestId("preview-thumb-science-1")).toBeVisible();
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("the live teaser respects Text only and offline state", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await mockCatalog(page);
+    const index = {
+      ...CATALOG_INDEX,
+      samples: (CATALOG_INDEX.samples ?? []).map((sample) =>
+        sample.topicId === "science"
+          ? { ...sample, heroImage: "./data/images/try-thumb.webp" }
+          : sample
+      ),
+    };
+    await page.route("**/data/index.json", (route) => route.fulfill({ json: index }));
+    await page.route("**/data/images/try-thumb.webp", (route) =>
+      route.fulfill({ status: 200, contentType: "image/png", body: pngBytes(144, 144) })
+    );
+
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    const teaser = page.getByTestId("try-one-story");
+    await expect(teaser).toHaveAttribute("data-sample-id", "science-2");
+    await expect(page.getByTestId("try-one-story-thumb")).toBeVisible();
+
+    // Airplane mode removes the live thumbnail and refuses the chapter read.
+    await toggleSimulatedOffline(page);
+    await expect(teaser.locator("img")).toHaveCount(0);
+    await teaser.click();
+    await expect(page.getByTestId("preview-error")).toBeVisible();
+    await expect(page.getByTestId("article-reader")).toHaveCount(0);
+
+    // Text only hides the thumbnail on a fresh load too.
+    await seedPreference(page, "imageMode", "lite");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await waitForBoardingCard(page);
+    await expect(teaser).toBeVisible();
+    await expect(teaser.locator("img")).toHaveCount(0);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
@@ -853,12 +947,8 @@ test.describe("boarding card cache", () => {
     await mockCatalog(page);
     await openBoardingCard(page);
 
-    // Pack and walk into the edition, which unmounts the boarding card.
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
-    await page.getByTestId("open-edition").click();
+    // Pack and land in the edition, which unmounts the boarding card.
+    await downloadForFlight(page);
     await expect(page.getByTestId("cover-story")).toBeVisible();
 
     // Watch every DOM mutation from here: the remount must never paint the

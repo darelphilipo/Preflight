@@ -5,7 +5,10 @@ import {
   GENERATED_AT,
   IMAGE_BYTES,
   closeSettingsSheet,
+  downloadForFlight,
+  downloadFreshCopy,
   expandMoreOptions,
+  openReadyPreflight,
   openSettingsSheet,
   waitForCatalogReady,
   type TestTopicPayload,
@@ -149,10 +152,7 @@ test.describe("packer hardening", () => {
 
     await waitForCatalogReady(page);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    await downloadForFlight(page);
 
     // The document itself legitimately lives on the nested route; no *data*
     // request may, or the base resolution regressed to `document.baseURI`.
@@ -190,10 +190,9 @@ test.describe("packer hardening", () => {
     await gotoApp(page);
     await waitForCatalogReady(page);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("4 photos missing", {
-      timeout: 20_000,
-    });
+    await downloadForFlight(page);
+    await openReadyPreflight(page);
+    await expect(page.getByTestId("flight-ready")).toContainText("4 photos missing");
 
     const editions = (await readTable<TestEdition>(page, "editions")) ?? [];
     expect(editions).toHaveLength(1);
@@ -242,10 +241,9 @@ test.describe("packer hardening", () => {
       return url;
     }, IMAGE_CACHE);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("1 photo missing", {
-      timeout: 20_000,
-    });
+    await downloadForFlight(page);
+    await openReadyPreflight(page);
+    await expect(page.getByTestId("flight-ready")).toContainText("1 photo missing");
 
     const editions = (await readTable<TestEdition>(page, "editions")) ?? [];
     expect(editions[0]).toMatchObject({ status: "partial", verifiedImageCount: 3 });
@@ -268,10 +266,8 @@ test.describe("packer hardening", () => {
     await waitForCatalogReady(page);
 
     // Flight 1 — images `-a.webp`.
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    await downloadForFlight(page);
+    await openReadyPreflight(page);
 
     const first = await readCachePaths(page);
     expect(first.images.filter((path) => path.endsWith("-a.webp"))).toHaveLength(4);
@@ -281,10 +277,8 @@ test.describe("packer hardening", () => {
     // repacking the same choices starts from the quiet new-edition control.
     suffix = "b";
     await page.getByTestId("repack").click();
-    await page.getByRole("button", { name: "Download a fresh copy" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    await downloadFreshCopy(page);
+    await openReadyPreflight(page);
 
     await expect
       .poll(async () => {
@@ -308,10 +302,9 @@ test.describe("packer hardening", () => {
     // Flight 3 — image-lite owns no images at all, so the bucket is emptied.
     await expandMoreOptions(page);
     await page.getByRole("switch", { name: "Text only" }).click();
-    await page.getByRole("button", { name: "Download a fresh copy" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    await downloadFreshCopy(page);
+    await openReadyPreflight(page);
+    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline");
     await expect(page.getByTestId("flight-ready")).not.toContainText("missing");
     await expect
       .poll(async () => (await readCachePaths(page)).images.filter((path) => path.endsWith(".webp")))

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   closeSettingsSheet,
+  downloadForFlight,
   mockCatalog,
   openSettingsSheet,
   packAndOpenMagazine,
@@ -65,22 +66,17 @@ test.describe("cache clearing", () => {
     await mockCatalog(page);
     await gotoApp(page);
     await waitForBoardingCard(page);
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    await downloadForFlight(page);
+    await expect(page.getByTestId("cover-story")).toBeVisible();
 
     // The pack really put bytes in both Cache Storage buckets.
     const packed = await readCachePaths(page);
     expect(packed.images.length).toBeGreaterThan(0);
     expect(packed.catalog.length).toBeGreaterThan(0);
 
-    // Keep one story and one link while the radios are "off". The simulation is
-    // switched on BEFORE the handoff, because Open Magazine unmounts this card.
+    // Keep one story and one link while the radios are "off".
     await toggleSimulatedOffline(page);
     await expect(page.getByTestId("offline-banner")).toBeVisible();
-    await page.getByTestId("open-edition").click();
-    await expect(page.getByTestId("cover-story")).toBeVisible();
 
     await page.getByTestId("open-cover-story").click();
     await expect(page.getByTestId("article-reader")).toBeVisible();

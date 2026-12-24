@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
 import {
   closeSettingsSheet,
+  downloadForFlight,
   mockCatalog,
+  openReadyPreflight,
   openSettingsSheet,
   toggleSimulatedOffline,
   waitForBoardingCard,
@@ -105,9 +107,7 @@ test.describe("offline simulation", () => {
     await expect(page.getByTestId("offline-pack-hint")).toHaveCount(0);
 
     await packButton.click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 20_000 });
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
@@ -120,15 +120,14 @@ test.describe("offline simulation", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    await downloadForFlight(page);
 
     // The handoff must work with the radios "off" — that is the whole promise.
     await toggleSimulatedOffline(page);
     await expect(page.getByTestId("offline-banner")).toBeVisible();
 
+    // Return to the retained ready card and take the explicit handoff offline.
+    await openReadyPreflight(page);
     await page.getByTestId("open-edition").click();
 
     await expect(primaryNav(page).getByRole("button", { name: "Read" })).toHaveAttribute(

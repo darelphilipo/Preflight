@@ -157,3 +157,20 @@ Tracks wall-clock duration, timeouts, token usage, build/E2E health, and outcome
 | 2026-12-16 07:03 | #73 | bot (#131) | 167s | no | n/a | pass | pass | pr | issue #131 |
 | 2026-12-18 18:12 | #74 | bot (#133) | 285s | no | n/a | pass | pass | pr | issue #133 |
 | 2026-12-22 18:03 | #75 | bot (#135) | 256s | no | 2m tokens | pass | pass | pr | issue #135 |
+| 2026-12-24 12:59 | #89 | bot (#155) | 1s | no | n/a | pass | pass | pr | issue #155 |
+| 2026-12-23 19:45 | #76 | bot (#137) | 253s | no | n/a | pass | pass | pr | issue #137 |
+| 2026-12-24 06:42 | #78 | bot (#138) | 991s | no | 2m tokens | pass | pass | pr | issue #138 |
+| 2026-12-24 07:32 | #79 | bot (#139) | 487s | no | 2m tokens | pass | pass | pr | issue #139 |
+| 2026-12-24 07:52 | #80 | bot (#140) | 219s | no | n/a | pass | pass | pr | issue #140 |
+| 2026-12-24 08:10 | #81 | bot (#141) | 432s | no | , tokens | pass | pass | pr | issue #141 |
+| 2026-12-24 09:46 | #82 | bot (#142) | 589s | no | , tokens | pass | pass | pr | issue #142 |
+| 2026-12-24 10:55 | #83 | bot (#143) | 179s | no | n/a | pass | pass | pr | issue #143 |
+| 2026-12-24 11:22 | #84 | bot (#144) | 706s | no | n/a | pass | pass | pr | issue #144 |
+| 2026-12-24 11:45 | #85 | bot (#145) | 282s | no | n/a | pass | pass | pr | issue #145 |
+| 2026-12-24 12:33 | #87 | bot (#146) | 627s | no | n/a | pass | pass | pr | issue #146 |
+| 2026-12-24 13:29 | #89 | bot (#155) | 404s | no | , tokens | pass | pass | pr | issue #155 |
+| 2026-12-24 13:49 | #90 | bot (#158) | 352s | no | n/a | pass | fail | pr | issue #158 |
+| 2026-12-24 15:27 | #91 | bot (#162) | 315s | no | n/a | pass | fail | pr | issue #162 |
+| 2026-12-24 16:55 | #92 | bot (#163) | 1080s | yes | n/a | pass | fail | pr | issue #163 |
+| 2026-12-24 17:39 | #93 | bot (#164) | 1080s | yes | , tokens | pass | fail | pr | issue #164 |
+| 2026-12-24 18:17 | #94 | bot (#168) | 135s | no | n/a | pass | pass | pr | issue #168 |

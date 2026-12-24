@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   Download,
+  Filter,
   HardDrive,
   Loader2,
   MoreVertical,
+  Rss,
   Share,
   ShieldCheck,
   Trash2,
@@ -11,6 +13,18 @@ import {
 } from "lucide-react";
 import { isAnalyticsOptOut, setAnalyticsOptOut, trackEvent } from "../lib/analytics";
 import { db } from "../db/preflightDb";
+import {
+  addBlockedWord,
+  isArticleFiltered,
+  muteSource,
+  normalizeSourceKey,
+  readContentFilters,
+  removeBlockedWord,
+  unmuteSource,
+  useContentFilters,
+  type ContentFilters,
+} from "../lib/contentFilters";
+import { getEditionView, type EditionStory } from "../lib/edition";
 import { formatBytes } from "../lib/format";
 import { isPackInFlight, MAX_PACK_BYTES } from "../lib/flightPacker";
 import { promptInstall } from "../lib/installPrompt";
@@ -33,6 +47,7 @@ import {
 } from "../lib/useOnlineStatus";
 import { useTheme } from "../lib/useTheme";
 import { ThemeSwitcher } from "./ThemeSwitcher";
+import MyFeedsModal from "./MyFeedsModal";
 import SupportCoffeeLink from "./SupportCoffeeLink";
 import ToggleRow from "./ToggleRow";
 
@@ -65,12 +80,30 @@ const CONTACT_HREF = "mailto:hello@pre-flight.in";
 const CREDIT_LINK_CLASS =
   "inline-flex min-h-11 items-center font-medium text-accent underline decoration-line underline-offset-4 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
+/** How many stories in the current packed edition the filters would hide. */
+function countHiddenStories(
+  stories: EditionStory[],
+  filters: ContentFilters
+): number {
+  return stories.filter((story) => isArticleFiltered(story.content, filters)).length;
+}
+
 export default function SettingsModal({ onClose }: SettingsModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef<HTMLElement | null>(null);
   const simulatedOffline = useSimulatedOffline();
   const { setTheme } = useTheme();
+  // v2.2b — the content filters live in localStorage and repaint every screen
+  // through `useContentFilters()`. The sheet reads the packed edition once (and
+  // on a storage sweep) so its hidden count and source list match what the
+  // traveller actually has on the phone, fully offline.
+  const contentFilters = useContentFilters();
+  const [editionStories, setEditionStories] = useState<EditionStory[] | null>(null);
+  const [blockedWordDraft, setBlockedWordDraft] = useState("");
+  // v2.3c — the My Feeds sheet stacks above Settings and owns its own history
+  // entry, so Back closes it back onto this sheet first.
+  const [myFeedsOpen, setMyFeedsOpen] = useState(false);
   // T18b-b: the analytics switch moved here with its explainer, so the Saved
   // tab stays a library and privacy has one discoverable home.
   const [optedOut, setOptedOut] = useState(false);
@@ -124,19 +157,128 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
     }
   }, []);
 
+  const refreshEditionStories = useCallback(async () => {
+    try {
+      const view = await getEditionView();
+      setEditionStories(view ? view.stories : []);
+    } catch {
+      setEditionStories([]);
+    }
+  }, []);
+
   useEffect(() => {
     void refreshStorage();
-  }, [refreshStorage]);
+    void refreshEditionStories();
+  }, [refreshStorage, refreshEditionStories]);
 
   // A clear or reset from this sheet is already reflected in the local state,
   // but another surface (or a later pack) may change the device while it is
-  // open; following the bus keeps the meter honest.
+  // open; following the bus keeps the meter and filter counts honest.
   useEffect(
     () =>
       subscribeStorageCleared(() => {
         void refreshStorage();
+        void refreshEditionStories();
       }),
-    [refreshStorage]
+    [refreshStorage, refreshEditionStories]
+  );
+
+  const hiddenByFilters = useMemo(
+    () =>
+      editionStories === null
+        ? null
+        : countHiddenStories(editionStories, contentFilters),
+    [editionStories, contentFilters]
+  );
+
+  const editionSources = useMemo(() => {
+    const labels = new Map<string, string>();
+    for (const story of editionStories ?? []) {
+      const content = story.content;
+      if (!content) continue;
+      const label = content.sourceName?.trim() || content.sourceId?.trim() || "";
+      if (!label) continue;
+      const key = normalizeSourceKey(label);
+      if (key && !labels.has(key)) labels.set(key, label);
+    }
+    return [...labels.entries()]
+      .map(([key, label]) => ({ key, label }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [editionStories]);
+
+  const mutedSourceLabel = useCallback(
+    (key: string) => {
+      const direct = editionSources.find((source) => source.key === key);
+      if (direct) return direct.label;
+      for (const story of editionStories ?? []) {
+        const content = story.content;
+        if (!content) continue;
+        const candidates = [content.sourceName, content.sourceId];
+        if (candidates.some((candidate) => normalizeSourceKey(candidate ?? "") === key)) {
+          return content.sourceName?.trim() || content.sourceId?.trim() || key;
+        }
+      }
+      return key;
+    },
+    [editionSources, editionStories]
+  );
+
+  const unmutedEditionSources = useMemo(
+    () =>
+      editionSources.filter(
+        (source) => !contentFilters.mutedSources.includes(source.key)
+      ),
+    [editionSources, contentFilters]
+  );
+
+  const reportFilterChange = useCallback(
+    (
+      action: "word_added" | "word_removed" | "source_muted" | "source_unmuted",
+      next: ContentFilters
+    ) => {
+      // Counts and the fixed action only — never the blocked word or source.
+      void trackEvent("content_filter_changed", {
+        action,
+        blockedWords: next.blockedWords.length,
+        mutedSources: next.mutedSources.length,
+        hidden: countHiddenStories(editionStories ?? [], next),
+      });
+    },
+    [editionStories]
+  );
+
+  const handleAddBlockedWord = useCallback(
+    (event: FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      if (!addBlockedWord(blockedWordDraft)) return;
+      setBlockedWordDraft("");
+      reportFilterChange("word_added", readContentFilters());
+    },
+    [blockedWordDraft, reportFilterChange]
+  );
+
+  const handleRemoveBlockedWord = useCallback(
+    (word: string) => {
+      if (!removeBlockedWord(word)) return;
+      reportFilterChange("word_removed", readContentFilters());
+    },
+    [reportFilterChange]
+  );
+
+  const handleMuteSource = useCallback(
+    (source: string) => {
+      if (!muteSource(source)) return;
+      reportFilterChange("source_muted", readContentFilters());
+    },
+    [reportFilterChange]
+  );
+
+  const handleUnmuteSource = useCallback(
+    (source: string) => {
+      if (!unmuteSource(source)) return;
+      reportFilterChange("source_unmuted", readContentFilters());
+    },
+    [reportFilterChange]
   );
 
   useEffect(() => {
@@ -299,6 +441,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
   // Escape closes; Tab stays inside the sheet (same contract as Wind Down).
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (myFeedsOpen) return;
       if (event.key === "Escape") {
         event.preventDefault();
         onClose();
@@ -326,7 +469,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [onClose, myFeedsOpen]);
 
   // The sheet sits over a scrollable page; lock the page behind it and restore
   // whatever inline value was there before (a token override may have set it).
@@ -430,6 +573,206 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
                 </option>
               ))}
             </select>
+          </div>
+        </section>
+
+        {/* Content Filters ----------------------------------------------- */}
+        <section
+          aria-labelledby="settings-content-filters-heading"
+          data-testid="settings-content-filters"
+          className="mt-5"
+        >
+          <h3
+            id="settings-content-filters-heading"
+            className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-muted"
+          >
+            Content Filters
+          </h3>
+          <div className="mt-2 rounded-2xl border border-line bg-surface-2 px-3 py-3">
+            <div className="flex items-start gap-2">
+              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface text-accent">
+                <Filter className="size-4" aria-hidden />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold">Blocked words</p>
+                <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
+                  Hide stories whose headline or summary mentions a word or phrase. Stored
+                  on this device only — works offline.
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleAddBlockedWord} className="mt-3 flex items-center gap-2">
+              <label htmlFor="settings-blocked-word" className="sr-only">
+                Add a blocked word or phrase
+              </label>
+              <input
+                id="settings-blocked-word"
+                type="text"
+                data-testid="blocked-word-input"
+                value={blockedWordDraft}
+                onChange={(event) => setBlockedWordDraft(event.target.value)}
+                placeholder="Word or phrase"
+                className="min-h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-sm text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              />
+              <button
+                type="submit"
+                data-testid="blocked-word-add"
+                disabled={blockedWordDraft.trim().length === 0}
+                className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-ink bg-ink px-4 text-[0.75rem] font-semibold text-canvas transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                Add
+              </button>
+            </form>
+
+            {contentFilters.blockedWords.length > 0 ? (
+              <ul
+                data-testid="blocked-words-list"
+                className="mt-2 flex flex-wrap gap-2"
+              >
+                {contentFilters.blockedWords.map((word) => (
+                  <li key={word}>
+                    <button
+                      type="button"
+                      data-testid="blocked-word-chip"
+                      data-word={word}
+                      aria-label={`Remove ${word}`}
+                      onClick={() => handleRemoveBlockedWord(word)}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-surface px-3 text-[0.78rem] font-semibold text-ink transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    >
+                      <span>{word}</span>
+                      <X className="size-3.5 text-muted" aria-hidden />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p
+                data-testid="blocked-words-empty"
+                className="mt-2 text-[0.75rem] leading-relaxed text-muted"
+              >
+                No blocked words yet.
+              </p>
+            )}
+
+            <p
+              data-testid="filters-hidden-count"
+              className="mt-2 text-[0.75rem] font-medium text-muted"
+            >
+              {hiddenByFilters === null
+                ? "Checking this edition…"
+                : hiddenByFilters === 0
+                  ? "No stories hidden by your filters."
+                  : `${hiddenByFilters} ${
+                      hiddenByFilters === 1 ? "story" : "stories"
+                    } hidden by your filters.`}
+            </p>
+          </div>
+
+          <div className="mt-2 rounded-2xl border border-line bg-surface p-4">
+            <p className="text-sm font-semibold">Muted sources</p>
+            <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
+              Stories from a muted publisher stay out of your reading list and Triage deck.
+            </p>
+
+            {contentFilters.mutedSources.length > 0 ? (
+              <ul data-testid="muted-sources-list" className="mt-3 space-y-2">
+                {contentFilters.mutedSources.map((key) => {
+                  const label = mutedSourceLabel(key);
+                  return (
+                    <li
+                      key={key}
+                      data-testid="muted-source-row"
+                      data-source={key}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 px-3 py-1.5"
+                    >
+                      <span className="min-w-0 truncate text-[0.82rem] font-medium text-ink">
+                        {label}
+                      </span>
+                      <button
+                        type="button"
+                        data-testid="unmute-source"
+                        aria-label={`Unmute ${label}`}
+                        onClick={() => handleUnmuteSource(key)}
+                        className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-line bg-surface px-3 text-[0.75rem] font-semibold text-ink transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      >
+                        Unmute
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p
+                data-testid="muted-sources-empty"
+                className="mt-3 text-[0.75rem] leading-relaxed text-muted"
+              >
+                No muted sources.
+              </p>
+            )}
+
+            {unmutedEditionSources.length > 0 && (
+              <div className="mt-3 border-t border-line pt-3">
+                <p className="text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-muted">
+                  Sources in this edition
+                </p>
+                <ul data-testid="edition-sources-list" className="mt-2 space-y-2">
+                  {unmutedEditionSources.map((source) => (
+                    <li
+                      key={source.key}
+                      data-testid="edition-source-row"
+                      className="flex items-center justify-between gap-3"
+                    >
+                      <span className="min-w-0 truncate text-[0.82rem] font-medium text-ink">
+                        {source.label}
+                      </span>
+                      <button
+                        type="button"
+                        data-testid="mute-source"
+                        aria-label={`Mute ${source.label}`}
+                        onClick={() => handleMuteSource(source.label)}
+                        className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-line bg-surface px-3 text-[0.75rem] font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                      >
+                        Mute
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* My Feeds ------------------------------------------------------- */}
+        <section aria-labelledby="settings-my-feeds-heading" className="mt-5">
+          <h3
+            id="settings-my-feeds-heading"
+            className="text-[0.75rem] font-semibold uppercase tracking-[0.16em] text-muted"
+          >
+            My Feeds
+          </h3>
+          <div className="mt-2 rounded-2xl border border-line bg-surface-2 px-3 py-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-start gap-2">
+                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface text-accent">
+                  <Rss className="size-4" aria-hidden />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold">Your own feeds</p>
+                  <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
+                    Add RSS or Atom addresses, import OPML and export your list.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                data-testid="settings-my-feeds"
+                onClick={() => setMyFeedsOpen(true)}
+                className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-ink bg-ink px-4 text-[0.75rem] font-semibold text-canvas transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                Manage
+              </button>
+            </div>
           </div>
         </section>
 
@@ -760,6 +1103,12 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
           </div>
         </section>
       </div>
+
+      <MyFeedsModal
+        open={myFeedsOpen}
+        onOpen={() => setMyFeedsOpen(true)}
+        onClose={() => setMyFeedsOpen(false)}
+      />
     </div>
   );
 }

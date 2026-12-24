@@ -15,6 +15,35 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Issue — pre-merge triage & handoff fixes** — unread Later stories survive a repack, auto-open and Escape respect the open screen, and Next story passes over hidden stories.
+
+- [x] **Issue — dev E2E test fixes** — harness heading matches the new hero, and parallel-packing ignores `#read` image traffic so pack counters measure only the packer; all 56 targeted dual-viewport tests pass.
+
+- [x] **Issue — polish: Triage toast/card gaps, My Feeds copy, mobile rail clipping & preview chrome** — toast slot + compact text-only cards, plain My Feeds copy, rail fades/chevron alignment, collapsed preview subtitle and mobile theme track; gated on both viewports.
+
+- [x] **Issue — front-page value proof** — broader hero copy with a publication proof line, a compact index-only Try one story teaser, and a centered trust micro-line under the unchanged Download for flight CTA; gated on both viewports.
+
+- [x] **v2.1d — Triage deck polish & Later visibility** — fixed card frame, pinned actions, throw/swipe physics with stamps and toast, real next-card peek and Later badges/counts in Edition + Saved; gated on both viewports.
+
+- [x] **v2.3d — Custom feeds in offline editions** — enabled My Feeds pack in parallel under a My Feeds chapter with offline reading, isolated failures and quiet cancel; gated on both viewports.
+- [x] **v2.3c — My Feeds modal** — add/toggle/delete custom feeds via the optional proxy plus OPML import/export, entry points in More options and Settings, stacked Back history and disabled-state copy; gated on both viewports.
+
+- [x] **v2.3b — RSS/Atom fetcher** — sanitized proxy parsing, timeout/abort/size caps and an SSRF-guarded Worker blueprint ship UI-free; unit + dual-viewport specs gate it.
+
+- [x] **v2.3a — custom feed registry, RSS proxy & OPML codec** — HTTPS-only proxy policy, capped local registry and pure OPML 2.0 parser/exporter ship with zero UI changes; gated by unit `custom-feeds.spec.ts`.
+
+- [x] **Issue #142 — Reader source badge & Source sheet** — tapping a story's publisher lists same-source stories with jump and quick Mute/Unmute; preview hides both and Back steps sheet → reader → Read, gated on both viewports.
+
+- [x] **Issue #141 — Content filters UI** — Settings adds blocked-word chips and muted-source controls; Edition/Triage filtering, hidden notice, all-hidden recovery and count-only `content_filter_changed` are gated on both viewports.
+
+- [x] **v2.2a — Content filter store** — `contentFilters.ts` stores blocked words & muted sources under `preflight:contentFilters`; unit `content-filters.spec.ts` gates it.
+
+- [x] **v2.1c — Library filter pills** — Saved's All Saved/Later/Bookmarks/Read/Skipped pills, one-tap Restore and two-tap Clear skipped work offline; gated by dual-viewport `e2e/saved-library.spec.ts`.
+
+- [x] **v2.1b — Swipe-to-triage deck** — offline sorting hides skipped stories from feed/cover, stacks reader Back, and shows all-skipped recovery; dual-viewport `e2e/triage-deck.spec.ts`.
+
+- [x] **Issue — v2.1a triage state store** — `src/lib/triage.ts` persists later/skipped under `preflight:triage` with a bounded undo stack and silent fallback; pure-Node `e2e/triage.spec.ts` gates it.
+
 - [x] **Issue #135** — NASA ships from its canonical feed with page-image fallback and typed-image retry; Strange Horizons moves to `/feed/`; Loading Artist is retired.
 
 - [x] **Issue — 3 static SEO landing pages** — adds `/offline-commute-reading/` with cross-linked footers, sitemap/llms/Workbox denylist and dual-viewport + unit gates.

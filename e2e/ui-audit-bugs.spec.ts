@@ -4,7 +4,9 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   CATALOG_INDEX,
   closeSettingsSheet,
+  downloadForFlight,
   mockCatalog,
+  openReadyPreflight,
   openSettingsSheet,
   packAndOpenMagazine,
   waitForBoardingCard,
@@ -48,10 +50,9 @@ type EditionRecord = { totalBytes: number };
 
 /** Pack the mocked 1-hour edition without leaving the boarding card. */
 async function packEdition(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Download for flight" }).click();
-  await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-    timeout: 20_000,
-  });
+  await downloadForFlight(page);
+  await openReadyPreflight(page);
+  await expect(page.getByTestId("flight-ready")).toContainText("Ready offline");
 }
 
 /** First tap arms the confirm; the second tap really clears. */

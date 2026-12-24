@@ -10,6 +10,14 @@ import {
   type ImageMode,
 } from "../db/preflightDb";
 import { trackEvent } from "./analytics";
+import { readCustomFeeds } from "./customFeeds";
+import {
+  fetchCustomFeeds,
+  isCustomFeedProxyConfigured,
+  MY_FEEDS_TOPIC_ID,
+  type CustomFeedsFetchResult,
+} from "./customFeedFetcher";
+import { readTriageMap } from "./triage";
 import { textByteLength } from "./format";
 import { galleryEntriesFrom, isGalleryPayload, type GalleryEntry } from "./gallery";
 import { DEFAULT_WPM } from "./readingSpeed";
@@ -1408,9 +1416,10 @@ export interface PackResult {
  * Build one verified, offline-ready edition on this device.
  *
  * Replaces any previous edition (single active pack) so storage can never grow
- * past the ceiling across repeated packing. Bookmarked stories are the one
- * exception: their rows, bodies, reading state and cached photos survive a
- * repack (Issue #45), so changing a topic can never silently lose a bookmark.
+ * past the ceiling across repeated packing. Bookmarked stories and unread
+ * "Later" stories are the exception: their rows, bodies, reading state and
+ * cached photos survive a repack (Issue #45), so changing a topic can never
+ * silently lose something the traveller chose to keep.
  */
 export async function packEdition(options: PackOptions = {}): Promise<PackResult> {
   const startedAt = Date.now();
@@ -1448,11 +1457,20 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       ? available.filter((topic) => requested.includes(topic.id))
       : available;
 
-    if (chosen.length === 0) {
+    // v2.3d — enabled custom feeds ride the same download under `My Feeds`.
+    // The local registry is read only when a feed proxy is actually configured,
+    // so the public build (and any list with no enabled feed) makes zero extra
+    // requests and leaves the catalog pack byte-for-byte unchanged.
+    const customFeeds = isCustomFeedProxyConfigured()
+      ? readCustomFeeds().filter((feed) => feed.enabled)
+      : [];
+    const fetchingCustomFeeds = customFeeds.length > 0;
+
+    if (chosen.length === 0 && !fetchingCustomFeeds) {
       throw new PackError("empty", "Pick at least one topic before downloading.");
     }
 
-    progress.topicsTotal = chosen.length;
+    progress.topicsTotal = chosen.length + (fetchingCustomFeeds ? 1 : 0);
     progress.phase = "topics";
     report({ ...progress });
 
@@ -1462,6 +1480,15 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       flightMinutes,
       imageMode,
     });
+
+    // Fetch enabled custom feeds in parallel with the chosen catalog chapters.
+    // Per-feed failures are isolated inside `fetchCustomFeeds()` (it never
+    // rejects), and `.catch` is a last guard so an unexpected throw cannot
+    // become an unhandled rejection if a cancel lands during the topic phase.
+    const customFeedsPromise: Promise<CustomFeedsFetchResult | null> =
+      fetchingCustomFeeds
+        ? fetchCustomFeeds(customFeeds, { signal }).catch(() => null)
+        : Promise.resolve(null);
 
     const settled = await Promise.allSettled(
       chosen.map((topic) =>
@@ -1489,6 +1516,26 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     // A cancel during the topic phase beats the "nothing loaded" verdict: the
     // traveller stopped it on purpose, so it must not read as a network failure.
     throwIfAborted(signal);
+
+    const customOutcome = await customFeedsPromise;
+    throwIfAborted(signal);
+
+    let customTopicPacked = false;
+    if (customOutcome) {
+      const customArticles = customOutcome.articles;
+      customTopicPacked = customArticles.length > 0;
+      // Counts only — never feed URLs, titles or story text.
+      await trackEvent("custom_feeds_packed", {
+        feeds: customFeeds.length,
+        articles: customArticles.length,
+        failed: customOutcome.results.filter((result) => !result.ok).length,
+      });
+      if (customTopicPacked) {
+        payloads.push({ topic: customOutcome.topic, articles: customArticles });
+      }
+      progress.topicsDone += 1;
+      report({ ...progress });
+    }
 
     if (payloads.length === 0) {
       // Keep the *real* reason (a captive-portal `invalid`, a dead `http`, a
@@ -1666,8 +1713,15 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     const articleRows: ArticleRow[] = [];
     const contentRows: ArticleContentRow[] = [];
 
+    const keptBookmarks = previousArticles.filter((row) => row.isBookmarked).length;
+    // "Later" is a promise too: those stories stay in Saved until they are read,
+    // so a repack that no longer carries them must not delete them. Once read,
+    // they leave with the old edition, which keeps storage from growing forever.
+    const triage = readTriageMap();
     const keptArticleIds = new Set(
-      previousArticles.filter((row) => row.isBookmarked).map((row) => row.id)
+      previousArticles
+        .filter((row) => row.isBookmarked || (triage[row.id] === "later" && !row.isRead))
+        .map((row) => row.id)
     );
     const previousById = new Map(previousArticles.map((row) => [row.id, row]));
 
@@ -1709,9 +1763,9 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       );
     }
 
-    // Photos belonging to a kept bookmark must survive the prune below, whether
+    // Photos belonging to a kept story must survive the prune below, whether
     // or not that story made it into this edition.
-    const bookmarkedImageUrls = previousContents
+    const keptImageUrls = previousContents
       .filter((content) => keptArticleIds.has(content.id))
       .flatMap((content) => [content.heroImage, ...(content.imageUrls ?? [])])
       .filter((url): url is string => typeof url === "string" && url.length > 0);
@@ -1750,10 +1804,14 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     // Only now that the swap committed may the old flight's images go: a failed
     // pack must never leave the traveller with an edition whose bytes vanished.
     // Kept bookmarks' photos ride along with the new edition's own images.
-    const prunedImages = await pruneImageCache([...imageUrls, ...bookmarkedImageUrls]);
+    const prunedImages = await pruneImageCache([...imageUrls, ...keptImageUrls]);
 
     await Promise.all([
-      setPreference("selectedTopics", chosen.map((topic) => topic.id)).catch(() => {}),
+      // Custom feeds are additive whenever the proxy is configured, so
+      // `my-feeds` must never enter the catalog topic selection preference.
+      ...(chosen.length > 0
+        ? [setPreference("selectedTopics", chosen.map((topic) => topic.id)).catch(() => {})]
+        : []),
       setPreference("flightMinutes", flightMinutes).catch(() => {}),
       setPreference("imageMode", imageMode).catch(() => {}),
     ]);
@@ -1766,7 +1824,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     await trackEvent("pack_completed", {
       status,
       articleCount: articleRows.length,
-      topicCount: chosen.length,
+      topicCount: chosen.length + (customTopicPacked ? 1 : 0),
       verifiedImageCount,
       totalImages: articleImageUrls.length,
       galleryPhotos: verifiedGallery.length,
@@ -1776,7 +1834,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       imageMode,
       packDurationMs: durationMs,
       // Issue #45: how many kept stories survived this repack (a count only).
-      keptBookmarks: keptArticleIds.size,
+      keptBookmarks,
     });
 
     progress.phase = "done";
@@ -1792,7 +1850,10 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       totalImages: articleImageUrls.length,
       galleryPhotos: verifiedGallery.length,
       prunedImages,
-      topics: chosen.map((topic) => topic.id),
+      topics: [
+        ...chosen.map((topic) => topic.id),
+        ...(customTopicPacked ? [MY_FEEDS_TOPIC_ID] : []),
+      ],
       persisted,
       durationMs,
     };

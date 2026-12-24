@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   Bookmark,
   BookOpen,
+  CheckCircle2,
   PlaneTakeoff,
   Settings,
   WifiOff,
@@ -18,6 +19,7 @@ import { flushAnalytics, isAnalyticsOptOut, isStandalone, trackEvent } from "./l
 import { emitSessionExit, screenBucketFromRoute } from "./lib/screenBucket";
 import { trackPwaInstalledOnce } from "./lib/installTracking";
 import { readStoredTheme } from "./lib/theme";
+import { clearReadyToast, readReadyToast, subscribeReadyToast } from "./lib/readyToast";
 import {
   articleIdFromHash,
   clearStaleOverlayState,
@@ -84,6 +86,9 @@ export default function App() {
   // header. It owns one history entry (via `useOverlayHistory`) so Escape, the
   // X and Android Back all close it without leaving the site.
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Issue — the one-shot confirmation line carried over from a finished
+  // download on the boarding card. It clears itself after a few seconds.
+  const readyToast = useSyncExternalStore(subscribeReadyToast, readReadyToast, readReadyToast);
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
 
@@ -151,6 +156,7 @@ export default function App() {
   // effect), so only the other tabs are reset here.
   useEffect(() => {
     if (activeTab === "edition") return;
+    clearReadyToast();
     window.scrollTo(0, 0);
   }, [activeTab]);
 
@@ -330,6 +336,7 @@ export default function App() {
         ) : activeTab === "edition" ? (
           <EditionHome
             onOpenSaved={openSaved}
+            onOpenSettings={openSettings}
             initialArticleId={deepLinkArticleId}
             onInitialArticleResolved={resolveDeepLink}
           />
@@ -372,6 +379,20 @@ export default function App() {
           })}
         </div>
       </nav>
+
+      {activeTab === "edition" && readyToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="ready-toast"
+          className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] z-20 flex justify-center px-5"
+        >
+          <p className="flex items-center gap-2 rounded-full bg-ink px-4 py-2 text-[0.8rem] font-semibold text-canvas shadow-[0_14px_34px_-14px_rgba(0,0,0,0.6)]">
+            <CheckCircle2 className="size-4 shrink-0" aria-hidden />
+            {readyToast}
+          </p>
+        </div>
+      )}
 
       {settingsOpen && <SettingsModal onClose={closeSettings} />}
     </div>

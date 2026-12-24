@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   GENERATED_AT,
+  downloadForFlight,
   IMAGE_BYTES,
   makeArticle,
   type TestArticle,
@@ -115,13 +116,7 @@ test.describe("Discover-style All stories", () => {
 
     await mockDiscoverCatalog(page);
     await gotoApp(page);
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
-
-    await page.getByTestId("open-edition").click();
-    await expect(page.getByTestId("cover-story")).toBeVisible();
+    await downloadForFlight(page);
     // The newest story with a verified photo still leads the magazine.
     await expect(page.getByTestId("cover-story")).toContainText("tech story 1");
 
@@ -158,12 +153,7 @@ test.describe("Discover-style All stories", () => {
 
     await mockDiscoverCatalog(page);
     await gotoApp(page);
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
-    await page.getByTestId("open-edition").click();
-    await expect(page.getByTestId("cover-story")).toBeVisible();
+    await downloadForFlight(page);
 
     await page.getByTestId("chapter-tech").click();
     await expect

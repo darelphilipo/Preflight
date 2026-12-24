@@ -7,6 +7,7 @@ import {
   HardDrive,
   Loader2,
   PlaneTakeoff,
+  Rss,
   ShieldCheck,
   WifiOff,
 } from "lucide-react";
@@ -29,10 +30,10 @@ import {
   getCachedCatalogIndex,
   isPackCancelled,
   packEdition,
+  resolveCatalogUrl,
   type CatalogIndex,
   type CatalogSample,
   type PackProgress,
-  type PackResult,
   type TopicPayload,
 } from "../lib/flightPacker";
 import { useOverlayHistory } from "../lib/useOverlayHistory";
@@ -42,9 +43,12 @@ import {
   catalogSamples,
   pickTopicSamples,
   previewStoryOf,
+  sampleReadMinutes,
   samplesFromPayloads,
 } from "../lib/preview";
 import { useOnlineStatus, useSimulatedOffline } from "../lib/useOnlineStatus";
+import { overlayKeysFromHash, resolveTab } from "../lib/historyRouting";
+import { announceReadyToast } from "../lib/readyToast";
 import { effectiveRegion, readRegionPreference, subscribeRegionChange } from "../lib/region";
 import {
   DEFAULT_SELECTED_TOPIC_IDS,
@@ -54,6 +58,7 @@ import {
 } from "../lib/topics";
 import ArticleReader from "./ArticleReader";
 import IosInstallTip from "./IosInstallTip";
+import MyFeedsModal from "./MyFeedsModal";
 import SamplePreview from "./SamplePreview";
 import ToggleRow from "./ToggleRow";
 
@@ -150,6 +155,8 @@ type PackedEdition = {
   articleCount: number;
   totalBytes: number;
   status: "ready" | "partial";
+  /** Remembered so the restored ready card keeps the exact missing count. */
+  missingImages?: number;
 };
 
 /**
@@ -167,6 +174,10 @@ type BoardingSnapshot = {
   flightMinutes: FlightMinutes;
   imageMode: ImageMode;
   packed: PackedEdition | null;
+  /** Issue — auto-open returns to the card with the handoff nudge still owed. */
+  revealReady?: boolean;
+  /** Keep the in-session floating handoff available after an auto-open return. */
+  dockArmed?: boolean;
 };
 
 let boardingSnapshot: BoardingSnapshot | null = null;
@@ -264,6 +275,72 @@ function progressPercent(progress: PackProgress): number {
   }
 }
 
+type TryStoryCardProps = {
+  sample: CatalogSample;
+  showImages: boolean;
+  opening: boolean;
+  onOpen: (sample: CatalogSample) => void;
+};
+
+/**
+ * Issue — one live story above the download commitment.
+ *
+ * A single compact "Try one story" strip painted from the index's own teaser
+ * metadata, so a cold visitor can open the real reader before committing to a
+ * download. Like `SampleCard`, the optional thumbnail is decorative, lazy, and
+ * collapses on failure; passing `showImages={false}` (Text only or offline)
+ * renders no `<img>` at all.
+ */
+function TryStoryCard({ sample, showImages, opening, onOpen }: TryStoryCardProps) {
+  const [failed, setFailed] = useState(false);
+  const thumbnail =
+    showImages && !failed && sample.heroImage
+      ? resolveCatalogUrl(sample.heroImage)
+      : null;
+
+  return (
+    <button
+      type="button"
+      data-testid="try-one-story"
+      data-sample-id={sample.id}
+      aria-label={`Try one story: ${sample.title}`}
+      aria-busy={opening || undefined}
+      disabled={opening}
+      onClick={() => onOpen(sample)}
+      className="mt-2 flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-accent/30 bg-accent/5 px-2.5 py-1.5 text-left transition-colors hover:border-accent/60 hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-70"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-accent">
+          Try one story
+          <span className="text-muted">
+            {" · "}
+            {sample.sourceName} · {sampleReadMinutes(sample)} min
+          </span>
+        </span>
+        <span className="mt-0.5 block truncate font-serif text-[0.95rem] leading-tight font-semibold">
+          {sample.title}
+        </span>
+      </span>
+      {thumbnail && (
+        <img
+          src={thumbnail}
+          alt=""
+          data-testid="try-one-story-thumb"
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailed(true)}
+          className="size-10 shrink-0 rounded-md object-cover"
+        />
+      )}
+      {opening ? (
+        <Loader2 className="size-4 shrink-0 animate-spin text-accent" aria-hidden />
+      ) : (
+        <ArrowRight className="size-4 shrink-0 text-accent" aria-hidden />
+      )}
+    </button>
+  );
+}
+
 export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) {
   const isOnline = useOnlineStatus();
   const simulatedOffline = useSimulatedOffline();
@@ -292,7 +369,6 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // cancel is not an error banner, and it still has to say what happened).
   const [cancelledNotice, setCancelledNotice] = useState<string | null>(null);
   const [progress, setProgress] = useState<PackProgress | null>(null);
-  const [result, setResult] = useState<PackResult | null>(null);
   // T5e: the edition currently on the device, and whether the traveller has
   // touched a choice since it was packed. Together they decide whether the
   // primary action reads "Open Edition →" or "Pack for flight".
@@ -310,6 +386,9 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // parks everything technical behind a single disclosure. It is deliberately
   // session-only: a reload should show the calm card again, not a settings wall.
   const [showOptions, setShowOptions] = useState(false);
+  // v2.3c — the My Feeds sheet is always mounted so its history hook can step
+  // Back cleanly; `open` only paints it over the boarding card.
+  const [myFeedsOpen, setMyFeedsOpen] = useState(false);
   // T17: the landing view shows six topics and folds the rest, so it fits one
   // phone screen. Session-only, like the options disclosure: a reload returns
   // to the calm first-visit view.
@@ -322,7 +401,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // T15b: the sticky dock is armed by an actual pack on this screen and stays
   // armed until the edition is cleared, so a reload that merely finds an older
   // edition on the device shows the calm card, not a floating "Open Edition".
-  const [dockArmed, setDockArmed] = useState(false);
+  const [dockArmed, setDockArmed] = useState(() => Boolean(initialSnapshot?.dockArmed));
   // Issue — mid-pack cancel: one controller per pack, aborted by either Cancel
   // button. A ref (not state) because the tap only needs to reach the running
   // `packEdition()` call; the resulting quiet state flip is driven by state.
@@ -337,7 +416,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // Issue fix — only a pack that finished *on this screen* should nudge the page
   // so the ready stub clears the tab bar; a returning traveller's reload must
   // stay exactly where it landed.
-  const revealReadyRef = useRef(false);
+  const revealReadyRef = useRef(Boolean(initialSnapshot?.revealReady));
 
   // Issue — "Peek inside before packing". The boarding card paints its three
   // teasers straight from `index.json`; no `/data/topics/*.json` file is read on
@@ -375,11 +454,22 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       // A returning traveller who never changes a choice gets "Open Edition →"
       // straight away instead of being asked to pack the same flight again.
       if (edition && (edition.status === "ready" || edition.status === "partial")) {
-        setPacked({
+        const status: PackedEdition["status"] =
+          edition.status === "ready" ? "ready" : "partial";
+        setPacked((previous) => ({
           articleCount: edition.articleCount,
           totalBytes: edition.totalBytes,
-          status: edition.status,
-        });
+          status,
+          // Returning from the automatic Read handoff must keep the exact
+          // missing-photo count the session pack reported.
+          missingImages:
+            previous &&
+            previous.articleCount === edition.articleCount &&
+            previous.totalBytes === edition.totalBytes &&
+            previous.status === status
+              ? previous.missingImages
+              : undefined,
+        }));
       } else {
         setPacked(null);
       }
@@ -520,8 +610,12 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       flightMinutes,
       imageMode,
       packed,
+      // Issue — auto-open unmounts the card; returning keeps the same in-session
+      // dock/handoff flags instead of mistaking it for a cold returning visit.
+      revealReady: boardingSnapshot?.revealReady,
+      dockArmed,
     };
-  }, [catalog, selectedTopics, flightMinutes, imageMode, packed]);
+  }, [catalog, selectedTopics, flightMinutes, imageMode, packed, dockArmed]);
 
   /**
    * Issue — cache hygiene for the peek.
@@ -550,7 +644,6 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   useEffect(
     () =>
       subscribeStorageCleared(() => {
-        setResult(null);
         setProgress(null);
         setState("idle");
         setDirty(false);
@@ -617,6 +710,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     void trackEvent("magazine_opened", {
       articleCount: packed.articleCount,
       flightMinutes,
+      source: "cta",
     });
     onOpenMagazine?.();
   }, [packed, flightMinutes, onOpenMagazine]);
@@ -653,7 +747,6 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     packAbortRef.current = controller;
 
     setState("packing");
-    setResult(null);
     setProgress(null);
     setCancelledNotice(null);
     // T15b: a pack the traveller started on this screen earns the sticky dock,
@@ -675,18 +768,58 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         },
       });
 
-      setResult(outcome);
-
       // T5e: a readable edition flips the primary CTA in place. A failed pack
       // keeps "Pack for flight" so the traveller can simply try again.
       if (outcome.status === "ready" || outcome.status === "partial") {
-        setPacked({
+        const nextPacked: PackedEdition = {
           articleCount: outcome.articleCount,
           totalBytes: outcome.totalBytes,
           status: outcome.status,
-        });
+          missingImages: Math.max(0, outcome.totalImages - outcome.verifiedImageCount),
+        };
+        setPacked(nextPacked);
         setDirty(false);
         revealReadyRef.current = true;
+
+        // Issue — a user-initiated download that really landed goes straight
+        // to #read instead of stopping at a second confirmation tap. Cancel
+        // and failure never reach here; a cold boot never calls handlePack.
+        if (outcome.articleCount > 0 && onOpenMagazine) {
+          // The download keeps running after a tab change, so only hand off
+          // when the traveller is still looking at the boarding card itself,
+          // not another tab or a sheet/preview opened on top of it.
+          const stillOnCard =
+            resolveTab() === "preflight" &&
+            overlayKeysFromHash(window.location.hash).length === 0;
+          // Keep the card's session snapshot ready so returning to Preflight
+          // paints the ready handoff immediately instead of re-hydrating.
+          if (catalog) {
+            boardingSnapshot = {
+              catalog,
+              selectedTopics,
+              flightMinutes,
+              imageMode,
+              packed: nextPacked,
+              revealReady: true,
+              dockArmed: true,
+            };
+          }
+          if (stillOnCard) {
+            announceReadyToast(
+              `Ready offline · ${outcome.articleCount} ${plural(
+                outcome.articleCount,
+                "story",
+                "stories"
+              )}`
+            );
+            void trackEvent("magazine_opened", {
+              articleCount: outcome.articleCount,
+              flightMinutes,
+              source: "auto",
+            });
+            onOpenMagazine();
+          }
+        }
       } else {
         setPacked(null);
       }
@@ -705,7 +838,6 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
       // was already on the device is untouched, so the card either returns to
       // its ready handoff or to the ordinary "Download for flight" state.
       if (isPackCancelled(error)) {
-        setResult(null);
         setProgress(null);
         setState(packed ? "done" : "idle");
         setMessage("");
@@ -720,7 +852,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     } finally {
       if (packAbortRef.current === controller) packAbortRef.current = null;
     }
-  }, [state, selectedTopics, flightMinutes, imageMode, isOnline, packed]);
+  }, [state, selectedTopics, flightMinutes, imageMode, isOnline, packed, onOpenMagazine, catalog]);
 
   /**
    * Issue — mid-pack cancel.
@@ -1002,7 +1134,6 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   );
 
   const isPacking = state === "packing";
-  const missingImages = result ? result.totalImages - result.verifiedImageCount : 0;
   // A choice change (or "Pack a new edition") retires the CTA until the next pack.
   // Wait until the catalog read has settled too: otherwise a returning traveller
   // sees "Flight ready …" beside "Reading the catalog…" for a frame, which reads
@@ -1013,6 +1144,48 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   // an addition. The CTA says so plainly and the line under the estimate keeps
   // the promise: downloaded stories are replaced, bookmarks and highlights stay.
   const replacing = dirty && packed !== null;
+
+  /**
+   * Issue — Front-page value proof: one compact "Try one story" strip sits at
+   * the top of the boarding card while the traveller is still deciding. It uses
+   * only the index teasers already in memory (zero topic requests on mount) and
+   * prefers a teaser the full peek below is not also showing, so the same story
+   * never repeats. If no extra teaser exists, the lead story moves up here and
+   * is filtered out of the full peek instead.
+   */
+  const previewSampleIds = useMemo(
+    () => new Set(previewSamples.map((sample) => sample.id)),
+    [previewSamples]
+  );
+  const heroSample = useMemo(() => {
+    if (!hydrated || showPacked || isPacking || previewSamples.length === 0) return null;
+
+    const source = indexSampleList.length > 0 ? indexSampleList : previewFallbackSamples;
+    const eligible = pickTopicSamples(
+      source,
+      selectedTopics,
+      Number.POSITIVE_INFINITY,
+      activeRegion
+    );
+    return eligible.find((sample) => !previewSampleIds.has(sample.id)) ?? previewSamples[0];
+  }, [
+    hydrated,
+    showPacked,
+    isPacking,
+    previewSamples,
+    indexSampleList,
+    previewFallbackSamples,
+    selectedTopics,
+    activeRegion,
+    previewSampleIds,
+  ]);
+  const sampleBlock = useMemo(
+    () =>
+      heroSample
+        ? previewSamples.filter((sample) => sample.id !== heroSample.id)
+        : previewSamples,
+    [previewSamples, heroSample]
+  );
   // T15b: while packing the dock is progress; once verified it is the handoff.
   // A choice change (dirty), a clear, or leaving for #read retires it.
   // T20: the dock only takes over once the card's own action stub (CTA or
@@ -1033,18 +1206,29 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
   useEffect(() => {
     if (!showPacked || !revealReadyRef.current) return;
     revealReadyRef.current = false;
+    if (boardingSnapshot) boardingSnapshot.revealReady = false;
 
     const node = cardActionRef.current;
     if (!node || typeof window === "undefined") return;
 
-    const nav = document.querySelector('nav[aria-label="Primary"]');
-    const navTop =
-      nav instanceof HTMLElement
-        ? nav.getBoundingClientRect().top
-        : window.innerHeight - 88;
-    // 12px of breathing room above the bar, so the underline is not flush.
-    const overflow = node.getBoundingClientRect().bottom + 12 - navTop;
-    if (overflow > 0) window.scrollBy({ top: overflow, behavior: "auto" });
+    const reveal = () => {
+      const nav = document.querySelector('nav[aria-label="Primary"]');
+      const navTop =
+        nav instanceof HTMLElement
+          ? nav.getBoundingClientRect().top
+          : window.innerHeight - 88;
+      // 12px of breathing room above the bar, so the underline is not flush.
+      const overflow = node.getBoundingClientRect().bottom + 12 - navTop;
+      if (overflow > 0) window.scrollBy({ top: overflow, behavior: "auto" });
+    };
+
+    // Wait one frame so App's tab-change `scrollTo(0, 0)` cannot undo the
+    // nudge when the auto-open handoff returns to this card.
+    if (typeof window.requestAnimationFrame === "function") {
+      const frame = window.requestAnimationFrame(reveal);
+      return () => window.cancelAnimationFrame(frame);
+    }
+    reveal();
   }, [showPacked]);
 
   useEffect(() => {
@@ -1075,11 +1259,17 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
             id="preflight-heading"
             className="font-serif text-[1.55rem] leading-[1.08] font-semibold tracking-tight text-balance"
           >
-            Offline reading for your flight.
+            Calm, ad-free reading — online or off.
           </h1>
           <p className="mt-0.5 text-[0.9rem] leading-snug text-muted">
             Pick your topics and download on Wi-Fi. Read articles, essays, and short
             stories in airplane mode.
+          </p>
+          <p
+            data-testid="hero-proof"
+            className="mt-1 text-[0.8rem] leading-snug text-muted"
+          >
+            From The Guardian, NASA, Ars Technica, BBC &amp; more.
           </p>
         </div>
 
@@ -1106,6 +1296,18 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
               </p>
             )}
           </div>
+
+          {/* Issue — Front-page value proof: one real story from the already-loaded
+              index teasers above the topic/download commitment. */}
+          {heroSample && (
+            <TryStoryCard
+              key={heroSample.id}
+              sample={heroSample}
+              showImages={imageMode !== "lite" && isOnline && !simulatedOffline}
+              opening={previewOpeningId === heroSample.id}
+              onOpen={openPreview}
+            />
+          )}
 
           <fieldset className="mt-2 min-w-0 border-0 p-0">
             <legend className="eyebrow">Topics</legend>
@@ -1208,7 +1410,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
               flight, the bottom stub is the one action. It is full-bleed inside
               the card's padding so the two canvas-coloured notches read at the
               card's real edges. */}
-          <div aria-hidden data-testid="boarding-tear" className="boarding-tear mt-2" />
+          <div aria-hidden data-testid="boarding-tear" className="boarding-tear my-4" />
 
           {/*
             T20 — the action stub is one measured block: the in-card CTA, the
@@ -1246,11 +1448,11 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                     <span>
                       Ready offline · {packed.articleCount}{" "}
                       {plural(packed.articleCount, "story", "stories")}
-                      {result && result.status === "partial"
-                        ? ` · ${missingImages} ${plural(missingImages, "photo", "photos")} missing`
-                        : packed.status === "partial"
-                          ? " · some photos missing"
-                          : ""}
+                      {packed.status === "partial"
+                        ? packed.missingImages !== undefined
+                          ? ` · ${packed.missingImages} ${plural(packed.missingImages, "photo", "photos")} missing`
+                          : " · some photos missing"
+                        : ""}
                     </span>
                   </p>
                 </div>
@@ -1327,15 +1529,23 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                     </button>
                   </div>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => void handlePack()}
-                    disabled={selectedTopics.length === 0 || !isOnline}
-                    className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <PlaneTakeoff className="size-4 -rotate-12" aria-hidden />
-                    {replacing ? "Download a fresh copy" : "Download for flight"}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void handlePack()}
+                      disabled={selectedTopics.length === 0 || !isOnline}
+                      className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <PlaneTakeoff className="size-4 -rotate-12" aria-hidden />
+                      {replacing ? "Download a fresh copy" : "Download for flight"}
+                    </button>
+                    <p
+                      data-testid="download-trust"
+                      className="mt-1.5 text-center text-[0.75rem] leading-snug text-muted"
+                    >
+                      No signup · No ads · Delete anytime
+                    </p>
+                  </>
                 )}
 
                 {!isOnline && (
@@ -1480,6 +1690,29 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
                   onChange={handleImageMode}
                 />
 
+                <button
+                  type="button"
+                  data-testid="open-my-feeds"
+                  onClick={() => setMyFeedsOpen(true)}
+                  className="flex min-h-11 w-full items-center justify-between gap-2 rounded-2xl border border-line bg-surface px-3 py-2 text-left transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Rss className="size-4 shrink-0 text-accent" aria-hidden />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-ink">
+                        My Feeds
+                      </span>
+                      <span className="block text-[0.75rem] leading-relaxed text-muted">
+                        Add your own RSS or Atom feeds.
+                      </span>
+                    </span>
+                  </span>
+                  <ChevronDown
+                    aria-hidden
+                    className="size-4 shrink-0 -rotate-90 text-muted"
+                  />
+                </button>
+
                 <div className="rounded-2xl border border-line bg-surface-2/40 p-4">
                   <h3 className="font-serif text-base font-semibold">How downloading works</h3>
                   <ul className="mt-3 space-y-3">
@@ -1509,7 +1742,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
         */}
         {hydrated && (
           <SamplePreview
-            samples={previewSamples}
+            samples={sampleBlock}
             // Image-lite / Text only and airplane mode fetch zero sample photos:
             // a thumbnail must never be a live network request while offline.
             showImages={imageMode !== "lite" && isOnline && !simulatedOffline}
@@ -1629,6 +1862,12 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           </div>
         </div>
       )}
+
+      <MyFeedsModal
+        open={myFeedsOpen}
+        onOpen={() => setMyFeedsOpen(true)}
+        onClose={() => setMyFeedsOpen(false)}
+      />
     </>
   );
 }

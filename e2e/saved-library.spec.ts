@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  downloadForFlight,
   mockCatalog,
   packAndOpenMagazine,
   toggleSimulatedOffline,
@@ -42,10 +43,34 @@ async function openSavedTab(page: Page): Promise<void> {
   await expect(page.getByTestId("reading-stats")).toBeVisible();
 }
 
+async function dragCard(page: Page, dx: number): Promise<void> {
+  const box = await page.getByTestId("triage-card").boundingBox();
+  if (!box) throw new Error("The triage card has no bounding box.");
+
+  const startX = box.x + box.width / 2;
+  const y = box.y + Math.min(box.height / 2, 180);
+  await page.mouse.move(startX, y);
+  await page.mouse.down();
+  await page.mouse.move(startX + dx, y, { steps: 10 });
+  await page.mouse.up();
+}
+
 /** T18b-b: privacy moved into the header's ⚙ sheet. */
 async function openSettingsSheet(page: Page): Promise<void> {
   await page.getByTestId("open-settings").click();
   await expect(page.getByTestId("settings-modal")).toBeVisible();
+}
+
+/** Wait for the newest `saved_filter_changed` receipt to name this pill. */
+async function waitForFilterEvent(page: Page, filter: string): Promise<void> {
+  await expect
+    .poll(async () => {
+      const rows = (await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? [];
+      return rows
+        .filter((row) => row.name === "saved_filter_changed")
+        .at(-1)?.props.filter;
+    })
+    .toBe(filter);
 }
 
 test.describe("saved library", () => {
@@ -73,6 +98,19 @@ test.describe("saved library", () => {
     const opened = await waitForAnalyticsEvent(page, "saved_opened");
     expect(opened.props).toMatchObject({ bookmarks: 1, links: 0 });
 
+    // The chevron is vertically centered with the row's trash control.
+    const chevronBox = await page.getByTestId("saved-chevron-tech-1").boundingBox();
+    const removeBox = await page.getByTestId("unbookmark-tech-1").boundingBox();
+    expect(chevronBox).not.toBeNull();
+    expect(removeBox).not.toBeNull();
+    expect(
+      Math.abs(
+        chevronBox!.y +
+          chevronBox!.height / 2 -
+          (removeBox!.y + removeBox!.height / 2)
+      )
+    ).toBeLessThanOrEqual(1);
+
     // A saved story reopens without going back through the cover.
     await page.getByTestId("open-saved-tech-1").click();
     await expect(page.getByTestId("article-reader")).toBeVisible();
@@ -99,15 +137,11 @@ test.describe("saved library", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    // Pack on Wi-Fi, then fly.
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    // Pack on Wi-Fi (auto-opening Read), then fly.
+    await downloadForFlight(page);
     // T18b-c: the simulator now lives in the ⚙ sheet's Diagnostics section.
     await toggleSimulatedOffline(page);
     await expect(page.getByTestId("offline-banner")).toBeVisible();
-    await page.getByTestId("open-edition").click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
 
     // Two links from two stories, both caught while offline.
@@ -180,15 +214,12 @@ test.describe("saved library", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    // Pack on Wi-Fi, then fly: the in-body link is caught by the reader.
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    // Pack on Wi-Fi (auto-opening Read), then fly: the in-body link is caught
+    // by the reader.
+    await downloadForFlight(page);
     // T18b-c: the simulator now lives in the ⚙ sheet's Diagnostics section.
     await toggleSimulatedOffline(page);
     await expect(page.getByTestId("offline-banner")).toBeVisible();
-    await page.getByTestId("open-edition").click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
 
     await page.getByTestId("open-cover-story").click();
@@ -250,6 +281,344 @@ test.describe("saved library", () => {
     expect(opened.props).toMatchObject({ host: "example.com" });
     expect(JSON.stringify(opened.props)).not.toContain("/report/");
 
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("filters saved stories with pills, restores a skipped story and works offline", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+
+    await openPackedEdition(page);
+
+    // One bookmark, one finished story, one "Later" and one skipped story.
+    await page.getByTestId("open-cover-story").click();
+    await expect(page.getByTestId("article-reader")).toBeVisible();
+    await page.getByTestId("reader-bookmark").click();
+    await page.getByTestId("reader-back").click();
+    await expect(page.getByTestId("article-reader")).toHaveCount(0);
+    await page.getByTestId("mark-read-science-1").click();
+    await expect(page.getByTestId("mark-read-science-1")).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+
+    await page.evaluate(() => {
+      localStorage.setItem(
+        "preflight:triage",
+        JSON.stringify({
+          version: 1,
+          statuses: { "tech-2": "later", "science-2": "skipped" },
+          undo: [],
+        })
+      );
+    });
+
+    // Fly first: every pill must work with the radios off and no network.
+    await toggleSimulatedOffline(page);
+    await expect(page.getByTestId("offline-banner")).toBeVisible();
+
+    const requests: string[] = [];
+    page.on("request", (request) => requests.push(request.url()));
+
+    await openSavedTab(page);
+
+    // Default pill is All Saved with live counts and the Later section visible.
+    await expect(page.getByTestId("saved-filter-all")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("saved-filter-all")).toHaveText("All Saved (4)");
+    await expect(page.getByTestId("saved-filter-later")).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByTestId("saved-filter-later")).toHaveText("Later (1)");
+    await expect(page.getByTestId("saved-filter-bookmarks")).toHaveText("Bookmarks (1)");
+    await expect(page.getByTestId("saved-filter-read")).toHaveText("Read (1)");
+    await expect(page.getByTestId("saved-filter-skipped")).toHaveText("Skipped (1)");
+    await expect(page.getByTestId("saved-bookmarks")).toContainText("tech story 1");
+
+    // The mobile filter rail fades its clipped right edge and steps aside once
+    // the last pill is scrolled into view.
+    const savedRail = page.getByTestId("saved-filters");
+    const savedRailClips = await savedRail.evaluate((rail) => {
+      const last = rail.lastElementChild;
+      return (
+        last instanceof HTMLElement &&
+        last.getBoundingClientRect().right > rail.getBoundingClientRect().right + 0.5
+      );
+    });
+    if (savedRailClips) {
+      await expect(page.getByTestId("saved-filters-fade")).toBeVisible();
+      await savedRail.evaluate((rail) => {
+        rail.scrollLeft = rail.scrollWidth;
+        rail.dispatchEvent(new Event("scroll"));
+      });
+      await expect(page.getByTestId("saved-filters-fade")).toHaveCount(0);
+    }
+    await expect(page.getByTestId("saved-highlights-empty")).toBeVisible();
+    await expect(page.getByTestId("queued-links-empty")).toBeVisible();
+    await expect(page.getByTestId("saved-later")).toContainText("tech story 2");
+    await expect(page.getByTestId("saved-read")).toHaveCount(0);
+    await expect(page.getByTestId("saved-skipped")).toHaveCount(0);
+
+    for (const pill of ["all", "later", "bookmarks", "read", "skipped"]) {
+      const box = await page.getByTestId(`saved-filter-${pill}`).boundingBox();
+      expect(box, `${pill} pill should have a box`).not.toBeNull();
+      expect(box!.height, `${pill} pill height`).toBeGreaterThanOrEqual(44);
+      expect(box!.width, `${pill} pill width`).toBeGreaterThanOrEqual(44);
+    }
+
+    // Later shows only the triaged "later" story.
+    await page.getByTestId("saved-filter-later").click();
+    await expect(page.getByTestId("saved-filter-later")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("saved-later-story-tech-2")).toContainText("tech story 2");
+    await expect(page.getByTestId("saved-later-story-tech-2")).toContainText("Ars Technica");
+    await expect(page.getByTestId("saved-bookmarks")).toHaveCount(0);
+    await expect(page.getByTestId("saved-highlights-empty")).toHaveCount(0);
+    await expect(page.getByTestId("queued-links-empty")).toHaveCount(0);
+    await waitForFilterEvent(page, "later");
+
+    // Bookmarks narrows to the pinned story.
+    await page.getByTestId("saved-filter-bookmarks").click();
+    await expect(page.getByTestId("saved-bookmarks")).toContainText("tech story 1");
+    await expect(page.getByTestId("saved-later")).toHaveCount(0);
+    await waitForFilterEvent(page, "bookmarks");
+
+    // Read lists the finished story.
+    await page.getByTestId("saved-filter-read").click();
+    await expect(page.getByTestId("saved-read-story-science-1")).toContainText(
+      "science story 1"
+    );
+    await expect(page.getByTestId("saved-read-story-science-1")).toContainText("Quanta");
+    await expect(page.getByTestId("saved-bookmarks")).toHaveCount(0);
+    await waitForFilterEvent(page, "read");
+
+    // Skipped lists the skipped story and restores it in one tap.
+    await page.getByTestId("saved-filter-skipped").click();
+    await expect(page.getByTestId("saved-skipped-story-science-2")).toContainText(
+      "science story 2"
+    );
+    const restore = page.getByTestId("restore-skipped-science-2");
+    const restoreBox = await restore.boundingBox();
+    expect(restoreBox, "Restore should have a box").not.toBeNull();
+    expect(restoreBox!.height, "Restore height").toBeGreaterThanOrEqual(44);
+    const skippedChevronBox = await page
+      .getByTestId("saved-skipped-chevron-science-2")
+      .boundingBox();
+    expect(skippedChevronBox).not.toBeNull();
+    expect(
+      Math.abs(
+        skippedChevronBox!.y +
+          skippedChevronBox!.height / 2 -
+          (restoreBox!.y + restoreBox!.height / 2)
+      )
+    ).toBeLessThanOrEqual(1);
+    await restore.click();
+    await expect(page.getByTestId("saved-skipped-story-science-2")).toHaveCount(0);
+    await expect(page.getByTestId("saved-skipped-empty")).toBeVisible();
+    const restored = await waitForAnalyticsEvent(page, "saved_skipped_restored");
+    expect(restored.props).toMatchObject({ topicId: "science" });
+
+    // The restored story left triage storage while the "later" one stayed.
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const raw = localStorage.getItem("preflight:triage");
+          if (!raw) return {};
+          try {
+            return JSON.parse(raw).statuses ?? {};
+          } catch {
+            return {};
+          }
+        })
+      )
+      .toEqual({ "tech-2": "later" });
+
+    await expectNoHorizontalOverflow(page);
+
+    // Browser Back leaves the Saved tab cleanly and keeps the bottom nav in sync.
+    await page.goBack();
+    await expect(primaryNav(page).getByRole("button", { name: "Read" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+
+    expect(requests, "the Saved tab must make zero network requests").toEqual([]);
+    expectNoErrors(errors);
+  });
+
+  test("shows a fade on a clipped length rail and fills the theme picker track evenly", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+
+    await openPackedEdition(page);
+
+    const lengthRail = page.getByTestId("length-filter");
+    await expect(lengthRail).toBeVisible();
+    const lengthMetrics = await lengthRail.evaluate((rail) => {
+      const last = rail.lastElementChild;
+      return {
+        lastRight: last instanceof HTMLElement ? last.getBoundingClientRect().right : null,
+        railRight: rail.getBoundingClientRect().right,
+      };
+    });
+    const clipped =
+      lengthMetrics.lastRight !== null &&
+      lengthMetrics.lastRight > lengthMetrics.railRight + 0.5;
+    if (clipped) {
+      await expect(page.getByTestId("length-filter-fade")).toBeVisible();
+    } else {
+      await expect(page.getByTestId("length-filter-fade")).toHaveCount(0);
+    }
+
+    await openSettingsSheet(page);
+    const dialog = page.getByTestId("settings-modal");
+    const group = dialog.getByRole("group", { name: "Reading theme" });
+    const groupBox = await group.boundingBox();
+    expect(groupBox).not.toBeNull();
+    const boxes = await Promise.all(
+      [0, 1, 2].map(async (index) => {
+        const box = await group.getByRole("button").nth(index).boundingBox();
+        expect(box).not.toBeNull();
+        return box!;
+      })
+    );
+    for (const box of boxes) {
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.width).toBeGreaterThanOrEqual(44);
+    }
+    if (test.info().project.name === "mobile") {
+      // On a 390px phone the segmented track stretches across the sheet and
+      // all three buttons share its width evenly.
+      const widths = boxes.map((box) => box.width);
+      expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
+      expect(groupBox!.width).toBeGreaterThanOrEqual(280);
+    }
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("right-swiped Later stories show on EditionHome and in Saved", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await openPackedEdition(page);
+    await page.getByTestId("open-triage").click();
+    await expect(page.getByTestId("triage-deck")).toBeVisible();
+
+    const card = page.getByTestId("triage-card");
+    const firstId = await card.getAttribute("data-story-id");
+    expect(firstId).toBeTruthy();
+    await dragCard(page, 130);
+    await expect(page.getByTestId("triage-count")).toHaveAttribute("data-count", "3");
+    await expect(page.getByTestId("triage-toast")).toHaveText("Saved to Later");
+
+    const secondId = await card.getAttribute("data-story-id");
+    expect(secondId).toBeTruthy();
+    expect(secondId).not.toBe(firstId);
+    await dragCard(page, 130);
+    await expect(page.getByTestId("triage-count")).toHaveAttribute("data-count", "2");
+
+    await page.getByTestId("triage-close").click();
+    await expect(page.getByTestId("triage-deck")).toHaveCount(0);
+
+    // Both the cover and a list card carry a compact Later pill.
+    await expect(page.getByTestId(`later-badge-${firstId!}`)).toBeVisible();
+    await expect(page.getByTestId(`later-badge-${secondId!}`)).toBeVisible();
+    await expect(page.getByTestId(`story-${secondId!}`)).toHaveAttribute("data-later", "true");
+
+    await openSavedTab(page);
+    await expect(page.getByTestId("saved-filter-all")).toContainText("All Saved (2)");
+    await expect(page.getByTestId("saved-filter-later")).toContainText("Later (2)");
+    await expect(page.getByTestId("saved-later").locator("li")).toHaveCount(2);
+    await page.getByTestId("saved-filter-later").click();
+    await expect(page.getByTestId("saved-filter-later")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("saved-later")).toContainText("tech story 1");
+    await expect(page.getByTestId("saved-later")).toContainText(`story 1`);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("Clear skipped takes two taps and leaves later stories alone", async ({ page }) => {
+    const errors = watchForErrors(page);
+
+    await openPackedEdition(page);
+    await page.evaluate(() => {
+      localStorage.setItem(
+        "preflight:triage",
+        JSON.stringify({
+          version: 1,
+          statuses: {
+            "tech-2": "skipped",
+            "science-2": "skipped",
+            "science-1": "later",
+          },
+          undo: [],
+        })
+      );
+    });
+
+    await toggleSimulatedOffline(page);
+    await expect(page.getByTestId("offline-banner")).toBeVisible();
+
+    const requests: string[] = [];
+    page.on("request", (request) => requests.push(request.url()));
+
+    await openSavedTab(page);
+    await page.getByTestId("saved-filter-skipped").click();
+    await expect(page.getByTestId("saved-skipped").locator("li")).toHaveCount(2);
+    await expect(page.getByTestId("clear-skipped")).toHaveText("Clear skipped");
+
+    // First tap only arms the confirmation; nothing is deleted yet.
+    await page.getByTestId("clear-skipped").click();
+    await expect(page.getByTestId("clear-skipped")).toHaveText("Confirm clear?");
+    await expect(page.getByTestId("clear-skipped-cancel")).toBeVisible();
+    await expect(page.getByTestId("saved-skipped").locator("li")).toHaveCount(2);
+
+    const clearedBefore = (
+      (await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? []
+    ).filter((row) => row.name === "triage_skipped_cleared").length;
+
+    // Cancel disarms it and leaves both rows in place.
+    await page.getByTestId("clear-skipped-cancel").click();
+    await expect(page.getByTestId("clear-skipped")).toHaveText("Clear skipped");
+    await expect(page.getByTestId("saved-skipped").locator("li")).toHaveCount(2);
+
+    // Two taps really clear skipped stories.
+    await page.getByTestId("clear-skipped").click();
+    await expect(page.getByTestId("clear-skipped")).toHaveText("Confirm clear?");
+    await page.getByTestId("clear-skipped").click();
+    await expect(page.getByTestId("saved-skipped")).toHaveCount(0);
+    await expect(page.getByTestId("saved-skipped-empty")).toBeVisible();
+
+    const cleared = await waitForAnalyticsEvent(page, "triage_skipped_cleared");
+    expect(cleared.props).toMatchObject({ cleared: 2 });
+    const clearedAfter = (
+      (await readTable<AnalyticsEventRow>(page, "analyticsQueue")) ?? []
+    ).filter((row) => row.name === "triage_skipped_cleared").length;
+    expect(clearedAfter).toBe(clearedBefore + 1);
+
+    // Only the skipped statuses were dropped; "later" stays.
+    await expect
+      .poll(async () =>
+        page.evaluate(() => {
+          const raw = localStorage.getItem("preflight:triage");
+          if (!raw) return {};
+          try {
+            return JSON.parse(raw).statuses ?? {};
+          } catch {
+            return {};
+          }
+        })
+      )
+      .toEqual({ "science-1": "later" });
+
+    await page.getByTestId("saved-filter-later").click();
+    await expect(page.getByTestId("saved-later-story-science-1")).toBeVisible();
+
+    expect(requests, "Clear skipped must make zero network requests").toEqual([]);
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
   });

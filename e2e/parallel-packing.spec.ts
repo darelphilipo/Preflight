@@ -17,6 +17,7 @@ import {
   expectNoErrors,
   expectNoHorizontalOverflow,
   gotoApp,
+  primaryNav,
   readTable,
   waitForAnalyticsEvent,
   watchForErrors,
@@ -97,6 +98,13 @@ async function mockSlowImages(
   );
   await page.route("**/data/topics/tech.json", (route) => route.fulfill({ json: payload }));
   await page.route("**/data/images/**", async (route) => {
+    // Ignore <img> requests from the auto-opened #read edition so only the
+    // packer's own fetch() traffic is measured.
+    if (route.request().resourceType() === "image") {
+      await route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES });
+      return;
+    }
+
     requests += 1;
     inFlight += 1;
     peak = Math.max(peak, inFlight);
@@ -125,10 +133,12 @@ async function mockSlowImages(
 
 async function packFromBoardingCard(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Download for flight" }).click();
-  // The packed summary is the single completion line now (ready or partial),
-  // and `pack-status` only narrates packing and failures. The deadline case
-  // spends two 20 s attempts on one stalled photo, so allow for it here.
-  await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 60_000 });
+  // A finished user download lands on #read; return to Preflight so the spec
+  // can read the ready/partial handoff. The deadline case spends two 20 s
+  // attempts on one stalled photo, so allow for it here.
+  await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 60_000 });
+  await primaryNav(page).getByRole("button", { name: "Preflight" }).click();
+  await expect(page.getByTestId("flight-ready")).toBeVisible({ timeout: 60_000 });
 }
 
 test.describe("parallel packing", () => {
@@ -262,6 +272,12 @@ test.describe("parallel packing", () => {
     );
     await page.route("**/data/topics/tech.json", (route) => route.fulfill({ json: payload }));
     await page.route("**/data/images/**", (route) => {
+      // Ignore <img> requests from the auto-opened #read edition so only the
+      // packer's own fetch() attempts are counted.
+      if (route.request().resourceType() === "image") {
+        return route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES });
+      }
+
       const path = new URL(route.request().url()).pathname;
       const count = (attempts.get(path) ?? 0) + 1;
       attempts.set(path, count);

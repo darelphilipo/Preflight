@@ -217,8 +217,8 @@ test.describe("flight-path packing track", () => {
     expect(later.progress).toBeGreaterThan(first.progress);
     expect(later.planeCenter).toBeGreaterThan(first.planeCenter);
 
-    // The track is a packing-only view: the verified handoff replaces it.
-    await expect(page.getByTestId("open-edition")).toBeVisible({ timeout: 30_000 });
+    // The track is a packing-only view: the automatic #read handoff replaces it.
+    await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 30_000 });
     await expect(bar).toHaveCount(0);
 
     await expectNoHorizontalOverflow(page);

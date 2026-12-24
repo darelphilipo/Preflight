@@ -3,6 +3,7 @@ import {
   CATALOG_INDEX,
   CATALOG_TOPICS,
   IMAGE_BYTES,
+  downloadForFlight,
   mockCatalog,
   mockMasonryGalleryCatalog,
   packAndOpenMagazine,
@@ -155,11 +156,10 @@ test.describe("zero-PII analytics receipts", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    // Pack on Wi-Fi; the boarding card is the source of the pack receipt.
-    await page.getByRole("button", { name: "Download for flight" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
+    // Pack on Wi-Fi; the boarding card is the source of the pack receipt and
+    // the finished download lands straight on the magazine.
+    await downloadForFlight(page);
+    await expect(page.getByTestId("cover-story")).toBeVisible();
 
     const packed = await waitForAnalyticsEvent(page, "pack_completed");
     expect(packed.props).toMatchObject({
@@ -176,7 +176,6 @@ test.describe("zero-PII analytics receipts", () => {
     // Fly: queues the external link instead of opening a browser error page.
     await toggleSimulatedOffline(page);
     await expect(page.getByTestId("offline-banner")).toBeVisible();
-    await page.getByTestId("open-edition").click();
     await expect(page.getByTestId("cover-story")).toBeVisible();
 
     await page.getByTestId("open-cover-story").click();

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { waitForBoardingCard } from "./support/catalogFixture";
+import { downloadForFlight, downloadFreshCopy, waitForBoardingCard } from "./support/catalogFixture";
 import {
   expectNoErrors,
   expectNoHorizontalOverflow,
@@ -120,11 +120,7 @@ async function mockFreshnessCatalog(page: Page): Promise<void> {
 }
 
 async function pack(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Download for flight" }).click();
-  await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-    timeout: 20_000,
-  });
-  await page.getByTestId("open-edition").click();
+  await downloadForFlight(page);
   await expect(page.getByTestId("cover-story")).toBeVisible();
 }
 
@@ -160,11 +156,7 @@ test.describe("repack freshness", () => {
     await waitForBoardingCard(page);
     await expect(page.getByTestId("flight-ready")).toBeVisible();
     await page.getByTestId("repack").click();
-    await page.getByRole("button", { name: "Download a fresh copy" }).click();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
-      timeout: 20_000,
-    });
-    await page.getByTestId("open-edition").click();
+    await downloadFreshCopy(page);
     await expect(page.getByTestId("cover-story")).toBeVisible();
 
     // The unread tech-5 now travels; the finished tech-4 gave up its slot.

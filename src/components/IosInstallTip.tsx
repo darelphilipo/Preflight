@@ -89,7 +89,7 @@ export default function IosInstallTip({ surface = "preflight" }: IosInstallTipPr
       aria-labelledby={`ios-install-tip-heading-${surface}`}
       data-testid={`ios-install-tip-${surface}`}
       data-install-mode={mode}
-      className="rounded-card border border-accent/30 bg-accent/5 p-4"
+      className={`rounded-card border border-accent/30 bg-accent/5 p-4${surface === "preflight" ? " mt-2.5" : ""}`}
     >
       <div className="flex items-start gap-3">
         <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface text-accent">
