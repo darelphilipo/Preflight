@@ -97,6 +97,19 @@ test.describe("saved library", () => {
     const opened = await waitForAnalyticsEvent(page, "saved_opened");
     expect(opened.props).toMatchObject({ bookmarks: 1, links: 0 });
 
+    // The chevron is vertically centered with the row's trash control.
+    const chevronBox = await page.getByTestId("saved-chevron-tech-1").boundingBox();
+    const removeBox = await page.getByTestId("unbookmark-tech-1").boundingBox();
+    expect(chevronBox).not.toBeNull();
+    expect(removeBox).not.toBeNull();
+    expect(
+      Math.abs(
+        chevronBox!.y +
+          chevronBox!.height / 2 -
+          (removeBox!.y + removeBox!.height / 2)
+      )
+    ).toBeLessThanOrEqual(1);
+
     // A saved story reopens without going back through the cover.
     await page.getByTestId("open-saved-tech-1").click();
     await expect(page.getByTestId("article-reader")).toBeVisible();
@@ -326,6 +339,25 @@ test.describe("saved library", () => {
     await expect(page.getByTestId("saved-filter-read")).toHaveText("Read (1)");
     await expect(page.getByTestId("saved-filter-skipped")).toHaveText("Skipped (1)");
     await expect(page.getByTestId("saved-bookmarks")).toContainText("tech story 1");
+
+    // The mobile filter rail fades its clipped right edge and steps aside once
+    // the last pill is scrolled into view.
+    const savedRail = page.getByTestId("saved-filters");
+    const savedRailClips = await savedRail.evaluate((rail) => {
+      const last = rail.lastElementChild;
+      return (
+        last instanceof HTMLElement &&
+        last.getBoundingClientRect().right > rail.getBoundingClientRect().right + 0.5
+      );
+    });
+    if (savedRailClips) {
+      await expect(page.getByTestId("saved-filters-fade")).toBeVisible();
+      await savedRail.evaluate((rail) => {
+        rail.scrollLeft = rail.scrollWidth;
+        rail.dispatchEvent(new Event("scroll"));
+      });
+      await expect(page.getByTestId("saved-filters-fade")).toHaveCount(0);
+    }
     await expect(page.getByTestId("saved-highlights-empty")).toBeVisible();
     await expect(page.getByTestId("queued-links-empty")).toBeVisible();
     await expect(page.getByTestId("saved-later")).toContainText("tech story 2");
@@ -373,6 +405,17 @@ test.describe("saved library", () => {
     const restoreBox = await restore.boundingBox();
     expect(restoreBox, "Restore should have a box").not.toBeNull();
     expect(restoreBox!.height, "Restore height").toBeGreaterThanOrEqual(44);
+    const skippedChevronBox = await page
+      .getByTestId("saved-skipped-chevron-science-2")
+      .boundingBox();
+    expect(skippedChevronBox).not.toBeNull();
+    expect(
+      Math.abs(
+        skippedChevronBox!.y +
+          skippedChevronBox!.height / 2 -
+          (restoreBox!.y + restoreBox!.height / 2)
+      )
+    ).toBeLessThanOrEqual(1);
     await restore.click();
     await expect(page.getByTestId("saved-skipped-story-science-2")).toHaveCount(0);
     await expect(page.getByTestId("saved-skipped-empty")).toBeVisible();
@@ -404,6 +447,62 @@ test.describe("saved library", () => {
     );
 
     expect(requests, "the Saved tab must make zero network requests").toEqual([]);
+    expectNoErrors(errors);
+  });
+
+  test("shows a fade on a clipped length rail and fills the theme picker track evenly", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+
+    await openPackedEdition(page);
+
+    const lengthRail = page.getByTestId("length-filter");
+    await expect(lengthRail).toBeVisible();
+    const lengthMetrics = await lengthRail.evaluate((rail) => {
+      const last = rail.lastElementChild;
+      return {
+        lastRight: last instanceof HTMLElement ? last.getBoundingClientRect().right : null,
+        railRight: rail.getBoundingClientRect().right,
+      };
+    });
+    const clipped =
+      lengthMetrics.lastRight !== null &&
+      lengthMetrics.lastRight > lengthMetrics.railRight + 0.5;
+    if (clipped) {
+      await expect(page.getByTestId("length-filter-fade")).toBeVisible();
+    } else {
+      await expect(page.getByTestId("length-filter-fade")).toHaveCount(0);
+    }
+
+    await openSettingsSheet(page);
+    const dialog = page.getByTestId("settings-modal");
+    const group = dialog.getByRole("group", { name: "Reading theme" });
+    const groupBox = await group.boundingBox();
+    expect(groupBox).not.toBeNull();
+    const boxes = await Promise.all(
+      [0, 1, 2].map(async (index) => {
+        const box = await group.getByRole("button").nth(index).boundingBox();
+        expect(box).not.toBeNull();
+        return box!;
+      })
+    );
+    for (const box of boxes) {
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.width).toBeGreaterThanOrEqual(44);
+    }
+    if (test.info().project.name === "mobile") {
+      // On a 390px phone the segmented track stretches across the sheet and
+      // all three buttons share its width evenly.
+      const widths = boxes.map((box) => box.width);
+      expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
+      expect(groupBox!.width).toBeGreaterThanOrEqual(280);
+    }
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+
+    await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
   });
 

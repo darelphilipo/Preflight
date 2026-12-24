@@ -1446,6 +1446,9 @@ export default function EditionHome({
   const chapterRail = useTrailingScrollHint<HTMLDivElement>(
     `${visibleChapters.length}:${visibleStoryCount}:${hideRead}:${activeTopic ?? "all"}:${skippedCount}:${hiddenByFiltersCount}`
   );
+  const lengthRail = useTrailingScrollHint<HTMLDivElement>(
+    `${lengthFilter}:${visibleStoryCount}:${hideRead}:${hiddenByFiltersCount}`
+  );
 
   // With a filter on, the front page itself rolls forward to the newest story
   // that survives it, so a cover never advertises a story the list just hid.
@@ -1806,31 +1809,41 @@ export default function EditionHome({
                 Pictures carry no reading length, so this strip only belongs on
                 the story pages. */}
             {!photosOpen && (
-              <div
-                role="group"
-                aria-label="Story length"
-                data-testid="length-filter"
-                className="-mx-5 mt-2 flex items-center gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:-mx-8 md:gap-3 md:px-8"
-              >
-                <span className="shrink-0 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
-                  Length
-                </span>
-                {LENGTH_FILTERS.map((filter) => (
-                  <button
-                    key={filter.id}
-                    type="button"
-                    aria-pressed={lengthFilter === filter.id}
-                    data-testid={`length-${filter.id}`}
-                    onClick={() => selectLength(filter.id)}
-                    className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-[0.75rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                      lengthFilter === filter.id
-                        ? "border-accent/50 bg-accent/10 text-accent"
-                        : "border-line bg-surface text-muted hover:text-ink"
-                    }`}
-                  >
-                    {filter.label}
-                  </button>
-                ))}
+              <div className="relative">
+                <div
+                  ref={lengthRail.ref}
+                  role="group"
+                  aria-label="Story length"
+                  data-testid="length-filter"
+                  className="-mx-5 mt-2 flex items-center gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:-mx-8 md:gap-3 md:px-8"
+                >
+                  <span className="shrink-0 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
+                    Length
+                  </span>
+                  {LENGTH_FILTERS.map((filter) => (
+                    <button
+                      key={filter.id}
+                      type="button"
+                      aria-pressed={lengthFilter === filter.id}
+                      data-testid={`length-${filter.id}`}
+                      onClick={() => selectLength(filter.id)}
+                      className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-[0.75rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                        lengthFilter === filter.id
+                          ? "border-accent/50 bg-accent/10 text-accent"
+                          : "border-line bg-surface text-muted hover:text-ink"
+                      }`}
+                    >
+                      {filter.label}
+                    </button>
+                  ))}
+                </div>
+                {lengthRail.showHint && (
+                  <div
+                    aria-hidden="true"
+                    data-testid="length-filter-fade"
+                    className="pointer-events-none absolute inset-y-0 -right-5 w-12 bg-gradient-to-l from-canvas via-canvas/70 to-transparent md:-right-8 md:w-16"
+                  />
+                )}
               </div>
             )}
           </div>

@@ -99,6 +99,9 @@ test.describe("sample preview", () => {
 
     const preview = page.getByTestId("sample-preview");
     await expect(preview).toContainText("Peek inside before packing");
+    await expect(preview).toContainText(
+      "Three real stories from your topics — no download yet."
+    );
 
     // Round-robin across tech + science: tech-1, science-1, tech-2.
     await expect(preview.getByTestId("preview-card-tech-1")).toBeVisible();
@@ -224,6 +227,32 @@ test.describe("sample preview", () => {
     const download = page.getByTestId("preview-download");
     await expect(download).toBeVisible();
     await expect(download).toContainText("Download for flight");
+    const downloadLayout = await download.evaluate((element) => {
+      const style = window.getComputedStyle(element);
+      const icon = element.querySelector("svg");
+      const textNode = Array.from(element.childNodes).find(
+        (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()
+      );
+      const range = document.createRange();
+      if (textNode) range.selectNodeContents(textNode);
+      const textRects = textNode ? Array.from(range.getClientRects()) : [];
+      const buttonRect = element.getBoundingClientRect();
+      return {
+        whiteSpace: style.whiteSpace,
+        iconShrink: icon ? window.getComputedStyle(icon).flexShrink : null,
+        textLines: textRects.length,
+        overflow: element.scrollWidth - element.clientWidth,
+        left: buttonRect.left,
+        right: buttonRect.right,
+        viewportWidth: window.innerWidth,
+      };
+    });
+    expect(downloadLayout.whiteSpace).toBe("nowrap");
+    expect(downloadLayout.iconShrink).toBe("0");
+    expect(downloadLayout.textLines).toBe(1);
+    expect(downloadLayout.overflow).toBeLessThanOrEqual(1);
+    expect(downloadLayout.left).toBeGreaterThanOrEqual(0);
+    expect(downloadLayout.right).toBeLessThanOrEqual(downloadLayout.viewportWidth);
     await expect(page.getByTestId("reader-bar")).toHaveAttribute(
       "data-hidden",
       "false"
@@ -829,6 +858,8 @@ test.describe("sample thumbnails", () => {
 
     const preview = page.getByTestId("sample-preview");
     await expect(preview).toHaveAttribute("data-collapsed", "true");
+    await expect(preview).toContainText("Three real stories from your topics.");
+    await expect(preview).not.toContainText("no download yet");
     await expect(
       preview.locator('button[data-testid^="preview-card-"]')
     ).toHaveCount(0);

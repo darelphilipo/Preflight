@@ -19,6 +19,7 @@ import { subscribeStorageCleared } from "../lib/localData";
 import { emptyInsights } from "../lib/readingInsights";
 import { consumeSavedHighlightsRequest } from "../lib/savedNavigation";
 import { clearSkipped, setArticleTriage } from "../lib/triage";
+import { useTrailingScrollHint } from "../lib/scrollAffordance";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 import { useReaderHistory } from "../lib/useReaderHistory";
 import {
@@ -116,13 +117,13 @@ function SavedListRow({
   return (
     <li
       data-testid={`saved-${kind}-story-${story.article.id}`}
-      className="flex items-start gap-3 px-4 py-3.5"
+      className="flex items-center gap-3 px-4 py-3.5"
     >
       <button
         type="button"
         data-testid={`open-saved-${kind}-${story.article.id}`}
         onClick={() => onOpen(story)}
-        className="flex min-w-0 flex-1 items-start gap-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="flex min-w-0 flex-1 items-center gap-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         <span className="min-w-0 flex-1">
           <span className="block font-serif text-[1.02rem] leading-snug font-semibold text-balance">
@@ -133,8 +134,9 @@ function SavedListRow({
           </span>
         </span>
         <ChevronRight
-          className="mt-0.5 size-4 shrink-0 text-muted"
+          className="size-4 shrink-0 text-muted"
           aria-hidden="true"
+          data-testid={`saved-${kind}-chevron-${story.article.id}`}
         />
       </button>
       {action}
@@ -539,6 +541,11 @@ export default function SavedLibrary() {
     view !== null &&
     view.bookmarks.length + view.highlights.length + view.links.length > 0;
   const filterCounts = view ? savedFilterCounts(view) : null;
+  const savedFiltersRail = useTrailingScrollHint<HTMLDivElement>(
+    filterCounts
+      ? `${filter}:${SAVED_FILTERS.map((entry) => `${entry.id}:${filterCounts[entry.id]}`).join(",")}`
+      : filter
+  );
 
   return (
     <section aria-labelledby="saved-heading" className="space-y-6 pb-10">
@@ -592,35 +599,45 @@ export default function SavedLibrary() {
       ) : (
         <>
           {/* v2.1c — one horizontal rail filters the library without leaving the tab. */}
-          <div
-            role="group"
-            aria-label="Filter saved library"
-            data-testid="saved-filters"
-            className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
-            {SAVED_FILTERS.map((entry) => {
-              const active = filter === entry.id;
-              const count = filterCounts?.[entry.id] ?? 0;
-              return (
-                <button
-                  key={entry.id}
-                  type="button"
-                  data-testid={`saved-filter-${entry.id}`}
-                  data-count={count}
-                  aria-pressed={active}
-                  data-active={active}
-                  onClick={() => selectFilter(entry.id)}
-                  className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-[0.78rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-                    active
-                      ? "border-ink bg-ink text-canvas"
-                      : "border-line bg-surface text-muted hover:text-ink"
-                  }`}
-                >
-                  {entry.label}
-                  {count > 0 ? ` (${count})` : ""}
-                </button>
-              );
-            })}
+          <div className="relative">
+            <div
+              ref={savedFiltersRail.ref}
+              role="group"
+              aria-label="Filter saved library"
+              data-testid="saved-filters"
+              className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              {SAVED_FILTERS.map((entry) => {
+                const active = filter === entry.id;
+                const count = filterCounts?.[entry.id] ?? 0;
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    data-testid={`saved-filter-${entry.id}`}
+                    data-count={count}
+                    aria-pressed={active}
+                    data-active={active}
+                    onClick={() => selectFilter(entry.id)}
+                    className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-4 text-[0.78rem] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                      active
+                        ? "border-ink bg-ink text-canvas"
+                        : "border-line bg-surface text-muted hover:text-ink"
+                    }`}
+                  >
+                    {entry.label}
+                    {count > 0 ? ` (${count})` : ""}
+                  </button>
+                );
+              })}
+            </div>
+            {savedFiltersRail.showHint && (
+              <div
+                aria-hidden="true"
+                data-testid="saved-filters-fade"
+                className="pointer-events-none absolute inset-y-0 -right-1 w-10 bg-gradient-to-l from-canvas via-canvas/70 to-transparent"
+              />
+            )}
           </div>
 
           {/* v2.1d — Later appears inside All Saved whenever it has stories, so a
@@ -704,13 +721,13 @@ export default function SavedLibrary() {
                     <li
                       key={story.article.id}
                       data-testid={`saved-story-${story.article.id}`}
-                      className="flex items-start gap-3 px-4 py-3.5"
+                      className="flex items-center gap-3 px-4 py-3.5"
                     >
                       <button
                         type="button"
                         data-testid={`open-saved-${story.article.id}`}
                         onClick={() => openSavedStory(story)}
-                        className="flex min-w-0 flex-1 items-start gap-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                        className="flex min-w-0 flex-1 items-center gap-1 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                       >
                         <span className="min-w-0 flex-1">
                           <span className="block font-serif text-[1.02rem] leading-snug font-semibold text-balance">
@@ -722,7 +739,7 @@ export default function SavedLibrary() {
                         </span>
                         {/* T5d-b — a saved row opens the reader; say so. */}
                         <ChevronRight
-                          className="mt-0.5 size-4 shrink-0 text-muted"
+                          className="size-4 shrink-0 text-muted"
                           aria-hidden="true"
                           data-testid={`saved-chevron-${story.article.id}`}
                         />

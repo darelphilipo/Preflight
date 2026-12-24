@@ -149,11 +149,15 @@ function TriageCardFace({
         <div
           aria-hidden="true"
           data-testid={testIds.heroFallback}
-          className="cover-skeleton h-32 w-full shrink-0 sm:h-36"
+          className="h-1.5 w-full shrink-0 bg-gradient-to-r from-accent/70 via-accent/25 to-transparent"
         />
       )}
 
-      <div className="flex min-h-0 flex-1 flex-col p-4 sm:p-5">
+      <div
+        className={`flex min-h-0 flex-1 flex-col p-4 sm:p-5 ${
+          hero ? "" : "justify-center"
+        }`}
+      >
         {content.topicName && (
           <p className="shrink-0 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
             {content.topicName}
@@ -175,7 +179,9 @@ function TriageCardFace({
         )}
         <p
           data-testid={testIds.meta}
-          className="mt-auto flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 pt-3 text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-muted"
+          className={`${
+            hero ? "mt-auto pt-3" : "mt-3"
+          } flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-muted`}
         >
           <span>{content.sourceName}</span>
           <span aria-hidden>·</span>
@@ -588,7 +594,19 @@ export default function TriageDeck({
 
         {current && content ? (
           <>
-            <div className="relative mt-4 min-h-0 flex-1">
+            <div className="mt-2 flex h-8 shrink-0 items-center justify-center">
+              {toast && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  data-testid="triage-toast"
+                  className="pointer-events-none rounded-full border border-line bg-surface px-4 py-1 text-[0.8rem] font-semibold text-ink shadow-sm"
+                >
+                  {toast}
+                </div>
+              )}
+            </div>
+            <div className="relative min-h-0 flex-1">
               {nextStory && nextContent && (
                 <article
                   key={nextStory.article.id}
@@ -667,18 +685,6 @@ export default function TriageDeck({
                 />
               </article>
 
-              {toast && (
-                <div
-                  role="status"
-                  aria-live="polite"
-                  data-testid="triage-toast"
-                  className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center"
-                >
-                  <span className="rounded-full border border-line bg-surface px-4 py-2 text-[0.8rem] font-semibold text-ink shadow-sm">
-                    {toast}
-                  </span>
-                </div>
-              )}
             </div>
 
             <div className="mt-4 shrink-0">

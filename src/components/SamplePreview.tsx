@@ -158,7 +158,9 @@ export default function SamplePreview({
             Peek inside before packing
           </h2>
           <p className="mt-0.5 text-[0.8rem] leading-snug text-muted">
-            Three real stories from your topics — no download yet.
+            {collapsed
+              ? "Three real stories from your topics."
+              : "Three real stories from your topics — no download yet."}
           </p>
         </div>
 
