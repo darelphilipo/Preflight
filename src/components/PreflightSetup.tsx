@@ -404,13 +404,13 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     : selectedTopics.length > 0
       ? "on"
       : "only";
-  const feedsEstimate = useCustomFeedsEstimate(activeFeeds);
   const [flightMinutes, setFlightMinutes] = useState<FlightMinutes>(
     () => initialSnapshot?.flightMinutes ?? 60
   );
   const [imageMode, setImageMode] = useState<ImageMode>(
     () => initialSnapshot?.imageMode ?? "full"
   );
+  const feedsEstimate = useCustomFeedsEstimate(activeFeeds, imageMode !== "lite");
   const [state, setState] = useState<PackState>(() => (getPackRun() ? "packing" : "idle"));
   // T20 — the live region is reserved for packing and failures. An idle card
   // says nothing ("Ready when you are." was filler), so `pack-status` is not

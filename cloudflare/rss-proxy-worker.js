@@ -1,14 +1,14 @@
 /**
  * Preflight feed proxy, for Cloudflare Workers.
  *
- * Browsers may not read most RSS feeds directly, so the My Feeds sheet asks this
- * Worker to fetch them. To use it, paste this whole file into a Worker in the
- * Cloudflare dashboard and deploy. The copy on GitHub is the one to edit; paste
- * it again after a change. Setup steps: cloudflare/README.md.
+ * Browsers may not read most RSS feeds directly, so My Feeds asks this Worker to
+ * fetch them, and the main photo of each story. To use it, paste this whole file
+ * into a Worker in the Cloudflare dashboard and deploy. The copy on GitHub is the
+ * one to edit; paste it again after a change. Setup steps: cloudflare/README.md.
  *
  * It is deliberately not a general proxy:
  *  - only the sites in ALLOWED_ORIGINS may call it from a browser
- *  - it only hands back RSS and Atom feeds, never other pages or files
+ *  - it only hands back RSS/Atom feeds and ordinary photos, never other files
  *  - no IP addresses, private hosts, logins or unusual ports, on any redirect
  *  - each request has a time limit and a size limit, each visitor a rate limit
  *  - it sends no cookies and never logs or stores feed addresses
@@ -30,12 +30,14 @@ const ALLOWED_ORIGINS = [
 
 /** The app refuses anything larger, so there is no point sending it. */
 const MAX_FEED_BYTES = 1024 * 1024;
+/** The phone shrinks each photo itself, to about 60 KB. */
+const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 const MAX_URL_LENGTH = 2048;
 const MAX_REDIRECTS = 5;
 /** For the whole request, redirects and download included. The app waits 15 s. */
 const TIME_LIMIT_MS = 12_000;
-/** One visitor with the full 25 feeds can still download four times a minute. */
-const MAX_REQUESTS_PER_MINUTE = 100;
+/** One download asks for at most 25 feeds and 150 photos. */
+const MAX_REQUESTS_PER_MINUTE = 400;
 
 const LOCAL_SUFFIXES = [
   ".localhost",
@@ -122,7 +124,7 @@ function parsePublicUrl(raw, ownHost, base) {
 }
 
 /** Follow redirects by hand, so that every hop goes through the same checks. */
-async function fetchFeed(firstUrl, ownHost, signal) {
+async function fetchPublic(firstUrl, accept, ownHost, signal) {
   let url = firstUrl;
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
@@ -130,9 +132,9 @@ async function fetchFeed(firstUrl, ownHost, signal) {
       redirect: "manual",
       signal,
       headers: {
-        Accept:
-          "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, */*;q=0.5",
-        "User-Agent": "Preflight-Feed-Proxy/2.0 (+https://pre-flight.in)",
+        Accept: accept,
+        // The name the magazine's own feed builder already uses.
+        "User-Agent": "PreflightRSSBot/2.0 (+https://github.com/darelphilipo/Preflight)",
       },
     });
 
@@ -149,10 +151,10 @@ async function fetchFeed(firstUrl, ownHost, signal) {
 
 /* ------------------------------ Reading it ------------------------------- */
 
-async function readLimited(response) {
-  if (Number(response.headers.get("content-length")) > MAX_FEED_BYTES) {
+async function readLimited(response, maxBytes) {
+  if (Number(response.headers.get("content-length")) > maxBytes) {
     await response.body?.cancel();
-    throw new ProxyError(413, "That feed is too big.");
+    throw new ProxyError(413, "That is too big.");
   }
   if (!response.body) return new Uint8Array();
 
@@ -163,9 +165,9 @@ async function readLimited(response) {
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > MAX_FEED_BYTES) {
+    if (total > maxBytes) {
       await reader.cancel();
-      throw new ProxyError(413, "That feed is too big.");
+      throw new ProxyError(413, "That is too big.");
     }
     chunks.push(value);
   }
@@ -196,30 +198,39 @@ function decodeFeed(bytes, contentType) {
   }
 }
 
-/** The first real tag decides: a web page or any other file is not passed on. */
+/** A feed's root tag near the top decides, unless a web page starts first. */
 function isFeed(text) {
-  const firstTag = text
-    .slice(0, 20_000)
-    .replace(/<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>]*>/gi, "")
-    .trimStart();
-  return /^<(?:[\w-]+:)?(?:rss|feed|rdf)[\s>]/i.test(firstTag);
+  const top = text.slice(0, 20_000).replace(/<!--[\s\S]*?-->/g, "").slice(0, 4_000);
+  const firstTag = /<(?:rss|feed|rdf|rdf:rdf|html|head|body)(?=[\s>])/i.exec(top)?.[0];
+  return Boolean(firstTag) && !/html|head|body/i.test(firstTag) && !/^\s*[{[]/.test(top);
 }
 
-async function loadFeed(rawUrl, ownHost) {
+/** Judge a photo by its first bytes, not its name. SVG can hold scripts: no. */
+function photoType(bytes) {
+  const text = String.fromCharCode(...bytes.subarray(0, 12));
+  if (text.startsWith("\xff\xd8\xff")) return "image/jpeg";
+  if (text.startsWith("\x89PNG\r\n")) return "image/png";
+  if (text.startsWith("GIF8")) return "image/gif";
+  if (text.startsWith("RIFF") && text.endsWith("WEBP")) return "image/webp";
+  if (/^.{4}ftypavi[fs]/s.test(text)) return "image/avif";
+  return null;
+}
+
+/** Fetch one public address and return its bytes, all within the time limit. */
+async function load(rawUrl, accept, maxBytes, ownHost) {
   const url = parsePublicUrl(rawUrl, ownHost);
   const signal = AbortSignal.timeout(TIME_LIMIT_MS);
 
   try {
-    const response = await fetchFeed(url, ownHost, signal);
+    const response = await fetchPublic(url, accept, ownHost, signal);
     if (!response.ok) {
       await response.body?.cancel();
-      throw new ProxyError(502, `The site answered with an error (${response.status}).`);
+      // "Gone" will not change; anything else may work on a second try.
+      const status = [404, 410].includes(response.status) ? 404 : 502;
+      throw new ProxyError(status, `The site answered with an error (${response.status}).`);
     }
-
-    const bytes = await readLimited(response);
-    const text = decodeFeed(bytes, response.headers.get("content-type") ?? "");
-    if (!isFeed(text)) throw new ProxyError(422, "That page is not an RSS or Atom feed.");
-    return text;
+    const bytes = await readLimited(response, maxBytes);
+    return { bytes, contentType: response.headers.get("content-type") ?? "" };
   } catch (error) {
     if (error instanceof ProxyError) throw error;
     if (signal.aborted) throw new ProxyError(504, "The site took too long to answer.");
@@ -227,12 +238,29 @@ async function loadFeed(rawUrl, ownHost) {
   }
 }
 
+async function loadFeed(rawUrl, ownHost) {
+  const accept =
+    "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, */*;q=0.5";
+  const { bytes, contentType } = await load(rawUrl, accept, MAX_FEED_BYTES, ownHost);
+  const text = decodeFeed(bytes, contentType);
+  if (!isFeed(text)) throw new ProxyError(422, "That page is not an RSS or Atom feed.");
+  return { body: text, type: "application/xml; charset=utf-8" };
+}
+
+async function loadPhoto(rawUrl, ownHost) {
+  const accept = "image/webp,image/jpeg,image/png,image/*;q=0.8,*/*;q=0.5";
+  const { bytes } = await load(rawUrl, accept, MAX_PHOTO_BYTES, ownHost);
+  const type = photoType(bytes);
+  if (!type) throw new ProxyError(422, "That is not a photo.");
+  return { body: bytes, type };
+}
+
 /* ------------------------------- Answering ------------------------------- */
 
 function reply(body, status, type, origin) {
   const headers = {
     "cache-control": "no-store",
-    "content-type": `${type}; charset=utf-8`,
+    "content-type": type,
     "x-content-type-options": "nosniff",
     vary: "Origin",
   };
@@ -243,16 +271,17 @@ function reply(body, status, type, origin) {
 export default {
   async fetch(request, env) {
     const requestUrl = new URL(request.url);
-    const target = requestUrl.searchParams.get("url");
+    const feed = requestUrl.searchParams.get("url");
+    const photo = requestUrl.searchParams.get("image");
     const origin = request.headers.get("origin");
 
     // Opening the Worker's own address in a browser shows that it is up.
-    if (request.method === "GET" && target === null && !origin) {
-      return reply("Preflight feed proxy is running.", 200, "text/plain");
+    if (request.method === "GET" && feed === null && photo === null && !origin) {
+      return reply("Preflight feed proxy is running.", 200, "text/plain; charset=utf-8");
     }
 
     const fail = (status, error, allowed) =>
-      reply(JSON.stringify({ error }), status, "application/json", allowed);
+      reply(JSON.stringify({ error }), status, "application/json; charset=utf-8", allowed);
 
     if (!isAllowedOrigin(origin, env)) {
       return fail(403, "This proxy only works from the Preflight app.");
@@ -278,8 +307,11 @@ export default {
     }
 
     try {
-      const feed = await loadFeed(target, requestUrl.hostname);
-      return reply(feed, 200, "application/xml", origin);
+      const { body, type } =
+        photo === null
+          ? await loadFeed(feed, requestUrl.hostname)
+          : await loadPhoto(photo, requestUrl.hostname);
+      return reply(body, 200, type, origin);
     } catch (error) {
       if (error instanceof ProxyError) return fail(error.status, error.message, origin);
       return fail(500, "Something went wrong.", origin);

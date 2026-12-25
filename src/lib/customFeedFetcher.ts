@@ -1,5 +1,8 @@
 import DOMPurifyFactory from "dompurify";
+import { feedPhotoUrl, isMediaElement } from "./feedPhotos";
+import { repairFeedXml, salvageFeedXml } from "./feedRepair";
 import { normalizeFeedUrl, normalizeRssProxyUrl, resolveRssProxyUrl } from "./customFeeds";
+import { hashText } from "./hashText";
 import { textByteLength } from "./format";
 import type { CatalogArticle } from "./flightPacker";
 import { DEFAULT_WPM } from "./readingSpeed";
@@ -14,11 +17,11 @@ import { DEFAULT_WPM } from "./readingSpeed";
  * calls one of these functions.
  *
  * Safety rules:
- *  - XML is parsed with the browser's native `DOMParser` (no XML dependency).
+ *  - XML is parsed with the browser's native `DOMParser` (no XML dependency);
+ *    a feed it rejects gets the usual mistakes repaired (`feedRepair.ts`).
  *  - Every article body is sanitized with `DOMPurify.sanitize()` before return;
- *    remote pictures/embeds are forbidden, because an offline pack cannot fetch
- *    cross-origin images and must never be downgraded to "partial" for them.
- *  - `imageUrls: []` and `heroImage: null` make that guarantee explicit.
+ *    pictures/embeds inside it are forbidden, because they would not load offline.
+ *  - the story's main photo is only named (`feedPhoto`); the packer stores it.
  *  - A per-feed timeout, response-size cap and caller `AbortSignal` bound work;
  *    `fetchCustomFeeds()` isolates a failure to the feed that caused it.
  */
@@ -133,10 +136,17 @@ function childElements(parent: Element): Element[] {
   return out;
 }
 
+/**
+ * The first child with the first of these names that is present.
+ *
+ * `media:content` and `media:title` describe a picture, not the story, so they
+ * never answer for the plain `content` or `title`.
+ */
 function firstChildByNames(parent: Element, names: string[]): Element | null {
-  const wanted = new Set(names.map((name) => name.toLowerCase()));
-  for (const child of childElements(parent)) {
-    if (wanted.has(localNameOf(child))) return child;
+  const children = childElements(parent).filter((child) => !isMediaElement(child));
+  for (const name of names) {
+    const match = children.find((child) => localNameOf(child) === name);
+    if (match) return match;
   }
   return null;
 }
@@ -249,18 +259,51 @@ interface ParsedFeedDocument {
   items: Element[];
 }
 
-function parseFeedDocument(xml: string): ParsedFeedDocument | null {
-  if (typeof xml !== "string" || !xml.trim()) return null;
-
-  let doc: Document;
+function parseXml(xml: string): Document | null {
   try {
-    const parser = new (getDomParser())();
-    doc = parser.parseFromString(xml, "application/xml");
+    const doc = new (getDomParser())().parseFromString(xml, "application/xml");
+    return doc?.documentElement && !isParserErrorDocument(doc) ? doc : null;
   } catch {
     return null;
   }
+}
 
-  if (!doc || !doc.documentElement || isParserErrorDocument(doc)) return null;
+function parseHtml(html: string): Document | null {
+  try {
+    // An inert document: nothing in it runs or loads.
+    return new (getDomParser())().parseFromString(
+      `<!doctype html><html><body>${html}</body></html>`,
+      "text/html"
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** `&nbsp;` → a real character; text without entities is returned untouched. */
+function decodeEntities(value: string): string {
+  if (!value.includes("&")) return value;
+  return parseHtml(value.replace(/</g, "&lt;"))?.body?.textContent ?? value;
+}
+
+/** Strict first; only a rejected document is repaired, then salvaged by story. */
+function parseForgiving(xml: string): Document | null {
+  const strict = parseXml(xml);
+  if (strict) return strict;
+
+  const repaired = repairFeedXml(xml, decodeEntities);
+  const second = parseXml(repaired);
+  if (second) return second;
+
+  const salvaged = salvageFeedXml(repaired, (candidate) => parseXml(candidate) !== null);
+  return salvaged ? parseXml(salvaged) : null;
+}
+
+function parseFeedDocument(xml: string): ParsedFeedDocument | null {
+  if (typeof xml !== "string" || !xml.trim()) return null;
+
+  const doc = parseForgiving(xml);
+  if (!doc) return null;
 
   const root = doc.documentElement;
   const rootName = localNameOf(root);
@@ -335,7 +378,8 @@ const SANITIZE_OPTIONS: Record<string, unknown> = {
     "canvas",
     "dialog",
   ],
-  FORBID_ATTR: ["style", "srcset", "sizes", "srcdoc", "formaction", "xlink:href"],
+  // `class` and `id` could borrow the app's own styles or anchors.
+  FORBID_ATTR: ["class", "id", "name", "style", "srcset", "sizes", "srcdoc", "formaction", "xlink:href"],
   ALLOW_DATA_ATTR: false,
 };
 
@@ -370,13 +414,63 @@ function sanitizeFeedHtml(rawHtml: string): string {
 
 function plainTextFromHtml(html: string): string {
   if (!html) return "";
-  try {
-    const parser = new (getDomParser())();
-    const doc = parser.parseFromString(`<!doctype html><html><body>${html}</body></html>`, "text/html");
-    return cleanText(doc.body?.textContent ?? "");
-  } catch {
-    return cleanText(html.replace(/<[^>]*>/g, " "));
+  // A space between blocks, or "end.</p><p>Next" would read "end.Next".
+  const spaced = html.replace(/<(?:\/(?:p|div|h[1-6]|li|blockquote|figcaption|tr)|br\s*\/?)>/gi, "$& ");
+  return cleanText(parseHtml(spaced)?.body?.textContent ?? html.replace(/<[^>]*>/g, " "));
+}
+
+/** WordPress signs every post in a feed, and many excerpts end in a dead link. */
+const WORDPRESS_SIGNATURE = /^the post\b.*\bappeared first on\b.*$/i;
+const EXCERPT_SUFFIX =
+  /[\s.]*(?:the post\b.*?\bappeared first on\b.*|[\s…:–—-]*(?:continue reading|read more|read the full (?:story|article|post))\b[\s.:…–—→»-]*)$/i;
+
+function excerptOf(text: string): string {
+  if (text.length > 5_000) return text; // clamped long before its last words
+  return cleanText(text)
+    .replace(EXCERPT_SUFFIX, "")
+    .replace(/^[—–-]+\s+/, "") // a leftover divider line
+    .replace(/\s*\[(?:…|\.{3})\]$/, "…");
+}
+
+/** Headlines arrive with stray inline tags and doubly escaped entities. */
+function cleanTitle(raw: string): string {
+  return cleanText(decodeEntities(raw.replace(/<\/?(?:a|b|em|i|span|strong|sub|sup|u)(?:\s[^>]*)?>/gi, "")));
+}
+
+/** Some feeds escape their markup twice, which would show as literal tags. */
+function unescapeTwice(html: string): string {
+  return !TAG_RE.test(html) && /&lt;(?:p|div|br|a|img|h[1-6]|ul|figure)\b/i.test(html)
+    ? decodeEntities(html)
+    : html;
+}
+
+/**
+ * What the sanitizer cannot know: addresses are relative to the story, a caption
+ * without its picture makes no sense, and empty wrappers leave gaps. The result
+ * is not trusted; it is sanitized next.
+ */
+function tidyBody(doc: Document | null, raw: string, baseUrl: string): string {
+  if (!doc?.body || !TAG_RE.test(raw)) return raw;
+  const { body } = doc;
+
+  for (const figure of Array.from(body.querySelectorAll("figure"))) {
+    if (!figure.querySelector("blockquote, pre, table")) figure.remove();
   }
+  for (const picture of Array.from(body.querySelectorAll("img, picture, svg, iframe, video"))) {
+    picture.remove();
+  }
+  for (const link of Array.from(body.querySelectorAll("a[href]"))) {
+    const href = link.getAttribute("href") ?? "";
+    const absolute = href.startsWith("#") ? null : normalizeArticleUrl(href, baseUrl, true);
+    if (absolute) link.setAttribute("href", absolute);
+    else link.removeAttribute("href");
+  }
+  for (const element of Array.from(body.querySelectorAll("p, div, a, span, li, h2, h3")).reverse()) {
+    const text = cleanText(element.textContent);
+    const isSignature = element.localName === "p" && WORDPRESS_SIGNATURE.test(text);
+    if (isSignature || (!text && !element.querySelector("hr, table"))) element.remove();
+  }
+  return body.innerHTML;
 }
 
 function clampText(text: string, maxChars: number): string {
@@ -394,24 +488,6 @@ function clampText(text: string, maxChars: number): string {
 /* -------------------------------------------------------------------------- */
 /*  Article mapping                                                           */
 /* -------------------------------------------------------------------------- */
-
-function hashText(input: string): string {
-  let hashA = 0x811c9dc5;
-  let hashB = 0x9e3779b9;
-
-  for (let index = 0; index < input.length; index += 1) {
-    const code = input.charCodeAt(index);
-    hashA ^= code;
-    hashA = Math.imul(hashA, 0x01000193);
-    hashB = Math.imul(hashB ^ code, 0x85ebca6b);
-    hashB ^= hashB >>> 13;
-  }
-
-  return (
-    (hashA >>> 0).toString(16).padStart(8, "0") +
-    (hashB >>> 0).toString(16).padStart(8, "0")
-  ).slice(0, 12);
-}
 
 function slugify(value: string): string {
   const slug = cleanText(value)
@@ -431,22 +507,44 @@ function hostnameOf(url: string): string {
   }
 }
 
-function normalizeArticleUrl(raw: string | null | undefined, baseUrl?: string): string | null {
+function normalizeArticleUrl(
+  raw: string | null | undefined,
+  baseUrl?: string,
+  keepHash = false
+): string | null {
   const value = cleanText(raw);
   if (!value) return null;
 
   try {
     const parsed = new URL(value, baseUrl || undefined);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-    parsed.hash = "";
+    if (!keepHash) parsed.hash = "";
     return parsed.toString();
   } catch {
     return null;
   }
 }
 
+/** Zone names JavaScript cannot read; unread, the story would count as new. */
+const ZONE_OFFSETS: Record<string, string> = {
+  AEDT: "+1100",
+  AEST: "+1000",
+  BST: "+0100",
+  CEST: "+0200",
+  CET: "+0100",
+  EEST: "+0300",
+  EET: "+0200",
+  HKT: "+0800",
+  IST: "+0530",
+  JST: "+0900",
+  MSK: "+0300",
+  SGT: "+0800",
+  WEST: "+0100",
+  WET: "+0000",
+};
+
 function publishedAtOf(raw: string, nowMs: number): string {
-  const value = cleanText(raw);
+  const value = cleanText(raw).replace(/\b[A-Z]{3,4}$/, (zone) => ZONE_OFFSETS[zone] ?? zone);
   if (value) {
     const parsed = Date.parse(value);
     if (Number.isFinite(parsed)) return new Date(parsed).toISOString();
@@ -473,7 +571,11 @@ function rssLinkOf(item: Element, baseUrl: string): string | null {
     }
   }
 
-  return null;
+  // A podcast episode may have no page of its own, only its audio file.
+  return normalizeArticleUrl(
+    firstChildByNames(item, ["enclosure"])?.getAttribute("url"),
+    baseUrl
+  );
 }
 
 function atomLinkOf(entry: Element, baseUrl: string): string | null {
@@ -534,12 +636,17 @@ function buildCatalogArticle(
     rawByline: string;
     rawPublishedAt: string;
   },
+  item: Element,
   context: FeedContext
 ): CatalogArticle {
-  const title = cleanText(values.title) || "Untitled";
-  const sanitizedBody = sanitizeFeedHtml(values.rawContent);
-  const sanitizedSummary = sanitizeFeedHtml(values.rawSummary);
-  const summaryText = plainTextFromHtml(sanitizedSummary);
+  const title = cleanTitle(values.title) || "Untitled";
+  const rawBody = unescapeTwice(values.rawContent);
+  const bodyDoc = parseHtml(rawBody);
+  // Read before tidying, which removes the pictures.
+  const photo = feedPhotoUrl(item, bodyDoc, values.url);
+  const sanitizedBody = sanitizeFeedHtml(tidyBody(bodyDoc, rawBody, values.url));
+  const sanitizedSummary = sanitizeFeedHtml(unescapeTwice(values.rawSummary));
+  const summaryText = excerptOf(plainTextFromHtml(sanitizedSummary));
 
   let html = bodyHtmlOf(sanitizedBody);
   if (!html.trim()) {
@@ -550,8 +657,8 @@ function buildCatalogArticle(
   const bodyText = plainTextFromHtml(html);
   const wordCount = bodyText ? bodyText.split(/\s+/).filter(Boolean).length : 0;
   const readMinutes = Math.max(1, Math.round(wordCount / DEFAULT_WPM));
-  const excerpt = clampText(summaryText || bodyText, FEED_EXCERPT_MAX_CHARS);
-  const byline = cleanText(values.rawByline);
+  const excerpt = clampText(summaryText || excerptOf(bodyText.slice(0, 1_000)), FEED_EXCERPT_MAX_CHARS);
+  const byline = cleanTitle(values.rawByline);
   const seed = `${context.feedUrl}\n${values.guid || values.url}`;
 
   return {
@@ -565,10 +672,10 @@ function buildCatalogArticle(
     url: values.url,
     excerpt,
     html,
-    // Custom feeds are never image-verified offline: keep both fields explicit
-    // so a packer never fetches blocked cross-origin pictures or flags partial.
+    // The packer fetches and stores the photo; until then the story has none.
     heroImage: null,
     imageUrls: [],
+    ...(photo ? { feedPhoto: photo } : {}),
     wordCount,
     readMinutes,
     estimatedBytes: textByteLength(html),
@@ -605,6 +712,7 @@ function articleFromRssItem(item: Element, context: FeedContext): CatalogArticle
       rawByline,
       rawPublishedAt,
     },
+    item,
     context
   );
 }
@@ -622,10 +730,14 @@ function articleFromAtomEntry(entry: Element, context: FeedContext): CatalogArti
 
   const title = textOf(firstChildByNames(entry, ["title"]));
   const guid = textOf(firstChildByNames(entry, ["id"]));
+  const mediaText = descendantsByNames(entry, ["description"]).find(isMediaElement) ?? null;
   const rawContent =
     contentHtmlOf(firstChildByNames(entry, ["content"])) ||
-    contentHtmlOf(firstChildByNames(entry, ["summary"]));
-  const rawSummary = contentHtmlOf(firstChildByNames(entry, ["summary", "subtitle"]));
+    contentHtmlOf(firstChildByNames(entry, ["summary"])) ||
+    // YouTube keeps the video's text here.
+    contentHtmlOf(mediaText);
+  const rawSummary =
+    contentHtmlOf(firstChildByNames(entry, ["summary", "subtitle"])) || contentHtmlOf(mediaText);
   const rawByline = atomBylineOf(entry);
   const dateElement =
     firstChildByNames(entry, ["published", "updated", "issued", "date"]) ??
@@ -642,6 +754,7 @@ function articleFromAtomEntry(entry: Element, context: FeedContext): CatalogArti
       rawByline,
       rawPublishedAt,
     },
+    entry,
     context
   );
 }

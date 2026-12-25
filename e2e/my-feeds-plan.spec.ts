@@ -69,26 +69,28 @@ test.describe("My Feeds planning", () => {
   test("sizes feeds from what was last read and averages the unread ones", () => {
     const stats = parseCustomFeedStats(
       JSON.stringify({
-        "https://a.example/": { stories: 10, words: 5_000, bytes: 40_000 },
+        "https://a.example/": { stories: 10, words: 5_000, bytes: 40_000, photos: 10 },
         "https://b.example/": { stories: 30, words: 15_000, bytes: 80_000 },
         "https://broken.example/": { stories: "many" },
       })
     );
     const url = (host: string) => ({ url: `https://${host}.example/` });
 
-    expect(customFeedsEstimateTopic([url("a")], stats)).toMatchObject({ articleCount: 10 });
-    expect(customFeedsEstimateTopic([url("a"), url("b"), url("new"), url("other")], stats)).toEqual({
+    expect(customFeedsEstimateTopic([url("a")], stats, false)).toMatchObject({ articleCount: 10 });
+    expect(customFeedsEstimateTopic([url("a"), url("b"), url("new"), url("other")], stats, false)).toEqual({
       articleCount: 80,
       wordCount: 40_000,
       estimatedBytes: 240_000,
       textOnly: true,
     });
-    expect(customFeedsEstimateTopic([url("new")], stats)).toBeNull();
-    expect(customFeedsEstimateTopic([], stats)).toBeNull();
+    // Photos count only when they will be downloaded.
+    expect(customFeedsEstimateTopic([url("a")], stats, true)?.estimatedBytes).toBe(640_000);
+    expect(customFeedsEstimateTopic([url("new")], stats, true)).toBeNull();
+    expect(customFeedsEstimateTopic([], stats, true)).toBeNull();
     expect(parseCustomFeedStats("not json")).toEqual({});
   });
 
-  test("the estimate matches the plan, and Text only never discounts photo-free feeds", () => {
+  test("the estimate matches the plan, and Text only never discounts feeds twice", () => {
     const payload = feeds("my-feeds");
     const chapter = {
       articleCount: payload.articles.length,

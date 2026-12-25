@@ -523,13 +523,13 @@ test.describe("feed proxy Worker", () => {
 
   function ask(
     target: string,
-    init: { method?: string; origin?: string | null; ip?: string; env?: { EXTRA_ORIGINS?: string } } = {}
+    init: { method?: string; param?: string; origin?: string | null; ip?: string; env?: { EXTRA_ORIGINS?: string } } = {}
   ) {
     visitor += 1;
     const headers = new Headers({ "cf-connecting-ip": init.ip ?? `visitor-${visitor}` });
     if (init.origin !== null) headers.set("origin", init.origin ?? SITE);
     return worker.fetch(
-      new Request(`${ENDPOINT}?url=${encodeURIComponent(target)}`, {
+      new Request(`${ENDPOINT}?${init.param ?? "url"}=${encodeURIComponent(target)}`, {
         method: init.method ?? "GET",
         headers,
       }),
@@ -638,6 +638,8 @@ test.describe("feed proxy Worker", () => {
       `\uFEFF<?xml version="1.0"?>\n<!-- hi --><?xml-stylesheet href="a.xsl"?>${RSS}`,
       '<feed xmlns="http://www.w3.org/2005/Atom"></feed>',
       '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"></rdf:RDF>',
+      `<!DOCTYPE rss [<!ENTITY nbsp "&#160;">]>${RSS}`,
+      `<br />\n<b>Warning</b>: a plugin broke${RSS}`,
     ]) {
       answerWith(() => new Response(feed));
       expect((await ask("https://example.com/feed")).status, feed).toBe(200);
@@ -650,6 +652,29 @@ test.describe("feed proxy Worker", () => {
       answerWith(() => new Response(other));
       expect((await ask("https://example.com/page")).status, other).toBe(422);
     }
+  });
+
+  test("passes on real photos by their first bytes, and nothing else", async () => {
+    const photo = "https://cdn.example.com/photo";
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    answerWith(() => new Response(jpeg, { headers: { "content-type": "text/html" } }));
+    const ok = await ask(photo, { param: "image" });
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("content-type")).toBe("image/jpeg");
+    expect(ok.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(Buffer.from(await ok.arrayBuffer())).toEqual(jpeg);
+
+    for (const other of ["<svg onload='alert(1)'/>", "<!doctype html><html>", RSS, ""]) {
+      answerWith(() => new Response(other, { headers: { "content-type": "image/png" } }));
+      expect((await ask(photo, { param: "image" })).status, other).toBe(422);
+    }
+    answerWith(() => new Response(jpeg, { headers: { "content-length": "9000000" } }));
+    expect((await ask(photo, { param: "image" })).status).toBe(413);
+
+    const calls = answerWith(() => new Response(jpeg));
+    expect((await ask("http://169.254.169.254/a.jpg", { param: "image" })).status).toBe(403);
+    expect((await ask(photo, { param: "image", origin: null })).status).toBe(403);
+    expect(calls).toEqual([]);
   });
 
   test("keeps accents in feeds that are not UTF-8", async () => {
@@ -666,12 +691,12 @@ test.describe("feed proxy Worker", () => {
 
     answerWith(() => new Response("gone", { status: 404 }));
     const missing = await ask("https://example.com/feed");
-    expect(missing.status).toBe(502);
+    expect(missing.status).toBe(404);
     expect(missing.headers.get("access-control-allow-origin")).toBe(SITE);
 
     answerWith(() => new Response(RSS));
     const statuses = new Set<number>();
-    for (let index = 0; index < 101; index += 1) {
+    for (let index = 0; index < 401; index += 1) {
       statuses.add((await ask("https://example.com/feed", { ip: "flood" })).status);
     }
     expect([...statuses]).toEqual([200, 429]);

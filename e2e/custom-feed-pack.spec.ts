@@ -696,4 +696,97 @@ test.describe("custom feeds in a packed flight", () => {
       (await primaryNav(page).boundingBox())!.y
     );
   });
+
+  test("stores one shrunk photo per feed story, and a failed photo costs nothing", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+    const photoRequests: string[] = [];
+    const withPhotos = FEED_A_XML.replace(/<description>/g, (tag) => {
+      const name = photoRequests.length === 0 ? "good" : "gone";
+      photoRequests.push(name);
+      return `<enclosure url="https://blog.example/${name}.jpg" type="image/jpeg" length="1"/>${tag}`;
+    });
+    photoRequests.length = 0;
+
+    await seedCustomFeeds(page, {
+      proxyUrl: PROXY_URL,
+      feeds: [{ id: "feed-a", title: "Mock Feed A", url: FEED_A, enabled: true }],
+    });
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+
+    // A real 1680px wide picture, as a camera or a publisher would send it.
+    const jpeg = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1680;
+      canvas.height = 1000;
+      const context = canvas.getContext("2d")!;
+      context.fillStyle = "#1d4ed8";
+      context.fillRect(0, 0, 1680, 1000);
+      return canvas.toDataURL("image/jpeg").split(",")[1];
+    });
+    await page.route(/^https:\/\/proxy\.example\//, (route) => {
+      const query = new URL(route.request().url()).searchParams;
+      const photo = query.get("image");
+      if (!photo) return proxyXml(route, withPhotos);
+      photoRequests.push(photo);
+      const headers = { "access-control-allow-origin": "*" };
+      return photo.endsWith("good.jpg")
+        ? route.fulfill({ headers, contentType: "image/jpeg", body: Buffer.from(jpeg, "base64") })
+        : route.fulfill({ status: 404, headers, body: "gone" });
+    });
+
+    await downloadForFlight(page);
+    await expect(page.getByTestId("ready-toast")).toContainText("6 stories");
+    expect(photoRequests.sort()).toEqual([
+      "https://blog.example/gone.jpg",
+      "https://blog.example/good.jpg",
+    ]);
+
+    const editions = (await readTable<{ status: string }>(page, "editions")) ?? [];
+    expect(editions[0].status).toBe("ready");
+    const rows =
+      (await readTable<{ title: string; heroImage: string | null }>(page, "articleContent")) ?? [];
+    const heroOf = (title: string) => rows.find((row) => row.title === title)?.heroImage;
+    expect(heroOf("Feed A alpha story")).toMatch(/\/data\/images\/feed-\w+\.webp$/);
+    expect(heroOf("Feed A beta story")).toBeNull();
+
+    const stored = await page.evaluate(async () => {
+      const cache = await caches.open("preflight-images-v1");
+      const keys = (await cache.keys()).filter((request) => request.url.includes("/feed-"));
+      const blob = await (await cache.match(keys[0]))!.blob();
+      const bitmap = await createImageBitmap(blob);
+      return { count: keys.length, type: blob.type, width: bitmap.width, height: bitmap.height };
+    });
+    expect(stored).toEqual({ count: 1, type: "image/webp", width: 840, height: 500 });
+    expectNoErrors(errors, { allowConsole: [/404/] });
+  });
+
+  test("Text only downloads no feed photos", async ({ page }) => {
+    const photoRequests: string[] = [];
+    await seedCustomFeeds(page, {
+      proxyUrl: PROXY_URL,
+      feeds: [{ id: "feed-a", title: "Mock Feed A", url: FEED_A, enabled: true }],
+    });
+    await page.route(/^https:\/\/proxy\.example\//, (route) => {
+      if (route.request().url().includes("image=")) photoRequests.push(route.request().url());
+      return proxyXml(
+        route,
+        FEED_A_XML.replace(
+          /<description>/g,
+          '<enclosure url="https://blog.example/a.jpg" type="image/jpeg"/><description>'
+        )
+      );
+    });
+    await mockCatalog(page);
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+    await page.getByTestId("more-options-toggle").click();
+    await page.getByTestId("image-lite-row").getByRole("switch").click();
+    await downloadForFlight(page);
+    await expect(page.getByTestId("ready-toast")).toContainText("6 stories");
+    expect(photoRequests).toEqual([]);
+  });
 });

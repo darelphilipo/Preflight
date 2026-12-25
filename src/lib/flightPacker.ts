@@ -13,6 +13,7 @@ import {
 import { trackEvent } from "./analytics";
 import { readCustomFeeds } from "./customFeeds";
 import { recordCustomFeedStats } from "./customFeedStats";
+import { MAX_FEED_PHOTOS, feedPhotoRequestUrl, shrinkFeedPhoto } from "./feedPhotos";
 import {
   fetchCustomFeeds,
   isCustomFeedProxyConfigured,
@@ -20,6 +21,7 @@ import {
   type CustomFeedsFetchResult,
 } from "./customFeedFetcher";
 import { readTriageMap } from "./triage";
+import { hashText } from "./hashText";
 import { textByteLength } from "./format";
 import { galleryEntriesFrom, isGalleryPayload, type GalleryEntry } from "./gallery";
 import { DEFAULT_WPM } from "./readingSpeed";
@@ -246,6 +248,8 @@ export interface CatalogArticle {
   html: string;
   heroImage?: string | null;
   imageUrls?: string[];
+  /** My Feeds only: the publisher's address of the main photo, not yet stored. */
+  feedPhoto?: string;
   wordCount?: number;
   readMinutes?: number;
   estimatedBytes?: number;
@@ -835,7 +839,7 @@ function storyBytesForTopic(
  */
 export type EstimateTopic = Pick<CatalogTopic, "articleCount" | "estimatedBytes"> &
   Partial<Pick<CatalogTopic, "wordCount" | "regions">> & {
-    /** Carries no photos, so Text only saves nothing here (My Feeds). */
+    /** `estimatedBytes` already fits the photo setting, so apply no discount. */
     textOnly?: boolean;
   };
 
@@ -1233,7 +1237,9 @@ async function verifyImage(
   cache: Cache,
   budget: ImageBudget,
   timeoutMs: number = IMAGE_TIMEOUT_MS,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  /** My Feeds: fetch the photo here instead, and shrink it before storing. */
+  feedPhotoSource?: string
 ): Promise<ImageVerdict> {
   const absolute = resolveUrl(url);
 
@@ -1257,10 +1263,15 @@ async function verifyImage(
       return { ok: accepted, bytes: accepted ? blob.size : 0 };
     }
 
-    const fetched = await fetchImageWithRetry(absolute, { timeoutMs, signal });
+    const fetched = await fetchImageWithRetry(feedPhotoSource ?? absolute, {
+      timeoutMs,
+      signal,
+    });
     if (!fetched) return { ok: false, bytes: 0 };
 
-    const { blob, contentType } = fetched;
+    const blob = feedPhotoSource ? await shrinkFeedPhoto(fetched.blob) : fetched.blob;
+    if (!blob) return { ok: false, bytes: 0 };
+    const contentType = feedPhotoSource ? blob.type : fetched.contentType;
 
     const accepted = await budget.commit(blob.size, async () => {
       // The last gate before bytes land in Cache Storage: a cancel that arrived
@@ -1417,6 +1428,26 @@ function toContentRow(
     readMinutes,
     searchText: buildSearchText(article, topicName),
   };
+}
+
+/**
+ * Give the first My Feeds stories a place to store their photo.
+ *
+ * The key looks like a catalog photo, so the service worker, the reader and the
+ * clean-up treat both alike. Returns where each one is downloaded from.
+ */
+function assignFeedPhotos(articles: CatalogArticle[]): Map<string, string> {
+  const sources = new Map<string, string>();
+  for (const [index, article] of articles.entries()) {
+    if (sources.size >= MAX_FEED_PHOTOS) break;
+    const source = article.feedPhoto ? feedPhotoRequestUrl(article.feedPhoto) : null;
+    if (!article.feedPhoto || !source) continue;
+
+    const path = `./data/images/feed-${hashText(article.feedPhoto)}.webp`;
+    sources.set(path, source);
+    articles[index] = { ...article, heroImage: path, imageUrls: [path] };
+  }
+  return sources;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1643,6 +1674,8 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       // deprioritised, so the same word budget buys new reading first.
       { readIds: previousReadIds }
     );
+    const feedPhotoSources =
+      imageMode === "lite" ? new Map<string, string>() : assignFeedPhotos(plan.articles);
     const encoder = new TextEncoder();
     const jsonBytes = plan.articles.reduce(
       (sum, article) => sum + encoder.encode(JSON.stringify(article)).byteLength,
@@ -1676,7 +1709,15 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     // Deduplicated because the same file can appear under two stories (and the
     // gallery may reuse a story photo) — counting it twice would spend the
     // budget twice for one set of bytes.
-    const imageQueue = [...new Set([...articleImageUrls, ...galleryUrls])];
+    // Catalog photos before feed photos: those are already sized and budgeted.
+    const isFeedPhoto = (url: string) => feedPhotoSources.has(url);
+    const imageQueue = [
+      ...new Set([
+        ...articleImageUrls.filter((url) => !isFeedPhoto(url)),
+        ...feedPhotoSources.keys(),
+        ...galleryUrls,
+      ]),
+    ];
     progress.imagesTotal = imageQueue.length;
     report({ ...progress });
 
@@ -1716,7 +1757,8 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
                 imageCache,
                 budget,
                 options.imageTimeoutMs ?? IMAGE_TIMEOUT_MS,
-                signal
+                signal,
+                feedPhotoSources.get(url)
               )
             : { ok: false, bytes: 0 };
 
@@ -1724,6 +1766,10 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
 
           if (verdict.ok) {
             if (articleImageSet.has(url)) verifiedArticleImages.count += 1;
+          } else if (isFeedPhoto(url)) {
+            // Someone else's site may refuse or drop a photo at any time. The
+            // story is complete without it, so nothing is reported missing.
+            articleImageSet.delete(url);
           } else if (articleImageSet.has(url)) {
             missingArticleImages += 1;
           }
@@ -1910,7 +1956,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       articleCount: plan.articles.length,
       topicCount: chosen.length + (customTopicPacked ? 1 : 0),
       verifiedImageCount,
-      totalImages: articleImageUrls.length,
+      totalImages: articleImageSet.size,
       galleryPhotos: verifiedGallery.length,
       totalBytes: edition.totalBytes,
       wordCount: plan.wordCount,
@@ -1931,7 +1977,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       wordCount: plan.wordCount,
       totalBytes: edition.totalBytes,
       verifiedImageCount,
-      totalImages: articleImageUrls.length,
+      totalImages: articleImageSet.size,
       galleryPhotos: verifiedGallery.length,
       prunedImages,
       topics: [

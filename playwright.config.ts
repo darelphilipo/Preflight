@@ -31,6 +31,7 @@ const UNIT_SPEC_FILES = [
   "analytics-worker.spec.ts",
   "content-filters.spec.ts",
   "custom-feed-fetcher.spec.ts",
+  "custom-feed-formats.spec.ts",
   "custom-feeds.spec.ts",
   "my-feeds-plan.spec.ts",
   "discover.spec.ts",

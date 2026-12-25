@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import type { CustomFeedFetchResult } from "./customFeedFetcher";
 import { readCustomFeeds, type CustomFeed } from "./customFeeds";
+import { FEED_PHOTO_ESTIMATE_BYTES } from "./feedPhotos";
 import type { EstimateTopic } from "./flightPacker";
 
 /**
@@ -17,6 +18,8 @@ export interface CustomFeedStats {
   stories: number;
   words: number;
   bytes: number;
+  /** Stories that come with a photo. */
+  photos: number;
 }
 
 type StatsMap = Record<string, CustomFeedStats>;
@@ -52,7 +55,7 @@ export function parseCustomFeedStats(raw: string): StatsMap {
       const words = count(row.words);
       const bytes = count(row.bytes);
       if (stories === null || words === null || bytes === null) continue;
-      stats[url] = { stories, words, bytes };
+      stats[url] = { stories, words, bytes, photos: count(row.photos) ?? 0 };
     }
     return stats;
   } catch {
@@ -71,6 +74,7 @@ export function recordCustomFeedStats(results: readonly CustomFeedFetchResult[])
       stories: articles.length,
       words: articles.reduce((sum, article) => sum + (article.wordCount || 0), 0),
       bytes: articles.reduce((sum, article) => sum + (article.estimatedBytes || 0), 0),
+      photos: articles.filter((article) => article.feedPhoto).length,
     };
   }
   // A deleted feed leaves nothing behind.
@@ -93,7 +97,8 @@ export function recordCustomFeedStats(results: readonly CustomFeedFetchResult[])
  */
 export function customFeedsEstimateTopic(
   feeds: readonly Pick<CustomFeed, "url">[],
-  stats: StatsMap
+  stats: StatsMap,
+  withPhotos: boolean
 ): EstimateTopic | null {
   const known = feeds.flatMap((feed) =>
     Object.hasOwn(stats, feed.url) ? [stats[feed.url]] : []
@@ -107,7 +112,9 @@ export function customFeedsEstimateTopic(
   return {
     articleCount: total("stories"),
     wordCount: total("words"),
-    estimatedBytes: total("bytes"),
+    estimatedBytes:
+      total("bytes") + (withPhotos ? total("photos") * FEED_PHOTO_ESTIMATE_BYTES : 0),
+    // Photos are already in or out here, so Text only must not discount them again.
     textOnly: true,
   };
 }
@@ -121,12 +128,13 @@ function subscribe(listener: () => void): () => void {
 
 /** React hook: the estimate chapter for these feeds, live as sizes are noted. */
 export function useCustomFeedsEstimate(
-  feeds: readonly Pick<CustomFeed, "url">[]
+  feeds: readonly Pick<CustomFeed, "url">[],
+  withPhotos: boolean
 ): EstimateTopic | null {
   const raw = useSyncExternalStore(subscribe, readRawStats, () => "");
   return useMemo(
-    () => customFeedsEstimateTopic(feeds, parseCustomFeedStats(raw)),
-    [feeds, raw]
+    () => customFeedsEstimateTopic(feeds, parseCustomFeedStats(raw), withPhotos),
+    [feeds, raw, withPhotos]
   );
 }
 
