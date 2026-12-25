@@ -7,6 +7,7 @@ import {
   isTemporaryFailure,
   nprTextBody,
   nprTextUrl,
+  retryOnce,
 } from "../scripts/article-page.mjs";
 import { findOfflineValueSignals, findPromoSignals } from "../scripts/promo-patterns.mjs";
 import { headlineSkipReason, storySkipReason, wordFloor } from "../scripts/skip-rules.mjs";
@@ -84,6 +85,27 @@ test.describe("story pages that fail to load", () => {
     for (const url of pages) await expect(fetchPage(url)).rejects.toThrow("timeout");
     expect(calls).toHaveLength(MAX_FAILED_PAGES_PER_HOST * 2 + 1);
   });
+});
+
+test("a feed that fails to load gets one more try, a refused one does not", async () => {
+  const wait = async () => undefined;
+  const answers = (...list: Array<string | Error>) => {
+    let calls = 0;
+    const load = async () => {
+      calls += 1;
+      const answer = list.shift();
+      if (typeof answer !== "string") throw answer;
+      return answer;
+    };
+    return { load, calls: () => calls };
+  };
+  const blip = answers(new Error("fetch failed"), "<rss/>");
+  expect(await retryOnce(blip.load, { wait })).toBe("<rss/>");
+  const down = answers(new Error("fetch failed"), new Error("HTTP 503"), "<rss/>");
+  await expect(retryOnce(down.load, { wait })).rejects.toThrow("HTTP 503");
+  const gone = answers(new Error("HTTP 404"), "<rss/>");
+  await expect(retryOnce(gone.load, { wait })).rejects.toThrow("HTTP 404");
+  expect([blip.calls(), down.calls(), gone.calls()]).toEqual([2, 2, 1]);
 });
 
 test.describe("word floor", () => {

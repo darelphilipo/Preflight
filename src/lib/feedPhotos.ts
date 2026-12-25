@@ -3,7 +3,7 @@ import {
   MIN_IMAGE_WIDTH_PX,
   isPlaceholderImageUrl,
   resolveImageSource,
-  withWpImageWidth,
+  sharperFeedPhoto,
   type ImageElementLike,
 } from "../../scripts/image-source.mjs";
 import { resolveRssProxyUrl } from "./customFeeds";
@@ -39,14 +39,6 @@ export function isMediaElement(element: Element): boolean {
 
 function localName(element: Element): string {
   return (element.localName || element.nodeName).toLowerCase();
-}
-
-/** Publishers that put a small copy in the feed and the same photo beside it. */
-function sharperUrl(url: string): string {
-  const bbc = url
-    .replace(/^(https?:\/\/ichef\.bbci\.co\.uk\/(?:ace\/(?:standard|ws)|news))\/\d+\//i, "$1/976/")
-    .replace(/^(https?:\/\/ichef\.bbci\.co\.uk\/images\/ic)\/\d+x\d+\//i, "$1/960x540/");
-  return withWpImageWidth(bbc, IMAGE_PROMOTION_MAX_WIDTH_PX);
 }
 
 function photoUrl(raw: string | null | undefined, base: string): string | null {
@@ -127,11 +119,11 @@ export function feedPhotoUrl(item: Element, body: Document | null, base: string)
 
   // A thumbnail that states a small width may still have a sharper sibling.
   const upgradable = small.map((candidate) =>
-    sharperUrl(candidate.url) === candidate.url ? candidate : { ...candidate, width: 0 }
+    sharperFeedPhoto(candidate.url) === candidate.url ? candidate : { ...candidate, width: 0 }
   );
   const best =
     sharpest(declared) ?? sharpest(enclosures) ?? sharpest(inBody) ?? sharpest(upgradable);
-  return best && sharperUrl(best);
+  return best && sharperFeedPhoto(best);
 }
 
 export function buildPhotoRequestUrl(proxyUrl: string, photo: string): string {

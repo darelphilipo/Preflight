@@ -16,6 +16,9 @@ export const STATS_DAYS = 35;
 /** A problem must show up on this many different days before it is reported. */
 export const MIN_PROBLEM_DAYS = 3;
 
+/** Below this average, a chapter that asks for full stories is getting stubs. */
+const THIN_STORY_WORDS = 180;
+
 const VERSION = 1;
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const SKIP_KINDS = ["old", "short", "links", "promo", "junk", "paywall", "photo"];
@@ -219,6 +222,22 @@ function problemsOf(week, before, today) {
   return problems;
 }
 
+/** Days in a row, up to the latest one, on which a feed gave no story at all. */
+function emptyDays(week) {
+  const latestFirst = [...week].sort((a, b) => b.day.localeCompare(a.day));
+  const withStories = latestFirst.findIndex((day) => day.kept > 0);
+  return withStories === -1 ? latestFirst.length : withStories;
+}
+
+/**
+ * Is a feed that gave nothing today dead, or did it just fail once? Without
+ * enough history it counts as dead, so a real failure is never hidden.
+ */
+export function isDeadFeed(trend, historyDays) {
+  if (historyDays < MIN_PROBLEM_DAYS || !trend) return true;
+  return trend.emptyDays >= MIN_PROBLEM_DAYS;
+}
+
 /** Read the last 7 days, against the 7 before them. */
 export function assessFeeds(stats, now = Date.now()) {
   const today = Math.floor(now / DAY_MS);
@@ -242,6 +261,8 @@ export function assessFeeds(stats, now = Date.now()) {
       foundPerRun: total.found / total.runs,
       keptPerRun: total.kept / total.runs,
       words: Math.round(total.words / Math.max(1, total.kept)),
+      thinDays: week.filter((day) => day.kept && day.words / day.kept < THIN_STORY_WORDS).length,
+      emptyDays: emptyDays(week),
       photos: total.photos / Math.max(1, total.kept),
       bytesPerRun: total.bytes / total.runs,
       photosFailed: total.photosFailed,

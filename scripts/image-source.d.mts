@@ -60,3 +60,5 @@ export declare function pageImageUrlFromDocument(
   document: DocumentLike | null | undefined,
   baseUrl?: string
 ): string;
+
+export declare function sharperFeedPhoto(url: string, width?: number): string;

@@ -28,6 +28,8 @@ export interface FeedTrend {
   foundPerRun: number;
   keptPerRun: number;
   words: number;
+  thinDays: number;
+  emptyDays: number;
   photos: number;
   bytesPerRun: number;
   photosFailed: number;
@@ -57,4 +59,5 @@ export declare function recordFilterDrops(
 export declare function readFeedStats(dataDir: string): Promise<FeedStats>;
 export declare function writeFeedStats(dataDir: string, stats: FeedStats): Promise<void>;
 export declare function assessFeeds(stats: FeedStats, now?: number): FeedAssessment;
+export declare function isDeadFeed(trend: FeedTrend | undefined, historyDays: number): boolean;
 export declare function formatFeedTrends(assessment: FeedAssessment): string[];

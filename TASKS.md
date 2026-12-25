@@ -15,6 +15,7 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Feed photos and QA noise** — build reads `media:thumbnail` (Mental Floss, Noema, BBC) and `pagePhoto` pages, retries a failed feed once; weekly warnings use several days.
 - [x] **Weekly feed stats** — each build logs per-feed counts to `feed-stats.json`; the weekly QA report flags lasting problems. SMBC comics and Guardian long reads kept.
 - [x] **Feed skips** — NPR page retry with text-site fallback, photo stories under 150 words, narrower promo rules, offline-junk titles blocked, NPR Shots removed, skips logged.
 - [x] **Picture lists & Guardian photos** — photo lists keep up to 100 pictures with no orphaned captions, and Guardian stories use the feed's widest photo.

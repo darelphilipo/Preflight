@@ -5,6 +5,7 @@ import {
   countSkip,
   createTally,
   formatFeedTrends,
+  isDeadFeed,
   parseFeedStats,
   recordBuild,
   recordFilterDrops,
@@ -161,4 +162,22 @@ test("a comic wrapped in a link is kept, an ordinary page of links is not", () =
   const page = { text: "Click here to go see the bonus panel!", wordCount: 15, minWords: 5, photoCount: 1, isNavDump: true };
   expect(storySkipReason({ ...page, isComic: true })).toBeNull();
   expect(storySkipReason(page)).toBe("mostly links");
+});
+
+test("a feed is dead after several empty days, not one bad fetch", () => {
+  const trend = (runOf: (daysAgo: number, run: number) => Run) =>
+    assessFeeds(history(7, runOf), NOW).feeds[0];
+  expect(isDeadFeed(trend((ago) => ({ failed: ago === 0 })), 7)).toBe(false);
+  expect(isDeadFeed(trend((ago) => ({ kept: ago < 2 ? 0 : 6 })), 7)).toBe(false);
+  expect(isDeadFeed(trend((ago) => ({ kept: ago < 3 ? 0 : 6 })), 7)).toBe(true);
+  // One good run in a day means the feed still works.
+  expect(trend((_, run) => ({ failed: run !== 2 })).emptyDays).toBe(0);
+  // Too little history to excuse it, so it stays on the list.
+  expect(isDeadFeed(trend(() => ({})), 2)).toBe(true);
+  expect(isDeadFeed(undefined, 7)).toBe(true);
+});
+
+test("thin stories count by day", () => {
+  const { feeds } = assessFeeds(history(7, (ago) => ({ words: ago < 2 ? 90 : 700 })), NOW);
+  expect(feeds[0].thinDays).toBe(2);
 });

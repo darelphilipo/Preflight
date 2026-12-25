@@ -1,3 +1,4 @@
+import { sharperFeedPhoto } from "../image-source.mjs";
 import { XMLParser } from "fast-xml-parser";
 import {
   asArray,
@@ -88,17 +89,24 @@ function isImageEnclosure(entry) {
  *
  * The Guardian lists one photo at several sizes, smallest first, and its 140px
  * copy is too small to keep. The widest wins; without widths, the first does.
+ * `media:thumbnail` comes last: for Mental Floss, Noema and the BBC it is the
+ * only photo named, and often a full-size one.
  */
 function mediaImageUrl(item) {
   const width = (entry) => Number(entry["@_width"]) || 0;
-  const media = asArray(item?.["media:content"])
-    .filter((entry) => entry?.["@_url"] && (!entry["@_medium"] || entry["@_medium"] === "image"))
-    .reduce((best, entry) => (!best || width(entry) > width(best) ? entry : best), null);
-  const fromMedia = safeExternalUrl(media?.["@_url"]);
+  const widest = (entries) =>
+    asArray(entries)
+      .filter((entry) => entry?.["@_url"] && (!entry["@_medium"] || entry["@_medium"] === "image"))
+      .reduce((best, entry) => (!best || width(entry) > width(best) ? entry : best), null);
+  const fromMedia = safeExternalUrl(widest(item?.["media:content"])?.["@_url"]);
   if (fromMedia) return fromMedia;
 
   const enclosure = asArray(item?.enclosure).find((entry) => isImageEnclosure(entry));
-  return safeExternalUrl(enclosure?.["@_url"]) || null;
+  const fromEnclosure = safeExternalUrl(enclosure?.["@_url"]);
+  if (fromEnclosure) return fromEnclosure;
+
+  const thumbnail = safeExternalUrl(widest(item?.["media:thumbnail"])?.["@_url"]);
+  return thumbnail ? sharperFeedPhoto(thumbnail) : null;
 }
 
 /**

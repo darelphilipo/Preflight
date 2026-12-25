@@ -1,7 +1,14 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { FEED_STATS_FILE, assessFeeds, formatFeedTrends, parseFeedStats } from "./feed-stats.mjs";
+import {
+  FEED_STATS_FILE,
+  MIN_PROBLEM_DAYS,
+  assessFeeds,
+  formatFeedTrends,
+  isDeadFeed,
+  parseFeedStats,
+} from "./feed-stats.mjs";
 import {
   aggregatePromoRates,
   findPromoSignals,
@@ -134,7 +141,12 @@ async function main() {
     });
   }
 
+  const trends = assessFeeds(await readLiveStats());
+  // Only feeds still in `feeds.json`: a removed one needs no review.
+  trends.feeds = trends.feeds.filter((feed) => byFeed.has(feed.key));
+  const trendOf = new Map(trends.feeds.map((feed) => [feed.key, feed]));
   const deadFeeds = [];
+  const emptyToday = [];
   const warningFeeds = [];
   for (const f of byFeed.values()) {
     const words = f.articles.map((a) => a.wordCount || 0);
@@ -143,19 +155,18 @@ async function main() {
     const imgPct = f.articles.length ? Math.round((imgCount / f.articles.length) * 100) : 0;
 
     if (f.articles.length === 0) {
-      deadFeeds.push(f);
+      (isDeadFeed(trendOf.get(`${f.topicId}/${f.id}`), trends.days) ? deadFeeds : emptyToday).push(f);
     } else {
-      if (f.topicMinWords >= 120 && medW < 180) f.issues.add(`thin med ${medW}w`);
-      if (imgPct === 0 && f.topicId !== "tech") f.issues.add("0% images");
+      // A feed without photos is normal; one that loses them is in section 6.
+      const week = trendOf.get(`${f.topicId}/${f.id}`);
+      if (f.topicMinWords >= 120 && week?.thinDays >= MIN_PROBLEM_DAYS) {
+        f.issues.add(`thin stories on ${week.thinDays} days, about ${week.words} words`);
+      }
       if (f.issues.size > 0) warningFeeds.push({ ...f, medW, imgPct });
     }
   }
 
   const promoAudit = aggregatePromoRates(promoArticles);
-  const trends = assessFeeds(await readLiveStats());
-  // Only feeds still in `feeds.json`: a removed one needs no review.
-  trends.feeds = trends.feeds.filter((feed) => byFeed.has(feed.key));
-  const trendOf = new Map(trends.feeds.map((feed) => [feed.key, feed]));
   // The weekly issue opens on this count, so lasting problems must be in it.
   const warned = new Set([
     ...warningFeeds.map((feed) => `${feed.topicId}/${feed.id}`),
@@ -183,10 +194,18 @@ async function main() {
   if (deadFeeds.length) {
     lines.push(`## 2. Dead or 0-Article Feeds (${deadFeeds.length})`);
     for (const f of deadFeeds) {
-      const week = trendOf.get(`${f.topicId}/${f.id}`);
-      const usual =
-        week?.keptPerRun >= 1 ? `; kept ${week.keptPerRun.toFixed(1)} per run this week, so probably a blip` : "";
-      lines.push(`- \`${f.topicId}/${f.id}\` — **${f.name}** (0 items after fetch/freshness cap${usual})`);
+      const empty = trendOf.get(`${f.topicId}/${f.id}`)?.emptyDays ?? 0;
+      const since = empty >= MIN_PROBLEM_DAYS ? `no stories for ${empty} days` : "0 items after fetch/freshness cap";
+      lines.push(`- \`${f.topicId}/${f.id}\` — **${f.name}** (${since})`);
+    }
+    lines.push("");
+  }
+
+  if (emptyToday.length) {
+    lines.push(`**Empty in this check only (${emptyToday.length}), not counted as dead:**`);
+    for (const f of emptyToday) {
+      const kept = trendOf.get(`${f.topicId}/${f.id}`).keptPerRun.toFixed(1);
+      lines.push(`- \`${f.topicId}/${f.id}\` — **${f.name}** (${kept} stories per run this week)`);
     }
     lines.push("");
   }

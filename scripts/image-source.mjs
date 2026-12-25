@@ -246,6 +246,19 @@ export function withWpImageWidth(url, width = WP_IMAGE_TARGET_WIDTH_PX) {
   return parsed.toString();
 }
 
+/**
+ * A sharper copy of a photo a feed names in a small size.
+ *
+ * The BBC's feeds only carry a 240px copy, under the minimum width, while the
+ * same photo sits beside it at 976px. Any other address keeps its own size.
+ */
+export function sharperFeedPhoto(url, width = IMAGE_PROMOTION_MAX_WIDTH_PX) {
+  const bbc = String(url ?? "")
+    .replace(/^(https?:\/\/ichef\.bbci\.co\.uk\/(?:ace\/(?:standard|ws)|news))\/\d+\//i, "$1/976/")
+    .replace(/^(https?:\/\/ichef\.bbci\.co\.uk\/images\/ic)\/\d+x\d+\//i, "$1/960x540/");
+  return withWpImageWidth(bbc, width);
+}
+
 const IMAGE_EXTENSION_RE = /\.(?:jpe?g|png|webp|gif|avif)(?:[?#]|$)/i;
 
 /**

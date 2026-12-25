@@ -19,6 +19,17 @@ export function isTemporaryFailure(error) {
   return !status || status === "429" || status.startsWith("5");
 }
 
+/** One more try after a temporary failure, for a feed that did not load. */
+export async function retryOnce(load, { wait, delayMs = PAGE_RETRY_DELAY_MS }) {
+  try {
+    return await load();
+  } catch (error) {
+    if (!isTemporaryFailure(error)) throw error;
+    await wait(delayMs);
+    return load();
+  }
+}
+
 /** The text-only copy of an NPR story, or `null` for any other address. */
 export function nprTextUrl(url) {
   let parsed;

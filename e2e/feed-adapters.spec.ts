@@ -544,3 +544,22 @@ function fixtureDocument() {
     ],
   };
 }
+
+test("the RSS adapter uses a story's thumbnail when the feed names no other photo", () => {
+  const photoOf = (media: string) =>
+    parseRssFeed(
+      `<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><item><title>T</title><link>https://e.com/s</link><description>Text</description>${media}</item></channel></rss>`
+    )[0].imageUrl;
+
+  expect(photoOf('<media:thumbnail url="https://n.imgix.net/a.jpeg?fm=pjpg&amp;s=1"/>')).toBe(
+    "https://n.imgix.net/a.jpeg?fm=pjpg&s=1"
+  );
+  // The BBC's 240px copy is too small to keep; the same photo exists at 976px.
+  expect(
+    photoOf('<media:thumbnail width="240" height="135" url="https://ichef.bbci.co.uk/ace/standard/240/cps/a.jpg"/>')
+  ).toBe("https://ichef.bbci.co.uk/ace/standard/976/cps/a.jpg");
+  expect(
+    photoOf('<media:thumbnail url="https://e.com/small.jpg"/><media:content url="https://e.com/big.jpg" medium="image"/>')
+  ).toBe("https://e.com/big.jpg");
+  expect(photoOf("")).toBeFalsy();
+});

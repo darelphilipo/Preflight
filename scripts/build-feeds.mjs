@@ -64,7 +64,7 @@ import { acceptHeaderForType, parseAdaptedFeed, resolveAdapterType } from "./ada
 import { isRemoteTarget } from "./adapters/static.mjs";
 import { comicHeroImage, isImageOnlyFeed, shouldDropImageOnlyStory } from "./comic-feeds.mjs";
 import { localizeStoryPhotos } from "./picture-lists.mjs";
-import { createPageFetcher } from "./article-page.mjs";
+import { createPageFetcher, retryOnce } from "./article-page.mjs";
 import {
   countSkip,
   createTally,
@@ -215,10 +215,15 @@ async function readSourceBody(feed, adapterType) {
   if (adapterType === "static" && !isRemoteTarget(feed.url)) {
     return fs.readFile(path.resolve(ROOT, feed.url), "utf-8");
   }
-  const res = await fetchWithTimeout(feed.url, {
-    headers: { Accept: acceptHeaderForType(adapterType) },
-  });
-  return res.text();
+  return retryOnce(
+    async () => {
+      const res = await fetchWithTimeout(feed.url, {
+        headers: { Accept: acceptHeaderForType(adapterType) },
+      });
+      return res.text();
+    },
+    { wait }
+  );
 }
 
 function sanitizeHtml(rawHtml, baseUrl) {
@@ -749,8 +754,10 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
         }
       }
       // An image-only feed whose declared enclosure failed (or changed shape)
-      // still gets one more chance from its own page's `og:image`.
-      if (localized.imageUrls.length === 0 && isImageOnlyFeed(feed.id)) {
+      // still gets one more chance from its own page's `og:image`. So does a feed
+      // marked `pagePhoto`: it names no photo, but its pages do. Not for every
+      // feed, because many sites put their logo there.
+      if (localized.imageUrls.length === 0 && (isImageOnlyFeed(feed.id) || feed.pagePhoto)) {
         const pageHeroUrl = await extractPageHeroImage(link);
         if (pageHeroUrl && pageHeroUrl !== item.imageUrl) {
           const saved = await downloadAndCompressImage(
