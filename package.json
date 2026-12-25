@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node scripts/story-pages.mjs",
     "preview": "vite preview",
     "sync:feeds": "node scripts/build-feeds.mjs",
     "validate:feed": "node scripts/validate-feed.mjs",

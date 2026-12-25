@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { readKnownStories, writePastStories } from "./story-pages.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { JSDOM } from "jsdom";
@@ -876,6 +877,9 @@ function sampleArticlesOf(articles) {
 
 async function main() {
   const config = JSON.parse(await fs.readFile(FEEDS_FILE, "utf-8"));
+  // Read before the wipe: a shared link to a story that is about to leave the
+  // catalog still needs its headline and the publisher's address.
+  const previous = await readKnownStories(DATA_DIR);
   await fs.rm(DATA_DIR, { recursive: true, force: true });
   await fs.mkdir(TOPICS_DIR, { recursive: true });
   await fs.mkdir(IMG_DIR, { recursive: true });
@@ -1013,6 +1017,7 @@ async function main() {
   };
 
   await fs.writeFile(INDEX_FILE, JSON.stringify(indexPayload, null, 2), "utf-8");
+  await writePastStories(DATA_DIR, previous);
   console.log(
     `Done: ${totalArticles} articles across ${topicIndex.length} topics, ${(budgetState.usedBytes / (1024 * 1024)).toFixed(2)} MB images.`
   );

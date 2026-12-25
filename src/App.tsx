@@ -19,6 +19,7 @@ import { flushAnalytics, isAnalyticsOptOut, isStandalone, trackEvent } from "./l
 import { emitSessionExit, screenBucketFromRoute } from "./lib/screenBucket";
 import { trackPwaInstalledOnce } from "./lib/installTracking";
 import { readStoredTheme } from "./lib/theme";
+import { leaveSharedPath, sharedStoryIdFromPath } from "./lib/sharedStory";
 import { clearReadyToast, readReadyToast, subscribeReadyToast } from "./lib/readyToast";
 import {
   articleIdFromHash,
@@ -50,6 +51,15 @@ function readBootArticleId(): string | null {
   return articleIdFromHash(window.location.hash);
 }
 
+/**
+ * A friend's `/s/<id>/` link opens on Preflight. A reload after moving to
+ * another tab keeps that tab instead of reopening the story.
+ */
+function readBootSharedStoryId(): string | null {
+  if (window.location.hash && resolveTab() !== "preflight") return null;
+  return sharedStoryIdFromPath(window.location.pathname, import.meta.env.BASE_URL);
+}
+
 const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: "preflight", label: "Preflight", icon: PlaneTakeoff },
   { id: "edition", label: "Read", icon: BookOpen },
@@ -78,6 +88,9 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>(() =>
     bootArticleId ? "edition" : resolveTab()
   );
+  const [sharedStoryId, setSharedStoryId] = useState<string | null>(readBootSharedStoryId);
+  // One-shot, like the deep link: a tab remount never reopens the story.
+  const resolveSharedStory = useCallback(() => setSharedStoryId(null), []);
   // Held only until EditionHome has hydrated the cached article (or proven it
   // is not on this device), so a tab remount never reopens a stale deep link.
   const [deepLinkArticleId, setDeepLinkArticleId] = useState<string | null>(bootArticleId);
@@ -156,6 +169,10 @@ export default function App() {
   // Edition deliberately keeps its own reading position (restored by its layout
   // effect), so only the other tabs are reset here.
   useEffect(() => {
+    if (activeTab !== "preflight") {
+      leaveSharedPath();
+      setSharedStoryId(null);
+    }
     if (activeTab === "edition") return;
     clearReadyToast();
     window.scrollTo(0, 0);
@@ -333,7 +350,11 @@ export default function App() {
         className="mx-auto w-full max-w-2xl px-5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] md:px-8 md:pt-8"
       >
         {activeTab === "preflight" ? (
-          <PreflightSetup onOpenMagazine={openMagazine} />
+          <PreflightSetup
+            onOpenMagazine={openMagazine}
+            sharedStoryId={sharedStoryId}
+            onSharedStoryResolved={resolveSharedStory}
+          />
         ) : activeTab === "edition" ? (
           <EditionHome
             onOpenSaved={openSaved}

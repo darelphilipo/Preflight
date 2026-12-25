@@ -47,6 +47,7 @@ const UNIT_SPEC_FILES = [
   "session-exited.spec.ts",
   "share.spec.ts",
   "static-pages.spec.ts",
+  "story-pages.spec.ts",
   "support-url.spec.ts",
   "t21-flight-buffer.spec.ts",
   "triage.spec.ts",

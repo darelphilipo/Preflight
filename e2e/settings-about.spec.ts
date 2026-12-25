@@ -316,15 +316,20 @@ test.describe("settings & about sheet", () => {
     // without a hardcoded colour of its own.
     for (const theme of ["Light theme", "Sepia theme", "Dark theme"]) {
       await dialog.getByRole("button", { name: theme }).click();
-      const [creditStyle, contactStyle] = await Promise.all(
-        [credit, contact].map((locator) =>
-          locator.evaluate((element) => {
-            const style = getComputedStyle(element);
-            return `${style.color}|${style.textDecorationLine}`;
-          })
-        )
-      );
-      expect(contactStyle).toBe(creditStyle);
+      // Both links fade to the new colour, so compare them once they settle.
+      await expect
+        .poll(async () => {
+          const styles = await Promise.all(
+            [credit, contact].map((locator) =>
+              locator.evaluate((element) => {
+                const style = getComputedStyle(element);
+                return `${style.color}|${style.textDecorationLine}`;
+              })
+            )
+          );
+          return styles[0] === styles[1];
+        })
+        .toBe(true);
       await expect(contact).toBeVisible();
     }
 

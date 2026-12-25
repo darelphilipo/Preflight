@@ -15,6 +15,7 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Share a story** — a reader Share button sends a link that opens the story on Preflight, with its own headline and photo in chat previews.
 - [x] **Deutsche Welle photos** — the size its image addresses leave blank is filled in, so those stories keep their photos.
 - [x] **Substack and IndieWire photos** — image addresses that contain commas are no longer cut in half, so those stories keep their photos.
 - [x] **My Feeds photos and repairs** — feeds with common XML mistakes still open, and each story keeps one shrunk main photo offline.

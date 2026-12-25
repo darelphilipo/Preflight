@@ -13,7 +13,9 @@ import {
   Coffee,
   Highlighter,
   MoonStar,
+  ExternalLink,
   PlaneTakeoff,
+  Share2,
   Sun,
   type LucideIcon,
 } from "lucide-react";
@@ -55,6 +57,14 @@ import { isConnected } from "../lib/useOnlineStatus";
 import { resolveCatalogUrl } from "../lib/flightPacker";
 import { useOverlayHistory } from "../lib/useOverlayHistory";
 import { useTheme } from "../lib/useTheme";
+import { MY_FEEDS_TOPIC_ID } from "../lib/customFeedFetcher";
+import {
+  SHARE_COPIED_MESSAGE,
+  SHARE_FAILED_MESSAGE,
+  shareStory,
+  type StoryShareSurface,
+} from "../lib/share";
+import { webUrl } from "../lib/sharedStory";
 import { recordReadingPace } from "../lib/readingPace";
 import {
   createReadingSession,
@@ -130,6 +140,8 @@ type ArticleReaderProps = {
    * offers the one next step — a real flight download.
    */
   preview?: boolean;
+  /** This preview came from a friend's link: credit the publisher up front. */
+  shared?: boolean;
   /** Preview footer CTA: close the sample and start packing. */
   onDownloadForFlight?: () => void;
 };
@@ -204,6 +216,7 @@ export default function ArticleReader({
   onStoryPatch,
   onPaceMeasured,
   preview = false,
+  shared = false,
   onDownloadForFlight,
 }: ArticleReaderProps) {
   const content = story.content;
@@ -367,6 +380,28 @@ export default function ArticleReader({
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), TOAST_MS);
   }, []);
+
+  const originalUrl = webUrl(content?.url);
+  const share = useCallback(
+    (surface: StoryShareSurface) => {
+      if (!content) return;
+      void shareStory(
+        {
+          id: articleId,
+          title: content.title,
+          sourceName: content.sourceName,
+          url: content.url,
+          fromMyFeeds: topicId === MY_FEEDS_TOPIC_ID,
+          packedAt: story.article.packedAt,
+        },
+        surface
+      ).then((outcome) => {
+        if (outcome === "clipboard") showToast(SHARE_COPIED_MESSAGE);
+        else if (outcome === "failed") showToast(SHARE_FAILED_MESSAGE);
+      });
+    },
+    [articleId, content, showToast, story.article.packedAt, topicId]
+  );
 
   useEffect(() => {
     return () => {
@@ -1295,7 +1330,7 @@ export default function ArticleReader({
                   data-testid="reader-sample-pill"
                   className="rounded-full border border-accent/40 px-2 py-0.5 text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-accent"
                 >
-                  Sample preview
+                  {shared ? "Shared story" : "Sample preview"}
                 </span>
               </>
             )}
@@ -1308,6 +1343,21 @@ export default function ArticleReader({
               </>
             )}
           </p>
+
+          {shared && originalUrl && (
+            <a
+              href={originalUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="reader-original"
+              className="mt-1 inline-flex min-h-11 max-w-full items-center gap-1.5 text-[0.85rem] font-semibold text-accent underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <span className="truncate">
+                Read the original at {content.sourceName || hostOf(originalUrl)}
+              </span>
+              <ExternalLink className="size-3.5 shrink-0" aria-hidden />
+            </a>
+          )}
 
           {/* Issue #47 — the story's verified hero, printed once above the
               column. A picture the body already opens with is not repeated. */}
@@ -1350,6 +1400,16 @@ export default function ArticleReader({
             <p className="text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
               End of story
             </p>
+
+            <button
+              type="button"
+              data-testid="reader-share-end"
+              onClick={() => share("story_end")}
+              className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-line bg-surface px-4 py-3 text-sm font-semibold transition-colors hover:border-accent/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <Share2 className="size-4 shrink-0 text-accent" aria-hidden />
+              Share this story
+            </button>
 
             {nextStory?.content ? (
               <button
@@ -1651,6 +1711,10 @@ export default function ArticleReader({
               Text
             </span>
           </button>
+
+          <BarButton label="Share" testId="reader-share" onClick={() => share("reader_bar")}>
+            <Share2 className="size-5" aria-hidden />
+          </BarButton>
 
           <BarButton
             label={bookmarked ? "Saved" : "Save"}

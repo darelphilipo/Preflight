@@ -57,6 +57,7 @@ import {
   sampleReadMinutes,
   samplesFromPayloads,
 } from "../lib/preview";
+import { useSharedStory } from "../lib/useSharedStory";
 import { useOnlineStatus, useSimulatedOffline } from "../lib/useOnlineStatus";
 import { overlayKeysFromHash, resolveTab } from "../lib/historyRouting";
 import { announceReadyToast } from "../lib/readyToast";
@@ -67,6 +68,7 @@ import {
   remapTopicSelection,
   shortTopicName,
 } from "../lib/topics";
+import SharedStoryNotice from "./SharedStoryNotice";
 import ArticleReader from "./ArticleReader";
 import GuideLinks from "./GuideLinks";
 import IosInstallTip from "./IosInstallTip";
@@ -220,6 +222,9 @@ let boardingSnapshot: BoardingSnapshot | null = null;
 type PreflightSetupProps = {
   /** T3b: hand the packed edition to Mode 2 (the Edition tab). */
   onOpenMagazine?: () => void;
+  /** The story in a friend's `/s/<id>/` link, until it has been resolved. */
+  sharedStoryId?: string | null;
+  onSharedStoryResolved?: () => void;
 };
 
 function plural(count: number, one: string, many: string): string {
@@ -375,7 +380,11 @@ function TryStoryCard({ sample, showImages, opening, onOpen }: TryStoryCardProps
   );
 }
 
-export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) {
+export default function PreflightSetup({
+  onOpenMagazine,
+  sharedStoryId = null,
+  onSharedStoryResolved,
+}: PreflightSetupProps) {
   const isOnline = useOnlineStatus();
   const simulatedOffline = useSimulatedOffline();
   // Issue — a returning tab switch repaints from the session snapshot in the
@@ -1114,6 +1123,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
             return;
           }
 
+          setPreviewShared(false);
           setPreviewStory(previewStoryOf(article, payload.topic.name));
           setPreviewOpen(true);
           void trackEvent("preview_sample_opened", { topicId: sample.topicId });
@@ -1144,6 +1154,19 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
     previewTrigger.current = null;
     if (trigger) requestAnimationFrame(() => trigger.focus());
   }, []);
+
+  // A friend's link opens in the same reader as a sample story.
+  const [previewShared, setPreviewShared] = useState(false);
+  const openSharedStory = useCallback((story: ReturnType<typeof previewStoryOf>) => {
+    setPreviewShared(true);
+    setPreviewStory(story);
+    setPreviewOpen(true);
+  }, []);
+  const sharedLink = useSharedStory({
+    id: sharedStoryId,
+    onStory: openSharedStory,
+    onResolved: onSharedStoryResolved,
+  });
 
   // A preview story is not on this device, so a "read/bookmark" patch is a no-op.
   const noopPreviewPatch = useCallback(() => {}, []);
@@ -1375,6 +1398,10 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
 
   return (
     <>
+      {sharedLink.notice && (
+        <SharedStoryNotice {...sharedLink} />
+      )}
+
       <section aria-labelledby="preflight-heading" className="space-y-2.5">
         <div>
           <h1
@@ -1917,6 +1944,7 @@ export default function PreflightSetup({ onOpenMagazine }: PreflightSetupProps) 
           onNavigate={() => {}}
           onStoryPatch={noopPreviewPatch}
           preview
+          shared={previewShared}
           onDownloadForFlight={() => {
             closePreview();
             void handlePack();

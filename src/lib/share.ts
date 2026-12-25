@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { trackEvent } from "./analytics";
+import { hasStoryPage, webUrl } from "./sharedStory";
 import type { SupportSurface } from "./support";
 
 /**
@@ -71,14 +72,22 @@ export async function sharePreflight(
   surface: SupportSurface,
   options: ShareOptions = {}
 ): Promise<ShareOutcome> {
-  const nav = options.navigator ?? defaultNavigator();
   const track: TrackFn = options.track ?? ((name, props) => trackEvent(name, props));
-  const data = shareData();
+  const outcome = await deliver(shareData(), options.navigator ?? defaultNavigator());
+  if (outcome === "native" || outcome === "clipboard") {
+    void track("app_shared", { method: outcome, surface });
+  }
+  return outcome;
+}
 
+/** Native sheet first, clipboard second. The clipboard gets the bare link. */
+async function deliver(
+  data: { title: string; text: string; url: string },
+  nav: ShareNavigator | undefined
+): Promise<ShareOutcome> {
   if (typeof nav?.share === "function") {
     try {
       await nav.share(data);
-      void track("app_shared", { method: "native", surface });
       return "native";
     } catch (error) {
       if (isAbort(error)) return "cancelled";
@@ -90,12 +99,61 @@ export async function sharePreflight(
   if (typeof writeText !== "function") return "failed";
 
   try {
-    await writeText.call(nav?.clipboard, SHARE_URL);
-    void track("app_shared", { method: "clipboard", surface });
+    await writeText.call(nav?.clipboard, data.url);
     return "clipboard";
   } catch {
     return "failed";
   }
+}
+
+/** Where in the reader a story was shared from. */
+export type StoryShareSurface = "reader_bar" | "story_end";
+
+export interface ShareableStory {
+  id: string;
+  title: string;
+  sourceName: string;
+  /** The publisher's own address. */
+  url: string;
+  fromMyFeeds: boolean;
+  packedAt: number;
+}
+
+/**
+ * What a story share sends: the headline, the publisher and a link.
+ *
+ * The link opens the story on Preflight. A My Feeds story only exists on this
+ * device, and an old saved one has been forgotten by the build, so those send
+ * the publisher's address instead, with a mention of Preflight.
+ */
+export function storyShareData(
+  story: ShareableStory,
+  now?: number
+): { title: string; text: string; url: string } {
+  const headline = story.sourceName ? `${story.title} (${story.sourceName})` : story.title;
+  const original = webUrl(story.url);
+
+  if (!hasStoryPage(story, now) && original) {
+    return { title: story.title, text: `${headline}, via Preflight`, url: original };
+  }
+  return { title: story.title, text: headline, url: `${SHARE_URL}/s/${story.id}/` };
+}
+
+/** Share one story. Counts only the method and the button, never the story. */
+export async function shareStory(
+  story: ShareableStory,
+  surface: StoryShareSurface,
+  options: ShareOptions = {}
+): Promise<ShareOutcome> {
+  const track: TrackFn = options.track ?? ((name, props) => trackEvent(name, props));
+  const outcome = await deliver(
+    storyShareData(story),
+    options.navigator ?? defaultNavigator()
+  );
+  if (outcome === "native" || outcome === "clipboard") {
+    void track("story_shared", { method: outcome, surface });
+  }
+  return outcome;
 }
 
 export interface ShareLinkState {
