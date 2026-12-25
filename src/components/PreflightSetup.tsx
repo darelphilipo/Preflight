@@ -74,6 +74,13 @@ import GuideLinks from "./GuideLinks";
 import IosInstallTip from "./IosInstallTip";
 import MyFeedsModal from "./MyFeedsModal";
 import SamplePreview from "./SamplePreview";
+import {
+  markStoryOpened,
+  markTryStoryShown,
+  NEW_VISIT_AFTER_MS,
+  startNewVisit,
+  tryStoryFor,
+} from "../lib/tryStory";
 import ToggleRow from "./ToggleRow";
 
 /**
@@ -300,7 +307,7 @@ function packDetail(progress: PackProgress): string {
 
   const count = `Photo ${progress.imagesDone} of ${progress.imagesTotal}`;
   if (progress.secondsLeft === null) return count;
-  if (progress.secondsLeft <= 5) return `${count} · almost done`;
+  if (progress.secondsLeft <= 5) return `${count} · a few seconds left`;
   // Steps of ten, so the number does not flicker with every photo.
   const seconds = Math.ceil(progress.secondsLeft / 10) * 10;
   return seconds < 60
@@ -516,6 +523,7 @@ export default function PreflightSetup({
   // the peek instead of quietly resetting the spinner: no silent dead-taps.
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewExpanded, setPreviewExpanded] = useState(false);
+  const [visit, setVisit] = useState(0);
   const previewCache = useRef(new Map<string, TopicPayload>());
   // Issue — a new catalog build invalidates every cached chapter payload (ids
   // may have rotated), so the peek cache is dropped when `generatedAt` changes.
@@ -1313,9 +1321,8 @@ export default function PreflightSetup({
    * Issue — Front-page value proof: one compact "Try one story" strip sits at
    * the top of the boarding card while the traveller is still deciding. It uses
    * only the index teasers already in memory (zero topic requests on mount) and
-   * prefers a teaser the full peek below is not also showing, so the same story
-   * never repeats. If no extra teaser exists, the lead story moves up here and
-   * is filtered out of the full peek instead.
+   * changes from visit to visit (`lib/tryStory.ts`), starting with teasers the
+   * peek below is not showing. The peek fills up without it, so no story repeats.
    */
   const previewSampleIds = useMemo(
     () => new Set(previewSamples.map((sample) => sample.id)),
@@ -1331,8 +1338,13 @@ export default function PreflightSetup({
       Number.POSITIVE_INFINITY,
       activeRegion
     );
-    return eligible.find((sample) => !previewSampleIds.has(sample.id)) ?? previewSamples[0];
+    return tryStoryFor(`${selectedTopics.join()}|${activeRegion ?? ""}`, [
+      ...eligible.filter((sample) => !previewSampleIds.has(sample.id)),
+      ...eligible.filter((sample) => previewSampleIds.has(sample.id)),
+    ]);
+    // `visit` is not read here; a new one has to pick again.
   }, [
+    visit,
     hydrated,
     showPacked,
     isPacking,
@@ -1343,13 +1355,44 @@ export default function PreflightSetup({
     activeRegion,
     previewSampleIds,
   ]);
-  const sampleBlock = useMemo(
-    () =>
-      heroSample
-        ? previewSamples.filter((sample) => sample.id !== heroSample.id)
-        : previewSamples,
-    [previewSamples, heroSample]
-  );
+  const heroSampleId = heroSample?.id;
+  useEffect(() => {
+    if (heroSampleId) markTryStoryShown(heroSampleId);
+  }, [heroSampleId]);
+  const openedStoryId = previewOpen ? previewStory?.article.id : undefined;
+  useEffect(() => {
+    if (openedStoryId) markStoryOpened(openedStoryId);
+  }, [openedStoryId]);
+  useEffect(() => {
+    let hiddenAt = 0;
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAt = Date.now();
+      } else if (hiddenAt > 0 && Date.now() - hiddenAt >= NEW_VISIT_AFTER_MS) {
+        startNewVisit();
+        setVisit((count) => count + 1);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
+  const sampleBlock = useMemo(() => {
+    if (!heroSample) return previewSamples;
+    const source = indexSampleList.length > 0 ? indexSampleList : previewFallbackSamples;
+    return pickTopicSamples(
+      source.filter((sample) => sample.id !== heroSample.id),
+      selectedTopics,
+      PREVIEW_STORY_COUNT,
+      activeRegion
+    );
+  }, [
+    previewSamples,
+    heroSample,
+    indexSampleList,
+    previewFallbackSamples,
+    selectedTopics,
+    activeRegion,
+  ]);
   // T15b: while packing the dock is progress; once verified it is the handoff.
   // A choice change (dirty), a clear, or leaving for #read retires it.
   // T20: the dock only takes over once the card's own action stub (CTA or

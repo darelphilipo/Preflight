@@ -64,6 +64,7 @@ import { acceptHeaderForType, parseAdaptedFeed, resolveAdapterType } from "./ada
 import { isRemoteTarget } from "./adapters/static.mjs";
 import { comicHeroImage, isImageOnlyFeed, shouldDropImageOnlyStory } from "./comic-feeds.mjs";
 import { localizeStoryPhotos } from "./picture-lists.mjs";
+import { sampleArticlesOf } from "./samples.mjs";
 import { createPageFetcher, retryOnce } from "./article-page.mjs";
 import {
   countSkip,
@@ -74,7 +75,7 @@ import {
 } from "./feed-stats.mjs";
 import { SPARE_FEED_ITEMS, headlineSkipReason, storySkipReason } from "./skip-rules.mjs";
 import { isStaleArticle, resolveMaxAgeDays } from "./freshness.mjs";
-import { REGION_CODES, regionFields, summariseTopicStats } from "./feed-regions.mjs";
+import { regionFields, summariseTopicStats } from "./feed-regions.mjs";
 
 const ROOT = process.cwd();
 const FEEDS_FILE = path.join(ROOT, "feeds.json");
@@ -856,52 +857,6 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
   return { articles, staleDropped, tally };
 }
 
-/**
- * Pick the chapter's index teasers.
- *
- * A chapter with no regional publishers keeps its two illustrated-newest
- * teasers. Once regional feeds are present, one teaser per distinct region
- * (plus one unscoped/global teaser) is emitted instead, so every traveller has a
- * valid peek on `#preflight`: a Global visitor can never be offered an India-only
- * story, while an India visitor still sees The Hindu beside global news. Within
- * each lane an illustrated story wins over a text-only one.
- */
-function sampleArticlesOf(articles) {
-  const illustrated = articles.filter((article) => Boolean(article.heroImage));
-  const textOnly = articles.filter((article) => !article.heroImage);
-  const preferred = [...illustrated, ...textOnly];
-
-  const regionsPresent = new Set();
-  for (const article of articles) {
-    for (const code of article.regions ?? []) {
-      if (code && code !== "global") regionsPresent.add(code);
-    }
-  }
-
-  // No regional feeds: keep the pre-existing two illustrated-newest teasers.
-  if (regionsPresent.size === 0) return preferred.slice(0, 2);
-
-  const lanes = ["global", ...REGION_CODES.filter((code) => regionsPresent.has(code))];
-  const picked = [];
-  const seen = new Set();
-
-  for (const lane of lanes) {
-    const match = preferred.find((article) => {
-      if (seen.has(article.id)) return false;
-
-      const tags = Array.isArray(article.regions) ? article.regions : [];
-      const isGlobal = tags.length === 0 || tags.includes("global");
-      return lane === "global" ? isGlobal : tags.includes(lane);
-    });
-
-    if (!match) continue;
-    picked.push(match);
-    seen.add(match.id);
-  }
-
-  return picked;
-}
-
 async function main() {
   const config = JSON.parse(await fs.readFile(FEEDS_FILE, "utf-8"));
   // Read before the wipe: a shared link to a story that is about to leave the
@@ -1006,8 +961,7 @@ async function main() {
 
     // The boarding card's preview paints these without reading the chapter file,
     // so a cold `#preflight` mount makes zero `/data/topics/*.json` requests.
-    // A chapter with regional feeds ships one teaser per region plus one global
-    // teaser (still illustrated-first), so every visitor has a matching peek.
+    // See samples.mjs for which stories, and how many, each visitor gets.
     sampleIndex.push(
       ...sampleArticlesOf(topicArticles).map((article) => ({
         id: article.id,

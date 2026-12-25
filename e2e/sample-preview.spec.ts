@@ -161,6 +161,62 @@ test.describe("sample preview", () => {
     expectNoErrors(errors);
   });
 
+  test("Try one story changes on each visit and skips opened stories", async ({ page }) => {
+    const errors = watchForErrors(page);
+    await mockCatalog(page);
+    await openBoardingCard(page);
+    const teaser = page.getByTestId("try-one-story");
+    const cards = page.getByTestId("sample-preview").locator('button[data-testid^="preview-card-"]');
+
+    await expect(teaser).toHaveAttribute("data-sample-id", "science-2");
+    await teaser.click();
+    await expect(page.getByTestId("reader-title")).toHaveText("science story 2");
+    // Closing the story leaves the card as it was, under the thumb.
+    await page.goBack();
+    await expect(page.getByTestId("reader-title")).toHaveCount(0);
+    await expect(teaser).toHaveAttribute("data-sample-id", "science-2");
+
+    const seen: (string | null)[] = [];
+    for (let visit = 0; visit < 4; visit += 1) {
+      await page.reload();
+      await waitForBoardingCard(page);
+      await expect(teaser).toBeVisible();
+      const id = await teaser.getAttribute("data-sample-id");
+      seen.push(id);
+      // The peek stays full and never repeats the card's story.
+      await expect(cards).toHaveCount(3);
+      await expect(page.getByTestId(`preview-card-${id}`)).toHaveCount(0);
+      await page.waitForFunction(
+        (key) => (localStorage.getItem("preflight:tryStory") ?? "").includes(key!),
+        id
+      );
+    }
+    expect(new Set(seen.slice(0, 3)).size).toBe(3);
+    expect(seen).not.toContain("science-2");
+    expect(seen[3]).toBe(seen[0]);
+
+    // A tab left alone for a while counts as a new visit; a quick look away does not.
+    const lookAway = (minutes: number) =>
+      page.evaluate((away) => {
+        const now = Date.now;
+        const show = (state: string) => {
+          Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+          document.dispatchEvent(new Event("visibilitychange"));
+        };
+        show("hidden");
+        Date.now = () => now() + away * 60_000;
+        show("visible");
+        Date.now = now;
+      }, minutes);
+    await lookAway(5);
+    await expect(teaser).toHaveAttribute("data-sample-id", seen[3]!);
+    await lookAway(45);
+    await expect(teaser).toHaveAttribute("data-sample-id", seen[1]!);
+
+    await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
   test("follows the topic pills", async ({ page }) => {
     const errors = watchForErrors(page);
 
@@ -822,9 +878,11 @@ test.describe("sample thumbnails", () => {
 
     // Text only, persisted exactly as the ⚙/More options switch writes it.
     await seedPreference(page, "imageMode", "lite");
+    // Leave the first page, so its own late thumbnails are not counted below.
+    await page.goto("about:blank");
     const before = imageRequests();
 
-    await page.reload({ waitUntil: "domcontentloaded" });
+    await gotoApp(page);
     await waitForBoardingCard(page);
 
     const preview = page.getByTestId("sample-preview");

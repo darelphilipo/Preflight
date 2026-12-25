@@ -245,7 +245,7 @@ test.describe("flight-path packing track", () => {
 
     const detail = page.getByTestId("pack-detail");
     await expect(detail).toHaveText(/^Photo \d+ of \d+$/);
-    await expect(detail).toHaveText(/^Photo \d+ of \d+ · (about [1-6]0 sec left|about 1 min left|almost done)$/);
+    await expect(detail).toHaveText(/^Photo \d+ of \d+ · (about [1-6]0 sec left|about 1 min left|a few seconds left)$/);
     await expect(page.getByRole("button", { name: /^Downloading… [1-9]\d%$/ })).toBeVisible();
 
     // The button fills to the same point the plane has reached.
