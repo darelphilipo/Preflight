@@ -36,7 +36,8 @@ export type ReaderProgressMode = "remaining" | "percent";
  * picture, and re-tapping `1x → 2x` on every diagram is friction in a cabin.
  */
 export type ReaderImageZoom = 1 | 2;
-export type ImageMode = "full" | "lite";
+/** `fewer` keeps a story's first six photos; `lite` is text only. */
+export type ImageMode = "full" | "fewer" | "lite";
 
 /** A single `preferences` row. Values are typed through the `Preferences` map. */
 export interface PreferenceRow {

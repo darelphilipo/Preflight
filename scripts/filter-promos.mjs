@@ -158,6 +158,7 @@ async function main() {
     if (idxTopic) {
       idxTopic.articleCount = payload.articles.length;
       idxTopic.estimatedBytes = payload.articles.reduce((s, a) => s + (a.estimatedBytes || 0), 0);
+      idxTopic.extraPhotoBytes = payload.articles.reduce((s, a) => s + (a.extraPhotoBytes || 0), 0);
     }
     for (const a of toDrop) {
       droppedLog.push({ topicId, source: a.sourceName, title: a.title, reason: dropMap.get(a.id) });

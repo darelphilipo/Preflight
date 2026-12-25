@@ -1,6 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  FAST_IMAGE_CONCURRENCY,
   IMAGE_CONCURRENCY,
+  estimateSecondsLeft,
+  nextLaneCount,
   IMAGE_FETCH_ATTEMPTS,
   IMAGE_TIMEOUT_MS,
   createImageBudget,
@@ -164,6 +167,50 @@ test.describe("parallel packing", () => {
     expect(order).toEqual(items);
   });
 
+  test("quick photos open more lanes, a slow one closes them, and nothing is lost", async () => {
+    let lanes = IMAGE_CONCURRENCY;
+    let inFlight = 0;
+    let peak = 0;
+    const seen: number[] = [];
+    const items = Array.from({ length: 120 }, (_, index) => index);
+    await runWithConcurrency(
+      items,
+      lanes,
+      async (item) => {
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        // The same delay for all, so whole groups finish in one tick.
+        await new Promise((resolve) => setTimeout(resolve, 2));
+        inFlight -= 1;
+        seen.push(item);
+        lanes = nextLaneCount(lanes, item % 40 === 39 ? 9_000 : 200);
+      },
+      undefined,
+      () => lanes
+    );
+    expect(peak).toBe(FAST_IMAGE_CONCURRENCY);
+    expect(seen.sort((a, b) => a - b)).toEqual(items);
+
+    expect(nextLaneCount(9, 3_000)).toBe(9);
+    expect(nextLaneCount(12, 5_000)).toBe(IMAGE_CONCURRENCY);
+    expect(nextLaneCount(6, 20_000)).toBe(IMAGE_CONCURRENCY);
+  });
+
+  test("a failing worker rejects the whole run", async () => {
+    await expect(
+      runWithConcurrency([1, 2, 3], 2, async (item) => {
+        if (item === 2) throw new Error("boom");
+      })
+    ).rejects.toThrow("boom");
+  });
+
+  test("the time left follows the work still to do", () => {
+    expect(estimateSecondsLeft(100, 5_000, 9_000)).toBeNull();
+    expect(estimateSecondsLeft(1_000, 5_000, 1_000)).toBeNull();
+    expect(estimateSecondsLeft(1_000, 5_000, 10_000)).toBe(40);
+    expect(estimateSecondsLeft(5_000, 5_000, 10_000)).toBeNull();
+  });
+
   test("a short list and an empty list stay inside the pool", async () => {
     let inFlight = 0;
     let peak = 0;
@@ -227,7 +274,7 @@ test.describe("parallel packing", () => {
     expect(budget.used).toBe(0);
   });
 
-  test("a real pack verifies images in parallel, six at a time", async ({ page }) => {
+  test("a real pack verifies images in parallel, a few at a time", async ({ page }) => {
     const errors = watchForErrors(page);
     const payload = batchTopic((index) => [`./data/images/batch-${index}.webp`]);
     const tracker = await mockSlowImages(page, payload, { delayMs: 120 });
@@ -237,7 +284,7 @@ test.describe("parallel packing", () => {
 
     const peak = tracker.peakInFlight();
     expect(peak).toBeGreaterThan(1); // really parallel, not a renamed sequence
-    expect(peak).toBeLessThanOrEqual(IMAGE_CONCURRENCY);
+    expect(peak).toBeLessThanOrEqual(FAST_IMAGE_CONCURRENCY);
     expect(tracker.requests()).toBe(8);
 
     await expect(page.getByTestId("flight-ready")).toContainText("Ready offline");

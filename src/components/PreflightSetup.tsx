@@ -300,9 +300,12 @@ function packDetail(progress: PackProgress): string {
 
   const count = `Photo ${progress.imagesDone} of ${progress.imagesTotal}`;
   if (progress.secondsLeft === null) return count;
-  return progress.secondsLeft < 60
-    ? `${count} · under a minute left`
-    : `${count} · about ${Math.round(progress.secondsLeft / 60)} min left`;
+  if (progress.secondsLeft <= 5) return `${count} · almost done`;
+  // Steps of ten, so the number does not flicker with every photo.
+  const seconds = Math.ceil(progress.secondsLeft / 10) * 10;
+  return seconds < 60
+    ? `${count} · about ${seconds} sec left`
+    : `${count} · about ${Math.round(seconds / 60)} min left`;
 }
 
 /**
@@ -320,7 +323,7 @@ function progressPercent(progress: PackProgress): number {
         : 8;
     case "images":
       return progress.imagesTotal > 0
-        ? 15 + Math.round((progress.imagesDone / progress.imagesTotal) * 80)
+        ? 15 + Math.round(progress.imagesShare * 80)
         : 70;
     case "saving":
       return 97;
@@ -790,8 +793,9 @@ export default function PreflightSetup({
     void trackEvent("flight_length_changed", { minutes });
   }, []);
 
-  const handleImageMode = useCallback(() => {
-    const next: ImageMode = imageMode === "lite" ? "full" : "lite";
+  // Two switches, one choice: turning one on turns the other off.
+  const handleImageMode = useCallback((mode: ImageMode) => {
+    const next: ImageMode = imageMode === mode ? "full" : mode;
     setImageMode(next);
     setDirty(true);
     void setPreference("imageMode", next).catch(() => {});
@@ -1679,6 +1683,7 @@ export default function PreflightSetup({
                         : ""}
                       {estimate.cappedByBytes ? " · 45 MB cap" : ""}
                       {imageMode === "lite" ? " · Text only" : ""}
+                      {imageMode === "fewer" ? " · Fewer photos" : ""}
                     </span>
                   </p>
                 )}
@@ -1893,13 +1898,23 @@ export default function PreflightSetup({
                 className="mt-3 space-y-4"
               >
                 <ToggleRow
+                  checked={imageMode === "fewer"}
+                  label="Fewer photos"
+                  title="Fewer photos"
+                  description="Up to 6 per story, for a quicker download."
+                  rowTestId="fewer-photos-row"
+                  className="rounded-2xl border border-line bg-surface-2/60"
+                  onChange={() => handleImageMode("fewer")}
+                />
+
+                <ToggleRow
                   checked={imageMode === "lite"}
                   label="Text only"
                   title="Text only"
                   description="Skip photos when airport Wi-Fi is slow."
                   rowTestId="image-lite-row"
                   className="rounded-2xl border border-line bg-surface-2/60"
-                  onChange={handleImageMode}
+                  onChange={() => handleImageMode("lite")}
                 />
 
                 <button

@@ -7,6 +7,7 @@ import {
   SMALL_PHOTO,
   PHOTO_LIMIT,
   isPictureList,
+  keepFirstPhotos,
   localizeStoryPhotos,
 } from "../scripts/picture-lists.mjs";
 
@@ -141,4 +142,37 @@ test("a feed that lists one photo at several sizes gives its widest", () => {
   expect(
     item('<media:content url="https://e.com/1.jpg"/><media:content url="https://e.com/2.jpg"/>')
   ).toBe("https://e.com/1.jpg");
+});
+
+test("fewer photos: a list keeps six entries and links to the rest", () => {
+  const options = { sourceName: "Bored Panda", articleUrl: "https://example.com/list/" };
+  const root = body(list(20));
+  keepFirstPhotos(root, options);
+  expect(root.querySelectorAll("img")).toHaveLength(6);
+  expect(headings(root)).toEqual([1, 2, 3, 4, 5, 6].map((n) => `#${n} Caption ${n}`));
+  expect(root.textContent).toContain("Article text 18.");
+  // Trimming a list the build had already cut short adds no second link.
+  keepFirstPhotos(root, { ...options, limit: 5 });
+  expect(root.textContent?.match(/See the rest at/g)).toHaveLength(1);
+});
+
+test("fewer photos: an ordinary story loses the photo and its caption, not its text", () => {
+  const root = body(
+    Array.from(
+      { length: 9 },
+      (_, i) =>
+        `<h2>Part ${i}</h2><p>Text ${i}</p><figure><img src="/p${i}.jpg"><figcaption>Cap ${i}</figcaption></figure>`
+    ).join("")
+  );
+  keepFirstPhotos(root, { sourceName: "X", articleUrl: "https://example.com/a/" });
+  expect(root.querySelectorAll("img")).toHaveLength(6);
+  expect(root.querySelectorAll("figure")).toHaveLength(6);
+  expect(headings(root)).toHaveLength(9);
+  expect(root.textContent).toContain("Text 8");
+  expect(root.textContent).not.toContain("See the rest");
+});
+
+test("the build reports how much the photos past the sixth weigh", async () => {
+  expect((await pack(body(list(20)))).extraBytes).toBe(140);
+  expect((await pack(body(list(6)))).extraBytes).toBe(0);
 });

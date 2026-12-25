@@ -248,6 +248,7 @@ export function curiosityIndexEntry(articles) {
     articleCount: stats.articleCount,
     wordCount: stats.wordCount,
     estimatedBytes: stats.estimatedBytes,
+    extraPhotoBytes: stats.extraPhotoBytes,
     regions: stats.regions,
     file: `./data/topics/${CURIOSITY_TOPIC_ID}.json`,
   };

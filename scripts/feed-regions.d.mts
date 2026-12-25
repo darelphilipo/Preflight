@@ -20,9 +20,10 @@ export interface TopicStats {
   articleCount: number;
   wordCount: number;
   estimatedBytes: number;
+  extraPhotoBytes: number;
   regions: Record<
     "IN" | "US" | "UK" | "EU" | "AU" | "CA" | "APAC" | "global",
-    { articleCount: number; wordCount: number; estimatedBytes: number }
+    { articleCount: number; wordCount: number; estimatedBytes: number; extraPhotoBytes: number }
   >;
 }
 
@@ -31,5 +32,6 @@ export declare function summariseTopicStats(
     regions?: string[];
     wordCount?: number;
     estimatedBytes?: number;
+    extraPhotoBytes?: number;
   }> | null | undefined
 ): TopicStats;

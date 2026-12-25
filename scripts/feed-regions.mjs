@@ -67,6 +67,7 @@ export function summariseTopicStats(articles) {
     let articleCount = 0;
     let wordCount = 0;
     let estimatedBytes = 0;
+    let extraPhotoBytes = 0;
 
     for (const article of list) {
       const tags = Array.isArray(article?.regions) ? article.regions : [];
@@ -77,9 +78,10 @@ export function summariseTopicStats(articles) {
       articleCount += 1;
       wordCount += Math.max(0, Number(article?.wordCount) || 0);
       estimatedBytes += Math.max(0, Number(article?.estimatedBytes) || 0);
+      extraPhotoBytes += Math.max(0, Number(article?.extraPhotoBytes) || 0);
     }
 
-    regions[code] = { articleCount, wordCount, estimatedBytes };
+    regions[code] = { articleCount, wordCount, estimatedBytes, extraPhotoBytes };
   }
 
   return {
@@ -90,6 +92,11 @@ export function summariseTopicStats(articles) {
     ),
     estimatedBytes: list.reduce(
       (sum, article) => sum + Math.max(0, Number(article?.estimatedBytes) || 0),
+      0
+    ),
+    // What "Fewer photos" leaves out: every photo after a story's first six.
+    extraPhotoBytes: list.reduce(
+      (sum, article) => sum + Math.max(0, Number(article?.extraPhotoBytes) || 0),
       0
     ),
     regions,

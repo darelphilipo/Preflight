@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  CATALOG_TOPICS,
   closeSettingsSheet,
   downloadForFlight,
   expandMoreOptions,
@@ -160,6 +161,62 @@ test.describe("boarding card", () => {
     );
 
     await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("Fewer photos keeps six per story, and only one photo switch is on", async ({ page }) => {
+    const errors = watchForErrors(page);
+    await mockCatalog(page);
+    const fetched = new Set<string>();
+    page.on("request", (request) => {
+      const name = /images\/(list-\d+)\.webp/.exec(request.url())?.[1];
+      if (name) fetched.add(name);
+    });
+    const srcs = Array.from({ length: 14 }, (_, i) => `./data/images/list-${i + 1}.webp`);
+    const list = (src: string, i: number) =>
+      `<h2>#${i + 1} Item ${i + 1}</h2><p><img src="${src}" alt=""></p>`;
+    await page.route("**/data/topics/*.json", async (route) => {
+      const id = route.request().url().endsWith("/science.json") ? "science" : "tech";
+      const topic = structuredClone(CATALOG_TOPICS[id]);
+      topic.articles = topic.articles.map((article) => ({ ...article, imageUrls: [], heroImage: null }));
+      if (id === "tech") {
+        Object.assign(topic.articles[0], {
+          html: `<p>Intro words.</p>${srcs.map(list).join("")}`,
+          imageUrls: srcs,
+          heroImage: srcs[0],
+        });
+      }
+      await route.fulfill({ json: topic });
+    });
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+    await expandMoreOptions(page);
+
+    const fewer = page.getByRole("switch", { name: "Fewer photos" });
+    const textOnly = page.getByRole("switch", { name: "Text only" });
+    await expect(fewer).toHaveAttribute("aria-checked", "false");
+    await textOnly.click();
+    await fewer.click();
+    await expect(fewer).toHaveAttribute("aria-checked", "true");
+    await expect(textOnly).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByTestId("pack-estimate")).toContainText("Fewer photos");
+
+    await downloadForFlight(page);
+    const rows = await readTable<{ html: string; imageUrls: string[] }>(page, "articleContent");
+    const story = rows!.find((row) => row.html.includes("Intro words."))!;
+    expect(story.imageUrls).toEqual(srcs.slice(0, 6));
+    expect(story.html).toContain("#6 Item 6");
+    expect(story.html).not.toContain("#7 Item 7");
+    expect(story.html).toContain("See the rest at");
+    expect([...fetched].sort()).toEqual([1, 2, 3, 4, 5, 6].map((n) => `list-${n}`));
+
+    await page.reload();
+    await openReadyPreflight(page);
+    await expandMoreOptions(page);
+    await expect(page.getByRole("switch", { name: "Fewer photos" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
     expectNoErrors(errors);
   });
 

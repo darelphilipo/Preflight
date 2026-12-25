@@ -177,35 +177,40 @@ test.describe("feed schema", () => {
     const stats = summariseTopicStats([
       { wordCount: 1_000, estimatedBytes: 10_000 },
       { regions: ["global"], wordCount: 500, estimatedBytes: 5_000 },
-      { regions: ["IN"], wordCount: 2_000, estimatedBytes: 20_000 },
+      { regions: ["IN"], wordCount: 2_000, estimatedBytes: 20_000, extraPhotoBytes: 5_000 },
       { regions: ["US", "CA"], wordCount: 3_000, estimatedBytes: 30_000 },
     ]);
 
     expect(stats.articleCount).toBe(4);
     expect(stats.wordCount).toBe(6_500);
     expect(stats.estimatedBytes).toBe(65_000);
+    expect(stats.extraPhotoBytes).toBe(5_000);
 
     // Every slice keeps global stories; a regional story only its own codes.
     expect(stats.regions.IN).toEqual({
       articleCount: 3,
       wordCount: 3_500,
       estimatedBytes: 35_000,
+      extraPhotoBytes: 5_000,
     });
     expect(stats.regions.US).toEqual({
       articleCount: 3,
       wordCount: 4_500,
       estimatedBytes: 45_000,
+      extraPhotoBytes: 0,
     });
     expect(stats.regions.UK).toEqual({
       articleCount: 2,
       wordCount: 1_500,
       estimatedBytes: 15_000,
+      extraPhotoBytes: 0,
     });
     // The explicit Global choice hides regional stories entirely.
     expect(stats.regions.global).toEqual({
       articleCount: 2,
       wordCount: 1_500,
       estimatedBytes: 15_000,
+      extraPhotoBytes: 0,
     });
   });
 });

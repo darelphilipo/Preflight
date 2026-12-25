@@ -371,7 +371,7 @@ async function downloadAndCompressImage(imgUrl, maxWidthPx, budgetState, options
  */
 async function localizeImages(cleanHtml, articleUrl, maxWidthPx, budgetState, options = {}) {
   const dom = new JSDOM(`<!doctype html><html><body>${cleanHtml}</body></html>`, { url: articleUrl });
-  const { imageUrls, imageBytes } = await localizeStoryPhotos(dom.window.document.body, {
+  const { imageUrls, imageBytes, extraBytes } = await localizeStoryPhotos(dom.window.document.body, {
     title: options.title,
     sourceName: options.sourceName,
     articleUrl,
@@ -392,6 +392,7 @@ async function localizeImages(cleanHtml, articleUrl, maxWidthPx, budgetState, op
     heroImage: imageUrls[0] || null,
     imageUrls,
     imageBytes,
+    extraBytes,
   };
 }
 
@@ -575,6 +576,7 @@ async function buildCuriosity({ generatedAt, settings, maxWidthPx, budgetState }
         wordCount,
         readMinutes: Math.max(1, Math.round(wordCount / WORDS_PER_MINUTE)),
         estimatedBytes: Buffer.byteLength(localized.html, "utf-8") + localized.imageBytes,
+        ...(localized.extraBytes ? { extraPhotoBytes: localized.extraBytes } : {}),
       });
     } catch (err) {
       console.warn(`  [curiosity-article-skipped] ${item.title}: ${err.message}`);
@@ -843,6 +845,7 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
         wordCount,
         readMinutes,
         estimatedBytes: Buffer.byteLength(localized.html, "utf-8") + localized.imageBytes,
+        ...(localized.extraBytes ? { extraPhotoBytes: localized.extraBytes } : {}),
       });
     }
   } catch (err) {
@@ -996,6 +999,7 @@ async function main() {
       articleCount: stats.articleCount,
       wordCount: stats.wordCount,
       estimatedBytes: stats.estimatedBytes,
+      extraPhotoBytes: stats.extraPhotoBytes,
       regions: stats.regions,
       file: topicFileRel,
     });

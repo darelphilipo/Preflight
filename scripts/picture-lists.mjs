@@ -17,7 +17,7 @@ export const FIRST_PHOTOS = 6;
 export const LATER_PHOTO = Object.freeze({ width: 720, quality: 60 });
 /** Photo 11 and up. */
 export const SMALL_PHOTO = Object.freeze({ width: 560, quality: 30 });
-const SMALL_AFTER = 10;
+export const SMALL_AFTER = 10;
 /** What photos past the first 6 may add to a build, so later stories keep theirs. */
 export const EXTRA_PHOTO_BYTES = 20 * 1024 * 1024;
 
@@ -88,6 +88,7 @@ export async function localizeStoryPhotos(
   const imageUrls = [];
   const kept = new Set();
   let imageBytes = 0;
+  let extraBytes = 0;
   let shortened = false;
 
   for (const [index, img] of images.entries()) {
@@ -118,7 +119,10 @@ export async function localizeStoryPhotos(
     img.setAttribute("loading", "lazy");
     imageUrls.push(saved.publicPath);
     imageBytes += saved.bytes;
-    if (isExtra) extraBudget.usedBytes += saved.bytes;
+    if (isExtra) {
+      extraBudget.usedBytes += saved.bytes;
+      extraBytes += saved.bytes;
+    }
     if (entries.has(img)) kept.add(entries.get(img));
   }
 
@@ -130,5 +134,36 @@ export async function localizeStoryPhotos(
   }
   if (isList && shortened && sourceName) appendRestLink(root, articleUrl, sourceName);
 
-  return { imageUrls, imageBytes };
+  return { imageUrls, imageBytes, extraBytes };
+}
+
+/**
+ * "Fewer photos": cut a packed story to its first photos, on the phone.
+ *
+ * A photo takes its caption with it; in a picture list, its number too.
+ */
+export function keepFirstPhotos(
+  root,
+  { title = "", sourceName = "", articleUrl, limit = FIRST_PHOTOS }
+) {
+  const images = [...root.querySelectorAll("img")];
+  const isList = isPictureList(root, title);
+  const entries = isList ? listEntriesOf(root) : new Map();
+  const kept = new Set(images.slice(0, limit).map((img) => entries.get(img)));
+
+  for (const img of images.slice(limit)) {
+    const heading = entries.get(img);
+    const figure = img.closest("figure");
+    img.remove();
+    if (figure && !figure.querySelector("img")) figure.remove();
+    if (heading && !kept.has(heading)) {
+      kept.add(heading); // an entry can hold several photos; remove it once
+      removeListEntry(heading);
+    }
+  }
+
+  const hasRestLink = /^See the rest at /.test(root.lastElementChild?.textContent ?? "");
+  if (isList && images.length > limit && sourceName && !hasRestLink) {
+    appendRestLink(root, articleUrl, sourceName);
+  }
 }

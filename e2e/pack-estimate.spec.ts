@@ -122,6 +122,10 @@ test.describe("pack estimate (pure)", () => {
     expect(lite.stories).toBe(full.stories);
     // Without a reported share the estimate stays an upper bound, never a lie.
     expect(estimatePack(normal, 60, { imageMode: "lite" }).bytes).toBe(40_000);
+    // "Fewer photos" leaves out exactly what the build measured, never more.
+    const heavy = normal.map((topic) => ({ ...topic, extraPhotoBytes: topic.estimatedBytes / 4 }));
+    expect(estimatePack(heavy, 60, { imageMode: "fewer" }).bytes).toBe(30_000);
+    expect(estimatePack(normal, 60, { imageMode: "fewer" }).bytes).toBe(40_000);
   });
 
   test("prices each chapter at its own bytes per story, not one global average", () => {

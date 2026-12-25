@@ -1,6 +1,7 @@
 /** Types for the picture-list helpers, graded by `e2e/picture-lists.spec.ts`. */
 export const PHOTO_LIMIT: number;
 export const FIRST_PHOTOS: number;
+export const SMALL_AFTER: number;
 export const LATER_PHOTO: Readonly<{ width: number; quality: number }>;
 export const SMALL_PHOTO: Readonly<{ width: number; quality: number }>;
 export const EXTRA_PHOTO_BYTES: number;
@@ -22,4 +23,8 @@ export function localizeStoryPhotos(
       options: { width?: number; quality?: number }
     ) => Promise<{ publicPath: string; bytes: number } | null>;
   }
-): Promise<{ imageUrls: string[]; imageBytes: number }>;
+): Promise<{ imageUrls: string[]; imageBytes: number; extraBytes: number }>;
+export function keepFirstPhotos(
+  root: Element,
+  options: { title?: string; sourceName?: string; articleUrl: string; limit?: number }
+): void;

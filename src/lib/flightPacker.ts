@@ -1,3 +1,4 @@
+import { FIRST_PHOTOS, SMALL_AFTER, keepFirstPhotos } from "../../scripts/picture-lists.mjs";
 import {
   db,
   getPreferences,
@@ -61,7 +62,6 @@ export const CATALOG_CACHE_NAME = "preflight-catalog-v1";
 /** Hard per-flight-pack ceiling. Kept well under iOS Safari's ~50 MB Cache limit. */
 export const MAX_PACK_BYTES = 45 * 1024 * 1024;
 /** Photos of each story downloaded before any story gets more. */
-const LEAD_PHOTOS = 6;
 /**
  * The product's reading-speed assumption for sizing an edition.
  *
@@ -88,6 +88,23 @@ export const FLIGHT_BUFFER = 2.5;
  * per-host connection budget without turning a slow CDN into a thundering herd.
  */
 export const IMAGE_CONCURRENCY = 6;
+/**
+ * On a quick connection most of a small photo's time is spent waiting for the
+ * server to answer, so more run at once. Each quick photo opens one more lane;
+ * a slow one closes the extra lanes again, because on weak signal twelve photos
+ * sharing it could all miss their deadline.
+ */
+export const FAST_IMAGE_CONCURRENCY = 12;
+const QUICK_PHOTO_MS = 1_500;
+const SLOW_PHOTO_MS = 5_000;
+
+export function nextLaneCount(lanes: number, photoMs: number): number {
+  if (photoMs <= QUICK_PHOTO_MS) return Math.min(FAST_IMAGE_CONCURRENCY, lanes + 1);
+  return photoMs >= SLOW_PHOTO_MS ? IMAGE_CONCURRENCY : lanes;
+}
+
+/** Typical size of each kind of photo in KB, so progress follows the real work. */
+const PHOTO_WEIGHT = { lead: 45, later: 32, small: 20, gallery: 90, feed: 100 };
 /**
  * T15c-a: a single image may not hold the whole pack hostage.
  *
@@ -171,6 +188,7 @@ export interface CatalogTopicRegion {
   articleCount: number;
   wordCount: number;
   estimatedBytes: number;
+  extraPhotoBytes?: number;
 }
 
 export interface CatalogTopic {
@@ -178,6 +196,8 @@ export interface CatalogTopic {
   name: string;
   articleCount: number;
   estimatedBytes: number;
+  /** The part of `estimatedBytes` that "Fewer photos" leaves out. */
+  extraPhotoBytes?: number;
   /**
    * Total words across the chapter. Optional because an older deployed index
    * predates it; `estimatePack()` then falls back to the flat longread rate.
@@ -255,6 +275,8 @@ export interface CatalogArticle {
   wordCount?: number;
   readMinutes?: number;
   estimatedBytes?: number;
+  /** The part of `estimatedBytes` in photos past the first six. */
+  extraPhotoBytes?: number;
   /**
    * Optional coarse regions this feed serves (`IN`, `US`, `UK`, `EU`, `AU`,
    * `CA`, `APAC`, `global`). Omitted or `["global"]` means every traveller.
@@ -311,16 +333,19 @@ export interface PackProgress {
   imagesTotal: number;
   verifiedImageCount: number;
   totalBytes: number;
+  /** How much of the photo work is done, by size, from 0 to 1. */
+  imagesShare: number;
   /** Rough time left for the photos; `null` until the pace is known. */
   secondsLeft: number | null;
 }
 
 /**
  * Seconds until the photos are done, from the pace so far, or `null` while it
- * is too early to say anything honest.
+ * is too early to say anything honest. `done` and `total` are the weights of
+ * the photos that have to be downloaded, not of those already on the phone.
  */
 export function estimateSecondsLeft(done: number, total: number, elapsedMs: number): number | null {
-  if (done < 10 || elapsedMs < 3_000 || done >= total) return null;
+  if (done < 300 || elapsedMs < 3_000 || done >= total) return null;
   return Math.ceil(((elapsedMs / done) * (total - done)) / 1000);
 }
 
@@ -333,6 +358,7 @@ function emptyProgress(): PackProgress {
     imagesTotal: 0,
     verifiedImageCount: 0,
     totalBytes: 0,
+    imagesShare: 0,
     secondsLeft: null,
   };
 }
@@ -852,7 +878,7 @@ function storyBytesForTopic(
  * whole chapter, which is the only honest fallback available offline.
  */
 export type EstimateTopic = Pick<CatalogTopic, "articleCount" | "estimatedBytes"> &
-  Partial<Pick<CatalogTopic, "wordCount" | "regions">> & {
+  Partial<Pick<CatalogTopic, "wordCount" | "regions" | "extraPhotoBytes">> & {
     /** `estimatedBytes` already fits the photo setting, so apply no discount. */
     textOnly?: boolean;
   };
@@ -860,9 +886,40 @@ export type EstimateTopic = Pick<CatalogTopic, "articleCount" | "estimatedBytes"
 function topicForRegion(
   topic: EstimateTopic,
   region: Region | undefined
-): Pick<CatalogTopic, "articleCount" | "estimatedBytes" | "wordCount"> {
+): Pick<CatalogTopic, "articleCount" | "estimatedBytes" | "wordCount" | "extraPhotoBytes"> {
   if (!region || !topic.regions) return topic;
   return topic.regions[region] ?? topic;
+}
+
+/** The size of a story or a chapter once "Fewer photos" has trimmed it. */
+function withoutExtraPhotos<T extends { estimatedBytes?: number; extraPhotoBytes?: number }>(
+  item: T
+): T {
+  const extra = item.extraPhotoBytes ?? 0;
+  if (extra <= 0) return item;
+  return { ...item, estimatedBytes: Math.max(0, (item.estimatedBytes ?? 0) - extra) };
+}
+
+/** "Fewer photos": the same story with its first six photos. */
+export function trimStoryPhotos(article: CatalogArticle): CatalogArticle {
+  const photos = article.imageUrls ?? [];
+  if (photos.length <= FIRST_PHOTOS) return article;
+
+  const body = new DOMParser().parseFromString(article.html, "text/html").body;
+  const sources = () =>
+    new Set(Array.from(body.querySelectorAll("img"), (image) => image.getAttribute("src")));
+  const before = sources();
+  keepFirstPhotos(body, {
+    title: article.title,
+    sourceName: article.sourceName,
+    articleUrl: article.url,
+  });
+  const after = sources();
+  return {
+    ...article,
+    html: body.innerHTML,
+    imageUrls: photos.filter((url) => after.has(url) || !before.has(url)),
+  };
 }
 
 /**
@@ -916,7 +973,10 @@ export function estimatePack(
     region?: Region;
   } = {}
 ): PackEstimate {
-  const scoped = topics.map((topic) => topicForRegion(topic, options.region));
+  const scoped = topics.map((topic) => {
+    const pool = topicForRegion(topic, options.region);
+    return options.imageMode === "fewer" ? withoutExtraPhotos(pool) : pool;
+  });
   const available = scoped.reduce(
     (sum, topic) => sum + Math.max(0, topic.articleCount || 0),
     0
@@ -1011,6 +1071,8 @@ export function estimatePack(
 interface ImageVerdict {
   ok: boolean;
   bytes: number;
+  /** How long the download took; absent for a photo already on the phone. */
+  fetchMs?: number;
 }
 
 /** Only a real `image/*` body counts — an HTML 200 is a captive portal, not a photo. */
@@ -1030,7 +1092,9 @@ export async function runWithConcurrency<T>(
   items: readonly T[],
   limit: number,
   worker: (item: T, index: number) => Promise<void>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  /** Asked after every item: how many may run at once from now on. */
+  lanes?: () => number
 ): Promise<void> {
   const size = Math.min(
     items.length,
@@ -1039,18 +1103,29 @@ export async function runWithConcurrency<T>(
   if (size === 0) return;
 
   let next = 0;
-  const runners = Array.from({ length: size }, async () => {
-    // Issue — mid-pack cancel: stop dispatching the moment the signal trips, so
-    // a cancelled run cannot keep downloading the rest of the queue.
-    while (!signal?.aborted) {
-      const index = next;
-      next += 1;
-      if (index >= items.length) return;
-      await worker(items[index], index);
-    }
+  let active = 0;
+  await new Promise<void>((resolve, reject) => {
+    const run = async () => {
+      // Issue — mid-pack cancel: stop dispatching the moment the signal trips, so
+      // a cancelled run cannot keep downloading the rest of the queue.
+      while (!signal?.aborted && next < items.length) {
+        const index = next;
+        next += 1;
+        await worker(items[index], index);
+        if (!lanes) continue;
+        // Counted down at once: lanes that finish together must not all leave.
+        if (active > lanes()) break;
+        while (active < lanes() && next < items.length && !signal?.aborted) start();
+      }
+      active -= 1;
+      if (active === 0) resolve();
+    };
+    const start = () => {
+      active += 1;
+      run().catch(reject);
+    };
+    for (let lane = 0; lane < size; lane += 1) start();
   });
-
-  await Promise.all(runners);
 }
 
 /**
@@ -1277,11 +1352,13 @@ async function verifyImage(
       return { ok: accepted, bytes: accepted ? blob.size : 0 };
     }
 
+    const startedAt = Date.now();
     const fetched = await fetchImageWithRetry(feedPhotoSource ?? absolute, {
       timeoutMs,
       signal,
     });
-    if (!fetched) return { ok: false, bytes: 0 };
+    const fetchMs = Date.now() - startedAt;
+    if (!fetched) return { ok: false, bytes: 0, fetchMs };
 
     const blob = feedPhotoSource ? await shrinkFeedPhoto(fetched.blob) : fetched.blob;
     if (!blob) return { ok: false, bytes: 0 };
@@ -1303,7 +1380,7 @@ async function verifyImage(
     });
 
     throwIfAborted(signal);
-    return { ok: accepted, bytes: accepted ? blob.size : 0 };
+    return { ok: accepted, bytes: accepted ? blob.size : 0, fetchMs };
   } catch (error) {
     if (isPackCancelled(error)) throw error;
     return { ok: false, bytes: 0 };
@@ -1678,8 +1755,14 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       // Blocked storage simply means there is nothing to preserve.
     }
 
+    const fewerPhotos = imageMode === "fewer";
     const plan = planPack(
-      payloads,
+      fewerPhotos
+        ? payloads.map((payload) => ({
+            ...payload,
+            articles: payload.articles.map(withoutExtraPhotos),
+          }))
+        : payloads,
       flightMinutes,
       maxBytes,
       options.flightBuffer ?? FLIGHT_BUFFER,
@@ -1688,6 +1771,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       // deprioritised, so the same word budget buys new reading first.
       { readIds: previousReadIds }
     );
+    if (fewerPhotos) plan.articles = plan.articles.map(trimStoryPhotos);
     const feedPhotoSources =
       imageMode === "lite" ? new Map<string, string>() : assignFeedPhotos(plan.articles);
     const encoder = new TextEncoder();
@@ -1728,7 +1812,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     // A story can hold up to 100 photos. Its later ones wait until every
     // story has its first few, so one story cannot use up the space of the rest.
     const leadPhotos = new Set(
-      plan.articles.flatMap((article) => (article.imageUrls ?? []).slice(0, LEAD_PHOTOS))
+      plan.articles.flatMap((article) => (article.imageUrls ?? []).slice(0, FIRST_PHOTOS))
     );
     const imageQueue = [
       ...new Set([
@@ -1762,8 +1846,36 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     const verifiedArticleImages = { count: 0 };
     let missingArticleImages = 0;
 
-    // Six at a time: the ceiling is enforced by the budget meter, so concurrency
-    // can never overshoot it. Progress is reported as each image settles.
+    // Progress and the time left follow the size of the photos, not their count:
+    // the big ones come first, so a count would promise a far longer wait.
+    const weights = new Map<string, number>();
+    for (const url of galleryUrls) weights.set(url, PHOTO_WEIGHT.gallery);
+    for (const article of plan.articles) {
+      (article.imageUrls ?? []).forEach((url, place) => {
+        weights.set(
+          url,
+          place === 0
+            ? PHOTO_WEIGHT.lead
+            : place < SMALL_AFTER
+              ? PHOTO_WEIGHT.later
+              : PHOTO_WEIGHT.small
+        );
+      });
+    }
+    for (const url of feedPhotoSources.keys()) weights.set(url, PHOTO_WEIGHT.feed);
+    const weightOf = (url: string) => weights.get(url) ?? PHOTO_WEIGHT.later;
+    const totalWeight = imageQueue.reduce((sum, url) => sum + weightOf(url), 0);
+    const onPhone = abortCache?.before ?? new Set<string>();
+    const isNew = (url: string) => !onPhone.has(resolveUrl(url));
+    const newWeight = imageQueue
+      .filter(isNew)
+      .reduce((sum, url) => sum + weightOf(url), 0);
+    let doneWeight = 0;
+    let newDoneWeight = 0;
+    let lanes = IMAGE_CONCURRENCY;
+
+    // The ceiling is enforced by the budget meter, so concurrency can never
+    // overshoot it. Progress is reported as each image settles.
     await runWithConcurrency(
       imageQueue,
       IMAGE_CONCURRENCY,
@@ -1784,6 +1896,9 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
             : { ok: false, bytes: 0 };
 
           verified.set(url, verdict.ok);
+          if (verdict.fetchMs !== undefined) lanes = nextLaneCount(lanes, verdict.fetchMs);
+          doneWeight += weightOf(url);
+          if (isNew(url)) newDoneWeight += weightOf(url);
 
           if (verdict.ok) {
             if (articleImageSet.has(url)) verifiedArticleImages.count += 1;
@@ -1797,10 +1912,11 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
 
           progress.imagesDone += 1;
           progress.secondsLeft = estimateSecondsLeft(
-            progress.imagesDone,
-            progress.imagesTotal,
+            newDoneWeight,
+            newWeight,
             Date.now() - imagesStartedAt
           );
+          progress.imagesShare = totalWeight > 0 ? doneWeight / totalWeight : 1;
           progress.verifiedImageCount = verifiedArticleImages.count;
           progress.totalBytes = contentBytes + budget.used;
           report({ ...progress });
@@ -1810,7 +1926,8 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
           if (!isPackCancelled(error)) throw error;
         }
       },
-      signal
+      signal,
+      () => lanes
     );
 
     // Every in-flight image has settled, so the cleanup below cannot race a
