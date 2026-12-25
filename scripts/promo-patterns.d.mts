@@ -68,7 +68,10 @@ export declare const LINK_DUMP_MIN_LINKED_SHARE: number;
 export declare const OFFLINE_USELESS_MAX_WORDS: number;
 
 export declare const LINK_DUMP_TITLE_PATTERNS: readonly PromoPattern[];
+export declare const OFFLINE_TITLE_PATTERNS: readonly PromoPattern[];
 export declare const INTERACTIVE_TITLE_PATTERNS: readonly PromoPattern[];
+
+export declare function findOfflineTitleSignals(title: unknown): PromoSignal[];
 
 export declare function countWords(value: unknown): number;
 

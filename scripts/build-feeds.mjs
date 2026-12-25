@@ -64,6 +64,8 @@ import { acceptHeaderForType, parseAdaptedFeed, resolveAdapterType } from "./ada
 import { isRemoteTarget } from "./adapters/static.mjs";
 import { comicHeroImage, isImageOnlyFeed, shouldDropImageOnlyStory } from "./comic-feeds.mjs";
 import { localizeStoryPhotos } from "./picture-lists.mjs";
+import { createPageFetcher } from "./article-page.mjs";
+import { SPARE_FEED_ITEMS, headlineSkipReason, storySkipReason } from "./skip-rules.mjs";
 import { isStaleArticle, resolveMaxAgeDays } from "./freshness.mjs";
 import { REGION_CODES, regionFields, summariseTopicStats } from "./feed-regions.mjs";
 
@@ -92,23 +94,9 @@ const WORDS_PER_MINUTE = 220;
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const PAYWALL_PATTERNS = [
-  /subscribe to continue reading/i,
-  /create a free account to read/i,
-  /this article is for subscribers only/i,
-  /sign in to read the full/i,
-];
-
-const PROMO_PATTERNS = [
-  /\b(black friday|cyber monday|prime day|best deals|gift guide|gift picks)\b/i,
-  /\b(sponsored by|this article is sponsored|paid partnership)\b/i,
-  /\b(may earn a commission|affiliate links?)\b/i,
-];
-
-function looksPromotional(title, url, text) {
-  if (/\/(videos?|tv-shows?|programmes?|live)\//i.test(url || "")) return true;
-  const hay = `${title || ""} ${(text || "").slice(0, 1200)}`;
-  return PROMO_PATTERNS.some((re) => re.test(hay));
+/** One line per skipped story, so a missing one can be looked up in the log. */
+function logSkip(feed, title, reason) {
+  console.log(`  [story-skipped] ${feed.name}: ${reason} | ${title}`);
 }
 
 function looksLikeNavDump(html, plainText) {
@@ -205,10 +193,6 @@ async function extractPageHeroImage(url) {
   }
 }
 
-function looksPaywalled(text) {
-  return PAYWALL_PATTERNS.some((re) => re.test(text));
-}
-
 /**
  * T11b: read one source's raw body. A `static` source may ship a story list in
  * the repository (`content/editor-picks.json`) instead of on a server, so it is
@@ -237,14 +221,19 @@ function sanitizeHtml(rawHtml, baseUrl) {
   });
 }
 
+const fetchArticlePage = createPageFetcher(async (url) => (await fetchWithTimeout(url)).text(), {
+  wait,
+});
+
 async function extractFullArticle(url, fallbackHtml, skipFullFetch) {
   const fallbackWords = stripTags(fallbackHtml || "").split(/\s+/).filter(Boolean).length;
   if (skipFullFetch || fallbackWords >= 220) {
     return { html: fallbackHtml || "", byline: "" };
   }
   try {
-    const res = await fetchWithTimeout(url);
-    const pageHtml = (await res.text()).replace(/<style[\s\S]*?<\/style>/gi, "");
+    const page = await fetchArticlePage(url);
+    if (page.isBody) return { html: page.html, byline: "" };
+    const pageHtml = page.html.replace(/<style[\s\S]*?<\/style>/gi, "");
     const dom = new JSDOM(pageHtml, { url });
     // Issue fix — lazy-loading publishers put a 1x1 / ~150px placeholder in
     // `src` and the real photograph in `data-src` or a responsive `srcset`.
@@ -622,6 +611,7 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
         if (!post || post.nsfw || entry?.community?.nsfw || post.deleted || post.removed) continue;
         if (isStaleArticle(post.published, maxAgeDays, generatedAt)) {
           staleDropped += 1;
+          logSkip(feed, post.name, `older than ${maxAgeDays}d`);
           continue;
         }
         const imgUrl = post.url || post.thumbnail_url || "";
@@ -670,15 +660,26 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
     // `RawItem[]` and share one cleaning/image/budget pipeline below.
     const adapterType = resolveAdapterType(feed.type);
     const body = await readSourceBody(feed, adapterType);
-    const items = parseAdaptedFeed(adapterType, body, { maxItems: feed.maxItems || 5 });
+    const maxItems = feed.maxItems || 5;
+    const items = parseAdaptedFeed(adapterType, body, { maxItems: maxItems + SPARE_FEED_ITEMS });
+    let taken = 0;
 
     for (const item of items) {
       const link = item.url;
       const title = item.title;
       if (!link || !title) continue;
+      if (taken >= maxItems) break;
+      // Costs no slot, so the feed's next story takes its place.
+      const headlineReason = headlineSkipReason({ title, url: link });
+      if (headlineReason) {
+        logSkip(feed, title, headlineReason);
+        continue;
+      }
+      taken += 1;
       // Checked before Readability/image work so a stale story costs nothing.
       if (isStaleArticle(item.publishedAt, maxAgeDays, generatedAt)) {
         staleDropped += 1;
+        logSkip(feed, title, `older than ${maxAgeDays}d`);
         continue;
       }
 
@@ -766,8 +767,20 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
           localized.html += `<p class="xkcd-caption"><em>${caption}</em></p>`;
         }
       }
-      if (looksPromotional(title, link, plainText) || looksLikeNavDump(localized.html, plainText)) continue;
-      if (!hasComicImage && (wordCount < minWords || looksPaywalled(plainText))) continue;
+      const skipReason = storySkipReason({
+        title,
+        html: localized.html,
+        text: plainText,
+        wordCount,
+        minWords,
+        photoCount: localized.imageUrls.length,
+        isNavDump: looksLikeNavDump(localized.html, plainText),
+        isComic: hasComicImage,
+      });
+      if (skipReason) {
+        logSkip(feed, title, `${skipReason} (${wordCount} words)`);
+        continue;
+      }
 
       // A short feed subtitle makes a better card preview than the first 220
       // characters of the body (which would repeat paragraph 1 verbatim).

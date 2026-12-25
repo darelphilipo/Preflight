@@ -62,7 +62,7 @@ export const PROMO_PATTERNS = [
     id: "sponsored-post",
     label: "sponsored/brought-to-you disclosure",
     pattern:
-      /\bthis\s+(?:post|article|piece|story|newsletter)\s+is\s+(?:sponsored|brought\s+to\s+you)\s+by\b/i,
+      /\bthis\s+(?:post|article|piece|story|newsletter)\s+is\s+(?:sponsored\b|brought\s+to\s+you\s+by\b)|^\s*sponsored\s+by\b/i,
   },
   {
     id: "promo-code",
@@ -83,7 +83,9 @@ export const PROMO_PATTERNS = [
   {
     id: "affiliate-links",
     label: "affiliate links disclosure",
-    pattern: /\baffiliate\s+(?:links?|commissions?|partners?)\b/i,
+    // A publisher's own disclosure, not a report about how affiliate links work.
+    pattern:
+      /\b(?:contains?|includes?|may\s+(?:use|have))\s+(?:\w+\s+)?affiliate\s+links?\b|\b(?:our|these|through|via)\s+(?:\w+\s+)?affiliate\s+(?:links?|partners?)\b|\baffiliate\s+links?\s+(?:in|on)\s+this\b|[([]\s*affiliate\s+links?\s*[)\]]|\baffiliate\s+(?:links?\s+)?disclosure\b/i,
   },
 ];
 
@@ -142,6 +144,29 @@ export const LINK_DUMP_TITLE_PATTERNS = [
 ];
 
 /**
+ * Titles with nothing to read offline at any length: a puzzle without its grid,
+ * a player without its sound, or an event notice.
+ */
+export const OFFLINE_TITLE_PATTERNS = [
+  {
+    id: "event-notice",
+    label: "meetup notice",
+    pattern:
+      /\b(?:january|february|march|april|may|june|july|august|september|october|november|december)\b[^.!?]{0,40}\bmeet-?up\b/i,
+  },
+  {
+    id: "crossword",
+    label: "crossword",
+    pattern: /\bcrossword\s*(?:no\.?|number|#|:)?\s*\d+\s*$/i,
+  },
+  {
+    id: "audio-or-video",
+    label: "audio or video page",
+    pattern: /[([](?:audio|video|podcast)[)\]]\s*$|^listen\s+to\s+(?:the|our)\s+latest\b/i,
+  },
+];
+
+/**
  * Titles that ask the reader to interact or watch instead of read. Only applied
  * to short bodies, so a long reported piece that happens to say "Help us
  * report" in its headline is still kept.
@@ -156,6 +181,17 @@ export const INTERACTIVE_TITLE_PATTERNS = [
     id: "video-trailer",
     label: "video trailer",
     pattern: /\bwatch\s+(?:the|this)\b[^.!?]{0,80}\btrailer\b/i,
+  },
+  {
+    id: "watch-or-listen",
+    label: "audio or video page",
+    pattern: /^(?:watch|listen)\s*:/i,
+  },
+  {
+    // A long quiz carries its questions and answers, so only stubs go.
+    id: "online-quiz",
+    label: "online quiz",
+    pattern: /\bquiz(?:zes)?\b(?:\s+(?:tournament|of\s+the\s+(?:day|week|year)))?\s*[?!]?\s*$/i,
   },
 ];
 
@@ -204,6 +240,14 @@ export function listLinkDumpStats(html) {
   };
 }
 
+/** Reasons a title alone rules the story out, whatever its length. */
+export function findOfflineTitleSignals(title) {
+  const text = String(title ?? "").replace(/\s+/g, " ").trim();
+  return [...LINK_DUMP_TITLE_PATTERNS, ...OFFLINE_TITLE_PATTERNS]
+    .filter(({ pattern }) => pattern.test(text))
+    .map(({ id, label }) => ({ id, label }));
+}
+
 /**
  * Every reason this article has no offline value (empty array = keep it).
  *
@@ -227,9 +271,7 @@ export function findOfflineValueSignals(article = {}) {
     signals.push({ id, label });
   };
 
-  for (const { id, label, pattern } of LINK_DUMP_TITLE_PATTERNS) {
-    if (pattern.test(title)) add(id, label);
-  }
+  for (const { id, label } of findOfflineTitleSignals(title)) add(id, label);
 
   if (
     stats.linkedItems >= LINK_DUMP_MIN_LINK_ITEMS &&

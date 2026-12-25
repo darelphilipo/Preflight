@@ -297,12 +297,6 @@
       "minWords": 150,
       "feeds": [
         {
-          "id": "npr-shots",
-          "name": "NPR Shots",
-          "url": "https://feeds.npr.org/103537970/rss.xml",
-          "maxItems": 8
-        },
-        {
           "id": "kff-health",
           "name": "KFF Health News",
           "url": "https://kffhealthnews.org/feed",
