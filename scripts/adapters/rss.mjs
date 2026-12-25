@@ -83,11 +83,17 @@ function isImageEnclosure(entry) {
   return untyped && IMAGE_URL_EXTENSION.test(url);
 }
 
-/** A declared hero image, when the feed publishes one. */
+/**
+ * A declared hero image, when the feed publishes one.
+ *
+ * The Guardian lists one photo at several sizes, smallest first, and its 140px
+ * copy is too small to keep. The widest wins; without widths, the first does.
+ */
 function mediaImageUrl(item) {
-  const media = asArray(item?.["media:content"]).find(
-    (entry) => entry?.["@_url"] && (!entry?.["@_medium"] || entry["@_medium"] === "image")
-  );
+  const width = (entry) => Number(entry["@_width"]) || 0;
+  const media = asArray(item?.["media:content"])
+    .filter((entry) => entry?.["@_url"] && (!entry["@_medium"] || entry["@_medium"] === "image"))
+    .reduce((best, entry) => (!best || width(entry) > width(best) ? entry : best), null);
   const fromMedia = safeExternalUrl(media?.["@_url"]);
   if (fromMedia) return fromMedia;
 

@@ -1,0 +1,133 @@
+import { expect, test } from "@playwright/test";
+import { JSDOM } from "jsdom";
+import { parseRssFeed } from "../scripts/adapters/rss.mjs";
+import {
+  LIST_EXTRA_BYTES,
+  LIST_EXTRA_QUALITY,
+  LIST_FULL_QUALITY,
+  LIST_PHOTO_LIMIT,
+  isPictureList,
+  localizeStoryPhotos,
+} from "../scripts/picture-lists.mjs";
+
+/** Picture lists keep their photos; other stories keep 6 (pure Node). */
+
+const body = (html: string) => new JSDOM(`<body>${html}</body>`).window.document.body;
+
+/** The shape Bored Panda ships: heading, photo, credit, sometimes article text. */
+const list = (count: number) =>
+  `<p>Intro.</p>${Array.from(
+    { length: count },
+    (_, i) =>
+      `<h2>#${i + 1} Caption ${i + 1}</h2><img src="/p${i + 1}.jpg"><p>© Photo: <a href="https://x.test">someone</a></p>${i % 3 === 2 ? `<p>Article text ${i + 1}.</p>` : ""}`
+  ).join("")}`;
+
+async function pack(
+  root: Element,
+  extra: { title?: string; fail?: number[]; used?: number; bytes?: number } = {}
+) {
+  const calls: Array<{ n: number; quality?: number }> = [];
+  const listBudget = { usedBytes: extra.used ?? 0 };
+  const result = await localizeStoryPhotos(root, {
+    title: extra.title ?? "Seventy things",
+    sourceName: "Bored Panda",
+    articleUrl: "https://example.com/list/",
+    listBudget,
+    sourceOf: (img) => img.getAttribute("src"),
+    save: async (url, options) => {
+      const n = Number(/p(\d+)\.jpg/.exec(url)?.[1]);
+      calls.push({ n, ...options });
+      return extra.fail?.includes(n)
+        ? null
+        : { publicPath: `./data/images/${n}.webp`, bytes: extra.bytes ?? 10 };
+    },
+  });
+  return { ...result, calls, listBudget };
+}
+
+const headings = (root: Element) => [...root.querySelectorAll("h2")].map((h) => h.textContent);
+
+test("a 70-photo list keeps every photo, the later ones compressed harder", async () => {
+  const root = body(list(70));
+  const { imageUrls, calls, imageBytes, listBudget } = await pack(root);
+
+  expect(imageUrls).toHaveLength(70);
+  expect(root.querySelectorAll("img")).toHaveLength(70);
+  expect(headings(root)).toHaveLength(70);
+  expect(calls.slice(0, LIST_FULL_QUALITY).every((call) => call.quality === undefined)).toBe(true);
+  expect(calls.slice(LIST_FULL_QUALITY).every((call) => call.quality === LIST_EXTRA_QUALITY)).toBe(true);
+  expect([imageBytes, listBudget.usedBytes]).toEqual([700, 640]);
+  expect(root.textContent).not.toContain("See the rest");
+});
+
+test("an entry whose photo failed goes with it, but the article text stays", async () => {
+  const root = body(list(12));
+  await pack(root, { fail: [3, 5] });
+
+  expect(headings(root)).not.toContain("#3 Caption 3");
+  expect(headings(root)).not.toContain("#5 Caption 5");
+  expect(headings(root)).toHaveLength(10);
+  expect(root.textContent?.match(/©/g)).toHaveLength(10);
+  expect(root.textContent).toContain("Article text 3.");
+});
+
+test("a list past the limits ends with a link to the rest", async () => {
+  const long = body(list(LIST_PHOTO_LIMIT + 5));
+  expect((await pack(long)).imageUrls).toHaveLength(LIST_PHOTO_LIMIT);
+  expect(headings(long)).toHaveLength(LIST_PHOTO_LIMIT);
+  expect(long.lastElementChild?.outerHTML).toBe(
+    '<p><a href="https://example.com/list/">See the rest at Bored Panda</a></p>'
+  );
+
+  // The shared allowance for lists is spent: this one keeps the usual six.
+  const late = body(list(30));
+  expect((await pack(late, { used: LIST_EXTRA_BYTES })).imageUrls).toHaveLength(6);
+  expect(headings(late)).toHaveLength(6);
+  expect(late.textContent).toContain("See the rest at Bored Panda");
+});
+
+test("if no photo could be saved, the text is left whole", async () => {
+  const root = body(list(9));
+  await pack(root, { fail: [1, 2, 3, 4, 5, 6, 7, 8, 9] });
+  expect(headings(root)).toHaveLength(9);
+});
+
+test("text-only entries in a mixed list are kept", async () => {
+  const root = body(`${list(9)}<h2>#10 A story in words</h2><p>Told in text only.</p>`);
+  await pack(root);
+  expect(headings(root)).toContain("#10 A story in words");
+});
+
+test("an ordinary story still keeps six photos and all its text", async () => {
+  const html = Array.from({ length: 15 }, (_, i) => `<h2>Part ${i}</h2><img src="/p${i + 1}.jpg">`);
+  const root = body(html.join(""));
+  const { imageUrls } = await pack(root);
+  expect(imageUrls).toHaveLength(6);
+  expect(root.querySelectorAll("img")).toHaveLength(6);
+  expect(headings(root)).toHaveLength(15);
+  expect(root.textContent).not.toContain("See the rest");
+});
+
+test("recognises a photo round-up by its title, never a short story", () => {
+  const photos = '<img src="/a.jpg">'.repeat(26);
+  expect(isPictureList(body(photos), "The 26 best sports photos of 2026")).toBe(true);
+  expect(isPictureList(body(photos), "Our travel discoveries")).toBe(false);
+  expect(isPictureList(body(list(7)))).toBe(false);
+  expect(isPictureList(body(list(8)))).toBe(true);
+});
+
+test("a feed that lists one photo at several sizes gives its widest", () => {
+  const item = (media: string) =>
+    parseRssFeed(
+      `<rss xmlns:media="http://search.yahoo.com/mrss/"><channel><item><title>T</title><link>https://example.com/a</link><description>Body</description>${media}</item></channel></rss>`
+    )[0]?.imageUrl;
+
+  expect(
+    item(
+      '<media:content width="140" url="https://i.guim.co.uk/a?width=140&amp;s=1"/><media:content width="700" url="https://i.guim.co.uk/a?width=700&amp;s=2"/><media:content width="460" url="https://i.guim.co.uk/a?width=460&amp;s=3"/><media:content medium="video" width="1920" url="https://example.com/v.mp4"/>'
+    )
+  ).toBe("https://i.guim.co.uk/a?width=700&s=2");
+  expect(
+    item('<media:content url="https://e.com/1.jpg"/><media:content url="https://e.com/2.jpg"/>')
+  ).toBe("https://e.com/1.jpg");
+});

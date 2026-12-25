@@ -63,6 +63,7 @@ import {
 import { acceptHeaderForType, parseAdaptedFeed, resolveAdapterType } from "./adapters/index.mjs";
 import { isRemoteTarget } from "./adapters/static.mjs";
 import { comicHeroImage, isImageOnlyFeed, shouldDropImageOnlyStory } from "./comic-feeds.mjs";
+import { localizeStoryPhotos } from "./picture-lists.mjs";
 import { isStaleArticle, resolveMaxAgeDays } from "./freshness.mjs";
 import { REGION_CODES, regionFields, summariseTopicStats } from "./feed-regions.mjs";
 
@@ -321,7 +322,7 @@ async function downloadAndCompressImage(imgUrl, maxWidthPx, budgetState, options
       const outBuf = await sharp(rawBuf, { limitInputPixels: false })
         .rotate()
         .resize(pipeline.resize)
-        .webp(pipeline.webp)
+        .webp({ ...pipeline.webp, ...(options.quality ? { quality: options.quality } : {}) })
         .toBuffer();
 
       // T22 — check-and-reserve synchronously. Nothing may `await` between the
@@ -361,39 +362,15 @@ async function downloadAndCompressImage(imgUrl, maxWidthPx, budgetState, options
  */
 async function localizeImages(cleanHtml, articleUrl, maxWidthPx, budgetState, options = {}) {
   const dom = new JSDOM(`<!doctype html><html><body>${cleanHtml}</body></html>`, { url: articleUrl });
-  const imgs = Array.from(dom.window.document.querySelectorAll("img"));
-  const imageUrls = [];
-  let imageBytes = 0;
-
-  for (const img of imgs.slice(0, 6)) {
-    const rawSrc = resolveImageSource(img);
-    if (!rawSrc) {
-      img.remove();
-      continue;
-    }
-    let resolved;
-    try {
-      resolved = new URL(rawSrc, articleUrl).toString();
-    } catch {
-      img.remove();
-      continue;
-    }
-    const saved = await downloadAndCompressImage(resolved, maxWidthPx, budgetState, options);
-    if (!saved) {
-      img.remove();
-      continue;
-    }
-    img.setAttribute("src", saved.publicPath);
-    img.removeAttribute("srcset");
-    img.removeAttribute("sizes");
-    img.setAttribute("loading", "lazy");
-    imageUrls.push(saved.publicPath);
-    imageBytes += saved.bytes;
-  }
-
-  for (const extra of imgs.slice(6)) {
-    extra.remove();
-  }
+  const { imageUrls, imageBytes } = await localizeStoryPhotos(dom.window.document.body, {
+    title: options.title,
+    sourceName: options.sourceName,
+    articleUrl,
+    listBudget: (budgetState.lists ??= { usedBytes: 0 }),
+    sourceOf: (img) => resolveImageSource(img),
+    save: (url, photo) =>
+      downloadAndCompressImage(url, maxWidthPx, budgetState, { ...options, ...photo }),
+  });
 
   // Issue #37 — belt-and-braces: whatever happened above, the returned HTML may
   // only reference a packed `./data/images/...` file. External/relative images
@@ -725,7 +702,11 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
         cleanArticleHtml(extractedHtml, link, dekText, title),
         link
       );
-      let localized = await localizeImages(cleanHtml, link, maxWidthPx, budgetState, imageOptions);
+      let localized = await localizeImages(cleanHtml, link, maxWidthPx, budgetState, {
+        ...imageOptions,
+        title,
+        sourceName: feed.name,
+      });
       // A partner that declares a hero (`_preflight.heroImage` or `image`) but
       // ships a text-only body still gets a photo — re-encoded, budgeted and
       // verified by the same pipeline, so nothing new reaches Cache Storage.

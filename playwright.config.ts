@@ -42,6 +42,7 @@ const UNIT_SPEC_FILES = [
   "image-budget.spec.ts",
   "image-retry.spec.ts",
   "pack-abort.spec.ts",
+  "picture-lists.spec.ts",
   "promo-filter.spec.ts",
   "region.spec.ts",
   "session-exited.spec.ts",

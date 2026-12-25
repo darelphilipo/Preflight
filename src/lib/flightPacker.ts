@@ -60,6 +60,8 @@ export const IMAGE_CACHE_NAME = "preflight-images-v1";
 export const CATALOG_CACHE_NAME = "preflight-catalog-v1";
 /** Hard per-flight-pack ceiling. Kept well under iOS Safari's ~50 MB Cache limit. */
 export const MAX_PACK_BYTES = 45 * 1024 * 1024;
+/** Photos of each story downloaded before any story gets more. */
+const LEAD_PHOTOS = 6;
 /**
  * The product's reading-speed assumption for sizing an edition.
  *
@@ -1711,10 +1713,16 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     // budget twice for one set of bytes.
     // Catalog photos before feed photos: those are already sized and budgeted.
     const isFeedPhoto = (url: string) => feedPhotoSources.has(url);
+    // A picture list can hold up to 100 photos. Its later ones wait until every
+    // story has its first few, so one list cannot use up the space of the rest.
+    const leadPhotos = new Set(
+      plan.articles.flatMap((article) => (article.imageUrls ?? []).slice(0, LEAD_PHOTOS))
+    );
     const imageQueue = [
       ...new Set([
-        ...articleImageUrls.filter((url) => !isFeedPhoto(url)),
+        ...articleImageUrls.filter((url) => !isFeedPhoto(url) && leadPhotos.has(url)),
         ...feedPhotoSources.keys(),
+        ...articleImageUrls,
         ...galleryUrls,
       ]),
     ];
