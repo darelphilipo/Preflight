@@ -65,6 +65,13 @@ import { isRemoteTarget } from "./adapters/static.mjs";
 import { comicHeroImage, isImageOnlyFeed, shouldDropImageOnlyStory } from "./comic-feeds.mjs";
 import { localizeStoryPhotos } from "./picture-lists.mjs";
 import { createPageFetcher } from "./article-page.mjs";
+import {
+  countSkip,
+  createTally,
+  readFeedStats,
+  recordBuild,
+  writeFeedStats,
+} from "./feed-stats.mjs";
 import { SPARE_FEED_ITEMS, headlineSkipReason, storySkipReason } from "./skip-rules.mjs";
 import { isStaleArticle, resolveMaxAgeDays } from "./freshness.mjs";
 import { REGION_CODES, regionFields, summariseTopicStats } from "./feed-regions.mjs";
@@ -95,8 +102,10 @@ const WORDS_PER_MINUTE = 220;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** One line per skipped story, so a missing one can be looked up in the log. */
-function logSkip(feed, title, reason) {
-  console.log(`  [story-skipped] ${feed.name}: ${reason} | ${title}`);
+function logSkip(feed, title, reason, { tally, words, pageFailed = false }) {
+  const size = words === undefined ? "" : ` (${words} words)`;
+  console.log(`  [story-skipped] ${feed.name}: ${reason}${size} | ${title}`);
+  countSkip(tally, reason, pageFailed);
 }
 
 function looksLikeNavDump(html, plainText) {
@@ -225,9 +234,12 @@ const fetchArticlePage = createPageFetcher(async (url) => (await fetchWithTimeou
   wait,
 });
 
-async function extractFullArticle(url, fallbackHtml, skipFullFetch) {
+/** A feed text this long is taken as the whole story, unless the chapter asks for more. */
+const FULL_TEXT_WORDS = 220;
+
+async function extractFullArticle(url, fallbackHtml, skipFullFetch, { minWords, tally }) {
   const fallbackWords = stripTags(fallbackHtml || "").split(/\s+/).filter(Boolean).length;
-  if (skipFullFetch || fallbackWords >= 220) {
+  if (skipFullFetch || fallbackWords >= Math.max(FULL_TEXT_WORDS, minWords)) {
     return { html: fallbackHtml || "", byline: "" };
   }
   try {
@@ -247,6 +259,8 @@ async function extractFullArticle(url, fallbackHtml, skipFullFetch) {
     }
   } catch (err) {
     console.warn(`  [readability-fallback] ${url}: ${err.message}`);
+    tally.pagesFailed += 1;
+    return { html: fallbackHtml || "", byline: "", pageFailed: true };
   }
   return { html: fallbackHtml || "", byline: "" };
 }
@@ -332,6 +346,7 @@ async function downloadAndCompressImage(imgUrl, maxWidthPx, budgetState, options
       // Never silent: a dropped photo used to leave an image-only story with no
       // thumbnail at all, and the log is the only clue in CI.
       console.warn(`  [image-failed] ${imgUrl}: ${err.message}`);
+      if (options.tally) options.tally.photosFailed += 1;
       return null;
     }
   })();
@@ -584,6 +599,7 @@ async function buildCuriosity({ generatedAt, settings, maxWidthPx, budgetState }
  */
 async function processFeed({ topic, feed }, { config, generatedAt, budgetState }) {
   const articles = [];
+  const tally = createTally();
   let staleDropped = 0;
   const minWords = topic.minWords ?? 120;
   // T19b-a: news chapters declare a `maxAgeDays` cap so a quiet feed cannot
@@ -595,6 +611,7 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
   // keep the old behaviour; every editorial story rejects stretched thumbnails.
   const imageOptions = {
     minWidthPx: isImageOnlyFeed(feed.id) || topic.id === "light" ? 0 : MIN_IMAGE_WIDTH_PX,
+    tally,
   };
 
   console.log(`Fetching [${topic.id}] ${feed.name}...`);
@@ -609,9 +626,10 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
         if (added >= (feed.maxItems || 6)) break;
         const post = entry?.post;
         if (!post || post.nsfw || entry?.community?.nsfw || post.deleted || post.removed) continue;
+        tally.dates.push(post.published);
         if (isStaleArticle(post.published, maxAgeDays, generatedAt)) {
           staleDropped += 1;
-          logSkip(feed, post.name, `older than ${maxAgeDays}d`);
+          logSkip(feed, post.name, `older than ${maxAgeDays}d`, { tally });
           continue;
         }
         const imgUrl = post.url || post.thumbnail_url || "";
@@ -650,8 +668,9 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
       }
     } catch (err) {
       console.warn(`  [feed-skipped] ${feed.name}: ${err.message}`);
+      tally.failed = true;
     }
-    return { articles, staleDropped };
+    return { articles, staleDropped, tally };
   }
 
   try {
@@ -662,6 +681,7 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
     const body = await readSourceBody(feed, adapterType);
     const maxItems = feed.maxItems || 5;
     const items = parseAdaptedFeed(adapterType, body, { maxItems: maxItems + SPARE_FEED_ITEMS });
+    tally.dates = items.map((item) => item.publishedAt).filter(Boolean);
     let taken = 0;
 
     for (const item of items) {
@@ -672,14 +692,14 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
       // Costs no slot, so the feed's next story takes its place.
       const headlineReason = headlineSkipReason({ title, url: link });
       if (headlineReason) {
-        logSkip(feed, title, headlineReason);
+        logSkip(feed, title, headlineReason, { tally });
         continue;
       }
       taken += 1;
       // Checked before Readability/image work so a stale story costs nothing.
       if (isStaleArticle(item.publishedAt, maxAgeDays, generatedAt)) {
         staleDropped += 1;
-        logSkip(feed, title, `older than ${maxAgeDays}d`);
+        logSkip(feed, title, `older than ${maxAgeDays}d`, { tally });
         continue;
       }
 
@@ -692,10 +712,11 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
       const dekText = stripExcerptChrome(stripBoilerplateText(decodeEntities(stripTags(item.summary))));
 
       const skipFullFetch = isImageOnlyFeed(feed.id);
-      const { html: extractedHtml, byline } = await extractFullArticle(
+      const { html: extractedHtml, byline, pageFailed } = await extractFullArticle(
         link,
         fallbackHtml,
-        skipFullFetch
+        skipFullFetch,
+        { minWords, tally }
       );
       // P0: strip boilerplate, duplicated leads and dead interactive embeds
       // before DOMPurify and image localization run.
@@ -758,6 +779,7 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
       // card. Dropped here, after every image path (body + declared hero) ran.
       if (shouldDropImageOnlyStory(feed.id, localized.imageUrls)) {
         console.warn(`  [image-only-drop] ${title}: no localized picture`);
+        countSkip(tally, "no photo");
         continue;
       }
       const hasComicImage = isImageOnlyFeed(feed.id) && localized.imageUrls.length > 0;
@@ -778,7 +800,7 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
         isComic: hasComicImage,
       });
       if (skipReason) {
-        logSkip(feed, title, `${skipReason} (${wordCount} words)`);
+        logSkip(feed, title, skipReason, { tally, words: wordCount, pageFailed });
         continue;
       }
 
@@ -818,9 +840,10 @@ async function processFeed({ topic, feed }, { config, generatedAt, budgetState }
     }
   } catch (err) {
     console.warn(`  [feed-skipped] ${feed.name}: ${err.message}`);
+    tally.failed = true;
   }
 
-  return { articles, staleDropped };
+  return { articles, staleDropped, tally };
 }
 
 /**
@@ -874,6 +897,7 @@ async function main() {
   // Read before the wipe: a shared link to a story that is about to leave the
   // catalog still needs its headline and the publisher's address.
   const previous = await readKnownStories(DATA_DIR);
+  const feedStats = await readFeedStats(DATA_DIR);
   await fs.rm(DATA_DIR, { recursive: true, force: true });
   await fs.mkdir(TOPICS_DIR, { recursive: true });
   await fs.mkdir(IMG_DIR, { recursive: true });
@@ -908,7 +932,7 @@ async function main() {
       } catch (err) {
         // One broken feed must never cost the whole edition.
         console.warn(`  [feed-skipped] ${job.feed.name}: ${err.message}`);
-        return { articles: [], staleDropped: 0 };
+        return { articles: [], staleDropped: 0, tally: { ...createTally(), failed: true } };
       }
     },
     FEED_CONCURRENCY
@@ -1012,6 +1036,17 @@ async function main() {
 
   await fs.writeFile(INDEX_FILE, JSON.stringify(indexPayload, null, 2), "utf-8");
   await writePastStories(DATA_DIR, previous);
+  try {
+    const results = feedJobs.map(({ topic, feed }, index) => ({
+      key: `${topic.id}/${feed.id}`,
+      tally: feedResults[index].tally,
+      articles: feedResults[index].articles,
+    }));
+    await writeFeedStats(DATA_DIR, recordBuild(feedStats, results));
+  } catch (err) {
+    // Statistics are only for the weekly report; the edition ships regardless.
+    console.warn(`  [feed-stats] not saved: ${err.message}`);
+  }
   console.log(
     `Done: ${totalArticles} articles across ${topicIndex.length} topics, ${(budgetState.usedBytes / (1024 * 1024)).toFixed(2)} MB images.`
   );

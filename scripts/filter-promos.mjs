@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { readFeedStats, recordFilterDrops, writeFeedStats } from "./feed-stats.mjs";
 import { findOfflineValueSignals, findPromoSignals, lastWords, toPlainText } from "./promo-patterns.mjs";
 
 const DATA_DIR = path.resolve("public/data");
@@ -139,6 +140,7 @@ async function main() {
   }
 
   const droppedLog = [];
+  const statsDrops = [];
   for (const [topicId, { file, payload }] of topicPayloads.entries()) {
     const orig = payload.articles ?? [];
     const toDrop = orig.filter((a) => dropMap.has(a.id));
@@ -159,12 +161,18 @@ async function main() {
     }
     for (const a of toDrop) {
       droppedLog.push({ topicId, source: a.sourceName, title: a.title, reason: dropMap.get(a.id) });
+      statsDrops.push({ key: `${topicId}/${a.sourceId}`, reason: dropMap.get(a.id), article: a });
     }
   }
 
   if (droppedLog.length > 0) {
     index.totalArticles = index.topics.reduce((s, t) => s + (t.articleCount || 0), 0);
     await fs.writeFile(INDEX_FILE, JSON.stringify(index, null, 2), "utf-8");
+    try {
+      await writeFeedStats(DATA_DIR, recordFilterDrops(await readFeedStats(DATA_DIR), statsDrops));
+    } catch (err) {
+      console.warn(`[filter-promos] feed statistics not saved: ${err.message}`);
+    }
   }
 
   const summary = [

@@ -72,8 +72,9 @@ export function storySkipReason({
   const promo = findPromoSignals(opening)[0];
   if (promo) return promo.label;
   if (COMMISSION_OPENING.test(opening)) return "affiliate commission disclosure";
-  if (isNavDump) return "mostly links";
+  // A comic is often wrapped in a link, so its caption counts as "links".
   if (isComic) return null;
+  if (isNavDump) return "mostly links";
   const offline = findOfflineValueSignals({ title, html, wordCount })[0];
   if (offline) return offline.label;
   const floor = wordFloor(minWords, photoCount);

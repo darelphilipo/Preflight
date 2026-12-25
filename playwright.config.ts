@@ -38,6 +38,7 @@ const UNIT_SPEC_FILES = [
   "e2e-projects.spec.ts",
   "feed-adapters.spec.ts",
   "feed-concurrency.spec.ts",
+  "feed-stats.spec.ts",
   "freshness.spec.ts",
   "image-budget.spec.ts",
   "image-retry.spec.ts",

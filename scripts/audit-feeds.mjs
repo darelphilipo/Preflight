@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { FEED_STATS_FILE, assessFeeds, formatFeedTrends, parseFeedStats } from "./feed-stats.mjs";
 import {
   aggregatePromoRates,
   findPromoSignals,
@@ -30,6 +31,21 @@ async function readJson(file, fallback = null) {
     return JSON.parse(await fs.readFile(file, "utf-8"));
   } catch {
     return fallback;
+  }
+}
+
+/** The live site holds the history; this job's own build only knows today. */
+async function readLiveStats() {
+  const site = process.env.PREFLIGHT_SITE_URL || "https://pre-flight.in/";
+  try {
+    const res = await fetch(new URL(`data/${FEED_STATS_FILE}`, site), {
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return parseFeedStats(await res.json());
+  } catch (err) {
+    console.warn(`[feed-stats] live history not read: ${err.message}`);
+    return parseFeedStats(null);
   }
 }
 
@@ -136,6 +152,15 @@ async function main() {
   }
 
   const promoAudit = aggregatePromoRates(promoArticles);
+  const trends = assessFeeds(await readLiveStats());
+  // Only feeds still in `feeds.json`: a removed one needs no review.
+  trends.feeds = trends.feeds.filter((feed) => byFeed.has(feed.key));
+  const trendOf = new Map(trends.feeds.map((feed) => [feed.key, feed]));
+  // The weekly issue opens on this count, so lasting problems must be in it.
+  const warned = new Set([
+    ...warningFeeds.map((feed) => `${feed.topicId}/${feed.id}`),
+    ...trends.feeds.filter((feed) => feed.problems.length).map((feed) => feed.key),
+  ]);
 
   const lines = [
     `# Preflight Feed QA Report`,
@@ -143,7 +168,7 @@ async function main() {
     `- **Generated:** ${index.generatedAt}`,
     `- **Catalog:** ${index.totalArticles} articles across ${index.topics.length} topics | **Images:** ${(index.totalImagesBytes / (1024 * 1024)).toFixed(2)} MB / ${config.maxTotalImageMB} MB`,
     `- **Wikimedia Photo Gallery:** ${gallery.entries?.length ?? 0} photo(s)`,
-    `- **Dead / 0-article feeds:** ${deadFeeds.length} | **Feeds with warnings:** ${warningFeeds.length} | **Flagged articles:** ${flaggedArticles.length} | **Promo suspects:** ${promoAudit.offenders.length}`,
+    `- **Dead / 0-article feeds:** ${deadFeeds.length} | **Feeds with warnings:** ${warned.size} | **Flagged articles:** ${flaggedArticles.length} | **Promo suspects:** ${promoAudit.offenders.length}`,
     ``,
     `## 1. Chapter Balance & Length Rhythm`,
     `| Chapter | Articles | Total Read | Quick (<5m) | Medium (5–15m) | Deep (15m+) | Top Source Share |`,
@@ -157,7 +182,12 @@ async function main() {
 
   if (deadFeeds.length) {
     lines.push(`## 2. Dead or 0-Article Feeds (${deadFeeds.length})`);
-    for (const f of deadFeeds) lines.push(`- \`${f.topicId}/${f.id}\` — **${f.name}** (0 items after fetch/freshness cap)`);
+    for (const f of deadFeeds) {
+      const week = trendOf.get(`${f.topicId}/${f.id}`);
+      const usual =
+        week?.keptPerRun >= 1 ? `; kept ${week.keptPerRun.toFixed(1)} per run this week, so probably a blip` : "";
+      lines.push(`- \`${f.topicId}/${f.id}\` — **${f.name}** (0 items after fetch/freshness cap${usual})`);
+    }
     lines.push("");
   }
 
@@ -198,6 +228,8 @@ async function main() {
     }
     lines.push("");
   }
+
+  lines.push(...formatFeedTrends(trends));
 
   const md = lines.join("\n");
   await fs.writeFile(REPORT_FILE, md, "utf-8");
