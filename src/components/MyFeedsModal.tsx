@@ -70,6 +70,12 @@ function validationMessageFor(code: string | undefined, status?: number): string
     case "invalid-xml":
       return "That page is not an RSS or Atom feed.";
     case "http":
+      // The proxy's own refusals (`cloudflare/rss-proxy-worker.js`).
+      if (status === 422) return validationMessageFor("invalid-xml");
+      if (status === 413) return validationMessageFor("too-large");
+      if (status === 504) return validationMessageFor("timeout");
+      if (status === 429) return "Too many feed checks. Try again in a minute.";
+      if (status === 502) return "Couldn't read that feed. Check the address or try later.";
       return status
         ? `That feed answered with an error (${status}).`
         : "That feed answered with an error.";

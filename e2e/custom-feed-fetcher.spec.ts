@@ -12,20 +12,14 @@ import {
   parseFeedXml,
 } from "../src/lib/customFeedFetcher";
 import { DEFAULT_WPM } from "../src/lib/readingSpeed";
-import worker, {
-  MAX_RESPONSE_BYTES,
-  isPrivateHostname,
-  isPrivateIpv4,
-  isPrivateIpv6,
-  validateFeedUrl,
-} from "../scripts/rss-proxy-worker.example.js";
+import worker from "../cloudflare/rss-proxy-worker.js";
 
 /**
- * v2.3b — client-side RSS/Atom proxy fetcher, sanitizer and Worker blueprint
+ * v2.3b — client-side RSS/Atom proxy fetcher, sanitizer and feed proxy Worker
  * (pure Node, zero browser fixture).
  *
  * Native `DOMParser` and `DOMPurify` are exercised with a JSDOM window, the
- * proxy is mocked through `fetchImpl`, and the optional Worker's `fetch` handler
+ * proxy is mocked through `fetchImpl`, and the Worker's `fetch` handler
  * is driven directly in Node. Nothing touches the real network.
  */
 
@@ -521,113 +515,166 @@ test.describe("proxy fetching, limits & isolation", () => {
   });
 });
 
-test.describe("optional RSS proxy Worker blueprint", () => {
-  test("rejects private, loopback, link-local and non-http(s) targets", () => {
+test.describe("feed proxy Worker", () => {
+  const ENDPOINT = "https://feeds.example.workers.dev/";
+  const SITE = "https://pre-flight.in";
+  const RSS = "<rss><channel><title>OK</title></channel></rss>";
+  let visitor = 0;
+
+  function ask(
+    target: string,
+    init: { method?: string; origin?: string | null; ip?: string; env?: { EXTRA_ORIGINS?: string } } = {}
+  ) {
+    visitor += 1;
+    const headers = new Headers({ "cf-connecting-ip": init.ip ?? `visitor-${visitor}` });
+    if (init.origin !== null) headers.set("origin", init.origin ?? SITE);
+    return worker.fetch(
+      new Request(`${ENDPOINT}?url=${encodeURIComponent(target)}`, {
+        method: init.method ?? "GET",
+        headers,
+      }),
+      init.env
+    );
+  }
+
+  function answerWith(make: (url: string) => Response): string[] {
+    const calls: string[] = [];
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      calls.push(String(input));
+      return make(String(input));
+    }) as typeof fetch;
+    return calls;
+  }
+
+  test("exports only its handler, because Cloudflare will not start it otherwise", async () => {
+    expect(Object.keys(await import("../cloudflare/rss-proxy-worker.js"))).toEqual(["default"]);
+  });
+
+  test("answers only the Preflight site, and says it is up when opened directly", async () => {
+    const calls = answerWith(() => new Response(RSS));
+
+    const home = await worker.fetch(new Request(ENDPOINT));
+    expect(home.status).toBe(200);
+    expect(await home.text()).toBe("Preflight feed proxy is running.");
+
+    const feed = "https://example.com/feed.xml";
+    expect((await ask(feed, { origin: null })).status).toBe(403);
+    const stranger = await ask(feed, { origin: "https://pre-flight.in.evil.example" });
+    expect(stranger.status).toBe(403);
+    expect(stranger.headers.get("access-control-allow-origin")).toBeNull();
+    expect(calls).toEqual([]);
+
+    const ok = await ask(feed);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("access-control-allow-origin")).toBe(SITE);
+    expect(ok.headers.get("vary")).toBe("Origin");
+    expect(ok.headers.get("cache-control")).toBe("no-store");
+    expect(await ok.text()).toBe(RSS);
+    expect(calls).toEqual([feed]);
+
+    const env = { EXTRA_ORIGINS: "https://one.example, https://test.example/" };
+    expect((await ask(feed, { origin: "https://test.example", env })).status).toBe(200);
+
+    const options = await ask(feed, { method: "OPTIONS" });
+    expect(options.status).toBe(204);
+    expect(options.headers.get("access-control-allow-origin")).toBe(SITE);
+    expect((await ask(feed, { method: "POST" })).status).toBe(405);
+  });
+
+  test("refuses anything that is not a public web address, before any request", async () => {
+    const calls = answerWith(() => new Response(RSS));
     for (const blocked of [
+      "",
+      "not an address",
       "http://localhost/feed",
       "http://127.0.0.1/feed",
       "http://127.1/feed",
       "http://2130706433/feed",
-      "http://0.0.0.0/feed",
-      "http://10.0.0.1/feed",
-      "http://100.64.0.1/feed",
+      "http://0x7f.1/feed",
+      "http://8.8.8.8/feed",
       "http://169.254.169.254/latest/meta-data/",
-      "http://172.16.0.1/feed",
       "http://192.168.1.1/feed",
       "http://[::1]/feed",
-      "http://[::]/feed",
-      "http://[fc00::1]/feed",
-      "http://[fd12::1]/feed",
-      "http://[fe80::1]/feed",
       "http://[::ffff:127.0.0.1]/feed",
-      "http://[::ffff:169.254.169.254]/feed",
       "http://metadata.google.internal/computeMetadata/v1/",
+      "http://printer.local/feed",
+      "http://localhost./feed",
       "http://intranet/feed",
+      "https://example.com:8443/feed",
+      "https://user:pass@example.com/feed",
+      `${ENDPOINT}?url=https://example.com/feed`,
       "file:///etc/passwd",
       "ftp://example.com/feed",
       "javascript:alert(1)",
-      "https://user:pass@example.com/feed",
+      `https://example.com/${"a".repeat(2_048)}`,
     ]) {
-      expect(validateFeedUrl(blocked), `${blocked} must be blocked`).toBeNull();
+      expect([400, 403], blocked).toContain((await ask(blocked)).status);
     }
-
-    expect(isPrivateIpv4("10.1.2.3")).toBe(true);
-    expect(isPrivateIpv4("8.8.8.8")).toBe(false);
-    expect(isPrivateIpv6("[::1]")).toBe(true);
-    expect(isPrivateIpv6("[2606:4700:4700::1111]")).toBe(false);
-    expect(isPrivateHostname("example.com")).toBe(false);
-
-    const allowed = validateFeedUrl("https://example.com/feed.xml");
-    expect(allowed?.hostname).toBe("example.com");
-    expect(validateFeedUrl("http://news.example.org/rss")?.protocol).toBe("http:");
+    expect(calls).toEqual([]);
   });
 
-  test("serves CORS, requires GET + url, blocks private hosts and proxies public feeds", async () => {
-    let upstreamCalls = 0;
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
-      upstreamCalls += 1;
-      expect(String(input)).toBe("https://example.com/feed.xml");
-      return new Response("<rss><channel><title>OK</title></channel></rss>", {
-        status: 200,
-        headers: { "content-type": "application/rss+xml" },
-      });
-    }) as typeof fetch;
+  test("checks every redirect and gives up on a loop", async () => {
+    const redirectTo = (location: string) =>
+      new Response(null, { status: 302, headers: { location } });
 
-    const endpoint = "https://proxy.example/";
-
-    const preflight = await worker.fetch(new Request(endpoint, { method: "OPTIONS" }));
-    expect(preflight.status).toBe(204);
-    expect(preflight.headers.get("access-control-allow-origin")).toBe("*");
-    expect(preflight.headers.get("access-control-allow-methods")).toContain("GET");
-
-    const post = await worker.fetch(new Request(endpoint, { method: "POST" }));
-    expect(post.status).toBe(405);
-    expect(post.headers.get("access-control-allow-origin")).toBe("*");
-
-    const missing = await worker.fetch(new Request(endpoint));
-    expect(missing.status).toBe(400);
-
-    const blocked = await worker.fetch(
-      new Request(`${endpoint}?url=${encodeURIComponent("http://127.0.0.1/feed")}`)
+    let calls = answerWith((url) =>
+      url.endsWith("/old") ? redirectTo("/feed.xml") : new Response(RSS)
     );
-    expect(blocked.status).toBe(403);
-    expect(upstreamCalls).toBe(0);
+    expect((await ask("https://example.com/old")).status).toBe(200);
+    expect(calls).toEqual(["https://example.com/old", "https://example.com/feed.xml"]);
 
-    const ok = await worker.fetch(
-      new Request(`${endpoint}?url=${encodeURIComponent("https://example.com/feed.xml")}`)
-    );
-    expect(ok.status).toBe(200);
-    expect(ok.headers.get("access-control-allow-origin")).toBe("*");
-    expect(ok.headers.get("content-type")).toContain("application/rss+xml");
-    expect(await ok.text()).toContain("<title>OK</title>");
-    expect(upstreamCalls).toBe(1);
+    calls = answerWith(() => redirectTo("http://169.254.169.254/latest/meta-data/"));
+    expect((await ask("https://example.com/feed.xml")).status).toBe(403);
+    expect(calls).toHaveLength(1);
+
+    calls = answerWith(() => redirectTo("/again"));
+    expect((await ask("https://example.com/feed.xml")).status).toBe(502);
+    expect(calls).toHaveLength(6);
   });
 
-  test("caps response size and blocks redirects to private hosts", async () => {
-    const endpoint = "https://proxy.example/";
-    const target = encodeURIComponent("https://example.com/feed.xml");
+  test("passes on RSS, Atom and RDF, but no other kind of page", async () => {
+    for (const feed of [
+      RSS,
+      `\uFEFF<?xml version="1.0"?>\n<!-- hi --><?xml-stylesheet href="a.xsl"?>${RSS}`,
+      '<feed xmlns="http://www.w3.org/2005/Atom"></feed>',
+      '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"></rdf:RDF>',
+    ]) {
+      answerWith(() => new Response(feed));
+      expect((await ask("https://example.com/feed")).status, feed).toBe(200);
+    }
+    for (const other of [
+      "<!DOCTYPE html><html><body><rss></rss></body></html>",
+      '{"rss":"<rss>"}',
+      "",
+    ]) {
+      answerWith(() => new Response(other));
+      expect((await ask("https://example.com/page")).status, other).toBe(422);
+    }
+  });
 
-    globalThis.fetch = (async () =>
-      new Response("small", {
-        status: 200,
-        headers: { "content-length": String(MAX_RESPONSE_BYTES + 1) },
-      })) as typeof fetch;
+  test("keeps accents in feeds that are not UTF-8", async () => {
+    const xml = '<?xml version="1.0" encoding="ISO-8859-1"?><rss><title>Caf\u00e9</title></rss>';
+    answerWith(() => new Response(Buffer.from(xml, "latin1")));
+    expect(await (await ask("https://example.com/feed")).text()).toContain("Caf\u00e9");
+  });
 
-    const oversized = await worker.fetch(new Request(`${endpoint}?url=${target}`));
-    expect(oversized.status).toBe(413);
-    expect(oversized.headers.get("access-control-allow-origin")).toBe("*");
+  test("caps feed size, reports upstream errors and slows a flood", async () => {
+    answerWith(() => new Response("x", { headers: { "content-length": "99999999" } }));
+    expect((await ask("https://example.com/feed")).status).toBe(413);
+    answerWith(() => new Response(`<rss>${"x".repeat(1024 * 1024)}`));
+    expect((await ask("https://example.com/feed")).status).toBe(413);
 
-    let calls = 0;
-    globalThis.fetch = (async () => {
-      calls += 1;
-      return new Response(null, {
-        status: 302,
-        headers: { location: "http://169.254.169.254/latest/meta-data/" },
-      });
-    }) as typeof fetch;
+    answerWith(() => new Response("gone", { status: 404 }));
+    const missing = await ask("https://example.com/feed");
+    expect(missing.status).toBe(502);
+    expect(missing.headers.get("access-control-allow-origin")).toBe(SITE);
 
-    const redirected = await worker.fetch(new Request(`${endpoint}?url=${target}`));
-    expect(redirected.status).toBe(403);
-    expect(calls).toBe(1);
+    answerWith(() => new Response(RSS));
+    const statuses = new Set<number>();
+    for (let index = 0; index < 101; index += 1) {
+      statuses.add((await ask("https://example.com/feed", { ip: "flood" })).status);
+    }
+    expect([...statuses]).toEqual([200, 429]);
+    expect((await ask("https://example.com/feed", { ip: "someone-else" })).status).toBe(200);
   });
 });
