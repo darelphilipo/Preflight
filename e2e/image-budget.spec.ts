@@ -160,6 +160,22 @@ test.describe("high-resolution image promotion", () => {
     expect(resolveImageSource(img)).toBe("https://cdn.example.com/photos/1000/terminal.webp");
   });
 
+  test("commas inside an address do not split it (Substack, IndieWire)", async () => {
+    const base = "https://substackcdn.com/image/fetch/$s_!a!,w_";
+    const tail = ",c_limit,f_webp,q_auto:good,fl_progressive:steep/https%3A%2F%2Fcdn.example%2Fa.png";
+    expect(bestImageUrlFromSrcset(`${base}424${tail} 424w, ${base}1456${tail} 1456w`)).toBe(
+      `${base}1456${tail}`
+    );
+    const resized = "https://cdn.example.com/a.jpg?resize=";
+    expect(bestImageUrlFromSrcset(`${resized}300,200 300w, ${resized}1024,683 1024w`)).toBe(
+      `${resized}1024,683`
+    );
+    // Written without spaces, entries still end after their size.
+    expect(bestImageUrlFromSrcset("https://a.example/1.jpg 400w,https://a.example/2.jpg 900w")).toBe(
+      "https://a.example/2.jpg"
+    );
+  });
+
   test("a real `src` is never downgraded to a smaller srcset entry", async () => {
     const img = imageFrom(`
       <img

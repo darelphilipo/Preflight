@@ -29,7 +29,7 @@ const ALLOWED_ORIGINS = [
 ];
 
 /** The app refuses anything larger, so there is no point sending it. */
-const MAX_FEED_BYTES = 1024 * 1024;
+const MAX_FEED_BYTES = 3 * 1024 * 1024;
 /** The phone shrinks each photo itself, to about 60 KB. */
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 const MAX_URL_LENGTH = 2048;

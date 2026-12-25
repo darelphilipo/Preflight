@@ -27,7 +27,7 @@ To allow another site, such as a test site, add its address to `ALLOWED_ORIGINS`
 
 ## Limits
 
-- 1 MB per feed, 8 MB per photo, 12 seconds per request, about 400 requests a minute per visitor.
+- 3 MB per feed, 8 MB per photo, 12 seconds per request, about 400 requests a minute per visitor.
 - Every feed and every photo is one request: a download with 25 feeds and 150 photos (the most the app asks for) uses 175 of your daily allowance. Photos already on the phone are not fetched again, and **Text only** skips them.
 - The site check stops other websites from using the proxy. A script can fake it, but would still only get public feeds and photos.
 - The per-visitor limit is a light brake, not a guarantee. The daily request limit on your Cloudflare plan is the hard stop.

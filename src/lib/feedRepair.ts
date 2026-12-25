@@ -6,7 +6,7 @@
  * they are repaired here as text and parsed again. A valid feed never reaches
  * this file. Nothing here makes markup trusted: every story is still sanitized.
  *
- * Plain `indexOf` scans rather than lazy regexes, so a hostile 1 MB feed full of
+ * Plain `indexOf` scans rather than lazy regexes, so a large hostile feed full of
  * unclosed tags cannot stall the page.
  */
 

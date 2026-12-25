@@ -506,7 +506,8 @@ test.describe("proxy fetching, limits & isolation", () => {
         fetchImpl: big.impl,
       })
     ).rejects.toMatchObject({ code: "too-large" });
-    expect(MAX_FEED_RESPONSE_BYTES).toBeGreaterThan(0);
+    // Full-text Substack feeds run to about 1.3 MB.
+    expect(MAX_FEED_RESPONSE_BYTES).toBeGreaterThan(2_000_000);
 
     const failing = mockFetch(() => new Response("nope", { status: 502 }));
     await expect(
@@ -686,7 +687,7 @@ test.describe("feed proxy Worker", () => {
   test("caps feed size, reports upstream errors and slows a flood", async () => {
     answerWith(() => new Response("x", { headers: { "content-length": "99999999" } }));
     expect((await ask("https://example.com/feed")).status).toBe(413);
-    answerWith(() => new Response(`<rss>${"x".repeat(1024 * 1024)}`));
+    answerWith(() => new Response(`<rss>${"x".repeat(3 * 1024 * 1024)}`));
     expect((await ask("https://example.com/feed")).status).toBe(413);
 
     answerWith(() => new Response("gone", { status: 404 }));

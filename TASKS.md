@@ -15,6 +15,7 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Substack and IndieWire photos** — image addresses that contain commas are no longer cut in half, so those stories keep their photos.
 - [x] **My Feeds photos and repairs** — feeds with common XML mistakes still open, and each story keeps one shrunk main photo offline.
 - [x] **Feed proxy Worker** — new paste-ready `cloudflare/rss-proxy-worker.js` answers only the Preflight site and returns only RSS/Atom feeds.
 - [x] **My Feeds as a topic** — feeds take turns, My Feeds can be picked, skipped or downloaded alone, and the estimate counts it.

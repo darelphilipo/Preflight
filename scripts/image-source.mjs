@@ -73,8 +73,10 @@ function parseSrcsetEntry(entry) {
 
 /** Every real candidate inside one `srcset` value, in source order. */
 export function parseSrcset(value) {
+  // Substack and IndieWire put commas inside their addresses, so a comma only
+  // ends an entry after its size ("800w,") or before a space.
   return String(value ?? "")
-    .split(",")
+    .split(/(?<=\s[\d.]+[wxh]),|,(?=\s)/i)
     .map((entry) => parseSrcsetEntry(entry))
     .filter(Boolean);
 }

@@ -34,7 +34,8 @@ export const MY_FEEDS_TOPIC: { id: typeof MY_FEEDS_TOPIC_ID; name: typeof MY_FEE
 };
 
 export const DEFAULT_FEED_TIMEOUT_MS = 15_000;
-export const MAX_FEED_RESPONSE_BYTES = 1024 * 1024;
+/** Substack puts whole essays in its feeds, which passes 1 MB easily. */
+export const MAX_FEED_RESPONSE_BYTES = 3 * 1024 * 1024;
 export const MAX_FEED_ARTICLES = 100;
 export const FEED_EXCERPT_MAX_CHARS = 220;
 
