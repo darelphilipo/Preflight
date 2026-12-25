@@ -1,23 +1,25 @@
 /**
  * Picture lists ("70 Times Companies Tried…"): stories that are their photos.
  *
- * Every other story keeps its first 6 photos, because the text still works
- * without the rest. In a picture list that left dozens of captions with nothing
- * to look at, so these keep every photo up to `LIST_PHOTO_LIMIT`. Photos after
- * the first 20 are compressed harder at full width: many are screenshots, and a
- * smaller picture would blur their text.
+ * Every story keeps its photos, up to `PHOTO_LIMIT`. To keep downloads light,
+ * only the lead photo has full quality, the next nine are a little smaller, and
+ * the rest are compressed hard: at 560px the text in a screenshot is still
+ * readable, for less than half the bytes. A list that has to be cut short loses
+ * the captions of its missing photos too, and links to the rest.
  *
  * Pure DOM helpers, so `e2e/picture-lists.spec.ts` can grade them without a build.
  */
 
-/** Photos kept in an ordinary story. */
-export const STORY_PHOTO_LIMIT = 6;
-export const LIST_PHOTO_LIMIT = 100;
-/** Photos in a list that keep the normal quality. */
-export const LIST_FULL_QUALITY = 20;
-export const LIST_EXTRA_QUALITY = 45;
-/** What all lists together may add to a build, so other stories keep theirs. */
-export const LIST_EXTRA_BYTES = 16 * 1024 * 1024;
+export const PHOTO_LIMIT = 100;
+/** Photos every story gets before the shared allowance below applies. */
+export const FIRST_PHOTOS = 6;
+/** Photos 2 to 10 of a story. */
+export const LATER_PHOTO = Object.freeze({ width: 720, quality: 60 });
+/** Photo 11 and up. */
+export const SMALL_PHOTO = Object.freeze({ width: 560, quality: 30 });
+const SMALL_AFTER = 10;
+/** What photos past the first 6 may add to a build, so later stories keep theirs. */
+export const EXTRA_PHOTO_BYTES = 20 * 1024 * 1024;
 
 const MIN_LIST_PHOTOS = 8;
 const NUMBERED = /^\s*(?:#\s*\d{1,3}\b|\d{1,3}\s*[.):])/;
@@ -78,20 +80,19 @@ export function appendRestLink(root, url, sourceName) {
  */
 export async function localizeStoryPhotos(
   root,
-  { title = "", sourceName = "", articleUrl, listBudget = { usedBytes: 0 }, sourceOf, save }
+  { title = "", sourceName = "", articleUrl, extraBudget = { usedBytes: 0 }, sourceOf, save }
 ) {
   const images = [...root.querySelectorAll("img")];
   const isList = isPictureList(root, title);
   const entries = isList ? listEntriesOf(root) : new Map();
-  const limit = isList ? LIST_PHOTO_LIMIT : STORY_PHOTO_LIMIT;
   const imageUrls = [];
   const kept = new Set();
   let imageBytes = 0;
   let shortened = false;
 
   for (const [index, img] of images.entries()) {
-    const isExtra = index >= STORY_PHOTO_LIMIT;
-    if (index >= limit || (isExtra && listBudget.usedBytes >= LIST_EXTRA_BYTES)) {
+    const isExtra = index >= FIRST_PHOTOS;
+    if (index >= PHOTO_LIMIT || (isExtra && extraBudget.usedBytes >= EXTRA_PHOTO_BYTES)) {
       shortened = true;
       img.remove();
       continue;
@@ -102,7 +103,8 @@ export async function localizeStoryPhotos(
     if (source && URL.canParse(source, articleUrl)) {
       saved = await save(
         new URL(source, articleUrl).toString(),
-        isList && index >= LIST_FULL_QUALITY ? { quality: LIST_EXTRA_QUALITY } : {}
+        // The first photo that worked is the lead one, shown on every card.
+        imageUrls.length === 0 ? {} : index >= SMALL_AFTER ? SMALL_PHOTO : LATER_PHOTO
       );
     }
     if (!saved) {
@@ -116,7 +118,7 @@ export async function localizeStoryPhotos(
     img.setAttribute("loading", "lazy");
     imageUrls.push(saved.publicPath);
     imageBytes += saved.bytes;
-    if (isExtra) listBudget.usedBytes += saved.bytes;
+    if (isExtra) extraBudget.usedBytes += saved.bytes;
     if (entries.has(img)) kept.add(entries.get(img));
   }
 

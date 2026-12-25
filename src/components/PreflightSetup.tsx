@@ -257,8 +257,8 @@ function progressMessage(progress: PackProgress): string {
         : "Downloading topics…";
     case "images":
       return progress.imagesTotal > 0
-        ? `Verifying images offline — ${progress.verifiedImageCount}/${progress.imagesTotal}`
-        : "Checking for images…";
+        ? `Downloading photos — ${progress.imagesDone}/${progress.imagesTotal}`
+        : "Checking for photos…";
     case "saving":
       return "Saving your stories…";
     case "done":
@@ -285,8 +285,8 @@ function dockPackingLabel(progress: PackProgress | null): string {
         : "Downloading…";
     case "images":
       return progress.imagesTotal > 0
-        ? `Verifying images ${progress.imagesDone}/${progress.imagesTotal}`
-        : "Verifying images…";
+        ? `Photos ${progress.imagesDone}/${progress.imagesTotal}`
+        : "Checking for photos…";
     case "saving":
       return "Saving your stories…";
     case "done":
@@ -294,18 +294,33 @@ function dockPackingLabel(progress: PackProgress | null): string {
   }
 }
 
-/** Coarse percentage for the progress bar; phases are weighted by real work. */
+/** The line under the flight path: what is coming in, and roughly how long. */
+function packDetail(progress: PackProgress): string {
+  if (progress.phase !== "images" || progress.imagesTotal === 0) return dockPackingLabel(progress);
+
+  const count = `Photo ${progress.imagesDone} of ${progress.imagesTotal}`;
+  if (progress.secondsLeft === null) return count;
+  return progress.secondsLeft < 60
+    ? `${count} · under a minute left`
+    : `${count} · about ${Math.round(progress.secondsLeft / 60)} min left`;
+}
+
+/**
+ * Percentage for the progress bar. Photos are nearly all of a download, so they
+ * get most of the bar; with half of it given to the topics, it raced to 50% and
+ * then seemed to stall.
+ */
 function progressPercent(progress: PackProgress): number {
   switch (progress.phase) {
     case "catalog":
       return 4;
     case "topics":
       return progress.topicsTotal > 0
-        ? 4 + Math.round((progress.topicsDone / progress.topicsTotal) * 46)
+        ? 4 + Math.round((progress.topicsDone / progress.topicsTotal) * 11)
         : 8;
     case "images":
       return progress.imagesTotal > 0
-        ? 50 + Math.round((progress.imagesDone / progress.imagesTotal) * 45)
+        ? 15 + Math.round((progress.imagesDone / progress.imagesTotal) * 80)
         : 70;
     case "saving":
       return 97;
@@ -1687,10 +1702,20 @@ export default function PreflightSetup({
                       type="button"
                       onClick={() => void handlePack()}
                       disabled
-                      className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                      className="relative inline-flex min-h-11 flex-1 items-center justify-center gap-2 overflow-hidden rounded-full bg-ink px-4 text-sm font-semibold text-canvas disabled:cursor-progress"
                     >
-                      <Loader2 className="size-4 animate-spin" aria-hidden />
-                      Downloading…
+                      {/* The button fills up as the download goes, so it never
+                          looks like a dead grey control. */}
+                      <span
+                        aria-hidden
+                        data-testid="pack-button-fill"
+                        className="absolute inset-y-0 left-0 bg-canvas/25 transition-[width] duration-300 motion-reduce:transition-none"
+                        style={{ width: `${progress ? progressPercent(progress) : 0}%` }}
+                      />
+                      <Loader2 className="relative size-4 animate-spin" aria-hidden />
+                      <span className="relative tabular-nums">
+                        Downloading… {progress ? progressPercent(progress) : 0}%
+                      </span>
                     </button>
                     {/* Issue — mid-pack cancel: a real, quiet stop beside the
                         disabled CTA, so a traveller on slow Wi-Fi is never
@@ -1805,10 +1830,21 @@ export default function PreflightSetup({
               </div>
             )}
 
+            {/* Hidden from screen readers: `pack-status` below already says it. */}
+            {isPacking && progress && (
+              <p
+                aria-hidden
+                data-testid="pack-detail"
+                className="mt-1.5 text-center text-[0.82rem] leading-snug tabular-nums text-muted"
+              >
+                {packDetail(progress)}
+              </p>
+            )}
+
             {/* While the edition is ready, the summary above the handoff is the one
                 status line; this live region only narrates packing and failures.
                 T20: at idle there is nothing to say, so it is not painted at all.
-                Issue fix: technical progress ("Verifying images offline — 60/115")
+                Issue fix: technical progress ("Downloading photos — 60/115")
                 is not traveller-facing and got clipped behind the tab bar on a
                 phone, so it now stays `sr-only` while packing — the flight path
                 and dock carry the visible progress — and only failures paint. */}

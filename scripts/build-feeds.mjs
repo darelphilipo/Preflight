@@ -326,7 +326,7 @@ async function downloadAndCompressImage(imgUrl, maxWidthPx, budgetState, options
 
       // One shared clarity pipeline (840px / quality 74) so the builder and
       // `e2e/image-budget.spec.ts` can never disagree.
-      const pipeline = describeImagePipeline(maxWidthPx);
+      const pipeline = describeImagePipeline(Math.min(maxWidthPx, options.width ?? maxWidthPx));
       const outBuf = await sharp(rawBuf, { limitInputPixels: false })
         .rotate()
         .resize(pipeline.resize)
@@ -375,7 +375,7 @@ async function localizeImages(cleanHtml, articleUrl, maxWidthPx, budgetState, op
     title: options.title,
     sourceName: options.sourceName,
     articleUrl,
-    listBudget: (budgetState.lists ??= { usedBytes: 0 }),
+    extraBudget: (budgetState.extraPhotos ??= { usedBytes: 0 }),
     sourceOf: (img) => resolveImageSource(img),
     save: (url, photo) =>
       downloadAndCompressImage(url, maxWidthPx, budgetState, { ...options, ...photo }),

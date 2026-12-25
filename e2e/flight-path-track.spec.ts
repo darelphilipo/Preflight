@@ -181,7 +181,7 @@ test.describe("flight-path packing track", () => {
     await expect(planeIcon).not.toHaveClass(/rotate-90/);
     expect(await planeIcon.evaluate((node) => getComputedStyle(node).transform)).toBe("none");
 
-    // Issue fix — the technical narration ("Verifying images offline — 60/115")
+    // Issue fix — the technical narration ("Downloading photos — 60/115")
     // is not traveller-facing and used to clip behind the tab bar on a phone.
     // It stays in the accessibility tree (1×1px, clipped) while packing, so a
     // screen reader still hears progress; only failures are painted.
@@ -190,7 +190,7 @@ test.describe("flight-path packing track", () => {
     await expect(status).toHaveAttribute("aria-live", "polite");
     await expect(status).toHaveClass(/sr-only/);
     await expect(status).toContainText(
-      /Checking the catalog|Downloading topics|Verifying images|Saving your stories/
+      /Checking the catalog|Downloading topics|Downloading photos|Saving your stories/
     );
     const statusStyle = await status.evaluate((node) => {
       const style = getComputedStyle(node);
@@ -211,7 +211,7 @@ test.describe("flight-path packing track", () => {
     // Once images verify, the plane really travels rather than sitting still.
     await page.waitForFunction(() => {
       const bar = document.querySelector('[data-testid="pack-progress"]');
-      return Boolean(bar && Number((bar as HTMLElement).dataset.progress) >= 50);
+      return Boolean(bar && Number((bar as HTMLElement).dataset.progress) >= 15);
     });
     const later = await expectPlaneOnProgress(page);
     expect(later.progress).toBeGreaterThan(first.progress);
@@ -222,6 +222,47 @@ test.describe("flight-path packing track", () => {
     await expect(bar).toHaveCount(0);
 
     await expectNoHorizontalOverflow(page);
+    expectNoErrors(errors);
+  });
+
+  test("counts the photos, fills the button and says how long is left", async ({ page }) => {
+    const errors = watchForErrors(page);
+    await mockSlowCatalog(page, 10);
+    const photos = Array.from({ length: 48 }, (_, i) => `./data/images/p${i}.webp`);
+    await page.route("**/data/topics/*.json", async (route) => {
+      const id = route.request().url().endsWith("/science.json") ? "science" : "tech";
+      const topic = structuredClone(CATALOG_TOPICS[id]);
+      if (id === "tech") topic.articles[0].imageUrls = photos;
+      await route.fulfill({ json: topic });
+    });
+    await page.route("**/data/images/**", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      await route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES });
+    });
+    await gotoApp(page);
+    await waitForBoardingCard(page);
+    await startPacking(page);
+
+    const detail = page.getByTestId("pack-detail");
+    await expect(detail).toHaveText(/^Photo \d+ of \d+$/);
+    await expect(detail).toHaveText(/^Photo \d+ of \d+ · under a minute left$/);
+    await expect(page.getByRole("button", { name: /^Downloading… [1-9]\d%$/ })).toBeVisible();
+
+    // The button fills to the same point the plane has reached.
+    const [fill, progress] = await page.evaluate(() => [
+      (document.querySelector('[data-testid="pack-button-fill"]') as HTMLElement).style.width,
+      (document.querySelector('[data-testid="pack-progress"]') as HTMLElement).dataset.progress,
+    ]);
+    expect(fill).toBe(`${progress}%`);
+
+    // All of it is on screen above the tab bar, without scrolling.
+    const box = await detail.boundingBox();
+    const nav = await page.getByRole("navigation", { name: "Primary" }).boundingBox();
+    if (nav && nav.y > 200) expect(box!.y + box!.height).toBeLessThanOrEqual(nav.y);
+    await expectNoHorizontalOverflow(page);
+
+    await page.getByTestId("pack-cancel").click();
+    await expect(detail).toHaveCount(0);
     expectNoErrors(errors);
   });
 

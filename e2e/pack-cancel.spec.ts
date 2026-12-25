@@ -257,7 +257,7 @@ test.describe("mid-pack cancel", () => {
     await expect(repack).toBeInViewport();
     await repack.click();
 
-    const downloading = page.getByRole("button", { name: "Downloading…" });
+    const downloading = page.getByRole("button", { name: /^Downloading… \d+%$/ });
     await expect(downloading).toBeVisible();
     await expect(downloading).toBeDisabled();
 

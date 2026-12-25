@@ -311,6 +311,17 @@ export interface PackProgress {
   imagesTotal: number;
   verifiedImageCount: number;
   totalBytes: number;
+  /** Rough time left for the photos; `null` until the pace is known. */
+  secondsLeft: number | null;
+}
+
+/**
+ * Seconds until the photos are done, from the pace so far, or `null` while it
+ * is too early to say anything honest.
+ */
+export function estimateSecondsLeft(done: number, total: number, elapsedMs: number): number | null {
+  if (done < 10 || elapsedMs < 3_000 || done >= total) return null;
+  return Math.ceil(((elapsedMs / done) * (total - done)) / 1000);
 }
 
 function emptyProgress(): PackProgress {
@@ -322,6 +333,7 @@ function emptyProgress(): PackProgress {
     imagesTotal: 0,
     verifiedImageCount: 0,
     totalBytes: 0,
+    secondsLeft: null,
   };
 }
 
@@ -1713,8 +1725,8 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     // budget twice for one set of bytes.
     // Catalog photos before feed photos: those are already sized and budgeted.
     const isFeedPhoto = (url: string) => feedPhotoSources.has(url);
-    // A picture list can hold up to 100 photos. Its later ones wait until every
-    // story has its first few, so one list cannot use up the space of the rest.
+    // A story can hold up to 100 photos. Its later ones wait until every
+    // story has its first few, so one story cannot use up the space of the rest.
     const leadPhotos = new Set(
       plan.articles.flatMap((article) => (article.imageUrls ?? []).slice(0, LEAD_PHOTOS))
     );
@@ -1727,6 +1739,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       ]),
     ];
     progress.imagesTotal = imageQueue.length;
+    const imagesStartedAt = Date.now();
     report({ ...progress });
 
     const imageCache = imageQueue.length > 0 ? await openCache(IMAGE_CACHE_NAME) : null;
@@ -1783,6 +1796,11 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
           }
 
           progress.imagesDone += 1;
+          progress.secondsLeft = estimateSecondsLeft(
+            progress.imagesDone,
+            progress.imagesTotal,
+            Date.now() - imagesStartedAt
+          );
           progress.verifiedImageCount = verifiedArticleImages.count;
           progress.totalBytes = contentBytes + budget.used;
           report({ ...progress });

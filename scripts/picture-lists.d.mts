@@ -1,9 +1,9 @@
 /** Types for the picture-list helpers, graded by `e2e/picture-lists.spec.ts`. */
-export const STORY_PHOTO_LIMIT: number;
-export const LIST_PHOTO_LIMIT: number;
-export const LIST_FULL_QUALITY: number;
-export const LIST_EXTRA_QUALITY: number;
-export const LIST_EXTRA_BYTES: number;
+export const PHOTO_LIMIT: number;
+export const FIRST_PHOTOS: number;
+export const LATER_PHOTO: Readonly<{ width: number; quality: number }>;
+export const SMALL_PHOTO: Readonly<{ width: number; quality: number }>;
+export const EXTRA_PHOTO_BYTES: number;
 export function listEntriesOf(root: Element): Map<Element, Element>;
 export function isPictureList(root: Element, title?: string): boolean;
 export function removeListEntry(heading: Element): void;
@@ -14,12 +14,12 @@ export function localizeStoryPhotos(
     title?: string;
     sourceName?: string;
     articleUrl: string;
-    /** Bytes every list in this build has added so far; updated in place. */
-    listBudget?: { usedBytes: number };
+    /** Bytes that photos past the first 6 have added so far; updated in place. */
+    extraBudget?: { usedBytes: number };
     sourceOf: (img: Element) => string | null | undefined;
     save: (
       url: string,
-      options: { quality?: number }
+      options: { width?: number; quality?: number }
     ) => Promise<{ publicPath: string; bytes: number } | null>;
   }
 ): Promise<{ imageUrls: string[]; imageBytes: number }>;
