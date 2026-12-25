@@ -160,6 +160,24 @@ test.describe("high-resolution image promotion", () => {
     expect(resolveImageSource(img)).toBe("https://cdn.example.com/photos/1000/terminal.webp");
   });
 
+  test("Deutsche Welle's unfilled photo size is filled in", async () => {
+    const wanted = "https://static.dw.com/image/80293495_605.jpg";
+    for (const slot of ["${formatId}", "$%7BformatId%7D"]) {
+      const address = `https://static.dw.com/image/80293495_${slot}.jpg`;
+      expect(resolveImageSource(imageFrom(`<img src="${address}" alt="" />`))).toBe(wanted);
+      expect(
+        resolveImageSource(imageFrom(`<img src="data:image/gif;base64,R0" data-url="${address}" alt="" />`))
+      ).toBe(wanted);
+    }
+    // Another site's unfilled slot is never requested; a real copy still wins.
+    expect(resolveImageSource(imageFrom('<img src="https://a.example/${size}.jpg" alt="" />'))).toBe("");
+    expect(
+      resolveImageSource(
+        imageFrom('<img data-src="https://a.example/${size}.jpg" src="https://a.example/b.jpg" alt="" />')
+      )
+    ).toBe("https://a.example/b.jpg");
+  });
+
   test("commas inside an address do not split it (Substack, IndieWire)", async () => {
     const base = "https://substackcdn.com/image/fetch/$s_!a!,w_";
     const tail = ",c_limit,f_webp,q_auto:good,fl_progressive:steep/https%3A%2F%2Fcdn.example%2Fa.png";

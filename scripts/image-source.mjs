@@ -34,15 +34,31 @@ const PLAIN_URL_ATTRS = [
 /** Responsive-set attributes, live value first. */
 const SRCSET_ATTRS = ["data-srcset", "data-lazy-srcset", "srcset"];
 
+/** `${formatId}`, as written or percent-encoded. */
+const FORMAT_ID_SLOT = /\$(?:\{|%7B)formatId(?:\}|%7D)/i;
+/** Deutsche Welle's 16:9 copy at 1199px, the nearest above our 840px. */
+const DW_PHOTO_FORMAT = "605";
+
 /**
- * A URL we should never try to download: empty, inline `data:`, or an obvious
- * spacer/blank pixel.
+ * Deutsche Welle publishes `…/image/123_${formatId}.jpg` and lets a script on
+ * the page fill in the size. We never run that script, so fill it in here.
+ */
+function fillPhotoFormat(url) {
+  return /^https?:\/\/static\.dw\.com\//i.test(url)
+    ? url.replace(FORMAT_ID_SLOT, DW_PHOTO_FORMAT)
+    : url;
+}
+
+/**
+ * A URL we should never try to download: empty, inline `data:`, an address with
+ * an unfilled `${…}` slot, or an obvious spacer/blank pixel.
  */
 export function isPlaceholderImageUrl(value) {
   const url = String(value ?? "").trim();
   if (!url) return true;
   if (/^data:/i.test(url)) return true;
   if (/^about:/i.test(url)) return true;
+  if (/\$(?:\{|%7B)/i.test(url)) return true;
   return /(?:^|[/_.-])(?:1x1|blank|spacer|placeholder|transparent|pixel)(?:[/_.-]|$)/i.test(url);
 }
 
@@ -132,7 +148,7 @@ export function resolveImageSource(img, options = {}) {
 
   const plain = [];
   for (const attr of PLAIN_URL_ATTRS) {
-    const value = String(img.getAttribute?.(attr) ?? "").trim();
+    const value = fillPhotoFormat(String(img.getAttribute?.(attr) ?? "").trim());
     if (!isPlaceholderImageUrl(value)) plain.push({ url: value, attr });
   }
 
