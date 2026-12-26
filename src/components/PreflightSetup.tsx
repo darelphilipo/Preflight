@@ -239,7 +239,7 @@ function plural(count: number, one: string, many: string): string {
 }
 
 function topicPillClass(active: boolean): string {
-  return `inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[0.85rem] font-semibold transition-colors max-[380px]:px-2.5 max-[380px]:text-[0.8rem] lg:px-4 lg:text-[0.95rem] ${
+  return `inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[0.85rem] font-semibold transition-colors max-[380px]:px-2.5 max-[380px]:text-[0.8rem] max-[340px]:px-1.5 lg:px-4 lg:text-[0.95rem] ${
     active
       ? "border-ink bg-ink text-canvas"
       : "border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink"

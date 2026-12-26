@@ -269,6 +269,15 @@ html[data-theme="oled"] {
     }
   }
 
+  /* A phone held sideways: the headline and the story fit the short screen. */
+  @media (min-width: 48rem) and (max-width: 63.99rem) and (max-height: 34rem) {
+    .home-cover,
+    .home-cover[data-strip="false"] {
+      height: 13.5rem;
+      padding: 1rem 1.25rem;
+    }
+  }
+
   @media (min-width: 64rem) {
     .home-cover,
     .home-cover[data-strip="false"] {

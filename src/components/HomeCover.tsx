@@ -157,7 +157,7 @@ export default function HomeCover({
           <div className="flex items-end justify-between gap-3">
             <h1
               id="preflight-heading"
-              className="font-display text-[1.75rem] leading-[1.04] font-semibold tracking-[-0.015em] text-balance [text-shadow:0_1px_14px_rgb(0_0_0/0.45)] min-[375px]:text-[2.1rem] lg:text-[3.6rem]"
+              className="font-display text-[1.75rem] leading-[1.04] font-semibold tracking-[-0.015em] text-balance max-[340px]:text-[1.5rem] [text-shadow:0_1px_14px_rgb(0_0_0/0.45)] min-[375px]:text-[2.1rem] lg:text-[3.6rem]"
             >
               Good stories, ready when the signal isn’t.
             </h1>
@@ -181,7 +181,7 @@ export default function HomeCover({
             </button>
             )}
           </div>
-          <p className="mt-1.5 text-[0.9rem] leading-snug text-white/90 lg:mt-3 lg:text-[1.1rem]">
+          <p className="mt-1.5 text-[0.9rem] leading-snug text-white/90 max-[340px]:text-[0.8rem] lg:mt-3 lg:text-[1.1rem]">
             Pick topics, download once, read anywhere.
           </p>
         </div>

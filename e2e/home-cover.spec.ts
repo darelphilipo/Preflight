@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   CATALOG_INDEX,
+  LANDING_CATALOG_INDEX,
   mockCatalog,
   packAndOpenMagazine,
   pngBytes,
   waitForBoardingCard,
+  waitForLandingBoardingCard,
 } from "./support/catalogFixture";
 import {
   contentFloor,
@@ -41,6 +43,25 @@ async function mockCovers(page: Page, cover = true): Promise<string[]> {
     return route.fulfill({ status: 200, contentType: "image/png", body: pngBytes(840, 480) });
   });
   return asked;
+}
+
+/** The eleven topics of the real site, so the chips wrap as they do there. */
+async function mockLandingTopics(page: Page): Promise<void> {
+  await page.route("**/data/index.json", (route) =>
+    route.fulfill({
+      json: {
+        ...LANDING_CATALOG_INDEX,
+        samples: [
+          {
+            ...CATALOG_INDEX.samples![0],
+            topicId: "world",
+            heroImage: "./data/images/cover-1.webp",
+            cover: true,
+          },
+        ],
+      },
+    })
+  );
 }
 
 const currentPhoto = (page: Page) =>
@@ -171,6 +192,39 @@ test("the header and tabs suit the screen", async ({ page }) => {
   await expectNoHorizontalOverflow(page);
   expectNoErrors(errors);
 });
+
+for (const [width, height] of [
+  [320, 568],
+  [667, 375],
+  [844, 390],
+] as const) {
+  test(`the headline and story are clear of the header and tabs at ${width}x${height}`, async ({
+    page,
+  }) => {
+    test.skip(!onMobile(), "small and sideways screens are a phone case");
+    await page.setViewportSize({ width, height });
+    await mockCovers(page);
+    await mockLandingTopics(page);
+    await gotoApp(page);
+    await waitForLandingBoardingCard(page);
+
+    const bottom = async (id: string) => {
+      const box = (await page.getByTestId(id).boundingBox())!;
+      return box.y + box.height;
+    };
+    const floor = await contentFloor(page);
+    const headline = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
+    expect(headline.y).toBeGreaterThanOrEqual(await bottom("header-subtitle"));
+    expect(await bottom("try-one-story")).toBeLessThanOrEqual(floor);
+    if (height > width) {
+      const cta = (await page
+        .getByRole("button", { name: "Download to read offline" })
+        .boundingBox())!;
+      expect(cta.y + cta.height).toBeLessThanOrEqual(floor);
+    }
+    await expectNoHorizontalOverflow(page);
+  });
+}
 
 test("a desktop lists stories in two columns, a phone in one", async ({ page }) => {
   await mockCatalog(page);
