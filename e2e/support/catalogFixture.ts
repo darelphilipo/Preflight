@@ -415,7 +415,7 @@ export async function mockDuplicateCatalog(page: Page): Promise<void> {
  * and failure lines still render `catalog-summary`).
  */
 export async function waitForCatalogReady(page: Page): Promise<void> {
-  await expect(page.getByTestId("boarding-pass-header")).toHaveAttribute(
+  await expect(page.getByTestId("boarding-card")).toHaveAttribute(
     "data-catalog-state",
     "ready"
   );

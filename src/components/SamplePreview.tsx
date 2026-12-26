@@ -147,7 +147,7 @@ export default function SamplePreview({
       data-testid="sample-preview"
       data-collapsed={collapsed && !expanded ? "true" : "false"}
       data-state={loading && samples.length === 0 ? "loading" : "ready"}
-      className="rounded-card border border-line bg-surface p-3"
+      className="rounded-card border border-line bg-surface p-3 lg:border-0 lg:bg-transparent lg:p-0"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -193,7 +193,7 @@ export default function SamplePreview({
       )}
 
       {showCards && (
-        <div id="sample-preview-cards" className="mt-2 space-y-1.5">
+        <div id="sample-preview-cards" className="mt-2 space-y-1.5 lg:mt-3 lg:grid lg:grid-cols-3 lg:gap-4 lg:space-y-0">
           {samples.length === 0 ? (
             loading ? (
               <p

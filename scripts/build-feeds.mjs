@@ -65,6 +65,7 @@ import { isRemoteTarget } from "./adapters/static.mjs";
 import { comicHeroImage, isImageOnlyFeed, shouldDropImageOnlyStory } from "./comic-feeds.mjs";
 import { localizeStoryPhotos } from "./picture-lists.mjs";
 import { sampleArticlesOf } from "./samples.mjs";
+import { isCoverPhoto } from "./cover-photo.mjs";
 import { createPageFetcher, retryOnce } from "./article-page.mjs";
 import {
   countSkip,
@@ -962,8 +963,15 @@ async function main() {
     // The boarding card's preview paints these without reading the chapter file,
     // so a cold `#preflight` mount makes zero `/data/topics/*.json` requests.
     // See samples.mjs for which stories, and how many, each visitor gets.
+    const teasers = sampleArticlesOf(topicArticles);
+    const covers = await Promise.all(
+      teasers.map(
+        ({ heroImage }) =>
+          Boolean(heroImage) && isCoverPhoto(path.join(IMG_DIR, path.basename(heroImage)))
+      )
+    );
     sampleIndex.push(
-      ...sampleArticlesOf(topicArticles).map((article) => ({
+      ...teasers.map((article, index) => ({
         id: article.id,
         topicId: topic.id,
         sourceName: article.sourceName,
@@ -981,6 +989,8 @@ async function main() {
         // Issue — peek-card thumbnails: the photo path rides in the index so
         // `#preflight` paints a picture without reading the chapter file.
         ...(article.heroImage ? { heroImage: article.heroImage } : {}),
+        // Good enough to fill the top of the home page (see cover-photo.mjs).
+        ...(covers[index] ? { cover: true } : {}),
       }))
     );
 

@@ -4,7 +4,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock3,
-  HardDrive,
+  Download,
   Loader2,
   PlaneTakeoff,
   Rss,
@@ -34,7 +34,6 @@ import {
   fetchTopicPayload,
   getCachedCatalogIndex,
   isPackCancelled,
-  resolveCatalogUrl,
   type CatalogIndex,
   type CatalogSample,
   type EstimateTopic,
@@ -54,7 +53,6 @@ import {
   catalogSamples,
   pickTopicSamples,
   previewStoryOf,
-  sampleReadMinutes,
   samplesFromPayloads,
 } from "../lib/preview";
 import { useSharedStory } from "../lib/useSharedStory";
@@ -73,6 +71,8 @@ import ArticleReader from "./ArticleReader";
 import GuideLinks from "./GuideLinks";
 import IosInstallTip from "./IosInstallTip";
 import MyFeedsModal from "./MyFeedsModal";
+import { getEditionView } from "../lib/edition";
+import HomeCover from "./HomeCover";
 import SamplePreview from "./SamplePreview";
 import {
   markStoryOpened,
@@ -239,9 +239,9 @@ function plural(count: number, one: string, many: string): string {
 }
 
 function topicPillClass(active: boolean): string {
-  return `inline-flex min-h-11 items-center gap-1.5 rounded-full border px-2.5 text-[0.8rem] font-medium transition-colors max-[380px]:px-2 ${
+  return `inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[0.85rem] font-semibold transition-colors max-[380px]:px-2.5 max-[380px]:text-[0.8rem] lg:px-4 lg:text-[0.95rem] ${
     active
-      ? "border-accent/50 bg-accent/10 text-ink"
+      ? "border-ink bg-ink text-canvas"
       : "border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink"
   }`;
 }
@@ -339,71 +339,8 @@ function progressPercent(progress: PackProgress): number {
   }
 }
 
-type TryStoryCardProps = {
-  sample: CatalogSample;
-  showImages: boolean;
-  opening: boolean;
-  onOpen: (sample: CatalogSample) => void;
-};
-
-/**
- * Issue — one live story above the download commitment.
- *
- * A single compact "Try one story" strip painted from the index's own teaser
- * metadata, so a cold visitor can open the real reader before committing to a
- * download. Like `SampleCard`, the optional thumbnail is decorative, lazy, and
- * collapses on failure; passing `showImages={false}` (Text only or offline)
- * renders no `<img>` at all.
- */
-function TryStoryCard({ sample, showImages, opening, onOpen }: TryStoryCardProps) {
-  const [failed, setFailed] = useState(false);
-  const thumbnail =
-    showImages && !failed && sample.heroImage
-      ? resolveCatalogUrl(sample.heroImage)
-      : null;
-
-  return (
-    <button
-      type="button"
-      data-testid="try-one-story"
-      data-sample-id={sample.id}
-      aria-label={`Try one story: ${sample.title}`}
-      aria-busy={opening || undefined}
-      disabled={opening}
-      onClick={() => onOpen(sample)}
-      className="mt-2 flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-accent/30 bg-accent/5 px-2.5 py-1.5 text-left transition-colors hover:border-accent/60 hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-70"
-    >
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-accent max-[380px]:tracking-[0.06em]">
-          Try one story
-          <span className="text-muted">
-            {" · "}
-            {sampleReadMinutes(sample)} min · {sample.sourceName}
-          </span>
-        </span>
-        <span className="mt-0.5 block truncate font-serif text-[0.95rem] leading-tight font-semibold">
-          {sample.title}
-        </span>
-      </span>
-      {thumbnail && (
-        <img
-          src={thumbnail}
-          alt=""
-          data-testid="try-one-story-thumb"
-          loading="lazy"
-          decoding="async"
-          onError={() => setFailed(true)}
-          className="size-10 shrink-0 rounded-md object-cover"
-        />
-      )}
-      {opening ? (
-        <Loader2 className="size-4 shrink-0 animate-spin text-accent" aria-hidden />
-      ) : (
-        <ArrowRight className="size-4 shrink-0 text-accent" aria-hidden />
-      )}
-    </button>
-  );
-}
+/** How many stories the cover fades between. */
+const COVER_STORIES = 3;
 
 export default function PreflightSetup({
   onOpenMagazine,
@@ -1338,9 +1275,12 @@ export default function PreflightSetup({
       Number.POSITIVE_INFINITY,
       activeRegion
     );
+    // This story fills the top of the page, so one with a good photo goes first.
+    const covers = eligible.filter((sample) => sample.cover);
+    const candidates = covers.length > 0 ? covers : eligible;
     return tryStoryFor(`${selectedTopics.join()}|${activeRegion ?? ""}`, [
-      ...eligible.filter((sample) => !previewSampleIds.has(sample.id)),
-      ...eligible.filter((sample) => previewSampleIds.has(sample.id)),
+      ...candidates.filter((sample) => !previewSampleIds.has(sample.id)),
+      ...candidates.filter((sample) => previewSampleIds.has(sample.id)),
     ]);
     // `visit` is not read here; a new one has to pick again.
   }, [
@@ -1355,10 +1295,6 @@ export default function PreflightSetup({
     activeRegion,
     previewSampleIds,
   ]);
-  const heroSampleId = heroSample?.id;
-  useEffect(() => {
-    if (heroSampleId) markTryStoryShown(heroSampleId);
-  }, [heroSampleId]);
   const openedStoryId = previewOpen ? previewStory?.article.id : undefined;
   useEffect(() => {
     if (openedStoryId) markStoryOpened(openedStoryId);
@@ -1393,6 +1329,37 @@ export default function PreflightSetup({
     selectedTopics,
     activeRegion,
   ]);
+  // The cover fades between stories, but never repeats one from the peek below.
+  const coverStories = useMemo(() => {
+    if (!heroSample) return [];
+    const source = indexSampleList.length > 0 ? indexSampleList : previewFallbackSamples;
+    const others = pickTopicSamples(
+      source.filter((sample) => sample.cover && sample.id !== heroSample.id),
+      selectedTopics,
+      Number.POSITIVE_INFINITY,
+      activeRegion
+    ).filter((sample) => !sampleBlock.some((shown) => shown.id === sample.id));
+    return [heroSample, ...(heroSample.cover ? others.slice(0, COVER_STORIES - 1) : [])];
+  }, [heroSample, indexSampleList, previewFallbackSamples, selectedTopics, activeRegion, sampleBlock]);
+
+  // With an edition on the device the cover shows a photo from it, which
+  // is saved here too, so it still has a picture in airplane mode.
+  const [packedPhoto, setPackedPhoto] = useState<string | null>(null);
+  useEffect(() => {
+    if (!packed) return;
+    let cancelled = false;
+    void getEditionView().then((view) => {
+      // Comics and memes read in a minute, and make a poor backdrop.
+      const story = [view?.cover, ...(view?.stories ?? [])].find(
+        (entry) => entry?.content?.heroImage && (entry.content.readMinutes ?? 0) >= 2
+      );
+      if (!cancelled) setPackedPhoto(story?.content?.heroImage ?? null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [packed]);
+
   // T15b: while packing the dock is progress; once verified it is the handoff.
   // A choice change (dirty), a clear, or leaving for #read retires it.
   // T20: the dock only takes over once the card's own action stub (CTA or
@@ -1420,10 +1387,13 @@ export default function PreflightSetup({
 
     const reveal = () => {
       const nav = document.querySelector('nav[aria-label="Primary"]');
-      const navTop =
-        nav instanceof HTMLElement
-          ? nav.getBoundingClientRect().top
-          : window.innerHeight - 88;
+      const navBox = nav instanceof HTMLElement ? nav.getBoundingClientRect() : null;
+      // On a desktop the tabs sit in the header, so the window's edge is the limit.
+      const navTop = !navBox
+        ? window.innerHeight - 88
+        : navBox.top > window.innerHeight / 2
+          ? navBox.top
+          : window.innerHeight;
       // 12px of breathing room above the bar, so the underline is not flush.
       const overflow = node.getBoundingClientRect().bottom + 12 - navTop;
       if (overflow > 0) window.scrollBy({ top: overflow, behavior: "auto" });
@@ -1460,67 +1430,40 @@ export default function PreflightSetup({
 
   return (
     <>
-      {sharedLink.notice && (
-        <SharedStoryNotice {...sharedLink} />
-      )}
+      <section aria-labelledby="preflight-heading">
+        <div className="lg:grid lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-12">
+          <HomeCover
+            stories={coverStories}
+            fallbackPhoto={packedPhoto}
+            loading={!catalogFailed && !showPacked && !isPacking && (!hydrated || !catalog)}
+            showImages={imageMode !== "lite" && !(simulatedOffline && !packed)}
+            underHeader={isOnline}
+            covered={previewOpen || myFeedsOpen}
+            openingId={previewOpeningId}
+            onOpen={openPreview}
+            onShown={markTryStoryShown}
+          />
 
-      <section aria-labelledby="preflight-heading" className="space-y-2.5">
-        <div>
-          <h1
-            id="preflight-heading"
-            className="font-serif text-[1.45rem] leading-[1.08] font-semibold tracking-tight text-balance"
-          >
-            Ad-free offline reading.
-          </h1>
-          <p className="mt-0.5 text-[0.9rem] leading-snug text-muted">
-            Pick topics, download once, read anywhere.
-          </p>
-          <p
-            data-testid="hero-proof"
-            className="mt-1 text-[0.8rem] leading-snug text-muted"
-          >
-            From The Guardian, NASA, BBC &amp; more.
-          </p>
-        </div>
-
-        <div className="overflow-hidden rounded-card border border-line bg-surface p-3">
-          {/*
-            T20 — the boarding-pass header. A slim ticket strip: the document
-            type on the left, the honest flight size on the right. The old serif
-            "Boarding card" heading and the separate 3 HOURS pill were two lines
-            saying what the card already is; this is one.
-          */}
-          <div
-            data-testid="boarding-pass-header"
-            data-catalog-state={catalogState}
-            className="flex items-baseline justify-between gap-3 whitespace-nowrap"
-          >
-            <h2 className="eyebrow shrink-0">Boarding pass</h2>
-            {catalogSummary && (
-              <p
-                data-testid="catalog-summary"
-                title={catalogSummary}
-                className="min-w-0 truncate text-right text-[0.78rem] leading-relaxed text-muted"
-              >
-                {catalogSummary}
-              </p>
-            )}
-          </div>
-
-          {/* One real story above the choices, so a visitor can try the app before
-              committing. The button below must still fit in the first view. */}
-          {heroSample && (
-            <TryStoryCard
-              key={heroSample.id}
-              sample={heroSample}
-              showImages={imageMode !== "lite" && isOnline && !simulatedOffline}
-              opening={previewOpeningId === heroSample.id}
-              onOpen={openPreview}
-            />
+        <div
+          data-testid="boarding-card"
+          data-catalog-state={catalogState}
+          className="relative -mx-5 -mt-6 rounded-t-3xl bg-canvas px-5 pt-4 md:mx-0 md:mt-0 md:px-0 lg:my-auto lg:pt-0"
+        >
+          {sharedLink.notice && <SharedStoryNotice {...sharedLink} />}
+          <h2 className="sr-only font-display text-[2rem] leading-[1.1] font-semibold tracking-tight lg:not-sr-only lg:mb-5">
+            What do you feel like reading?
+          </h2>
+          {catalogSummary && (
+            <p
+              data-testid="catalog-summary"
+              className="mb-2 text-[0.8rem] leading-snug text-muted"
+            >
+              {catalogSummary}
+            </p>
           )}
 
-          <fieldset className="mt-2 min-w-0 border-0 p-0">
-            <legend className="eyebrow">
+          <fieldset className="min-w-0 border-0 p-0">
+            <legend className="sr-only">
               Topics
               {selectedCount > 0 && (
                 <span className="font-normal tracking-normal normal-case">
@@ -1529,7 +1472,7 @@ export default function PreflightSetup({
                 </span>
               )}
             </legend>
-            <div className="mt-1.5 flex flex-wrap gap-1.5 max-[380px]:gap-x-1" data-testid="topic-pills">
+            <div className="flex flex-wrap gap-1.5 max-[380px]:gap-x-1 lg:gap-2" data-testid="topic-pills">
               {visibleTopics.map((topic) => {
                 const active = selectedTopics.includes(topic.id);
                 const shortName = shortTopicName(topic);
@@ -1608,9 +1551,9 @@ export default function PreflightSetup({
             )}
           </fieldset>
 
-          <fieldset className="mt-2 min-w-0 border-0 p-0">
-            <legend className="eyebrow">Reading time</legend>
-            <div className="mt-1.5 grid grid-cols-3 gap-2">
+          <fieldset className="mt-3 min-w-0 border-0 p-0 lg:mt-5">
+            <legend className="sr-only">Reading time</legend>
+            <div className="grid grid-cols-3 gap-1 rounded-2xl bg-surface-2 p-1">
               {FLIGHT_LENGTHS.map((option) => {
                 const active = flightMinutes === option.minutes;
 
@@ -1622,10 +1565,10 @@ export default function PreflightSetup({
                     aria-pressed={active}
                     data-testid={`flight-length-${option.minutes}`}
                     onClick={() => handleFlightLength(option.minutes)}
-                    className={`min-h-11 rounded-xl border text-sm font-semibold transition-colors ${
+                    className={`min-h-11 rounded-xl text-[0.95rem] font-bold transition-colors ${
                       active
-                        ? "border-accent-solid bg-accent-solid text-accent-solid-ink shadow-sm"
-                        : "border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink"
+                        ? "bg-surface text-ink shadow-sm oled:bg-line"
+                        : "text-muted hover:text-ink"
                     }`}
                   >
                     {option.label}
@@ -1635,25 +1578,19 @@ export default function PreflightSetup({
             </div>
           </fieldset>
 
-          {/* T20 — the perforated tear-off divider: the top stub states the
-              flight, the bottom stub is the one action. It is full-bleed inside
-              the card's padding so the two canvas-coloured notches read at the
-              card's real edges. */}
-          <div aria-hidden data-testid="boarding-tear" className="boarding-tear my-3" />
-
           {/*
             T20 — the action stub is one measured block: the in-card CTA, the
             ready handoff, and the progress track. The sticky dock may only take
             over once this whole block has left the viewport, which is what keeps
             two progress bars (or two "Open Edition" buttons) off the screen.
           */}
-          <div ref={cardActionRef} data-testid="boarding-action-stub">
+          <div ref={cardActionRef} data-testid="boarding-action-stub" className="mt-3 lg:mt-5">
             {!hydrated ? (
               // Reserve the CTA's height so the card does not jump when Dexie answers.
               <div
                 data-testid="boarding-cta-skeleton"
                 aria-hidden
-                className="mt-2.5 h-11 rounded-full bg-surface-2/70"
+                className="h-12 rounded-full bg-surface-2"
               />
             ) : showPacked && packed ? (
               // T5e — the primary action flips in place: no scrolling below the fold
@@ -1705,38 +1642,13 @@ export default function PreflightSetup({
               </div>
             ) : (
               <>
-                {!isPacking && estimate && (estimate.stories > 0 || feedsUnsized) && (
-                  <p
-                    data-testid="pack-estimate"
-                    className="mt-2 flex flex-wrap items-center gap-x-1.5 text-[0.8rem] leading-relaxed text-muted"
-                  >
-                    <HardDrive className="size-3.5 shrink-0" aria-hidden />
-                    <span>
-                      {estimate.stories > 0 && (
-                        <>
-                          ≈ {estimate.stories}{" "}
-                          {plural(estimate.stories, "story", "stories")} ·{" "}
-                          {formatBytes(estimate.bytes)}
-                        </>
-                      )}
-                      {feedsUnsized
-                        ? estimate.stories > 0
-                          ? " · plus My Feeds"
-                          : "Stories from My Feeds"
-                        : ""}
-                      {estimate.cappedByBytes ? " · 45 MB cap" : ""}
-                      {imageMode === "lite" ? " · Text only" : ""}
-                      {imageMode === "fewer" ? " · Fewer photos" : ""}
-                    </span>
-                  </p>
-                )}
                 {/* Issue — pack progress in view: the replace reassurance is
                     hidden while packing (exactly like the estimate above it), so
                     the live progress bar never gets pushed behind the tab bar. */}
                 {!isPacking && replacing && (
                   <p
                     data-testid="replace-reassurance"
-                    className="mt-1 text-[0.78rem] leading-relaxed text-muted"
+                    className="mb-2 text-center text-[0.78rem] leading-relaxed text-muted"
                   >
                     Replaces downloaded stories · keeps your bookmarks &amp; highlights.
                   </p>
@@ -1783,16 +1695,38 @@ export default function PreflightSetup({
                       type="button"
                       onClick={() => void handlePack()}
                       disabled={selectedCount === 0 || !isOnline}
-                      className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                      className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-accent-solid px-5 text-base font-bold text-accent-solid-ink transition hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      <PlaneTakeoff className="size-4 -rotate-12" aria-hidden />
+                      <Download className="size-5" aria-hidden />
                       {replacing ? "Download a fresh copy" : "Download to read offline"}
                     </button>
-                    <p
-                      data-testid="download-trust"
-                      className="mt-1.5 text-center text-[0.75rem] leading-snug text-muted"
-                    >
-                      No signup · No ads · Delete anytime
+                    <p className="mt-2 text-center text-[0.8rem] leading-snug text-muted">
+                {estimate && (estimate.stories > 0 || feedsUnsized) && (
+                  <span
+                    data-testid="pack-estimate"
+                    className="inline"
+                  >
+                      {estimate.stories > 0 && (
+                        <>
+                          ≈ {estimate.stories}{" "}
+                          {plural(estimate.stories, "story", "stories")} ·{" "}
+                          {formatBytes(estimate.bytes)}
+                        </>
+                      )}
+                      {feedsUnsized
+                        ? estimate.stories > 0
+                          ? " · plus My Feeds"
+                          : "Stories from My Feeds"
+                        : ""}
+                      {estimate.cappedByBytes ? " · 45 MB cap" : ""}
+                      {imageMode === "lite" ? " · Text only" : ""}
+                      {imageMode === "fewer" ? " · Fewer photos" : ""}
+                    {" · "}
+                  </span>
+                )}
+                      <span data-testid="download-trust" className="whitespace-nowrap">
+                        No ads · No signup
+                      </span>
                     </p>
                   </>
                 )}
@@ -1918,7 +1852,7 @@ export default function PreflightSetup({
             asked for. T18c-b: the storage meter and its clear control moved into
             the ⚙ sheet's Storage section, so `#preflight` stays a packing card.
           */}
-          <div className="mt-3 border-t border-line pt-2">
+          <div className="mt-3 border-t border-line pt-1">
             <button
               type="button"
               data-testid="more-options-toggle"
@@ -2003,7 +1937,9 @@ export default function PreflightSetup({
             )}
           </div>
         </div>
+        </div>
 
+        <div className="mt-2.5 lg:mt-10">
         {/*
           Issue — "Peek inside before packing". Three real stories from the
           selected topics, painted straight from `index.json` (no topic file or
@@ -2027,6 +1963,7 @@ export default function PreflightSetup({
             onOpen={openPreview}
           />
         )}
+        </div>
       </section>
 
       {previewOpen && previewStory && (
@@ -2072,7 +2009,7 @@ export default function PreflightSetup({
         <div
           data-testid="sticky-pack-dock"
           data-dock-state={showPacked ? "ready" : "packing"}
-          className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] z-20"
+          className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] z-20 lg:bottom-6"
         >
           <div className="mx-auto w-full max-w-2xl px-5 md:px-8">
             {showPacked && packed ? (

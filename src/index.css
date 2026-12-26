@@ -1,5 +1,14 @@
 @import "tailwindcss";
 
+/* Newsreader (SIL Open Font License), Latin, for the home page's cover lines. */
+@font-face {
+  font-family: "Newsreader";
+  src: url("./assets/fonts/newsreader-latin-600-normal.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* ---------------------------------------------------------------------------
    Preflight design tokens
    Every surface is driven by CSS variables so Light / Sepia / OLED Cabin-Dim
@@ -14,6 +23,7 @@
     sans-serif;
   --font-serif:
     "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, "Times New Roman", serif;
+  --font-display: "Newsreader", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
   --radius-card: 1.5rem;
 }
 
@@ -141,47 +151,6 @@ html[data-theme="oled"] {
 
 @layer components {
   /*
-    T20 — the boarding pass tear-off.
-    A dashed perforation, full-bleed against the card's padding, with two
-    canvas-coloured circles centred on the edge so the card reads as a ticket
-    stub. Pure CSS: no image, no SVG, and each theme resolves the notch to its
-    own page colour because `--pf-canvas` follows the theme.
-
-    Issue fix — the 16px notches were invisible on real phones (no edge to see
-    against the card, especially in Light and Cabin Dim), so the card now clips
-    them half-out, the notch is 20px with a crisp 1px edge, and the perforation
-    is a dashed `--pf-tear` line. Chromium floors fractional border widths to
-    whole CSS pixels (1.5px computes and paints as 1px), so the tear is 2px —
-    the requested 1.5px would have looked exactly like the old hairline.
-  */
-  .boarding-tear {
-    position: relative;
-    height: 0;
-    margin-inline: -0.875rem;
-    border-top: 2px dashed var(--pf-tear);
-  }
-
-  .boarding-tear::before,
-  .boarding-tear::after {
-    content: "";
-    position: absolute;
-    top: -0.625rem;
-    width: 1.25rem;
-    height: 1.25rem;
-    border-radius: 9999px;
-    border: 1px solid var(--pf-tear);
-    background: var(--pf-canvas);
-  }
-
-  .boarding-tear::before {
-    left: -0.625rem;
-  }
-
-  .boarding-tear::after {
-    right: -0.625rem;
-  }
-
-  /*
     T20b — the flight-path packing track.
     A dotted route with a small plane parked at the current progress, set
     inline as a percentage by the packing component. The labels and route are
@@ -221,6 +190,91 @@ html[data-theme="oled"] {
     color: var(--pf-ink);
     transform: translate(-50%, -50%);
     transition: left 420ms cubic-bezier(0.22, 0.61, 0.36, 1);
+  }
+
+  /*
+    The home page's cover. On a phone it runs edge to edge, up behind the app
+    header, and takes the height the choices below it leave: topics, reading time
+    and the download button always share the first screen with it. `svh` is the
+    height with the browser's bars showing, so nothing moves while they hide.
+  */
+  .home-cover {
+    --choices: 25rem;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    overflow: hidden;
+    height: clamp(17rem, calc(100svh - var(--choices)), 31rem);
+    margin-inline: -1.25rem;
+    padding: 1rem 1.25rem 2.5rem;
+    background: linear-gradient(160deg, #24405f 0%, #0b1220 70%);
+    transition: height 300ms ease;
+  }
+
+  /* No story to try, as during a download: the choices need the room. */
+  .home-cover[data-strip="false"] {
+    height: clamp(13rem, calc(100svh - var(--choices) - 4.5rem), 24rem);
+  }
+
+  @media (min-width: 350px) {
+    .home-cover {
+      --choices: 21.5rem;
+    }
+  }
+
+  .home-cover-photo {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 30%;
+    transition: opacity 900ms ease;
+    animation: cover-drift 16s ease-in-out infinite alternate;
+  }
+
+  /* Dark enough for white words over any photo: behind the header, and up to
+     the top of the headline, whatever height the cover gets. */
+  .home-cover-scrim {
+    --words: 14rem;
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(
+        to top,
+        rgb(8 14 24 / 0.94) 0,
+        rgb(8 14 24 / 0.66) var(--words),
+        transparent calc(var(--words) + 7rem)
+      ),
+      linear-gradient(rgb(8 14 24 / 0.66) 0, rgb(8 14 24 / 0.58) 3.5rem, transparent 9rem);
+  }
+
+  @media (min-width: 64rem) {
+    .home-cover-scrim {
+      --words: 21rem;
+    }
+  }
+
+  @media (min-width: 48rem) {
+    .home-cover {
+      height: 26rem;
+      margin-inline: 0;
+      padding: 1.75rem;
+      border-radius: var(--radius-card);
+    }
+
+    .home-cover[data-strip="false"] {
+      height: 22rem;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .home-cover,
+    .home-cover[data-strip="false"] {
+      height: clamp(26rem, calc(100svh - 9rem), 42rem);
+      padding: 2.25rem;
+    }
   }
 
   .eyebrow {
@@ -392,6 +446,43 @@ html[data-theme="oled"] {
 /* T12b — Wind Down's 4-4-6 breathing halo (inhale 4 s, hold 4 s, exhale 6 s).
    It is decoration only: the static fallback is handled by the class's
    `motion-reduce:animate-none` plus the global reduced-motion rule below. */
+/* With the offline note above it, the cover starts right under that note. */
+@media (max-width: 47.99rem) {
+  .home-cover[data-under-header="false"] {
+    margin-top: -1rem;
+  }
+}
+
+/* The header lies over the home page's photo until the page is scrolled. These
+   rules sit outside the layers so they win over the header's own utilities. */
+@media (max-width: 47.99rem) {
+  .home-cover[data-under-header="true"] {
+    margin-top: calc(-1 * (env(safe-area-inset-top, 0px) + 5.35rem + 1px));
+  }
+
+  .app-header[data-over-cover="true"] {
+    border-color: transparent;
+    background-color: transparent;
+    color: #ffffff;
+  }
+
+  .app-header[data-over-cover="true"] [data-testid="header-subtitle"] {
+    color: rgb(255 255 255 / 0.9);
+  }
+
+  .app-header[data-over-cover="true"] :is([data-testid="open-settings"], [data-testid="theme-cycle"]) {
+    border-color: transparent;
+    background-color: rgb(8 14 24 / 0.6);
+    color: #ffffff;
+  }
+}
+
+@keyframes cover-drift {
+  to {
+    transform: scale(1.08);
+  }
+}
+
 @keyframes winddown-breathe {
   0% {
     transform: scale(0.82);

@@ -127,28 +127,24 @@ test.describe("story cards", () => {
     await expect(page.getByTestId("thumb-tech-2")).toBeVisible();
     await expect(page.getByTestId("thumb-science-1")).toHaveCount(0);
 
-    const withThumb = await page.getByTestId("mark-read-tech-2").boundingBox();
-    const withoutThumb = await page.getByTestId("mark-read-science-1").boundingBox();
-    expect(withThumb).not.toBeNull();
-    expect(withoutThumb).not.toBeNull();
-
-    const rightEdge = (box: { x: number; width: number } | null): number =>
-      (box?.x ?? 0) + (box?.width ?? 0);
+    // How far the pill ends from its own card's right edge: a desktop shows the
+    // cards in two columns, so the pills share a line but not an x position.
+    const gap = async (id: string): Promise<number> => {
+      const pill = (await page.getByTestId(`mark-read-${id}`).boundingBox())!;
+      const card = (await page.getByTestId(`story-${id}`).boundingBox())!;
+      return Math.abs(card.x + card.width - (pill.x + pill.width));
+    };
 
     // The regression: the footer used to live inside the thumbnail-flexed text
-    // column, so a photo shifted the pill left by ~92px. Both must now agree.
-    expect(Math.abs(rightEdge(withThumb) - rightEdge(withoutThumb))).toBeLessThanOrEqual(1);
-
-    // …and that shared edge is the card's own right edge, not the column's.
-    const cardBox = await page.getByTestId("story-tech-2").boundingBox();
-    expect(Math.abs(rightEdge(withThumb) - rightEdge(cardBox))).toBeLessThanOrEqual(1);
+    // column, so a photo shifted the pill left by ~92px. Both hug their card.
+    expect(await gap("tech-2")).toBeLessThanOrEqual(1);
+    expect(await gap("science-1")).toBeLessThanOrEqual(1);
 
     // Marking the thumbnail-less card read relabels it without moving the edge.
     await page.getByTestId("mark-read-science-1").click();
     await expect(page.getByTestId("mark-read-science-1")).toHaveText("Read");
 
-    const readBox = await page.getByTestId("mark-read-science-1").boundingBox();
-    expect(Math.abs(rightEdge(readBox) - rightEdge(withThumb))).toBeLessThanOrEqual(1);
+    expect(await gap("science-1")).toBeLessThanOrEqual(1);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

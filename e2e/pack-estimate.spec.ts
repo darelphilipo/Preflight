@@ -19,6 +19,7 @@ import {
   waitForSixTopicBoardingCard,
 } from "./support/catalogFixture";
 import {
+  contentFloor,
   expectNoErrors,
   expectNoHorizontalOverflow,
   gotoApp,
@@ -424,13 +425,15 @@ test.describe("pack estimate on the boarding card", () => {
     await expect(estimate).not.toContainText("extra reading");
     await expect(estimate).not.toContainText("Text only");
 
-    // The estimate sits above the primary action, never below the fold.
+    // The estimate sits right under the button it describes, above the fold.
     const packButton = page.getByRole("button", { name: "Download to read offline" });
     const estimateBox = await estimate.boundingBox();
     const packBox = await packButton.boundingBox();
     expect(estimateBox).not.toBeNull();
     expect(packBox).not.toBeNull();
-    expect(estimateBox!.y).toBeLessThan(packBox!.y);
+    expect(estimateBox!.y).toBeGreaterThanOrEqual(packBox!.y + packBox!.height);
+    expect(estimateBox!.y - packBox!.y - packBox!.height).toBeLessThan(24);
+    expect(estimateBox!.y + estimateBox!.height).toBeLessThanOrEqual(await contentFloor(page));
 
     // A longer flight cannot promise more than the chapters hold.
     await page.getByTestId("flight-length-180").click();

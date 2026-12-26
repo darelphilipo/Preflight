@@ -120,7 +120,7 @@ test.describe("read routes, home brand and discovery metadata", () => {
 
     await brand.click();
     await expect(page).toHaveURL(/#preflight$/);
-    await expect(page.getByTestId("boarding-pass-header")).toBeVisible();
+    await expect(page.getByTestId("boarding-card")).toBeVisible();
     await expect(primaryNav(page).getByRole("button", { name: "Preflight" })).toHaveAttribute(
       "aria-current",
       "page"
@@ -136,7 +136,7 @@ test.describe("read routes, home brand and discovery metadata", () => {
     await expect(page).toHaveURL(/#saved$/);
     await brand.click();
     await expect(page).toHaveURL(/#preflight$/);
-    await expect(page.getByTestId("boarding-pass-header")).toBeVisible();
+    await expect(page.getByTestId("boarding-card")).toBeVisible();
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

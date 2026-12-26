@@ -3,6 +3,7 @@ import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { mockCatalog, packAndOpenMagazine } from "./support/catalogFixture";
 import {
+  contentFloor,
   expectNoErrors,
   expectNoHorizontalOverflow,
   gotoApp,
@@ -343,15 +344,10 @@ test.describe("wind down polish", () => {
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const clearance = await page.evaluate(() => {
       const footerBox = document.querySelector('[data-testid="edition-support"]')?.getBoundingClientRect();
-      const nav = document.querySelector('nav[aria-label="Primary"]')?.getBoundingClientRect();
-      return {
-        footerBottom: footerBox?.bottom ?? null,
-        navTop: nav?.top ?? null,
-      };
+      return { footerBottom: footerBox?.bottom ?? null };
     });
     expect(clearance.footerBottom).not.toBeNull();
-    expect(clearance.navTop).not.toBeNull();
-    expect(clearance.footerBottom!).toBeLessThanOrEqual(clearance.navTop!);
+    expect(clearance.footerBottom!).toBeLessThanOrEqual(await contentFloor(page));
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

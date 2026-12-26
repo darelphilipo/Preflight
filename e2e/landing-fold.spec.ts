@@ -55,13 +55,10 @@ test.describe("pre-flight landing", () => {
     // The value prop speaks to non-fliers too, with one honest proof line
     // naming real publications and no decorative stat tiles.
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Ad-free offline reading."
-    );
-    await expect(page.getByTestId("hero-proof")).toHaveText(
-      "From The Guardian, NASA, BBC & more."
+      "Good stories, ready when the signal isn’t."
     );
     await expect(page.getByTestId("download-trust")).toHaveText(
-      "No signup · No ads · Delete anytime"
+      "No ads · No signup"
     );
     await expect(page.getByText("max reading")).toHaveCount(0);
     await expect(page.getByText("storage cap")).toHaveCount(0);
@@ -188,7 +185,7 @@ test.describe("pre-flight landing", () => {
       "center"
     );
     // The hero proof and trust line both respect the 12px floor.
-    for (const id of ["hero-proof", "download-trust"] as const) {
+    for (const id of ["pack-estimate", "download-trust"] as const) {
       const fontSize = await page
         .getByTestId(id)
         .evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
@@ -212,7 +209,7 @@ test.describe("pre-flight landing", () => {
     // Back closes the sample and leaves the boarding pass intact.
     await page.goBack();
     await expect(page.getByTestId("article-reader")).toHaveCount(0);
-    await expect(page.getByTestId("boarding-pass-header")).toBeVisible();
+    await expect(page.getByTestId("boarding-card")).toBeVisible();
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
@@ -233,7 +230,6 @@ test.describe("pre-flight landing", () => {
     const navTop = (await primaryNav(page).boundingBox())!.y;
     for (const [label, locator] of [
       ["hero", page.getByRole("heading", { level: 1 })],
-      ["proof", page.getByTestId("hero-proof")],
       ["live teaser", page.getByTestId("try-one-story")],
       ["Download to read offline", page.getByRole("button", { name: "Download to read offline" })],
       ["trust line", page.getByTestId("download-trust")],
@@ -276,7 +272,6 @@ test.describe("pre-flight landing", () => {
     // 45`) read like downloaded stories, so the total stays in the aria-label.
     await expect(page.getByTestId("topic-pill-world")).toHaveText("News");
     await expect(page.getByTestId("topic-pill-light")).toHaveText("Light & Fun");
-    await expect(page.getByTestId("boarding-pass-header")).not.toContainText(/\d+ stories?/);
     await expect(page.getByTestId("topics-toggle")).toHaveText("+5 more");
 
     const chipTops = await page

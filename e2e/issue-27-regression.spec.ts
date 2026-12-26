@@ -130,7 +130,7 @@ test.describe("issue #27 regressions", () => {
     // And nothing was left behind: one more Back reaches Preflight normally.
     await page.goBack();
     await expect(page).toHaveURL(/#preflight$/);
-    await expect(page.getByTestId("boarding-pass-header")).toBeVisible();
+    await expect(page.getByTestId("boarding-card")).toBeVisible();
     await expect(tab(page, "Preflight")).toHaveAttribute("aria-current", "page");
 
     await expectNoHorizontalOverflow(page);

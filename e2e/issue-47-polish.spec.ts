@@ -62,12 +62,17 @@ test.describe("issue 47 polish", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
+    // At the very top the masthead lies over the cover photo; from there on it is solid.
+    await page.evaluate(() => window.scrollTo(0, 60));
+    await expect(page.getByTestId("app-header")).toHaveAttribute("data-over-cover", "false");
+
     for (const [label, locator] of [
       ["masthead", page.getByTestId("app-header")],
       ["tab bar", primaryNav(page)],
     ] as const) {
-      const { rgb, alpha } = await background(locator);
-      expect(alpha, `${label} must be opaque, painted ${rgb}`).toBe(1);
+      await expect
+        .poll(async () => (await background(locator)).alpha, { message: `${label} must be opaque` })
+        .toBe(1);
       // The old design leaned on `backdrop-blur`; a real surface needs neither.
       const blur = await locator.evaluate((element) => getComputedStyle(element).backdropFilter);
       expect(blur, `${label} must not rely on a backdrop blur`).toBe("none");
@@ -86,7 +91,7 @@ test.describe("issue 47 polish", () => {
     expectNoErrors(errors);
   });
 
-  test("the boarding-pass strip stays on one line and the CTA clears the tab bar", async ({
+  test("the card prints no catalog total and the CTA clears the tab bar", async ({
     page,
   }) => {
     const errors = watchForErrors(page);
@@ -98,27 +103,12 @@ test.describe("issue 47 polish", () => {
     await gotoApp(page);
     await waitForLandingBoardingCard(page);
 
-    const header = page.getByTestId("boarding-pass-header");
+    const header = page.getByTestId("boarding-card");
     await expect(header).toBeVisible();
-    await expect(header).toContainText(/boarding pass/i);
     // Issue — the strip no longer prints a catalog total (`302 stories` read
     // like a downloaded edition), so the header is one short line by design.
     await expect(header).toHaveAttribute("data-catalog-state", "ready");
     await expect(header.getByTestId("catalog-summary")).toHaveCount(0);
-
-    const strip = await header.evaluate((element) => {
-      const title = element.querySelector("h2");
-      return {
-        headerHeight: element.getBoundingClientRect().height,
-        titleHeight: title ? title.getBoundingClientRect().height : 0,
-        whiteSpace: getComputedStyle(element).whiteSpace,
-        text: (element.textContent ?? "").replace(/\s+/g, " ").trim(),
-      };
-    });
-    expect(strip.text).toBe("Boarding pass");
-    expect(strip.whiteSpace).toBe("nowrap");
-    // One line box: the strip is never taller than its own title.
-    expect(strip.headerHeight).toBeLessThanOrEqual(strip.titleHeight + 1);
 
     if (onMobile()) {
       const navTop = (await primaryNav(page).boundingBox())!.y;

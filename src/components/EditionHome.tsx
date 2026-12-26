@@ -596,7 +596,7 @@ function CoverStory({
         isRead ? "opacity-70" : ""
       }`}
     >
-      <div className="cover-skeleton relative flex min-h-[19rem] flex-col justify-end p-5 sm:min-h-[22rem]">
+      <div className="cover-skeleton relative flex min-h-[19rem] flex-col justify-end p-5 sm:min-h-[22rem] lg:min-h-[28rem] lg:p-8">
         {hero && (
           <img
             src={hero}
@@ -632,7 +632,7 @@ function CoverStory({
 
           <h2
             data-testid="cover-title"
-            className="mt-3 max-w-[22ch] font-serif text-[1.75rem] leading-[1.05] font-semibold text-balance sm:text-[2rem]"
+            className="mt-3 max-w-[22ch] font-serif text-[1.75rem] leading-[1.05] font-semibold text-balance sm:text-[2rem] lg:text-[2.75rem]"
           >
             {content.title}
           </h2>
@@ -2040,7 +2040,7 @@ export default function EditionHome({
               {/* While the debounced search is still in flight, show nothing instead
                   of a contradictory "No story…" line beside "Searching this device…". */}
               {searching && !searchSettled ? null : listStories.length > 0 ? (
-                <ol data-testid="story-list" className="divide-y divide-line">
+                <ol data-testid="story-list" className="divide-y divide-line lg:grid lg:grid-cols-2 lg:gap-x-12">
                   {listStories.map((story, index) => {
                     // T19-p2 — a 2-photo interlude after every sixth card. The
                     // pair advances by two each time, so consecutive interludes
@@ -2055,7 +2055,7 @@ export default function EditionHome({
 
                     return (
                       <Fragment key={story.article.id}>
-                        <li className="py-5 first:pt-0 last:pb-0">
+                        <li className="py-5 first:pt-0 last:pb-0 lg:nth-2:border-t-0 lg:nth-2:pt-0">
                           <StoryCard
                             story={story}
                             isLater={triageMap[story.article.id] === "later"}
@@ -2064,7 +2064,7 @@ export default function EditionHome({
                           />
                         </li>
                         {showInterlude && (
-                          <li data-testid="story-interlude" className="py-5">
+                          <li data-testid="story-interlude" className="py-5 lg:col-span-2">
                             <PhotoInterlude
                               photos={galleryPhotos}
                               start={interludeStart}

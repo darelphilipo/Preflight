@@ -130,6 +130,14 @@ export default function App() {
   // Issue — the one-shot confirmation line carried over from a finished
   // download on the boarding card. It clears itself after a few seconds.
   const readyToast = useSyncExternalStore(subscribeReadyToast, readReadyToast, readReadyToast);
+  // On a phone the header is see-through over the home page's cover photo, and
+  // turns solid as soon as anything scrolls under it.
+  const [atTop, setAtTop] = useState(() => window.scrollY < 8);
+  useEffect(() => {
+    const sync = () => setAtTop(window.scrollY < 8);
+    window.addEventListener("scroll", sync, { passive: true });
+    return () => window.removeEventListener("scroll", sync);
+  }, []);
   const activeTabRef = useRef(activeTab);
   activeTabRef.current = activeTab;
 
@@ -304,8 +312,12 @@ export default function App() {
 
       {/* Issue #47 — the masthead is opaque. A translucent `bg-canvas/85` let
           headlines scroll visibly through the header on a phone. */}
-      <header data-testid="app-header" className="sticky top-0 z-30 border-b border-line bg-canvas">
-        <div className="mx-auto flex w-full max-w-2xl items-center gap-3 px-5 pt-[calc(env(safe-area-inset-top,0px)+0.85rem)] pb-3 max-[380px]:gap-2 md:px-8">
+      <header
+        data-testid="app-header"
+        data-over-cover={activeTab === "preflight" && isOnline && atTop}
+        className="app-header sticky top-0 z-30 border-b border-line bg-canvas transition-colors duration-200"
+      >
+        <div className="mx-auto flex w-full max-w-2xl items-center gap-3 px-5 pt-[calc(env(safe-area-inset-top,0px)+0.85rem)] pb-3 max-[380px]:gap-2 md:px-8 lg:max-w-6xl">
           {/* The masthead brand is a real control: one tap always returns to
               Preflight, from any tab, with a 44px target and a visible focus
               ring. It pushes a tab entry like the bottom nav, so Back still
@@ -359,7 +371,7 @@ export default function App() {
             data-testid="offline-banner"
             className="border-t border-line bg-surface-2/70 px-5 py-1.5 text-[0.75rem] font-medium text-muted md:px-8"
           >
-            <span className="mx-auto flex w-full max-w-2xl items-center gap-2">
+            <span className="mx-auto flex w-full max-w-2xl items-center gap-2 lg:max-w-6xl lg:px-8">
               <WifiOff className="size-3.5 shrink-0 text-accent" aria-hidden />
               Airplane mode — everything here is served from this device.
             </span>
@@ -374,7 +386,7 @@ export default function App() {
       <main
         id="main"
         tabIndex={-1}
-        className="mx-auto w-full max-w-2xl px-5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] md:px-8 md:pt-8"
+        className="mx-auto w-full max-w-2xl px-5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] md:px-8 md:pt-8 lg:max-w-6xl lg:pb-12"
       >
         {activeTab === "preflight" ? (
           <PreflightSetup
@@ -401,9 +413,9 @@ export default function App() {
 
       <nav
         aria-label="Primary"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-canvas"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-canvas lg:top-0 lg:bottom-auto lg:mx-auto lg:w-fit lg:border-t-0"
       >
-        <div className="mx-auto flex w-full max-w-2xl items-stretch gap-1 px-3 pt-1.5 pb-[calc(env(safe-area-inset-bottom,0px)+0.4rem)] max-[380px]:px-2">
+        <div className="mx-auto flex w-full max-w-2xl items-stretch gap-1 px-3 pt-1.5 pb-[calc(env(safe-area-inset-bottom,0px)+0.4rem)] max-[380px]:px-2 lg:w-auto lg:py-[0.8rem]">
           {TABS.map(({ id, label, icon: Icon }) => {
             const isActive = activeTab === id;
             return (
@@ -412,7 +424,7 @@ export default function App() {
                 type="button"
                 onClick={() => selectTab(id)}
                 aria-current={isActive ? "page" : undefined}
-                className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-2 py-2 transition-colors max-[380px]:px-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                className={`flex min-h-11 flex-1 flex-col items-center justify-center gap-1 rounded-2xl px-2 py-2 transition-colors max-[380px]:px-1 lg:flex-row lg:gap-2 lg:rounded-full lg:px-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   isActive
                     ? "bg-accent-solid/10 text-accent-solid"
                     : "text-muted hover:bg-surface-2 hover:text-ink"
@@ -439,7 +451,7 @@ export default function App() {
           role="status"
           aria-live="polite"
           data-testid="ready-toast"
-          className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] z-20 flex justify-center px-5"
+          className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] z-20 flex justify-center px-5 lg:bottom-6"
         >
           <p className="flex items-center gap-2 rounded-full bg-ink px-4 py-2 text-[0.8rem] font-semibold text-canvas shadow-[0_14px_34px_-14px_rgba(0,0,0,0.6)]">
             <CheckCircle2 className="size-4 shrink-0" aria-hidden />

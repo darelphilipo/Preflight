@@ -251,7 +251,7 @@ export default function PhotoGallery({
         </p>
       </div>
 
-      <div data-testid="gallery-grid" className="columns-2 gap-x-3 md:columns-3">
+      <div data-testid="gallery-grid" className="columns-2 gap-x-3 md:columns-3 lg:columns-4">
         {visible.map((entry, index) => (
           <div key={entry.id} className="mb-3 break-inside-avoid">
             <button

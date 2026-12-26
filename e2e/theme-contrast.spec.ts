@@ -270,7 +270,9 @@ test.describe("painted contrast", () => {
         };
 
         return {
-          eyebrows: Array.from(document.querySelectorAll(".eyebrow")).flatMap((element) => {
+          eyebrows: Array.from(document.querySelectorAll(
+            '.eyebrow, [data-testid="download-trust"], [data-testid="catalog-summary"]'
+          )).flatMap((element) => {
             if ((element.textContent ?? "").trim().length === 0) return [];
             const described = describe(element);
             return described ? [described] : [];
@@ -279,7 +281,7 @@ test.describe("painted contrast", () => {
         };
       });
 
-      expect(samples.eyebrows.length, `${theme.label}: the boarding card must render eyebrow labels`).toBeGreaterThan(0);
+      expect(samples.eyebrows.length, `${theme.label}: the home page must render small labels`).toBeGreaterThan(0);
       expect(samples.storageLabel, `${theme.label}: the storage meter label must exist`).not.toBeNull();
 
       const labels = [...samples.eyebrows, samples.storageLabel!];

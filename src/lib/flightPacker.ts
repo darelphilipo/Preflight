@@ -243,6 +243,8 @@ export interface CatalogSample {
    * `SamplePreview`).
    */
   heroImage?: string | null;
+  /** The photo is sharp and wide enough to fill the top of the home page. */
+  cover?: boolean;
 }
 
 export interface CatalogIndex {

@@ -12,6 +12,7 @@ import {
   waitForBoardingCard,
 } from "./support/catalogFixture";
 import {
+  contentFloor,
   expectNoErrors,
   expectNoHorizontalOverflow,
   gotoApp,
@@ -217,15 +218,14 @@ test.describe("live UI audit", () => {
 
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
 
-    const navBox = await page.locator('nav[aria-label="Primary"]').boundingBox();
+    const floor = await contentFloor(page);
     const lastSection = await page.locator("#main section").last().boundingBox();
 
-    expect(navBox).not.toBeNull();
     expect(lastSection).not.toBeNull();
-    if (!navBox || !lastSection) throw new Error("missing layout boxes");
+    if (!lastSection) throw new Error("missing layout boxes");
 
     // At least 24 px of calm between the last Saved section and the nav bar.
-    expect(lastSection.y + lastSection.height).toBeLessThanOrEqual(navBox.y - 24);
+    expect(lastSection.y + lastSection.height).toBeLessThanOrEqual(floor - 24);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

@@ -11,6 +11,7 @@ import {
   waitForLandingBoardingCard,
 } from "./support/catalogFixture";
 import {
+  contentFloor,
   expectNoErrors,
   expectNoHorizontalOverflow,
   gotoApp,
@@ -19,12 +20,10 @@ import {
 } from "./support/harness";
 
 /**
- * T20a — the boarding-pass silhouette.
+ * T20a — the download card.
  *
- * The calm card now reads as a paper ticket: one slim `BOARDING PASS` header
- * strip, a dashed tear-off with two canvas-coloured notches, and one action
- * stub. The filler "Ready when you are." line is gone, and the sticky dock may
- * only join once the card's own action stub has left the viewport — so a phone
+ * The home page's choices: topics, reading time and one action stub, with no
+ * filler status line and no catalog total. The sticky dock may only join once the card's own action stub has left the viewport — so a phone
  * never shows two progress bars (or two identical CTAs) at once.
  *
  * Both viewports run these tests (`mobile` 390x844, `desktop` 1280x800); the
@@ -60,7 +59,7 @@ async function scrollToBottom(page: Page): Promise<number> {
  * sub-pixel layout rounding without excusing a link hidden under the nav.
  */
 async function expectReadyStubClearsNav(page: Page): Promise<void> {
-  const navTop = (await primaryNav(page).boundingBox())!.y;
+  const navTop = await contentFloor(page);
   for (const testId of ["packed-summary", "open-edition", "repack"] as const) {
     const box = await page.getByTestId(testId).boundingBox();
     expect(box, `${testId} has a layout box`).not.toBeNull();
@@ -73,8 +72,8 @@ async function expectReadyStubClearsNav(page: Page): Promise<void> {
   }
 }
 
-test.describe("boarding pass silhouette", () => {
-  test("prints one ticket header, a dashed tear-off and no filler status", async ({ page }) => {
+test.describe("download card", () => {
+  test("shows topics, a time and one download button, with no filler status", async ({ page }) => {
     const errors = watchForErrors(page);
 
     await mockCatalog(page);
@@ -86,15 +85,12 @@ test.describe("boarding pass silhouette", () => {
     await expect(page.getByText("Ready when you are.")).toHaveCount(0);
     await expect(page.getByTestId("pack-status")).toHaveCount(0);
 
-    // The slim ticket strip: document type left. Issue fix — once the catalog
-    // is known the strip prints no total (`302 stories` read like an already
-    // downloaded edition), so only the loading/failure line can appear.
-    const header = page.getByTestId("boarding-pass-header");
+    // Once the catalog is known no total is printed (`302 stories` read like an
+    // already downloaded edition); only the loading/failure line can appear.
+    const header = page.getByTestId("boarding-card");
     await expect(header).toBeVisible();
-    await expect(header).toContainText(/boarding pass/i);
     await expect(header).toHaveAttribute("data-catalog-state", "ready");
     await expect(header.getByTestId("catalog-summary")).toHaveCount(0);
-    await expect(header).not.toContainText(/\d+ stories?/);
 
     // Topic pills are a name, not a count: the chapter's story total stays in
     // the accessible label only.
@@ -110,134 +106,11 @@ test.describe("boarding pass silhouette", () => {
     await expect(estimate).toContainText("≈ 4 stories");
     await expect(estimate).not.toContainText("extra reading");
 
-    // The perforation is a real dashed line with two clipped, edged notches —
-    // not a picture: computed styles are the contract. Issue fix: the old 16px
-    // borderless notches vanished on phones, so the card clips them, the notch
-    // is 20px with a 1px edge, and the perforation is a heavier dashed tear.
-    const tear = await page.getByTestId("boarding-tear").evaluate((node) => {
-      const style = getComputedStyle(node);
-      const before = getComputedStyle(node, "::before");
-      const after = getComputedStyle(node, "::after");
-      const probe = document.createElement("div");
-      probe.style.background = "var(--pf-canvas)";
-      document.body.appendChild(probe);
-      const canvas = getComputedStyle(probe).backgroundColor;
-      probe.remove();
-      const lineProbe = document.createElement("div");
-      lineProbe.style.background = "var(--pf-line)";
-      document.body.appendChild(lineProbe);
-      const line = getComputedStyle(lineProbe).backgroundColor;
-      lineProbe.remove();
-      const card = node.parentElement;
-      return {
-        borderStyle: style.borderTopStyle,
-        borderWidth: style.borderTopWidth,
-        borderColor: style.borderTopColor,
-        cardOverflow: card ? getComputedStyle(card).overflow : "",
-        before: {
-          width: before.width,
-          height: before.height,
-          background: before.backgroundColor,
-          radius: before.borderRadius,
-          borderStyle: before.borderTopStyle,
-          borderWidth: before.borderTopWidth,
-          borderColor: before.borderTopColor,
-        },
-        after: {
-          width: after.width,
-          background: after.backgroundColor,
-          borderColor: after.borderTopColor,
-          right: after.right,
-        },
-        canvas,
-        line,
-      };
-    });
-
-    expect(tear.borderStyle).toBe("dashed");
-    // 2px, not the 1.5px the fix first asked for: Chromium floors fractional
-    // border widths, so 1.5px paints exactly like the old 1px hairline. The
-    // contrast assertion below is the other half of the visibility fix.
-    expect(parseFloat(tear.borderWidth)).toBeGreaterThanOrEqual(2);
-    expect(tear.borderColor).not.toBe("rgba(0, 0, 0, 0)");
-    // The card clips the notches to a half-circle, which is what turns two
-    // circles into a ticket stub edge.
-    expect(tear.cardOverflow).toBe("hidden");
-    expect(tear.before.width).toBe("20px");
-    expect(tear.before.height).toBe("20px");
-    expect(tear.after.width).toBe("20px");
-    expect(tear.before.radius).toContain("9999px");
-    // The notches are cut with the page colour, so they read in every theme.
-    expect(tear.before.background).toBe(tear.canvas);
-    expect(tear.after.background).toBe(tear.canvas);
-    // ...and both the cut edge and the perforation are stronger than the card's
-    // quiet hairline divider, which is what made them invisible before.
-    expect(tear.before.borderStyle).toBe("solid");
-    expect(parseFloat(tear.before.borderWidth)).toBe(1);
-    expect(tear.before.borderColor).not.toBe("rgba(0, 0, 0, 0)");
-    expect(tear.before.borderColor).not.toBe(tear.line);
-    expect(tear.after.borderColor).toBe(tear.before.borderColor);
-    expect(tear.borderColor).not.toBe(tear.line);
-    // The notch straddles the card edge rather than floating inside it.
-    expect(parseFloat(tear.after.right)).toBeLessThan(0);
-
     // The action stub still holds the one CTA.
     await expect(page.getByTestId("boarding-action-stub")).toBeVisible();
     await expect(page.getByRole("button", { name: "Download to read offline" })).toBeVisible();
 
-    // Vertical clearance: the 20px notches protrude 10px above and below the
-    // dashed line, so neither the flight-length row nor the stub content may touch them.
-    const clearance = await page.getByTestId("boarding-tear").evaluate((node) => {
-      const tearRect = node.getBoundingClientRect();
-      const prevRect = node.previousElementSibling?.getBoundingClientRect();
-      const nextChild = node.nextElementSibling?.firstElementChild?.getBoundingClientRect();
-      return {
-        above: prevRect ? tearRect.top - prevRect.bottom : 0,
-        below: nextChild ? nextChild.top - tearRect.bottom : 0,
-      };
-    });
-    expect(clearance.above).toBeGreaterThanOrEqual(12);
-    expect(clearance.below).toBeGreaterThanOrEqual(12);
-
     await expectNoHorizontalOverflow(page);
-    expectNoErrors(errors);
-  });
-
-  test("keeps the tear-off clean in Light, Sepia and Cabin Dim", async ({ page }) => {
-    const errors = watchForErrors(page);
-
-    await mockCatalog(page);
-    await gotoApp(page);
-    await waitForBoardingCard(page);
-
-    for (const theme of ["light", "sepia", "oled"] as const) {
-      for (let i = 0; i < 3; i += 1) {
-        if ((await page.locator("html").getAttribute("data-theme")) === theme) break;
-        await page.getByTestId("theme-cycle").click();
-      }
-      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-
-      // Let the 220ms body transition settle before sampling the notch colour.
-      await page.evaluate(async () => {
-        await Promise.all(
-          document.getAnimations().map((animation) => animation.finished.catch(() => undefined))
-        );
-      });
-
-      const notchMatchesCanvas = await page.getByTestId("boarding-tear").evaluate((node) => {
-        const before = getComputedStyle(node, "::before");
-        const probe = document.createElement("div");
-        probe.style.background = "var(--pf-canvas)";
-        document.body.appendChild(probe);
-        const canvas = getComputedStyle(probe).backgroundColor;
-        probe.remove();
-        return before.backgroundColor === canvas;
-      });
-      expect(notchMatchesCanvas, `${theme}: the notch must match the page colour`).toBe(true);
-
-      await expectNoHorizontalOverflow(page);
-    }
-
     expectNoErrors(errors);
   });
 

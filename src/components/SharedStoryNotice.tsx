@@ -75,7 +75,7 @@ export default function SharedStoryNotice({
               <ExternalLink className="size-3.5 shrink-0" aria-hidden />
             </a>
           )}
-          <p className="text-[0.8rem] text-muted">Or try one of today's stories below.</p>
+          <p className="text-[0.8rem] text-muted">Or try one of today's stories.</p>
         </>
       ) : (
         <button

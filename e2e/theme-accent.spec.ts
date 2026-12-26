@@ -146,6 +146,9 @@ test.describe("selected-state accent tokens", () => {
         };
       }, stage);
 
+    // Over the cover photo the header controls turn plain; scrolled, they do not.
+    await page.evaluate(() => window.scrollTo(0, 60));
+    await expect(page.getByTestId("app-header")).toHaveAttribute("data-over-cover", "false");
     const boarding = await read("boarding");
     expect(boarding.themePill, "the active theme pill must exist").not.toBeNull();
     expect(boarding.segment, "the chosen flight length must exist").not.toBeNull();
@@ -156,19 +159,24 @@ test.describe("selected-state accent tokens", () => {
         message: "active theme pill fill",
       })
       .toBe(boarding.solid);
+    // The chosen reading time is a raised segment, not an accent fill, but it
+    // must still stand apart from the bar it sits on.
+    const bar = await page
+      .getByTestId("flight-length-360")
+      .locator("..")
+      .evaluate((element) => getComputedStyle(element).backgroundColor);
     await expect
       .poll(async () => (await read("boarding")).segment!.background, {
-        message: "chosen flight-length fill",
+        message: "chosen reading-time fill",
       })
-      .toBe(boarding.solid);
+      .not.toBe(bar);
+    await expect(page.getByTestId("flight-length-60")).toHaveCSS(
+      "background-color",
+      "rgba(0, 0, 0, 0)"
+    );
     await expect
       .poll(async () => (await read("boarding")).themePill!.color, {
         message: "active theme pill ink",
-      })
-      .toBe(boarding.solidInk);
-    await expect
-      .poll(async () => (await read("boarding")).segment!.color, {
-        message: "chosen flight-length ink",
       })
       .toBe(boarding.solidInk);
 

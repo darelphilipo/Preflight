@@ -357,7 +357,7 @@ test.describe("photo gallery spread", () => {
     const columnCount = await grid.evaluate(
       (element) => getComputedStyle(element).columnCount
     );
-    expect(columnCount).toBe(mobile ? "2" : "3");
+    expect(columnCount).toBe(mobile ? "2" : "4");
 
     const sidewaysScrollers = await page.getByTestId("photo-gallery").evaluate((section) =>
       Array.from(section.querySelectorAll<HTMLElement>("*")).filter((element) => {
@@ -368,7 +368,7 @@ test.describe("photo gallery spread", () => {
     );
     expect(sidewaysScrollers).toBe(0);
 
-    // Two columns on a phone, three on a wide screen — measured from where the
+    // Two columns on a phone, four on a wide screen — measured from where the
     // tiles really sit, not from the class name.
     const columnOffsets = await page.getByTestId("photo-gallery").evaluate((section) => {
       const offsets = new Set<number>();
@@ -379,7 +379,7 @@ test.describe("photo gallery spread", () => {
       }
       return Array.from(offsets).sort((a, b) => a - b);
     });
-    expect(columnOffsets).toHaveLength(mobile ? 2 : 3);
+    expect(columnOffsets).toHaveLength(mobile ? 2 : 4);
 
     // Collapsed: the tail of the spread is simply not in the DOM yet.
     await expect(

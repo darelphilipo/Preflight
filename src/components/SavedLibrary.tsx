@@ -665,6 +665,11 @@ export default function SavedLibrary({
             )}
           </div>
 
+          <div
+            className={`space-y-6 ${
+              filter === "all" ? "lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-10 lg:gap-y-8 lg:space-y-0" : "lg:max-w-3xl"
+            }`}
+          >
           {/* v2.1d — Later appears inside All Saved whenever it has stories, so a
               right-swiped keep-for-later can never hide behind its own pill. */}
           {(filter === "later" || (filter === "all" && view.later.length > 0)) && (
@@ -1246,6 +1251,8 @@ export default function SavedLibrary({
               </p>
             </div>
           </section>
+
+          </div>
 
           {/* Privacy and device storage live in the ⚙ sheet (T18b-b / T18c-b) */}
         </>

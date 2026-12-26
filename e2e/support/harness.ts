@@ -92,7 +92,7 @@ export function primaryNav(page: Page) {
 
 /** The three primary tabs, keyed by the label rendered in the bottom bar. */
 export const TABS = [
-  { label: "Preflight", heading: "Ad-free offline reading." },
+  { label: "Preflight", heading: "Good stories, ready when the signal isn’t." },
   { label: "Read", heading: "Your magazine lands here." },
   { label: "Saved", heading: "Keep what stays with you." },
 ] as const;
@@ -189,6 +189,13 @@ export async function readTable<T>(page: Page, store: string): Promise<T[] | nul
     },
     { dbName: DB_NAME, storeName: store }
   ) as Promise<T[] | null>;
+}
+
+/** Where content stops being visible: the tab bar on a phone, the window's edge on a desktop. */
+export async function contentFloor(page: Page): Promise<number> {
+  const box = await page.getByRole("navigation", { name: "Primary" }).boundingBox();
+  const height = await page.evaluate(() => window.innerHeight);
+  return box && box.y > height / 2 ? box.y : height;
 }
 
 /**

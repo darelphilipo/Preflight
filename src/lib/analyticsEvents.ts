@@ -25,6 +25,7 @@ export const ALLOWED_ANALYTICS_EVENTS = [
   "contact_link_tapped",
   "content_filter_changed",
   "continue_reading_opened",
+  "cover_slideshow_toggled",
   "custom_feed_add_failed",
   "custom_feed_added",
   "custom_feed_removed",

@@ -93,6 +93,11 @@ test.describe("trailing scroll hint", () => {
   }) => {
     const errors = watchForErrors(page);
 
+    // The wide desktop column fits all six topics, so a laptop run narrows its window.
+    if (test.info().project.name === "desktop") {
+      await page.setViewportSize({ width: 800, height: 800 });
+    }
+
     await mockVibeCatalog(page);
     await gotoApp(page);
     await waitForSixTopicBoardingCard(page);

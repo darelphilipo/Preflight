@@ -10,11 +10,11 @@ import {
   waitForBoardingCard,
 } from "./support/catalogFixture";
 import {
+  contentFloor,
   expectNoErrors,
   expectNoHorizontalOverflow,
   gotoApp,
   readCachePaths,
-  primaryNav,
   readTable,
   waitForAnalyticsEvent,
   watchForErrors,
@@ -284,11 +284,9 @@ test.describe("mid-pack cancel", () => {
     const progress = page.getByTestId("pack-progress");
     await expect(progress).toBeVisible();
     const progressBox = await progress.boundingBox();
-    const navBox = await primaryNav(page).boundingBox();
     expect(progressBox).not.toBeNull();
-    expect(navBox).not.toBeNull();
     expect(progressBox!.y).toBeGreaterThanOrEqual(0);
-    expect(progressBox!.y + progressBox!.height).toBeLessThanOrEqual(navBox!.y + 1);
+    expect(progressBox!.y + progressBox!.height).toBeLessThanOrEqual((await contentFloor(page)) + 1);
 
     // A quiet stop still works from the new inline row.
     await cancel.click();

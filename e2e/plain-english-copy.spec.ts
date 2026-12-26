@@ -88,13 +88,10 @@ test.describe("plain-English copy", () => {
     // The promise names what actually lands on the phone: articles, essays and
     // short stories — not "pack" or "edition".
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Ad-free offline reading."
-    );
-    await expect(page.getByTestId("hero-proof")).toHaveText(
-      "From The Guardian, NASA, BBC & more."
+      "Good stories, ready when the signal isn’t."
     );
     await expect(page.getByTestId("download-trust")).toHaveText(
-      "No signup · No ads · Delete anytime"
+      "No ads · No signup"
     );
     await expect(
       page.getByText(
@@ -136,7 +133,7 @@ test.describe("plain-English copy", () => {
     // Browser / Android Back hands the READ tab back to PRE-FLIGHT with the
     // ready handoff still intact.
     await page.goBack();
-    await expect(page.getByTestId("boarding-pass-header")).toBeVisible();
+    await expect(page.getByTestId("boarding-card")).toBeVisible();
     await expect(primaryNav(page).getByRole("button", { name: "Preflight" })).toHaveAttribute(
       "aria-current",
       "page"

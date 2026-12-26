@@ -330,7 +330,7 @@ test.describe("sample preview", () => {
     await page.goBack();
     await expect(page.getByTestId("article-reader")).toHaveCount(0);
     await expect(page.getByTestId("sample-preview")).toBeVisible();
-    await expect(page.getByTestId("boarding-pass-header")).toBeVisible();
+    await expect(page.getByTestId("boarding-card")).toBeVisible();
 
     // The X (here: the reader's own Back control) consumes the entry too.
     await card.click();
@@ -937,7 +937,7 @@ test.describe("sample thumbnails", () => {
       ...CATALOG_INDEX,
       samples: (CATALOG_INDEX.samples ?? []).map((sample) =>
         sample.topicId === "science"
-          ? { ...sample, heroImage: "./data/images/try-thumb.webp" }
+          ? { ...sample, heroImage: "./data/images/try-thumb.webp", cover: true }
           : sample
       ),
     };
@@ -951,21 +951,23 @@ test.describe("sample thumbnails", () => {
 
     const teaser = page.getByTestId("try-one-story");
     await expect(teaser).toHaveAttribute("data-sample-id", "science-2");
-    await expect(page.getByTestId("try-one-story-thumb")).toBeVisible();
+    const photo = page.getByTestId("home-cover-photo");
+    await expect(photo).toHaveAttribute("src", /try-thumb\.webp$/);
+    await expect(photo).toBeVisible();
 
-    // Airplane mode removes the live thumbnail and refuses the chapter read.
+    // Airplane mode removes the cover photo and refuses the chapter read.
     await toggleSimulatedOffline(page);
-    await expect(teaser.locator("img")).toHaveCount(0);
+    await expect(photo).toHaveCount(0);
     await teaser.click();
     await expect(page.getByTestId("preview-error")).toBeVisible();
     await expect(page.getByTestId("article-reader")).toHaveCount(0);
 
-    // Text only hides the thumbnail on a fresh load too.
+    // Text only asks for no photo on a fresh load either.
     await seedPreference(page, "imageMode", "lite");
     await page.reload({ waitUntil: "domcontentloaded" });
     await waitForBoardingCard(page);
     await expect(teaser).toBeVisible();
-    await expect(teaser.locator("img")).toHaveCount(0);
+    await expect(photo).toHaveCount(0);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
@@ -1028,7 +1030,7 @@ test.describe("boarding card cache", () => {
     });
 
     await primaryNav(page).getByRole("button", { name: "Preflight" }).click();
-    await expect(page.getByTestId("boarding-pass-header")).toBeVisible();
+    await expect(page.getByTestId("boarding-card")).toBeVisible();
     // The card repaints from its session snapshot: ready, packed and filled in.
     await expect(page.getByTestId("topic-pill-tech")).toHaveAttribute(
       "aria-pressed",
