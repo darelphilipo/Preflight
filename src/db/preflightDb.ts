@@ -132,6 +132,16 @@ export interface EditionRow {
   gallery?: GalleryEntry[];
 }
 
+/** A place in a story: a paragraph or photo, and how far into it. */
+export interface ReadingAnchor {
+  /** Position among the body's blocks; -1 is the headline area. */
+  block: number;
+  /** Share of the block already read (pixels from the top when `block` is -1). */
+  offset: number;
+  /** How many blocks the body had, to notice a changed story. */
+  blocks: number;
+}
+
 export interface ArticleRow {
   id: string;
   editionId: string;
@@ -139,6 +149,10 @@ export interface ArticleRow {
   readMinutes: number;
   isRead: boolean;
   scrollProgress: number;
+  /** Not indexed, and absent until the story has been scrolled. */
+  scrollAnchor?: ReadingAnchor;
+  /** When the reading position last changed (not indexed). */
+  lastReadAt?: number;
   isBookmarked: boolean;
   /**
    * Legacy T8b-b field. The dismiss control was removed in favour of

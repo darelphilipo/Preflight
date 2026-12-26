@@ -132,9 +132,8 @@ test.describe("cabin reader", () => {
       .toBeGreaterThan(0.5);
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    await primaryNav(page).getByRole("button", { name: "Read" }).click();
-    await expect(page.getByTestId("cover-story")).toBeVisible();
-    await openCoverStory(page);
+    // The story that was open comes back by itself.
+    await expect(page.getByTestId("article-reader")).toBeVisible();
 
     // Restored before paint: the column is already 60% down, not at the top.
     await expect

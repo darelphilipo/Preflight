@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 /**
  * T5b — put the cabin reader in the browser's history.
@@ -60,8 +60,14 @@ function readerHash(articleId: string): string {
 export function useReaderHistory(
   articleId: string | null,
   onOpen: (articleId: string) => void,
-  onClose: () => void
+  onClose: () => void,
+  /**
+   * The story reopened after a reload, when the browser is still on its entry.
+   * That entry is taken over instead of pushing another, so Back needs one press.
+   */
+  adopt: { id: string; depth: number } | null = null
 ): void {
+  const adoptRef = useRef(adopt);
   const openRef = useRef(onOpen);
   const closeRef = useRef(onClose);
   openRef.current = onOpen;
@@ -73,7 +79,8 @@ export function useReaderHistory(
   /** Set when a popstate (not a tap) is what moved the reader to a new story. */
   const fromHistory = useRef(false);
 
-  useEffect(() => {
+  // Before paint: a Back press can never find the story on screen without its entry.
+  useLayoutEffect(() => {
     if (articleId) {
       const current = entry.current;
 
@@ -95,8 +102,10 @@ export function useReaderHistory(
 
       // A fresh open, or **Next story →**: one entry per story, so Back between
       // two stories is a real navigation.
-      const depth = current ? current.depth + 1 : 1;
-      window.history.pushState(
+      const adopted = adoptRef.current?.id === articleId ? adoptRef.current : null;
+      adoptRef.current = null;
+      const depth = adopted?.depth ?? (current ? current.depth + 1 : 1);
+      window.history[adopted ? "replaceState" : "pushState"](
         {
           ...stateObject(window.history.state),
           [HISTORY_KEY]: articleId,

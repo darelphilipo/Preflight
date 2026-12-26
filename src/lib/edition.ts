@@ -273,7 +273,12 @@ export async function setArticleRead(articleId: string, isRead: boolean): Promis
 export function patchEditionStory(
   view: EditionView,
   articleId: string,
-  patch: Partial<Pick<ArticleRow, "isRead" | "isBookmarked" | "scrollProgress">>
+  patch: Partial<
+    Pick<
+      ArticleRow,
+      "isRead" | "isBookmarked" | "scrollProgress" | "scrollAnchor" | "lastReadAt"
+    >
+  >
 ): EditionView {
   const stories = view.stories.map((story) => {
     const next =
@@ -340,19 +345,32 @@ export function repriceEditionView(view: EditionView, personalWpm: number): Edit
 }
 
 /**
- * Persist how far through a story the traveller got (0…1).
+ * Persist where in a story the traveller is.
  *
  * Called from a debounced scroll handler, so it must stay a single tiny row
  * write — never a rewrite of the 40 KB body in `articleContent`.
  */
-export async function saveScrollProgress(articleId: string, progress: number): Promise<void> {
-  const clamped = Math.min(1, Math.max(0, progress));
-
+export async function saveReadingPosition(
+  articleId: string,
+  position: Pick<ArticleRow, "scrollProgress" | "scrollAnchor" | "lastReadAt">
+): Promise<void> {
   try {
-    await db.articles.update(articleId, { scrollProgress: clamped });
+    await db.articles.update(articleId, position);
   } catch {
     // Blocked storage: the reader still resumes within this session.
   }
+}
+
+/** The story someone is in the middle of: the last one scrolled, not finished. */
+export function storyToContinue(stories: readonly EditionStory[]): EditionStory | null {
+  let latest: EditionStory | null = null;
+  for (const story of stories) {
+    const { isRead, scrollProgress, lastReadAt = 0 } = story.article;
+    if (isRead || !story.content || lastReadAt === 0) continue;
+    if (scrollProgress <= 0.02 || scrollProgress >= 0.98) continue;
+    if (!latest || lastReadAt > (latest.article.lastReadAt ?? 0)) latest = story;
+  }
+  return latest;
 }
 
 /** Pin or unpin a story in the Saved library (T6 renders the list). */

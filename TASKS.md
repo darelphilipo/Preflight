@@ -15,6 +15,7 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Reading position** — returns to the exact paragraph or photo, reopens the story the phone closed, and adds a Continue reading card.
 - [x] **Fresh Try one story** — a different teaser each visit, opened ones skipped, about five better teasers per topic, and "a few seconds left" wording.
 - [x] **Quicker downloads** — "Fewer photos" switch (6 per story), up to 12 photos at once on a quick connection, and a time estimate based on photo size.
 - [x] **Lighter downloads, clearer progress** — every story keeps all its photos, small past the 10th; the button fills with a percentage, plus photo count and time left.

@@ -38,6 +38,7 @@ export const KNOWN_EVENTS = new Set([
   "chapter_selected",
   "contact_link_tapped",
   "content_filter_changed",
+  "continue_reading_opened",
   "custom_feed_add_failed",
   "custom_feed_added",
   "custom_feed_removed",

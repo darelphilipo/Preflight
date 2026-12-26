@@ -21,34 +21,59 @@ import { trackPwaInstalledOnce } from "./lib/installTracking";
 import { readStoredTheme } from "./lib/theme";
 import { leaveSharedPath, sharedStoryIdFromPath } from "./lib/sharedStory";
 import { clearReadyToast, readReadyToast, subscribeReadyToast } from "./lib/readyToast";
+import { interruptedStory, type ReaderTab } from "./lib/readingPosition";
 import {
   articleIdFromHash,
+  baseHash,
   clearStaleOverlayState,
   normaliseRouteHash,
+  overlayKeysFromHash,
   pushTab,
   resolveTab,
   syncTabEntry,
+  TAB_HASH,
   type TabId,
 } from "./lib/historyRouting";
 
+type BootArticle = {
+  id: string;
+  tab: ReaderTab;
+  /** The reader's own history entry, still in place after a reload. */
+  adopt: { id: string; depth: number } | null;
+};
+
 /**
- * A cold `#article/<id>` link (one with no reader state, i.e. not a reload of a
- * story that was open) has to wait for IndexedDB before it can open anything.
- * Reading it once at boot keeps the address intact while the app hydrates.
+ * The story to open at boot: a `#article/<id>` link, or the one that was open
+ * when the page was reloaded or the phone closed the app. It has to wait for
+ * IndexedDB, so it is read once here while the app tidies the address.
  */
-function readBootArticleId(): string | null {
-  const state = window.history.state;
-  if (
-    state &&
-    typeof state === "object" &&
-    typeof (state as { preflightReader?: unknown }).preflightReader === "string"
-  ) {
-    // A reload of a reader entry: the established contract is to land on the
-    // cover, so the reader hook can strip the stale hash.
-    return null;
+function readBootArticle(): BootArticle | null {
+  const { hash } = window.location;
+  const state = (window.history.state ?? {}) as Record<string, unknown>;
+  const id = articleIdFromHash(hash);
+
+  if (id) {
+    if (typeof state.preflightReader !== "string") return { id, tab: "edition", adopt: null };
+    // Overlays above the story had entries of their own; they are on the way back.
+    const depth =
+      (typeof state.preflightReaderDepth === "number" ? state.preflightReaderDepth : 1) +
+      overlayKeysFromHash(hash).length;
+    return {
+      id,
+      tab: resolveTab() === "saved" ? "saved" : "edition",
+      adopt: window.history.length > depth ? { id, depth } : null,
+    };
   }
 
-  return articleIdFromHash(window.location.hash);
+  // Opened from the home screen, a bookmark or the plain address, or reloaded
+  // while the Triage deck had a story open.
+  const plain = !hash || baseHash(hash) === TAB_HASH.preflight;
+  const inTriage = overlayKeysFromHash(hash).includes("preflightTriageReader");
+  if (!inTriage && (!plain || sharedStoryIdFromPath(window.location.pathname, import.meta.env.BASE_URL))) {
+    return null;
+  }
+  const story = interruptedStory();
+  return story && { ...story, adopt: null };
 }
 
 /**
@@ -84,16 +109,18 @@ const TAB_TITLES: Record<TabId, string> = {
 export default function App() {
   // Issue fix: the tab lives in the URL (`#preflight` / `#read` / `#saved`),
   // so browser/Android Back moves between tabs instead of leaving the site.
-  const bootArticleId = useRef(readBootArticleId()).current;
+  const [boot] = useState(readBootArticle);
   const [activeTab, setActiveTab] = useState<TabId>(() =>
-    bootArticleId ? "edition" : resolveTab()
+    boot ? boot.tab : resolveTab()
   );
   const [sharedStoryId, setSharedStoryId] = useState<string | null>(readBootSharedStoryId);
   // One-shot, like the deep link: a tab remount never reopens the story.
   const resolveSharedStory = useCallback(() => setSharedStoryId(null), []);
   // Held only until EditionHome has hydrated the cached article (or proven it
   // is not on this device), so a tab remount never reopens a stale deep link.
-  const [deepLinkArticleId, setDeepLinkArticleId] = useState<string | null>(bootArticleId);
+  const [deepLinkArticleId, setDeepLinkArticleId] = useState<string | null>(
+    boot?.id ?? null
+  );
   const isOnline = useOnlineStatus();
   const bootTracked = useRef(false);
   // T18a: one sheet for appearance and "what is this app?", opened from the
@@ -360,10 +387,15 @@ export default function App() {
             onOpenSaved={openSaved}
             onOpenSettings={openSettings}
             initialArticleId={deepLinkArticleId}
+            adoptEntry={deepLinkArticleId ? boot?.adopt : null}
             onInitialArticleResolved={resolveDeepLink}
           />
         ) : (
-          <SavedLibrary />
+          <SavedLibrary
+            initialArticleId={deepLinkArticleId}
+            adoptEntry={deepLinkArticleId ? boot?.adopt : null}
+            onInitialArticleResolved={resolveDeepLink}
+          />
         )}
       </main>
 

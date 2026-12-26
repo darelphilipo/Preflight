@@ -597,6 +597,13 @@ test.describe("custom feeds in a packed flight", () => {
     await expect(page.getByTestId("pack-estimate")).toContainText("Stories from My Feeds");
 
     // "Only my feeds" is a real choice, so a reload keeps it over the defaults.
+    // The choice is stored just after the tap; wait for that, then reload.
+    await expect
+      .poll(async () => {
+        const rows = (await readTable<{ key: string; value: unknown }>(page, "preferences")) ?? [];
+        return rows.find((row) => row.key === "myFeedsMode")?.value;
+      })
+      .toBe("only");
     await page.reload();
     await expect(pill).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("topic-pill-tech")).toHaveAttribute("aria-pressed", "false");

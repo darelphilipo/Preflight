@@ -8,7 +8,6 @@ import {
   expectNoErrors,
   expectNoHorizontalOverflow,
   gotoApp,
-  primaryNav,
   readTable,
   waitForAnalyticsEvent,
   watchForErrors,
@@ -121,9 +120,8 @@ test.describe("reader progress pill", () => {
       .toBeGreaterThan(0.7);
 
     await page.reload({ waitUntil: "domcontentloaded" });
-    await primaryNav(page).getByRole("button", { name: "Read" }).click();
-    await expect(page.getByTestId("cover-story")).toBeVisible();
-    await openCoverStory(page);
+    // The story that was open comes back by itself.
+    await expect(page.getByTestId("article-reader")).toBeVisible();
 
     await expect(page.getByTestId("reader-progress-pill")).toHaveAttribute(
       "data-mode",

@@ -2029,6 +2029,8 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
           readMinutes,
           isRead: previous?.isRead ?? false,
           scrollProgress: previous?.scrollProgress ?? 0,
+          scrollAnchor: previous?.scrollAnchor,
+          lastReadAt: previous?.lastReadAt,
           isBookmarked: previous?.isBookmarked ?? false,
           // Legacy T8b-b column; the Edition view no longer reads it.
           isDismissed: false,

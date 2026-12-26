@@ -177,7 +177,16 @@ function StatTile({
   );
 }
 
-export default function SavedLibrary() {
+export default function SavedLibrary({
+  initialArticleId = null,
+  adoptEntry = null,
+  onInitialArticleResolved,
+}: {
+  /** The story that was open here when the page reloaded. */
+  initialArticleId?: string | null;
+  adoptEntry?: { id: string; depth: number } | null;
+  onInitialArticleResolved?: () => void;
+} = {}) {
   const [view, setView] = useState<SavedLibraryView | null>(null);
   const [reading, setReading] = useState<EditionStory | null>(null);
   // A storage rejection must never leave the traveller on a loading line forever.
@@ -370,7 +379,19 @@ export default function SavedLibrary() {
 
   const closeReaderFromHistory = useCallback(() => closeReader("history"), [closeReader]);
 
-  useReaderHistory(reading?.article.id ?? null, openSavedFromHistory, closeReaderFromHistory);
+  useReaderHistory(
+    reading?.article.id ?? null,
+    openSavedFromHistory,
+    closeReaderFromHistory,
+    adoptEntry
+  );
+
+  // Once the library has loaded, return to the story that was open here.
+  useEffect(() => {
+    if (!initialArticleId || !view) return;
+    openSavedFromHistory(initialArticleId);
+    onInitialArticleResolved?.();
+  }, [initialArticleId, view, openSavedFromHistory, onInitialArticleResolved]);
 
   // One anonymous event per visit: how much is actually being kept. Counts only.
   useEffect(() => {

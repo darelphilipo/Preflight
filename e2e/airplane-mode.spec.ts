@@ -189,14 +189,12 @@ test.describe("airplane mode", () => {
       })
       .toBeGreaterThan(0.5);
 
-    // Second offline reload straight from the reader: the position is read back
-    // from IndexedDB when the story is opened again.
+    // Second offline reload straight from the reader: the story opens again and
+    // its position is read back from IndexedDB.
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId("article-reader")).toBeVisible({ timeout: 20_000 });
     // The probe's short grace period must settle before the app trusts "offline".
-    await expect(page.getByTestId("offline-banner")).toBeVisible();
-    await page.getByTestId("open-cover-story").click();
-    await expect(page.getByTestId("article-reader")).toBeVisible();
+    await expect(page.getByTestId("offline-banner")).toBeAttached();
 
     await expect
       .poll(async () => page.getByTestId("reader-scroll").evaluate((element) => element.scrollTop))

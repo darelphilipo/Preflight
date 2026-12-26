@@ -1,3 +1,5 @@
+import { ArrowRight } from "lucide-react";
+import { storyToContinue } from "../lib/edition";
 import {
   Fragment,
   Suspense,
@@ -725,10 +727,42 @@ function RepackNotice() {
   );
 }
 
+/** One tap back into the story someone left half-read. */
+function ContinueReadingCard({
+  story,
+  onOpen,
+}: {
+  story: EditionStory;
+  onOpen: (story: EditionStory) => void;
+}) {
+  const minutesLeft = Math.max(1, Math.ceil(readMinutesOf(story) * (1 - story.article.scrollProgress)));
+  return (
+    <button
+      type="button"
+      data-testid="continue-reading"
+      data-story-id={story.article.id}
+      onClick={() => onOpen(story)}
+      className="flex min-h-11 w-full items-center gap-3 rounded-card border border-accent/30 bg-accent/5 px-4 py-3 text-left transition-colors hover:border-accent/60 hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-accent">
+          Continue reading
+          <span className="text-muted"> · {minutesLeft} min left</span>
+        </span>
+        <span className="mt-0.5 line-clamp-2 font-serif text-[1rem] leading-snug font-semibold">
+          {story.content?.title}
+        </span>
+      </span>
+      <ArrowRight className="size-4 shrink-0 text-accent" aria-hidden />
+    </button>
+  );
+}
+
 export default function EditionHome({
   onOpenSaved,
   onOpenSettings,
   initialArticleId = null,
+  adoptEntry = null,
   onInitialArticleResolved,
 }: {
   onOpenSaved?: () => void;
@@ -736,6 +770,8 @@ export default function EditionHome({
   onOpenSettings?: () => void;
   /** A shared `#article/<id>` link captured before the app normalised the URL. */
   initialArticleId?: string | null;
+  /** Set when that story was open during a reload: its history entry is reused. */
+  adoptEntry?: { id: string; depth: number } | null;
   /** Called once, after the link has been opened or proven absent. */
   onInitialArticleResolved?: () => void;
 }) {
@@ -1147,7 +1183,7 @@ export default function EditionHome({
 
   const closeReaderFromHistory = useCallback(() => closeReader("history"), [closeReader]);
 
-  useReaderHistory(readingId, openStoryFromHistory, closeReaderFromHistory);
+  useReaderHistory(readingId, openStoryFromHistory, closeReaderFromHistory, adoptEntry);
 
   /* ------------------------------------------------------------------------ */
   /*  v2.1b — Triage deck + its stacked reader                                */
@@ -1550,6 +1586,19 @@ export default function EditionHome({
     );
   }, [view, filtersActive, filteredPool, visibleStories]);
 
+  // The story someone stopped in the middle of, whichever chapter is showing.
+  const unfinished = useMemo(
+    () => (searchOpen || photosOpen ? null : storyToContinue(visibleStories)),
+    [searchOpen, photosOpen, visibleStories]
+  );
+  const continueReading = useCallback(
+    (story: EditionStory) => {
+      void trackEvent("continue_reading_opened", { topicId: topicIdOf(story) });
+      openStory(story);
+    },
+    [openStory]
+  );
+
   const visibleResults = useMemo(
     () =>
       results.filter(
@@ -1760,6 +1809,8 @@ export default function EditionHome({
         <>
           {/* T19-p1 — the Photos chapter opens straight onto the wall, so the
               cover steps aside rather than pushing the pictures down a screen. */}
+          {unfinished && <ContinueReadingCard story={unfinished} onOpen={continueReading} />}
+
           {!photosOpen && cover && (
             <CoverStory
               story={cover}

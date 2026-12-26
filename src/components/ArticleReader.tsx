@@ -1,3 +1,13 @@
+import type { ReadingAnchor } from "../db/preflightDb";
+import { resolveTab } from "../lib/historyRouting";
+import {
+  anchorScrollTop,
+  forgetOpenStory,
+  readAnchor,
+  rememberOpenStory,
+  resumePosition,
+  type ReadingPosition,
+} from "../lib/readingPosition";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type {
   KeyboardEvent as ReactKeyboardEvent,
@@ -48,7 +58,7 @@ import {
 } from "../lib/highlights";
 import {
   queueLink,
-  saveScrollProgress,
+  saveReadingPosition,
   setArticleBookmarked,
   setArticleRead,
   type EditionStory,
@@ -117,6 +127,8 @@ export type StoryPatch = {
   isRead?: boolean;
   isBookmarked?: boolean;
   scrollProgress?: number;
+  scrollAnchor?: ReadingAnchor;
+  lastReadAt?: number;
 };
 
 type ArticleReaderProps = {
@@ -244,7 +256,15 @@ export default function ArticleReader({
   const progressRef = useRef(0);
   const saveTimer = useRef<number | null>(null);
   const toastTimer = useRef<number | null>(null);
+  /** Read once, before this visit writes anything of its own. */
+  const [resume] = useState(() => (preview ? story.article : resumePosition(story.article)));
+  const lastPosition = useRef<ReadingPosition>(resume);
   const restored = useRef(false);
+  /** The place being held while photos above it load; `null` once the reader moves. */
+  const holding = useRef<ReadingAnchor | null>(null);
+  const anchorRef = useRef<ReadingAnchor | null>(null);
+  /** Scrolled since the last save. */
+  const moved = useRef(false);
   const completed = useRef(false);
   const opened = useRef<string | null>(null);
   const selectionTimer = useRef<number | null>(null);
@@ -363,17 +383,22 @@ export default function ArticleReader({
     story.article.scrollProgress,
   ]);
 
-  const persist = useCallback(
-    (value: number) => {
-      // A sample preview never writes reading state: the story is not on this
-      // device, so a saved scroll position would have nothing to resume.
-      if (preview) return;
-      const clamped = Math.min(1, Math.max(0, value));
-      onStoryPatch(articleId, { scrollProgress: clamped });
-      void saveScrollProgress(articleId, clamped);
-    },
-    [articleId, onStoryPatch, preview]
-  );
+  const savePosition = useCallback(() => {
+    if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+    // A sample preview never writes reading state: the story is not on this
+    // device, so a saved scroll position would have nothing to resume.
+    if (preview || !moved.current) return;
+    moved.current = false;
+    const position = {
+      scrollProgress: progressRef.current,
+      scrollAnchor: anchorRef.current ?? undefined,
+      lastReadAt: Date.now(),
+    };
+    lastPosition.current = position;
+    onStoryPatch(articleId, position);
+    void saveReadingPosition(articleId, position);
+  }, [articleId, onStoryPatch, preview]);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -634,6 +659,21 @@ export default function ArticleReader({
     };
   }, []);
 
+  /** Put the held paragraph back on the reading line; `false` if nothing is held. */
+  const holdPlace = useCallback((): boolean => {
+    const el = scrollRef.current;
+    const body = bodyRef.current;
+    if (!el || !body || !holding.current) return false;
+    const top = anchorScrollTop(el, body, holding.current);
+    if (top === null) {
+      holding.current = null;
+      return false;
+    }
+    if (Math.abs(el.scrollTop - top) > 1) el.scrollTop = top;
+    lastTop.current = el.scrollTop;
+    return true;
+  }, []);
+
   // Resume where the reader left off. A layout effect measures the real height
   // before paint, and one animation frame later re-checks it in case an image
   // changed the column height.
@@ -643,7 +683,10 @@ export default function ArticleReader({
     if (!el) return;
 
     restored.current = true;
-    const saved = story.article.scrollProgress;
+    const saved = resume.scrollProgress;
+    // A finished (or barely begun) story starts from the top.
+    holding.current = (saved > 0.02 && saved < 0.98 && resume.scrollAnchor) || null;
+    anchorRef.current = resume.scrollAnchor ?? null;
 
     const measure = () => {
       const max = el.scrollHeight - el.clientHeight;
@@ -651,11 +694,17 @@ export default function ArticleReader({
       if (max <= 0) {
         // A story short enough to fit on one screen is already fully read.
         progressRef.current = 1;
+        moved.current = true;
         setProgress(1);
         return;
       }
 
       if (saved > 0.02 && saved < 0.98) {
+        if (holdPlace()) {
+          progressRef.current = saved;
+          setProgress(saved);
+          return;
+        }
         el.scrollTop = saved * max;
         lastTop.current = el.scrollTop;
         progressRef.current = saved;
@@ -666,7 +715,34 @@ export default function ArticleReader({
     measure();
     const frame = requestAnimationFrame(measure);
     return () => cancelAnimationFrame(frame);
-  }, [content, story.article.scrollProgress]);
+  }, [content, resume, holdPlace]);
+
+  // The copy was newer, so the database missed that write: repeat it now.
+  useEffect(() => {
+    if (resume === story.article || preview || resume.lastReadAt === story.article.lastReadAt) return;
+    onStoryPatch(articleId, resume);
+    void saveReadingPosition(articleId, resume);
+    // Once per opening; later changes to the row come from this reader.
+  }, [resume]);
+
+  // Photos take up no room until they load, so the page keeps growing after it
+  // opens. Stay on the same paragraph through that, until the reader takes over.
+  useEffect(() => {
+    const el = scrollRef.current;
+    const page = el?.firstElementChild;
+    if (!el || !page) return;
+    const observer = new ResizeObserver(() => holdPlace());
+    observer.observe(page);
+    const release = () => {
+      holding.current = null;
+    };
+    const touches = ["pointerdown", "touchstart", "wheel", "keydown"] as const;
+    for (const name of touches) window.addEventListener(name, release, { capture: true, passive: true });
+    return () => {
+      observer.disconnect();
+      for (const name of touches) window.removeEventListener(name, release, { capture: true });
+    };
+  }, [content, holdPlace]);
 
   // Keep the external-link targets safe for the online case.
   useEffect(() => {
@@ -704,9 +780,24 @@ export default function ArticleReader({
     }
   }, [content, preview]);
 
+  /** Work out the paragraph on the reading line, if the reader has moved. */
+  const noteAnchor = useCallback(() => {
+    if (!moved.current || !scrollRef.current || !bodyRef.current) return;
+    if (scrollRef.current.clientHeight === 0) return;
+    anchorRef.current = readAnchor(scrollRef.current, bodyRef.current);
+  }, []);
+
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
+
+    if (holding.current && bodyRef.current) {
+      // Our own correction, not reading: keep the saved place as it is. Assistive
+      // tech can scroll without touching anything, so a real move still counts.
+      const held = anchorScrollTop(el, bodyRef.current, holding.current);
+      if (held !== null && Math.abs(el.scrollTop - held) < 24) return;
+      holding.current = null;
+    }
 
     const max = el.scrollHeight - el.clientHeight;
     const next = max > 0 ? Math.min(1, Math.max(0, el.scrollTop / max)) : 1;
@@ -721,20 +812,44 @@ export default function ArticleReader({
       lastTop.current = el.scrollTop;
     }
 
+    moved.current = true;
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
-    saveTimer.current = window.setTimeout(() => persist(next), SCROLL_SAVE_MS);
-  }, [persist]);
+    saveTimer.current = window.setTimeout(() => {
+      noteAnchor();
+      savePosition();
+    }, SCROLL_SAVE_MS);
+  }, [noteAnchor, savePosition]);
 
-  // Flush the last position on the way out, even if the debounce was still pending.
-  useEffect(() => {
-    return () => {
-      if (saveTimer.current) window.clearTimeout(saveTimer.current);
-      // A sample preview owns no stored row, so it must not leave a scroll
-      // position behind for a story the traveller never downloaded.
-      if (preview) return;
-      void saveScrollProgress(articleId, progressRef.current);
+  // Save at once when the reader leaves: by closing the story, or by switching
+  // app or tab, since a phone may close a page in the background without notice.
+  useLayoutEffect(() => {
+    if (preview) return;
+    const tab = resolveTab() === "saved" ? "saved" : "edition";
+    const remember = () => {
+      const { scrollProgress, scrollAnchor, lastReadAt } = lastPosition.current;
+      rememberOpenStory(articleId, tab, { scrollProgress, scrollAnchor, lastReadAt });
     };
-  }, [articleId, preview]);
+    remember();
+    const save = () => {
+      noteAnchor();
+      savePosition();
+    };
+    const leave = () => {
+      save();
+      remember();
+    };
+    const onHide = () => {
+      if (document.visibilityState === "hidden") leave();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", leave);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", leave);
+      save();
+      forgetOpenStory();
+    };
+  }, [articleId, preview, noteAnchor, savePosition]);
 
   // A background download keeps the story that is open (see `openStory.ts`).
   useEffect(() => (preview ? undefined : holdOpenStory(articleId)), [articleId, preview]);

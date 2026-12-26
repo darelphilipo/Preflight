@@ -8,7 +8,6 @@ import {
   expectNoErrors,
   expectNoHorizontalOverflow,
   gotoApp,
-  primaryNav,
   waitForAnalyticsEvent,
   watchForErrors,
 } from "./support/harness";
@@ -125,9 +124,8 @@ test.describe("reader typography popover", () => {
 
     // All three choices survive a reload.
     await page.reload({ waitUntil: "domcontentloaded" });
-    await primaryNav(page).getByRole("button", { name: "Read" }).click();
-    await expect(page.getByTestId("cover-story")).toBeVisible();
-    await openCoverStory(page);
+    // The story that was open comes back by itself.
+    await expect(page.getByTestId("article-reader")).toBeVisible();
 
     await expect.poll(async () => (await bodyType(page)).fontSize).toBe(19);
     await expect
