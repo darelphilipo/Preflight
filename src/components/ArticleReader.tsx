@@ -35,7 +35,6 @@ import {
   type FontFamily,
   type ReaderLineSpacing,
   type ReaderProgressMode,
-  type ReaderImageZoom,
 } from "../db/preflightDb";
 import { trackEvent } from "../lib/analytics";
 import {
@@ -296,8 +295,8 @@ export default function ArticleReader({
   const sourceBadgeRef = useRef<HTMLButtonElement | null>(null);
   const sourceSheetWasOpen = useRef(false);
   const [progressMode, setProgressMode] = useState<ReaderProgressMode>("remaining");
-  // T19b-d-a — the picture viewer's zoom survives a close, a story and a reload.
-  const [imageZoom, setImageZoom] = useState<ReaderImageZoom>(1);
+  // Every picture opens whole; zooming in is for that picture only.
+  const [imageZoomed, setImageZoomed] = useState(false);
   const [progress, setProgress] = useState(0);
   const [barHidden, setBarHidden] = useState(false);
   const [bookmarked, setBookmarked] = useState(story.article.isBookmarked);
@@ -357,19 +356,17 @@ export default function ArticleReader({
     let cancelled = false;
 
     void (async () => {
-      const [size, family, spacing, mode, zoom] = await Promise.all([
+      const [size, family, spacing, mode] = await Promise.all([
         getPreference("fontSize"),
         getPreference("fontFamily"),
         getPreference("readerLineSpacing"),
         getPreference("readerProgressMode"),
-        getPreference("readerImageZoom"),
       ]);
       if (cancelled) return;
       setFontSize(Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, size)));
       setFontFamily(family);
       setLineSpacing(spacing);
       setProgressMode(mode === "percent" ? "percent" : "remaining");
-      setImageZoom(zoom === 2 ? 2 : 1);
     })();
 
     return () => {
@@ -595,11 +592,6 @@ export default function ArticleReader({
       window.removeEventListener("hashchange", finish);
     };
   }, [pendingSourceJump, sourceSheetOpen, onNavigate]);
-
-  // The popover belongs to the bar, so a bar that slides away takes it along.
-  useEffect(() => {
-    if (barHidden && typographyOpen) setTypographyOpen(false);
-  }, [barHidden, typographyOpen]);
 
   // A tap anywhere outside the popover (and its trigger) dismisses it.
   useEffect(() => {
@@ -852,7 +844,11 @@ export default function ArticleReader({
     // Downward reading hides the bar; scrolling back up brings it home.
     const delta = el.scrollTop - lastTop.current;
     if (Math.abs(delta) > 6) {
-      setBarHidden(delta > 0 && el.scrollTop > 64);
+      // Bigger text moves the page under an open text panel; that is not reading.
+      const hide = delta > 0 && el.scrollTop > 64 && !typographyOpen;
+      setBarHidden(hide);
+      // A message left behind by the bar would cover the text.
+      if (hide) setToast(null);
       lastTop.current = el.scrollTop;
     }
 
@@ -862,7 +858,7 @@ export default function ArticleReader({
       noteAnchor();
       savePosition();
     }, SCROLL_SAVE_MS);
-  }, [noteAnchor, savePosition]);
+  }, [noteAnchor, savePosition, typographyOpen]);
 
   // Save at once when the reader leaves: by closing the story, or by switching
   // app or tab, since a phone may close a page in the background without notice.
@@ -1263,6 +1259,7 @@ export default function ArticleReader({
       setImageIndex(index);
       lastViewedIndex.current = index;
       lastViewedImage.current = next;
+      setImageZoomed(false);
       setViewedImage(next);
       void trackEvent("article_image_zoomed", { topicId });
     },
@@ -1290,24 +1287,18 @@ export default function ArticleReader({
       setImageIndex(nextIndex);
       lastViewedIndex.current = nextIndex;
       lastViewedImage.current = next;
+      setImageZoomed(false);
       setViewedImage(next);
       void trackEvent("article_image_navigated", { direction: delta > 0 ? "next" : "prev" });
     },
     [imageIndex, storyImages]
   );
 
-  /**
-   * T19b-d-a — flip the picture viewer between fit (`1x`) and zoom (`2x`) and
-   * remember the choice. The next picture opens at the level this traveller
-   * last chose, which is the whole point on a phone full of diagrams; only the
-   * level itself is counted.
-   */
+  /** Flip the open picture between whole (`1x`) and `2x`. Only the level is counted. */
   const toggleImageZoom = useCallback(() => {
-    const next: ReaderImageZoom = imageZoom === 2 ? 1 : 2;
-    setImageZoom(next);
-    void setPreference("readerImageZoom", next);
-    void trackEvent("reader_image_zoom_changed", { zoom: next });
-  }, [imageZoom]);
+    setImageZoomed(!imageZoomed);
+    void trackEvent("reader_image_zoom_changed", { zoom: imageZoomed ? 1 : 2 });
+  }, [imageZoomed]);
 
   /**
    * Offline links must not dead-end. With the radios off, the tap is captured and
@@ -1742,7 +1733,7 @@ export default function ArticleReader({
       {viewedImage && (
         <ReaderImageViewer
           image={viewedImage}
-          zoomed={imageZoom === 2}
+          zoomed={imageZoomed}
           index={imageIndex}
           total={storyImages.length}
           onPrevious={() => navigateImage(-1)}

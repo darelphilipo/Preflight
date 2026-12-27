@@ -1,6 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
+  CATALOG_TOPICS,
   mockCatalog,
+  mockReaderImageCatalog,
   packAndOpenMagazine,
   waitForBoardingCard,
 } from "./support/catalogFixture";
@@ -34,6 +36,31 @@ async function openPackedEdition(page: Page): Promise<void> {
 async function openCoverStory(page: Page): Promise<void> {
   await page.getByTestId("open-cover-story").click();
   await expect(page.getByTestId("article-reader")).toBeVisible();
+}
+
+/** A long story whose publisher wraps it in boxes, as the Guardian and Polygon do. */
+async function openLongStory(page: Page): Promise<void> {
+  await mockReaderImageCatalog(page);
+  const words = "word ".repeat(120);
+  await page.route("**/data/topics/tech.json", (route) =>
+    route.fulfill({
+      json: {
+        ...CATALOG_TOPICS.tech,
+        articles: CATALOG_TOPICS.tech.articles.map((article) =>
+          article.id === "tech-1"
+            ? {
+                ...article,
+                html: `<div><div><p id="a">${words}</p><p id="b">${words}</p><figure><picture><img id="pic" src="./data/images/reader-diagram.webp" alt="Engine" /></picture><figcaption id="cap">The engine</figcaption></figure><p id="c">${words}</p><p>${words}</p><p>${words}</p><p>${words}</p></div></div>`,
+              }
+            : article
+        ),
+      },
+    })
+  );
+  await gotoApp(page);
+  await waitForBoardingCard(page);
+  await packAndOpenMagazine(page);
+  await openCoverStory(page);
 }
 
 /** The story body's live type metrics, read from the real computed styles. */
@@ -191,5 +218,61 @@ test.describe("reader typography popover", () => {
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
+  });
+
+  test("rapid size taps keep the text panel and bar, even past the largest size", async ({ page }) => {
+    await openLongStory(page);
+    const popover = page.getByTestId("reader-typography-popover");
+    const bigger = popover.getByRole("button", { name: "Larger text" });
+
+    await page.getByTestId("reader-typography").click();
+    await expect(popover).toBeVisible();
+    const box = (await bigger.boundingBox())!;
+    for (let tap = 0; tap < 10; tap += 1) {
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      // The page moving under the panel, as bigger text makes it do.
+      await page.getByTestId("reader-scroll").evaluate((el) => el.scrollBy(0, 40));
+    }
+    await expect(bigger).toBeDisabled();
+    await page.waitForTimeout(300);
+    await expect(popover).toBeVisible();
+    await expect(page.getByTestId("reader-bar")).toHaveAttribute("data-hidden", "false");
+  });
+
+  test("a message leaves with the bar instead of covering the text", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "share", { value: undefined, configurable: true });
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: async () => undefined },
+        configurable: true,
+      });
+    });
+    await openLongStory(page);
+    await page.getByTestId("reader-share").click();
+    await expect(page.getByTestId("reader-toast")).toBeVisible();
+    await page.getByTestId("reader-scroll").evaluate((el) => el.scrollBy(0, 200));
+    await expect(page.getByTestId("reader-bar")).toHaveAttribute("data-hidden", "true");
+    await expect(page.getByTestId("reader-toast")).toHaveCount(0, { timeout: 700 });
+  });
+
+  test("paragraphs, photos and captions keep their distance inside a publisher's boxes", async ({
+    page,
+  }) => {
+    await openLongStory(page);
+    const gaps = await page.getByTestId("reader-body").evaluate((body) => {
+      const top = (id: string) => body.querySelector(`#${id}`)!.getBoundingClientRect().top;
+      const bottom = (id: string) => body.querySelector(`#${id}`)!.getBoundingClientRect().bottom;
+      return {
+        paragraphs: top("b") - bottom("a"),
+        photo: top("pic") - bottom("b"),
+        caption: top("cap") - bottom("pic"),
+        after: top("c") - bottom("cap"),
+      };
+    });
+    expect(gaps.paragraphs).toBeGreaterThan(16);
+    expect(gaps.photo).toBeGreaterThan(24);
+    expect(gaps.caption).toBeGreaterThan(2);
+    expect(gaps.caption).toBeLessThan(14);
+    expect(gaps.after).toBeGreaterThan(24);
   });
 });

@@ -107,7 +107,7 @@ export default function ReaderTypography({
               data-testid="reader-font-down"
               onClick={() => onFontSizeDelta(-1)}
               disabled={fontSize <= minFontSize}
-              className="grid size-11 shrink-0 place-items-center rounded-lg border border-line text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-35"
+              className="grid size-11 shrink-0 touch-manipulation place-items-center rounded-lg border border-line text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-35"
             >
               <Minus className="size-4" aria-hidden />
             </button>
@@ -124,7 +124,7 @@ export default function ReaderTypography({
               data-testid="reader-font-up"
               onClick={() => onFontSizeDelta(1)}
               disabled={fontSize >= maxFontSize}
-              className="grid size-11 shrink-0 place-items-center rounded-lg border border-line text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-35"
+              className="grid size-11 shrink-0 touch-manipulation place-items-center rounded-lg border border-line text-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-35"
             >
               <Plus className="size-4" aria-hidden />
             </button>

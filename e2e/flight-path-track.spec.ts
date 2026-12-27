@@ -244,7 +244,8 @@ test.describe("flight-path packing track", () => {
       await route.fulfill({ json: topic });
     });
     await page.route("**/data/images/**", async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 900));
+      // Long enough for a time to be shown, which needs a few seconds of pace.
+      await new Promise((resolve) => setTimeout(resolve, 1_400));
       await route.fulfill({ status: 200, contentType: "image/webp", body: IMAGE_BYTES });
     });
     await gotoApp(page);

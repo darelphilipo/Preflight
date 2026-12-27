@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { ChevronLeft, ChevronRight, X, ZoomIn } from "lucide-react";
+import { ChevronLeft, ChevronRight, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useViewportLock } from "../lib/useViewportLock";
 
 /**
@@ -19,9 +19,8 @@ import { useViewportLock } from "../lib/useViewportLock";
  *
  * Dismissal (Escape, browser/Android Back, the `X`) is owned by
  * `ArticleReader`, which registers this as an overlay in history — the viewer
- * itself stays a stateless set of props. T19b-d-a moved the zoom flag up into
- * `ArticleReader` too, so the level a traveller picked is remembered for the
- * next picture instead of snapping back to `1x`.
+ * itself stays a stateless set of props. `ArticleReader` owns the zoom flag
+ * too, and puts it back to `1x` whenever another picture opens.
  *
  * T19b-d-b — a story with several pictures no longer needs the viewer closed
  * and reopened: a horizontal swipe, the arrow keys, or either 44px chevron
@@ -50,7 +49,7 @@ export default function ReaderImageViewer({
   onClose,
 }: {
   image: ViewedImage;
-  /** T19b-d-a: the zoom lives above the viewer so it survives a close. */
+  /** The zoom lives above the viewer, which resets it for each picture. */
   zoomed: boolean;
   /** T19b-d-b: where this picture sits in the story, and how many there are. */
   index: number;
@@ -163,7 +162,11 @@ export default function ReaderImageViewer({
             onClick={onToggleZoom}
             className="flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full border border-white/25 px-3 text-[0.8rem] font-semibold text-white transition-colors hover:border-white/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
           >
-            <ZoomIn className="size-4" aria-hidden />
+            {zoomed ? (
+              <ZoomOut className="size-4" aria-hidden />
+            ) : (
+              <ZoomIn className="size-4" aria-hidden />
+            )}
             {zoomed ? "2x" : "1x"}
           </button>
           <button

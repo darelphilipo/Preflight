@@ -30,12 +30,6 @@ export type ReaderLineSpacing = "compact" | "calm" | "airy";
  * (`~12m left`) or the share of the story already read (`48% read`).
  */
 export type ReaderProgressMode = "remaining" | "percent";
-/**
- * T19b-d-a — the picture viewer's zoom level. Remembered because a traveller
- * who had to zoom a jet-engine diagram once will need it again on the next
- * picture, and re-tapping `1x → 2x` on every diagram is friction in a cabin.
- */
-export type ReaderImageZoom = 1 | 2;
 /** `fewer` keeps a story's first six photos; `lite` is text only. */
 export type ImageMode = "full" | "fewer" | "lite";
 
@@ -64,8 +58,6 @@ export interface Preferences {
   readerLineSpacing: ReaderLineSpacing;
   /** T16a+c-b: the bar pill's unit — time left by default, percent on request. */
   readerProgressMode: ReaderProgressMode;
-  /** T19b-d-a: the picture viewer's zoom, remembered across pictures/flights. */
-  readerImageZoom: ReaderImageZoom;
   imageMode: ImageMode;
   analyticsOptOut: boolean;
   /** T4: "Hide read" keeps its position between visits. */
@@ -100,7 +92,6 @@ export const DEFAULT_PREFERENCES: Preferences = {
   fontSize: 18,
   readerLineSpacing: "calm",
   readerProgressMode: "remaining",
-  readerImageZoom: 1,
   imageMode: "full",
   analyticsOptOut: false,
   hideRead: false,
