@@ -8,6 +8,7 @@ import {
   planPack,
   type CatalogArticle,
 } from "../src/lib/flightPacker";
+import { storySizesOf, summariseTopicStats } from "../scripts/feed-regions.mjs";
 import { formatBytes } from "../src/lib/format";
 import {
   downloadForFlight,
@@ -104,6 +105,41 @@ test.describe("pack estimate (pure)", () => {
     // Nothing selected — nothing promised.
     expect(estimatePack([], 60)).toMatchObject({ stories: 0, bytes: 0, available: 0 });
     expect(estimatePack([topic(0, 0)], 60).stories).toBe(0);
+  });
+
+  test("promises exactly the stories the packer draws when the index lists their sizes", () => {
+    const story = (id: string, wordCount: number, day: number, regions?: string[]) => ({
+      id,
+      topicId: id[0],
+      sourceId: "s",
+      title: id,
+      url: "",
+      html: "",
+      publishedAt: `2026-01-${String(day).padStart(2, "0")}T00:00:00Z`,
+      wordCount,
+      estimatedBytes: wordCount * 10,
+      extraPhotoBytes: wordCount,
+      regions,
+    });
+    // One very long story used to drag the whole chapter's average up.
+    const a = [story("a0", 17_000, 20), ...Array.from({ length: 30 }, (_, i) => story(`a${i + 1}`, 200, 19 - (i % 18), i % 3 === 0 ? ["IN"] : undefined))];
+    const b = Array.from({ length: 25 }, (_, i) => story(`b${i}`, 900 + i * 40, 1 + i));
+    // The same story in both chapters is downloaded once.
+    b[20] = { ...a[5], topicId: "b" };
+    const index = [a, b].map((articles, i) => ({ id: String(i), name: "", file: "", ...summariseTopicStats(articles), sizes: storySizesOf(articles) }));
+    const payloads = [a, b].map((articles, i) => ({ topic: { id: String(i), name: "" }, articles }));
+
+    for (const minutes of [60, 180, 360] as const) {
+      for (const region of ["IN", "UK", "global"] as const) {
+        const plan = planPack(payloads, minutes, undefined, undefined, region);
+        const estimate = estimatePack(index, minutes, { region });
+        expect(estimate.stories, `${minutes} ${region}`).toBe(plan.articles.length);
+        expect(estimate.bytes).toBe(plan.estimatedBytes);
+        expect(estimatePack(index, minutes, { region, imageMode: "fewer" }).bytes).toBe(
+          plan.articles.reduce((sum, article) => sum + article.wordCount! * 9, 0)
+        );
+      }
+    }
   });
 
   test("clamps to the 45 MB ceiling and honours the build's image share", () => {

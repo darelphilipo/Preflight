@@ -66,6 +66,7 @@ import { isRemoteTarget } from "./adapters/static.mjs";
 import { comicHeroImage, isImageOnlyFeed, shouldDropImageOnlyStory } from "./comic-feeds.mjs";
 import { localizeStoryPhotos } from "./picture-lists.mjs";
 import { sampleArticlesOf } from "./samples.mjs";
+import { isCalmStory } from "./calm-cover.mjs";
 import { isCoverPhoto } from "./cover-photo.mjs";
 import { createPageFetcher, retryOnce } from "./article-page.mjs";
 import {
@@ -77,7 +78,7 @@ import {
 } from "./feed-stats.mjs";
 import { SPARE_FEED_ITEMS, headlineSkipReason, storySkipReason } from "./skip-rules.mjs";
 import { isStaleArticle, resolveMaxAgeDays } from "./freshness.mjs";
-import { regionFields, summariseTopicStats } from "./feed-regions.mjs";
+import { regionFields, storySizesOf, summariseTopicStats } from "./feed-regions.mjs";
 
 const ROOT = process.cwd();
 const FEEDS_FILE = path.join(ROOT, "feeds.json");
@@ -959,6 +960,7 @@ async function main() {
       estimatedBytes: stats.estimatedBytes,
       extraPhotoBytes: stats.extraPhotoBytes,
       regions: stats.regions,
+      sizes: storySizesOf(topicArticles),
       file: topicFileRel,
     });
 
@@ -968,8 +970,10 @@ async function main() {
     const teasers = sampleArticlesOf(topicArticles);
     const covers = await Promise.all(
       teasers.map(
-        ({ heroImage }) =>
-          Boolean(heroImage) && isCoverPhoto(path.join(IMG_DIR, path.basename(heroImage)))
+        ({ heroImage, title, excerpt }) =>
+          Boolean(heroImage) &&
+          isCalmStory({ topicId: topic.id, title, excerpt }) &&
+          isCoverPhoto(path.join(IMG_DIR, path.basename(heroImage)))
       )
     );
     sampleIndex.push(

@@ -155,6 +155,45 @@ test("a photo that is not good enough is never blown up", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 
+test("with only News chosen, the cover borrows a calm story from another topic", async ({ page }) => {
+  await mockCovers(page);
+  const [news, other] = CATALOG_INDEX.topics;
+  const base = CATALOG_INDEX.samples![0];
+  await page.route("**/data/index.json", (route) =>
+    route.fulfill({
+      json: {
+        ...CATALOG_INDEX,
+        samples: [
+          { ...base, id: "n1", topicId: news.id, heroImage: "./data/images/cover-1.webp" },
+          { ...base, id: "o1", topicId: other.id, heroImage: "./data/images/cover-2.webp", cover: true },
+        ],
+      },
+    })
+  );
+  await gotoApp(page);
+  await waitForBoardingCard(page);
+  const pill = page.getByTestId(`topic-pill-${other.id}`);
+  if ((await pill.getAttribute("aria-pressed")) === "true") await pill.click();
+
+  await expect(page.getByTestId("try-one-story")).toHaveAttribute("data-sample-id", "o1");
+  await expect(currentPhoto(page)).toHaveAttribute("src", /cover-2\.webp$/);
+});
+
+test("the header is solid the moment the page scrolls", async ({ page }) => {
+  await mockCovers(page);
+  await gotoApp(page);
+  await waitForBoardingCard(page);
+  const colour = await page.evaluate(async () => {
+    window.scrollTo(0, 80);
+    const header = document.querySelector('[data-testid="app-header"]')!;
+    while (header.getAttribute("data-over-cover") === "true") {
+      await new Promise((done) => setTimeout(done, 5));
+    }
+    return getComputedStyle(header).backgroundColor;
+  });
+  expect(colour).toMatch(/^rgb\(/);
+});
+
 test("the header and tabs suit the screen", async ({ page }) => {
   const errors = watchForErrors(page);
   await mockCovers(page);

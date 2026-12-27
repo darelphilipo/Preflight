@@ -31,6 +31,9 @@ const PLAIN_URL_ATTRS = [
   "src",
 ];
 
+/** A value that is one picture address and nothing else. */
+const IMAGE_ADDRESS = /^\s*\S+\.(?:jpe?g|png|webp|avif|gif)\S*\s*$/i;
+
 /** Responsive-set attributes, live value first. */
 const SRCSET_ATTRS = ["data-srcset", "data-lazy-srcset", "srcset"];
 
@@ -193,6 +196,13 @@ export function promoteImageSources(document, options = {}) {
     }
     for (const attr of [...SRCSET_ATTRS, ...PLAIN_URL_ATTRS, "sizes"]) {
       if (attr !== "src") img.removeAttribute(attr);
+    }
+    // Readability moves any other picture address it finds on a lazy photo into
+    // `src`. The Public Domain Review's is a blurred copy (`data-blursrc`).
+    for (const { name, value } of Array.from(img.attributes)) {
+      if (!["src", "alt", "title"].includes(name) && IMAGE_ADDRESS.test(value)) {
+        img.removeAttribute(name);
+      }
     }
   }
 

@@ -211,6 +211,11 @@ export interface CatalogTopic {
    * mirroring `filterArticlesByRegion()` exactly.
    */
   regions?: Partial<Record<Region, CatalogTopicRegion>>;
+  /**
+   * Every story's `id words bytes extra-photo-bytes regions`, newest first.
+   * An index from before this field is estimated from the averages instead.
+   */
+  sizes?: string[];
   /** Relative path, e.g. `./data/topics/tech.json`. */
   file: string;
 }
@@ -882,7 +887,7 @@ function storyBytesForTopic(
  * whole chapter, which is the only honest fallback available offline.
  */
 export type EstimateTopic = Pick<CatalogTopic, "articleCount" | "estimatedBytes"> &
-  Partial<Pick<CatalogTopic, "wordCount" | "regions" | "extraPhotoBytes">> & {
+  Partial<Pick<CatalogTopic, "wordCount" | "regions" | "extraPhotoBytes" | "sizes">> & {
     /** `estimatedBytes` already fits the photo setting, so apply no discount. */
     textOnly?: boolean;
   };
@@ -953,12 +958,8 @@ function storyWordsForTopic(
  * with, and the 45 MB ceiling. It is deliberately an estimate: exact article
  * lengths are not known until each topic payload arrives, so the card says "≈".
  *
- * Issue fix — the estimate now draws the *same* round-robin plan as
- * `planPack()`: one story per chapter per pass, a story that would overflow the
- * word budget is skipped rather than ending the draw, and each chapter is
- * charged its own words/bytes per story. A chapter's real average length (the
- * builder's `wordCount`) replaces the old flat 1,500-word longread assumption,
- * which is what made `World + Sports` promise 22 stories but pack 44–51.
+ * It draws the edition with `planPack()` itself, from each story's real size
+ * (`sizes`), or from chapter averages when an older index has none.
  *
  * `imageShare` is the build's own image fraction (measured from
  * `index.totalImagesBytes`), which is how an Image-lite flight can promise a
@@ -991,7 +992,6 @@ export function estimatePack(
   }
 
   const maxBytes = options.maxBytes ?? MAX_PACK_BYTES;
-  const targetWords = flightWordBudget(flightMinutes, options.buffer ?? FLIGHT_BUFFER);
 
   const known = scoped.reduce(
     (sum, topic) => {
@@ -1013,55 +1013,62 @@ export function estimatePack(
   const fallbackWords =
     known.stories > 0 ? known.words / known.stories : ESTIMATE_WORDS_PER_STORY;
   const fallbackBytes = known.bytesStories > 0 ? known.bytes / known.bytesStories : 0;
-  const perStoryWords = scoped.map((topic) =>
-    storyWordsForTopic(topic, fallbackWords)
+
+  // Draw from stand-ins for the stories with the packer's own `planPack()`, so
+  // the promise and the download cannot disagree. Without `sizes` every stand-in
+  // of a chapter is its average story.
+  const payloads = topics.map((topic, index): TopicPayload => {
+    const words = storyWordsForTopic(scoped[index], fallbackWords);
+    const bytes = storyBytesForTopic(scoped[index], fallbackBytes);
+    const id = String(index);
+    const standIn = (place: number, story: Partial<CatalogArticle>): CatalogArticle => ({
+      id: `${index}-${place}`,
+      topicId: id,
+      sourceId: id,
+      title: "",
+      url: "",
+      html: "",
+      // Already newest first; the packer sorts by date, so keep that order.
+      publishedAt: new Date(-place * 1000).toISOString(),
+      wordCount: words,
+      estimatedBytes: bytes,
+      ...story,
+    });
+    const articles =
+      topic.sizes?.map((line, place) => {
+        const [storyId, wordCount, size, extraPhotoBytes, regions] = line.split(" ");
+        const story = standIn(place, {
+          id: storyId,
+          wordCount: Number(wordCount),
+          estimatedBytes: Number(size),
+          extraPhotoBytes: Number(extraPhotoBytes),
+          regions: regions?.split(","),
+        });
+        return options.imageMode === "fewer" ? withoutExtraPhotos(story) : story;
+      }) ??
+      Array.from({ length: Math.max(0, scoped[index].articleCount || 0) }, (_, place) =>
+        standIn(place, {})
+      );
+    return { topic: { id, name: id }, articles };
+  });
+  const plan = planPack(
+    payloads,
+    flightMinutes,
+    Number.POSITIVE_INFINITY,
+    options.buffer ?? FLIGHT_BUFFER,
+    options.region
   );
-  const perStoryBytes = scoped.map((topic) =>
-    storyBytesForTopic(topic, fallbackBytes)
-  );
-  const remaining = scoped.map((topic) => Math.max(0, topic.articleCount || 0));
-
-  // Same round-robin draw as planPack(): scan past a story that does not fit the
-  // word budget, but always hand back at least one story when the pool is not
-  // empty. Clamping to `available` falls out of `remaining` running dry.
-  let picked = 0;
-  let drawnWords = 0;
-  let rawBytes = 0;
-  let photoTopicBytes = 0;
-  let progressed = true;
-
-  while (progressed && drawnWords < targetWords) {
-    progressed = false;
-    for (let index = 0; index < scoped.length; index += 1) {
-      while (remaining[index] > 0) {
-        const nextWords = perStoryWords[index];
-        const fitsWords =
-          picked === 0 || drawnWords + nextWords <= targetWords;
-
-        if (!fitsWords) {
-          // planPack() skips this story rather than ending the whole draw; the
-          // chapter is effectively dry for this estimate.
-          remaining[index] = 0;
-          break;
-        }
-
-        remaining[index] -= 1;
-        picked += 1;
-        drawnWords += nextWords;
-        rawBytes += perStoryBytes[index];
-        if (!topics[index].textOnly) photoTopicBytes += perStoryBytes[index];
-        progressed = true;
-        break;
-      }
-    }
-  }
+  const rawBytes = plan.estimatedBytes;
+  const photoTopicBytes = plan.articles
+    .filter((article) => !topics[Number(article.topicId)].textOnly)
+    .reduce((sum, article) => sum + (article.estimatedBytes ?? 0), 0);
 
   const share =
     options.imageMode === "lite" ? Math.min(1, Math.max(0, options.imageShare ?? 0)) : 0;
   const discountedBytes = rawBytes - photoTopicBytes * share;
 
   return {
-    stories: picked,
+    stories: plan.articles.length,
     bytes: Math.round(Math.min(maxBytes, discountedBytes)),
     available,
     cappedByBytes: discountedBytes > maxBytes,

@@ -163,7 +163,7 @@ export default function SourceSheet({
                 data-testid="source-mute-toggle"
                 aria-pressed={muted}
                 onClick={onToggleMute}
-                className={`inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                className={`inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                   muted
                     ? "border-accent bg-accent text-accent-ink hover:opacity-90"
                     : "border-line bg-surface text-ink hover:bg-surface-2"

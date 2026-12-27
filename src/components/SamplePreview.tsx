@@ -83,9 +83,9 @@ function SampleCard({ sample, opening, showImages, onOpen }: SampleCardProps) {
       aria-busy={opening || undefined}
       disabled={opening}
       onClick={() => onOpen(sample)}
-      className="group flex min-h-11 w-full items-start gap-3 rounded-xl border border-line bg-canvas px-3 py-2.5 text-left transition-colors hover:border-accent/50 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-70"
+      className="group flex min-h-11 w-full items-start gap-3 rounded-xl border border-line bg-canvas px-3 py-2.5 text-left lg:h-full transition-colors hover:border-accent/50 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-70"
     >
-      <span className="min-w-0 flex-1">
+      <span className="flex min-w-0 flex-1 flex-col self-stretch">
         <span className="block text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-muted">
           {sample.sourceName}
           {" · "}
@@ -99,7 +99,7 @@ function SampleCard({ sample, opening, showImages, onOpen }: SampleCardProps) {
             {sample.excerpt}
           </span>
         )}
-        <span className="mt-1.5 inline-flex items-center gap-1 text-[0.75rem] font-semibold text-accent">
+        <span className="mt-auto flex items-center gap-1 pt-1.5 text-[0.75rem] font-semibold text-accent">
           {opening ? "Opening" : "Preview"}
           {opening ? (
             <Loader2 className="size-3.5 animate-spin" aria-hidden />

@@ -407,6 +407,16 @@ test("the download says what is left, and every tab shows it until it is done", 
   expectNoErrors(errors);
 });
 
+test("the message stops asking to keep the app open once all photos are saved", async ({ page }) => {
+  const network = await mockPhotoStories(page);
+  network.open();
+  await gotoApp(page);
+  await waitForBoardingCard(page);
+  await download(page);
+  await expect(page.getByTestId("photo-backfill")).toHaveText("All photos saved");
+  await expect(page.getByTestId("ready-toast")).toHaveText("Ready offline · 2 stories");
+});
+
 test("a weak connection is called that, and Try now carries on at once", async ({ page }) => {
   const network = await mockPhotoStories(page);
   network.weak = true;
@@ -425,11 +435,14 @@ test("a weak connection is called that, and Try now carries on at once", async (
   await expectNoHorizontalOverflow(page);
 
   const retry = page.getByTestId("photo-backfill-retry");
-  const button = (await retry.boundingBox())!;
-  const text = (await line.boundingBox())!;
-  expect(button.height).toBeGreaterThanOrEqual(44);
-  // Beside the text, so the list below does not move when it comes and goes.
-  expect(button.x).toBeGreaterThanOrEqual(text.x + text.width);
+  // The page may still be settling after Back, so measure until it is.
+  await expect(async () => {
+    const button = (await retry.boundingBox())!;
+    const text = (await line.boundingBox())!;
+    expect(button.height).toBeGreaterThanOrEqual(44);
+    // Beside the text, so the list below does not move when it comes and goes.
+    expect(button.x).toBeGreaterThanOrEqual(text.x + text.width);
+  }).toPass({ timeout: 5_000 });
   network.weak = false;
   await retry.click();
   await expect(line).toHaveText("All photos saved");

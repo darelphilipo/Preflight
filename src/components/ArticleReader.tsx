@@ -1782,7 +1782,7 @@ export default function ArticleReader({
             <p className="pb-1.5 text-center text-[0.8rem] font-medium text-muted">
               Like how this reads?
             </p>
-            <div className="flex items-stretch gap-1">
+            <div className="flex items-stretch gap-2">
               <BarButton label="Back" testId="reader-back" onClick={onClose}>
                 <ArrowLeft className="size-5" aria-hidden />
               </BarButton>
@@ -1817,7 +1817,7 @@ export default function ArticleReader({
                 type="button"
                 data-testid="preview-download"
                 onClick={onDownloadForFlight}
-                className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-3 text-sm font-semibold whitespace-nowrap text-accent-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-2 text-sm font-semibold whitespace-nowrap text-accent-ink transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 {/* Narrow phones give the space to Back and Theme (44px each). */}
                 <PlaneTakeoff
@@ -1826,7 +1826,7 @@ export default function ArticleReader({
                   aria-hidden
                 />
                 <span>
-                  Download<span className="max-[359px]:sr-only"> to read offline</span>
+                  Download<span className="max-[374px]:sr-only"> to read offline</span>
                 </span>
               </button>
             </div>

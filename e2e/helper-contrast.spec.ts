@@ -195,7 +195,7 @@ test.describe("T14b-b helper text contrast", () => {
     const EDITION_LABELS = [
       '[data-testid="edition-summary"]',
       '[data-testid^="chapter-"] span',
-      '[data-testid="length-filter"] > span',
+      '[data-testid="length-label"]',
       ".eyebrow",
     ];
 

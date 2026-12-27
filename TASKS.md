@@ -15,6 +15,8 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Launch fixes** — sharp Public Domain Review photos, a calm home cover, an estimate that matches the download, and cleaner Polygon and DW stories.
+- [x] **Launch polish** — plain files open past the Service Worker, the Length row fits, the ready message never goes stale, and Triage photos fill the card.
 - [x] **Saved fixes** Highlights keep their story name, links save once with their story, both get a filter, and the privacy text is accurate.
 - [x] **Faster photos** — up to 24 at once in both download phases, 6 on weak signal; a reading time tapped while the card loads is never put back.
 - [x] **Missing thumbnails** — a photo that fails during the download is retried in the background, and its thumbnail appears in Read without a reload.

@@ -8,6 +8,7 @@ import {
   type PhotoBackfillStatus,
 } from "../lib/photoBackfill";
 import { plural } from "../lib/format";
+import type { ReadyToast } from "../lib/readyToast";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 
 /** How long the tick stays on the Read tab once everything is saved. */
@@ -140,7 +141,7 @@ export function PhotoBackfillRing() {
   return (
     <span
       data-testid="nav-photo-tick"
-      className="pointer-events-none absolute -top-1.5 -right-2 flex size-4 items-center justify-center rounded-full bg-accent-solid text-accent-solid-ink"
+      className="pointer-events-none absolute -top-2 -right-3.5 flex size-4 items-center justify-center rounded-full bg-accent-solid text-accent-solid-ink"
       aria-hidden
     >
       <Check className="size-3" strokeWidth={3} />
@@ -155,5 +156,16 @@ export function PhotoBackfillAnnouncer() {
     <p className="sr-only" aria-live="polite" data-testid="photo-backfill-announcer">
       {status.phase === "done" ? doneText(status) : ""}
     </p>
+  );
+}
+
+/** The message after a download, without the photo part once those are saved. */
+export function ReadyToastText({ toast }: { toast: ReadyToast }) {
+  const { phase } = usePhotoBackfill();
+  return (
+    <>
+      {toast.message}
+      {phase === "done" ? "" : toast.whileSaving}
+    </>
   );
 }

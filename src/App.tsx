@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { ThemeCycler } from "./components/ThemeSwitcher";
 import SettingsModal from "./components/SettingsModal";
-import { PhotoBackfillAnnouncer, PhotoBackfillRing } from "./components/PhotoBackfillLine";
+import { PhotoBackfillAnnouncer, PhotoBackfillRing, ReadyToastText } from "./components/PhotoBackfillLine";
 import PreflightSetup from "./components/PreflightSetup";
 import EditionHome, { resetEditionScroll } from "./components/EditionHome";
 import SavedLibrary from "./components/SavedLibrary";
@@ -463,7 +463,7 @@ export default function App() {
         >
           <p className="flex items-center gap-2 rounded-2xl bg-ink px-4 py-2 text-[0.8rem] font-semibold text-canvas shadow-[0_14px_34px_-14px_rgba(0,0,0,0.6)]">
             <CheckCircle2 className="size-4 shrink-0" aria-hidden />
-            {readyToast}
+            <ReadyToastText toast={readyToast} />
           </p>
         </div>
       )}

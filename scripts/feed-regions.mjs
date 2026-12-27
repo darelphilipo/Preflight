@@ -102,3 +102,25 @@ export function summariseTopicStats(articles) {
     regions,
   };
 }
+
+/**
+ * Each story's size, newest first, so the home page can say how many stories a
+ * download will hold without reading the chapter. One short line per story:
+ * `id words bytes extra-photo-bytes regions`. The id is there because a story
+ * can sit in two chapters and is downloaded once.
+ */
+export function storySizesOf(articles) {
+  return [...articles]
+    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+    .map(({ id, wordCount, estimatedBytes, extraPhotoBytes, regions }) =>
+      [
+        String(id).slice(0, 7),
+        wordCount || 0,
+        estimatedBytes || 0,
+        extraPhotoBytes || 0,
+        Array.isArray(regions) ? regions.join() : "",
+      ]
+        .join(" ")
+        .trim()
+    );
+}

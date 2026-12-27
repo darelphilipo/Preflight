@@ -1,3 +1,4 @@
+import { isCalmStory } from "../../scripts/calm-cover.mjs";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowRight,
@@ -60,7 +61,7 @@ import { useOnlineStatus, useSimulatedOffline } from "../lib/useOnlineStatus";
 import { overlayKeysFromHash, resolveTab } from "../lib/historyRouting";
 import { recheckPhotoBackfill } from "../lib/photoBackfill";
 import { LONG_READY_TOAST_MS, READY_TOAST_MS, announceReadyToast } from "../lib/readyToast";
-import { effectiveRegion, readRegionPreference, subscribeRegionChange } from "../lib/region";
+import { effectiveRegion, type Region, readRegionPreference, subscribeRegionChange } from "../lib/region";
 import {
   DEFAULT_SELECTED_TOPIC_IDS,
   PRIMARY_TOPIC_IDS,
@@ -338,6 +339,18 @@ function progressPercent(progress: PackProgress): number {
     case "done":
       return 100;
   }
+}
+
+/** The chosen chapters, or every chapter when none of those has a cover photo. */
+function coverTopicsOf(
+  samples: readonly CatalogSample[],
+  selected: readonly string[],
+  region: Region | undefined
+): readonly string[] {
+  const covers = samples.filter((sample) => sample.cover);
+  return pickTopicSamples(covers, selected, 1, region).length > 0
+    ? selected
+    : [...new Set(covers.map((sample) => sample.topicId))];
 }
 
 /** How many stories the cover fades between. */
@@ -908,15 +921,17 @@ export default function PreflightSetup({
       }
       if (stillOnCard) {
         announceReadyToast(
-          `Ready offline · ${nextPacked.articleCount} ${plural(
-            nextPacked.articleCount,
-            "story",
-            "stories"
-          )}${
-            laterPhotos > 0
-              ? `. Keep the app open to save ${laterPhotos} more ${plural(laterPhotos, "photo", "photos")}.`
-              : ""
-          }`,
+          {
+            message: `Ready offline · ${nextPacked.articleCount} ${plural(
+              nextPacked.articleCount,
+              "story",
+              "stories"
+            )}`,
+            whileSaving:
+              laterPhotos > 0
+                ? `. Keep the app open to save ${laterPhotos} more ${plural(laterPhotos, "photo", "photos")}.`
+                : undefined,
+          },
           laterPhotos > 0 ? LONG_READY_TOAST_MS : READY_TOAST_MS
         );
         void trackEvent("magazine_opened", {
@@ -1290,7 +1305,13 @@ export default function PreflightSetup({
       activeRegion
     );
     // This story fills the top of the page, so one with a good photo goes first.
-    const covers = eligible.filter((sample) => sample.cover);
+    // News never has one (see calm-cover.mjs), so another chapter lends its own.
+    const covers = pickTopicSamples(
+      source.filter((sample) => sample.cover),
+      coverTopicsOf(source, selectedTopics, activeRegion),
+      Number.POSITIVE_INFINITY,
+      activeRegion
+    );
     const candidates = covers.length > 0 ? covers : eligible;
     return tryStoryFor(`${selectedTopics.join()}|${activeRegion ?? ""}`, [
       ...candidates.filter((sample) => !previewSampleIds.has(sample.id)),
@@ -1349,7 +1370,7 @@ export default function PreflightSetup({
     const source = indexSampleList.length > 0 ? indexSampleList : previewFallbackSamples;
     const others = pickTopicSamples(
       source.filter((sample) => sample.cover && sample.id !== heroSample.id),
-      selectedTopics,
+      coverTopicsOf(source, selectedTopics, activeRegion),
       Number.POSITIVE_INFINITY,
       activeRegion
     ).filter((sample) => !sampleBlock.some((shown) => shown.id === sample.id));
@@ -1365,7 +1386,14 @@ export default function PreflightSetup({
     void getEditionView().then((view) => {
       // Comics and memes read in a minute, and make a poor backdrop.
       const story = [view?.cover, ...(view?.stories ?? [])].find(
-        (entry) => entry?.content?.heroImage && (entry.content.readMinutes ?? 0) >= 2
+        (entry) =>
+          entry?.content?.heroImage &&
+          (entry.content.readMinutes ?? 0) >= 2 &&
+          isCalmStory({
+            topicId: entry.article.topicId,
+            title: entry.content.title,
+            excerpt: entry.content.excerpt,
+          })
       );
       if (!cancelled) setPackedPhoto(story?.content?.heroImage ?? null);
     });

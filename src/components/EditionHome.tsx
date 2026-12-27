@@ -1955,17 +1955,22 @@ export default function EditionHome({
                 Pictures carry no reading length, so this strip only belongs on
                 the story pages. */}
             {!photosOpen && (
-              <div className="relative">
+              <div className="relative mt-2 flex items-center gap-1.5 md:gap-3">
+                {/* Outside the rail, so scrolling the choices never clips it. */}
+                <span
+                  aria-hidden="true"
+                  data-testid="length-label"
+                  className="shrink-0 pb-1 text-[0.75rem] font-semibold uppercase tracking-[0.08em] text-muted"
+                >
+                  Length
+                </span>
                 <div
                   ref={lengthRail.ref}
                   role="group"
                   aria-label="Story length"
                   data-testid="length-filter"
-                  className="-mx-5 mt-2 flex items-center gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:-mx-8 md:gap-3 md:px-8"
+                  className="-mr-5 flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pr-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:-mr-8 md:gap-3 md:pr-8"
                 >
-                  <span className="shrink-0 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
-                    Length
-                  </span>
                   {LENGTH_FILTERS.map((filter) => (
                     <button
                       key={filter.id}

@@ -229,6 +229,18 @@ test.describe("static SEO landing pages", () => {
     }
   });
 
+  test("the Service Worker lets plain files through", async () => {
+    const config = await fs.readFile(path.join(REPO_ROOT, "vite.config.ts"), "utf8");
+    const line = config.match(/^\s*\/(\S*sitemap\S*)\/,$/m)?.[1];
+    expect(line, "the plain-file rule is missing").toBeTruthy();
+    const denied = new RegExp(line!);
+    for (const file of ["sitemap.xml", "robots.txt", "llms.txt", "sitemap.xml?x=1"]) {
+      expect(denied.test(`/${file}`), file).toBe(true);
+    }
+    expect(denied.test("/")).toBe(false);
+    expect(denied.test("/s/abc/")).toBe(false);
+  });
+
   test("every landing document exists on disk", async () => {
     for (const landing of LANDINGS) {
       const stats = await fs.stat(htmlPath(landing.slug));

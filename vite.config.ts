@@ -69,6 +69,8 @@ export default defineConfig({
         navigateFallbackDenylist: [
           /\/data\//,
           /\/(offline-reading-flights|pocket-alternative|offline-commute-reading|distraction-free-reading|omnivore-instapaper-alternative|offline-reading-without-wifi)\b/,
+          // Plain files a visitor may open directly.
+          /\/(?:sitemap\.xml|robots\.txt|llms\.txt)(?:\?|$)/,
         ],
         runtimeCaching: [
           {

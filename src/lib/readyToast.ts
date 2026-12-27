@@ -10,7 +10,13 @@ export const READY_TOAST_MS = 5_000;
 /** Long enough to read the second sentence too. */
 export const LONG_READY_TOAST_MS = 9_000;
 
-let currentToast: string | null = null;
+export interface ReadyToast {
+  message: string;
+  /** Said only while photos are still being saved, so it never goes stale. */
+  whileSaving?: string;
+}
+
+let currentToast: ReadyToast | null = null;
 let clearTimer: number | null = null;
 const listeners = new Set<() => void>();
 
@@ -18,8 +24,8 @@ function emit(): void {
   for (const listener of listeners) listener();
 }
 
-export function announceReadyToast(message: string, durationMs = READY_TOAST_MS): void {
-  currentToast = message;
+export function announceReadyToast(toast: ReadyToast, durationMs = READY_TOAST_MS): void {
+  currentToast = toast;
 
   if (typeof window !== "undefined") {
     if (clearTimer !== null) window.clearTimeout(clearTimer);
@@ -48,6 +54,6 @@ export function subscribeReadyToast(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-export function readReadyToast(): string | null {
+export function readReadyToast(): ReadyToast | null {
   return currentToast;
 }

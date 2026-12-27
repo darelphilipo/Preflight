@@ -905,3 +905,27 @@ test.describe("feed scraper clean-up", () => {
     expect(repeated).not.toContain("The feed title");
   });
 });
+
+test.describe("what a site prints above its story", () => {
+  test("Polygon's date, biography and sign-in link are dropped, the story stays", () => {
+    const cleaned = cleanArticleHtml(
+      `<article><header><p><time><span>Published</span> Dec 27, 2026, 12:00 PM EST</time></p>
+       <div data-nosnippet=""><p>Ann Lee loves films.</p></div>
+       <p>Bo Ray is the Weekend News Editor at Polygon, reporting on games.</p>
+       <p>A second look at the film</p><figure><img src="a.webp"></figure></header>
+       <a id="login-button-article-sidebar"><p>Sign in to your Polygon.com account</p></a>
+       <div id="article-body"><div data-nosnippet=""><p>Published in 2022, the comic did well.</p></div>
+       <p>Jo Day is a writer who features in the film.</p></div></article>`,
+      "https://www.polygon.com/story"
+    );
+    expect(cleaned).not.toMatch(/Published Dec|<time|Ann Lee|Bo Ray|Sign in/);
+    for (const kept of ["A second look", "a.webp", "Published in 2022", "Jo Day is a writer"]) {
+      expect(cleaned).toContain(kept);
+    }
+  });
+
+  test("a biography opening is kept on sites without that layout", () => {
+    const html = "<p>Ann Lee is a writer from Leeds. Updated March 3, 2026 was her best day.</p>";
+    expect(cleanArticleHtml(html, "https://example.com/a")).toContain("Ann Lee is a writer");
+  });
+});

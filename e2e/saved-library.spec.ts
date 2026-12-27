@@ -556,6 +556,11 @@ test.describe("saved library", () => {
     } else {
       await expect(page.getByTestId("length-filter-fade")).toHaveCount(0);
     }
+    // The word beside the choices stays whole while they scroll.
+    const lengthLabel = page.getByTestId("length-label");
+    await lengthLabel.scrollIntoViewIfNeeded();
+    await lengthRail.evaluate((rail) => rail.scrollTo({ left: rail.scrollWidth }));
+    await expect(lengthLabel).toBeInViewport({ ratio: 1 });
 
     await openSettingsSheet(page);
     const dialog = page.getByTestId("settings-modal");

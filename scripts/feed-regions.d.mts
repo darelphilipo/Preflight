@@ -35,3 +35,15 @@ export declare function summariseTopicStats(
     extraPhotoBytes?: number;
   }> | null | undefined
 ): TopicStats;
+
+/** One line per story, newest first: `id words bytes extra-photo-bytes regions`. */
+export declare function storySizesOf(
+  articles: ReadonlyArray<{
+    id: string;
+    publishedAt: string;
+    regions?: string[];
+    wordCount?: number;
+    estimatedBytes?: number;
+    extraPhotoBytes?: number;
+  }>
+): string[];

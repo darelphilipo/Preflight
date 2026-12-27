@@ -144,7 +144,7 @@ function TriageCardFace({
           decoding="async"
           draggable={false}
           onError={onHeroError}
-          className="h-40 w-full shrink-0 object-cover sm:h-48"
+          className="min-h-40 w-full flex-1 object-cover sm:min-h-48"
         />
       ) : (
         <div
@@ -155,9 +155,7 @@ function TriageCardFace({
       )}
 
       <div
-        className={`flex min-h-0 flex-1 flex-col p-4 sm:p-5 ${
-          hero ? "" : "justify-center"
-        }`}
+        className={`flex min-h-0 flex-col p-4 sm:p-5 ${hero ? "" : "flex-1 justify-center"}`}
       >
         {content.topicName && (
           <p className="shrink-0 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
@@ -547,7 +545,7 @@ export default function TriageDeck({
         data-testid="triage-scroll"
         className="mx-auto flex min-h-0 w-full max-w-[40rem] flex-1 flex-col px-5 pt-[calc(env(safe-area-inset-top,0px)+0.85rem)] pb-[calc(env(safe-area-inset-bottom,0px)+1.25rem)] md:px-8"
       >
-        <header className="flex shrink-0 items-start justify-between gap-3">
+        <header className="flex shrink-0 items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="eyebrow flex items-center gap-1.5">
               <ListChecks className="size-3.5" aria-hidden />

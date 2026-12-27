@@ -498,7 +498,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
         aria-modal="true"
         aria-labelledby="settings-heading"
         data-testid="settings-modal"
-        className="relative max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-line bg-surface px-5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+1.25rem)] shadow-[0_-18px_50px_-24px_rgba(0,0,0,0.55)] sm:mx-6 sm:rounded-card"
+        className="relative max-h-[88dvh] w-full max-w-lg overflow-y-auto [scrollbar-color:var(--pf-line)_transparent] [scrollbar-width:thin] rounded-t-3xl border border-line bg-surface px-5 pt-4 pb-[calc(env(safe-area-inset-bottom,0px)+1.25rem)] shadow-[0_-18px_50px_-24px_rgba(0,0,0,0.55)] sm:mx-6 sm:rounded-card"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">

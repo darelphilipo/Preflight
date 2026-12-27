@@ -1,3 +1,4 @@
+import { Readability } from "@mozilla/readability";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
@@ -236,6 +237,20 @@ test.describe("high-resolution image promotion", () => {
     const img = dom.window.document.querySelector("img") as HTMLImageElement;
     expect(img.getAttribute("src")).toBe("https://cdn.example.com/photos/1200/gate.jpg");
     expect(img.getAttribute("data-src")).toBeNull();
+  });
+
+  test("a lazy photo's blurred copy cannot come back during extraction", () => {
+    const photo = "https://cdn.example.com/gloves.jpg?width=1200";
+    const words = "<p>" + "A long enough paragraph about gloves, with commas, and more. ".repeat(12) + "</p>";
+    const dom = new JSDOM(
+      `<article>${words}<p><img class="lazy" src="${photo}" data-blursrc="${photo}&blur=70&q=20" data-src="${photo}" alt="Gloves, old.jpg"></p>${words}</article>`,
+      { url: "https://example.com/story" }
+    );
+    promoteImageSources(dom.window.document);
+    const html = new Readability(dom.window.document).parse()!.content!;
+    expect(html).toContain(photo);
+    expect(html).not.toContain("blur=");
+    expect(html).toContain("Gloves, old.jpg");
   });
 });
 

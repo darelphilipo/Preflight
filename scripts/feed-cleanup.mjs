@@ -692,6 +692,14 @@ function stripMembershipPleasIn(doc, window) {
   }
 }
 
+/** "Ann Lee is a writer at…", tested only on lines above the story itself. */
+const WRITER_BIO =
+  /^\p{Lu}[\p{L}.'’-]+(?: \p{Lu}[\p{L}.'’-]*){1,3} (?:is|was|has been) (?:a|an|the|our)\b.{0,80}\b(?:[Ww]riter|[Ee]ditor|[Rr]eporter|[Jj]ournalist|[Cc]ritic|[Cc]ontributor|[Aa]uthor|[Cc]olumnist)\b/u;
+
+/** A line that holds nothing but when the story was published or updated. */
+const DATE_LINE =
+  /^(?:(?:first |last )?(?:published|updated|posted)(?: on)?:? *(?:[a-z]{3,9}\.? \d{1,2},? \d{4}|\d{1,2} [a-z]{3,9}\.? \d{4})(?:,? (?:at )?\d{1,2}:\d{2} ?(?:[ap]\.?m\.?)?(?: [a-z]{2,4})?)? *)+(?:https?:\/\/\S+)?$/i;
+
 /**
  * Clean one extracted article body.
  *
@@ -740,6 +748,36 @@ export function cleanArticleHtml(html, baseUrl, dek = "", title = "") {
   for (const node of Array.from(doc.querySelectorAll("a, button, span, p, div, li"))) {
     const text = (node.textContent ?? "").replace(/\s+/g, " ").trim();
     if (text && text.length <= 60 && BOILERPLATE_LINE.test(text)) node.remove();
+  }
+
+  // 2a. What some sites print above the story: the date line, which the app
+  // shows itself, and on Polygon and its sister sites the writer's biography
+  // and a sign-in link.
+  for (const node of Array.from(doc.querySelectorAll("p, div, span, time"))) {
+    const text = (node.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (text.length <= 140 && DATE_LINE.test(text) && !node.querySelector("img")) node.remove();
+  }
+  const storyBody = doc.querySelector("#article-body");
+  if (storyBody) {
+    for (const node of Array.from(
+      doc.querySelectorAll("[data-nosnippet], a[id^='login-button']")
+    )) {
+      if (!storyBody.contains(node) && !node.contains(storyBody) && !node.querySelector("img")) {
+        node.remove();
+      }
+    }
+    for (const node of Array.from(doc.querySelectorAll("p"))) {
+      const text = (node.textContent ?? "").replace(/\s+/g, " ").trim();
+      if (!storyBody.contains(node) && WRITER_BIO.test(text)) node.remove();
+    }
+  }
+  // Deutsche Welle's share link and its "Prefer DW on Google" button.
+  for (const node of Array.from(
+    doc.querySelectorAll(
+      "[data-tracking-name='sharing-icons-inline'], [data-tracking-name='content-google-preferred-source']"
+    )
+  )) {
+    node.remove();
   }
 
   // 2b. Drop caps split into their own paragraph ("<p>A</p><p>s a student…</p>").

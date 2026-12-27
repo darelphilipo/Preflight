@@ -417,6 +417,13 @@ html[data-theme="oled"] {
 
   .reader-body figure {
     margin-inline: 0;
+    /* Also inside wrappers, where the rule above does not reach. */
+    margin-top: 1.15em;
+  }
+
+  /* A caption belongs to its photo, so the text after it starts further down. */
+  .reader-body figure:has(figcaption, small) {
+    margin-bottom: 1.6em;
   }
 
   .reader-body figcaption {
@@ -475,6 +482,11 @@ html[data-theme="oled"] {
 @media (max-width: 47.99rem) {
   .home-cover[data-under-header="true"] {
     margin-top: calc(-1 * (env(safe-area-inset-top, 0px) + 5.35rem + 1px));
+  }
+
+  /* Turn solid at once: during a fade, the page would show through. */
+  .app-header[data-over-cover="false"] {
+    transition: none;
   }
 
   .app-header[data-over-cover="true"] {
