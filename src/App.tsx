@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { ThemeCycler } from "./components/ThemeSwitcher";
 import SettingsModal from "./components/SettingsModal";
+import { PhotoBackfillAnnouncer, PhotoBackfillRing } from "./components/PhotoBackfillLine";
 import PreflightSetup from "./components/PreflightSetup";
 import EditionHome, { resetEditionScroll } from "./components/EditionHome";
 import SavedLibrary from "./components/SavedLibrary";
@@ -434,7 +435,10 @@ export default function App() {
                     : "text-muted hover:bg-surface-2 hover:text-ink"
                 }`}
               >
-                <Icon className="size-5" strokeWidth={isActive ? 2.3 : 1.9} aria-hidden />
+                <span className="relative">
+                  <Icon className="size-5" strokeWidth={isActive ? 2.3 : 1.9} aria-hidden />
+                  {id === "edition" && <PhotoBackfillRing />}
+                </span>
                 {/* Issue #23 — `PRE-FLIGHT` used to break at its hyphen on a
                     375px iPhone, leaving the active pill one line taller than
                     its neighbours. Every label is now a single unbroken line. */}
@@ -457,12 +461,14 @@ export default function App() {
           data-testid="ready-toast"
           className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom,0px)+5.25rem)] z-20 flex justify-center px-5 lg:bottom-6"
         >
-          <p className="flex items-center gap-2 rounded-full bg-ink px-4 py-2 text-[0.8rem] font-semibold text-canvas shadow-[0_14px_34px_-14px_rgba(0,0,0,0.6)]">
+          <p className="flex items-center gap-2 rounded-2xl bg-ink px-4 py-2 text-[0.8rem] font-semibold text-canvas shadow-[0_14px_34px_-14px_rgba(0,0,0,0.6)]">
             <CheckCircle2 className="size-4 shrink-0" aria-hidden />
             {readyToast}
           </p>
         </div>
       )}
+
+      <PhotoBackfillAnnouncer />
 
       {settingsOpen && <SettingsModal onClose={closeSettings} />}
     </div>

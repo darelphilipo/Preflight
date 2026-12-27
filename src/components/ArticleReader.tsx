@@ -258,7 +258,8 @@ export default function ArticleReader({
   );
   /** Photos of this story that are not on the device yet. */
   const [photosLeft, setPhotosLeft] = useState(parked.size);
-  const photosPhase = usePhotoBackfill().phase;
+  const [photosMissing, setPhotosMissing] = useState(0);
+  const photos = usePhotoBackfill();
   const online = useOnlineStatus();
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -760,12 +761,15 @@ export default function ArticleReader({
   useEffect(() => {
     if (parked.size === 0) return;
     let closed = false;
+    setPhotosMissing(0);
     const refresh = async () => {
       const row = await db.articles.get(articleId).catch(() => undefined);
       if (closed) return;
       const pending = new Set(row?.pendingImages ?? []);
       if (bodyRef.current && scrollRef.current) {
-        void showSavedPhotos(bodyRef.current, scrollRef.current, pending);
+        void showSavedPhotos(bodyRef.current, scrollRef.current, pending).then((missing) => {
+          if (!closed && missing > 0) setPhotosMissing((count) => count + missing);
+        });
       }
       setPhotosLeft(pending.size);
     };
@@ -1533,9 +1537,13 @@ export default function ArticleReader({
           {parked.size > 0 && (
             <p data-testid="reader-photos-left" className="mt-4 text-[0.78rem] text-muted">
               {photosLeft === 0
-                ? "Photos saved"
-                : photosPhase === "idle"
+                ? photosMissing > 0
+                  ? `${photosMissing} ${plural(photosMissing, "photo", "photos")} in this story couldn’t be saved`
+                  : "Photos saved"
+                : photos.phase === "idle"
                   ? `${photosLeft} ${plural(photosLeft, "photo isn’t", "photos aren’t")} on this device`
+                  : online && photos.trouble
+                    ? `${photosLeft} ${plural(photosLeft, "photo", "photos")} still to come, will retry`
                   : online
                     ? `Saving ${photosLeft} more ${plural(photosLeft, "photo", "photos")}…`
                     : `${photosLeft} more ${plural(photosLeft, "photo", "photos")} will download when you’re online`}

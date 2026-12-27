@@ -15,6 +15,7 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Background photo progress** — the ready message, a ring on the Read tab, Try now, and honest wording for weak signal, no space and missing photos.
 - [x] **Background photos** — Read opens after six photos a story; the rest save while reading, open story first, and resume after a lost connection. Early 6h+ taps are kept.
 - [x] **Cover on small and sideways phones** — the home headline and story now fit at 320px wide and with the phone held sideways.
 - [x] **Magazine home page and desktop layout** — story photos fill the top of the home page; desktops get header tabs, two columns and a wider list; phone Read/Saved unchanged.

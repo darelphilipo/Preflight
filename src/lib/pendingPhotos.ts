@@ -52,16 +52,16 @@ function keepPlace(scroller: HTMLElement, root: Element, change: () => void): vo
   requestAnimationFrame(() => scroller.style.removeProperty("overflow-anchor"));
 }
 
-/** Show every parked photo that is no longer pending. */
+/** Show every parked photo that is no longer pending; returns how many could not be. */
 export async function showSavedPhotos(
   root: Element,
   scroller: HTMLElement,
   pending: ReadonlySet<string>
-): Promise<void> {
+): Promise<number> {
   const ready = Array.from(root.querySelectorAll(`img[${PARKED}]:not([data-opening])`)).filter(
     (image) => !pending.has(image.getAttribute(PARKED) ?? "")
   );
-  if (ready.length === 0) return;
+  if (ready.length === 0) return 0;
   for (const image of ready) image.setAttribute("data-opening", "");
   // Sized before it is shown, so its box is right from the first paint.
   const sizes = await Promise.all(
@@ -81,6 +81,7 @@ export async function showSavedPhotos(
       makeZoomable(image);
     });
   });
+  return sizes.filter((size) => size === null).length;
 }
 
 /** T16b — a packed picture is a keyboard-reachable zoom target, not touch-only. */

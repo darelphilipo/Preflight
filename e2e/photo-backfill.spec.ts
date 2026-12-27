@@ -53,6 +53,8 @@ interface Network {
   open: () => void;
   requested: string[];
   gone: Set<string>;
+  /** Later photos fail as if the signal were too weak. */
+  weak: boolean;
 }
 
 async function mockPhotoStories(page: Page): Promise<Network> {
@@ -60,7 +62,7 @@ async function mockPhotoStories(page: Page): Promise<Network> {
   const gate = new Promise<void>((resolve) => {
     open = resolve;
   });
-  const network: Network = { open, requested: [], gone: new Set() };
+  const network: Network = { open, requested: [], gone: new Set(), weak: false };
   const stories = [1, 2].map((index) => {
     const base = makeArticle(index, "tech");
     const imageUrls = Array.from({ length: PHOTOS }, (_, i) => photo(base.id, i + 1));
@@ -84,6 +86,10 @@ async function mockPhotoStories(page: Page): Promise<Network> {
     const path = new URL(route.request().url()).pathname;
     if (route.request().resourceType() !== "image") network.requested.push(path);
     if (isLater(path)) await gate;
+    if (network.weak && isLater(path)) {
+      await route.abort("connectionreset").catch(() => {});
+      return;
+    }
     if ([...network.gone].some((name) => path.endsWith(name))) {
       await route.fulfill({ status: 404, body: "" }).catch(() => {});
       return;
@@ -123,7 +129,7 @@ test("Read opens after six photos a story, and the rest arrive while reading", a
   expect(await cached(page)).toHaveLength(2 * FIRST);
   expect(await pendingCount(page)).toBe(LATER);
   const line = page.getByTestId("photo-backfill");
-  await expect(line).toHaveText(`Saving more photos · 0 of ${LATER}`);
+  await expect(line).toHaveText(`Saving more photos · 0 of ${LATER} · keep the app open`);
   await expectNoHorizontalOverflow(page);
 
   // The open story shows boxes, not broken pictures, and says what is coming.
@@ -359,12 +365,99 @@ test("a full device keeps the stories and stops asking for photos", async ({ pag
   await waitForBoardingCard(page);
   await download(page);
   await expect(page.getByTestId("photo-backfill")).toHaveText(
-    `Photos saved, except ${LATER} that weren’t available`
+    `No space left, so ${LATER} photos weren’t saved`
   );
   expect(network.requested.filter(isLater).length).toBeLessThan(LATER);
   expect((await edition(page)).imageUrls).toHaveLength(2 * FIRST);
   await page.getByTestId("open-cover-story").click();
   await expect(page.getByTestId("reader-body")).toContainText("#14 Item");
+});
+
+test("the download says what is left, and every tab shows it until it is done", async ({ page }) => {
+  const errors = watchForErrors(page);
+  const network = await mockPhotoStories(page);
+  await gotoApp(page);
+  await waitForBoardingCard(page);
+  await expect(page.getByTestId("nav-photo-ring")).toHaveCount(0);
+  await download(page);
+
+  const toast = page.getByTestId("ready-toast");
+  await expect(toast).toHaveText(
+    `Ready offline · 2 stories. Keep the app open to save ${LATER} more photos.`
+  );
+  const box = (await toast.locator("p").boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await expectNoHorizontalOverflow(page);
+
+  const ring = page.getByTestId("nav-photo-ring");
+  for (const tab of ["Preflight", "Saved", "Read"]) {
+    // The ring is decoration: the tab keeps its plain name.
+    await primaryNav(page).getByRole("button", { name: tab, exact: true }).click();
+    await expect(ring).toBeVisible();
+  }
+  await primaryNav(page).getByRole("button", { name: "Saved", exact: true }).click();
+  await expect(page.getByTestId("photo-backfill")).toHaveCount(0);
+
+  network.open();
+  await expect(page.getByTestId("nav-photo-tick")).toBeVisible();
+  await expect(ring).toHaveCount(0);
+  await expect(page.getByTestId("photo-backfill-announcer")).toHaveText("All photos saved");
+  await expect(page.getByTestId("nav-photo-tick")).toHaveCount(0, { timeout: 9_000 });
+  expectNoErrors(errors);
+});
+
+test("a weak connection is called that, and Try now carries on at once", async ({ page }) => {
+  const network = await mockPhotoStories(page);
+  network.weak = true;
+  network.open();
+  await gotoApp(page);
+  await waitForBoardingCard(page);
+  await download(page);
+  const line = page.getByTestId("photo-backfill");
+  await expect(line).toHaveText(`Weak connection, will retry · ${LATER} left`);
+  await expect(page.getByTestId("nav-photo-ring")).toHaveAttribute("data-phase", "waiting");
+  await page.getByTestId("open-cover-story").click();
+  await expect(page.getByTestId("reader-photos-left")).toHaveText(
+    `${PHOTOS - FIRST} photos still to come, will retry`
+  );
+  await page.goBack();
+  await expectNoHorizontalOverflow(page);
+
+  const retry = page.getByTestId("photo-backfill-retry");
+  const button = (await retry.boundingBox())!;
+  const text = (await line.boundingBox())!;
+  expect(button.height).toBeGreaterThanOrEqual(44);
+  // Beside the text, so the list below does not move when it comes and goes.
+  expect(button.x).toBeGreaterThanOrEqual(text.x + text.width);
+  network.weak = false;
+  await retry.click();
+  await expect(line).toHaveText("All photos saved");
+  await expect(retry).toHaveCount(0);
+  expect(await cached(page)).toHaveLength(2 * PHOTOS);
+});
+
+test("a story says when one of its photos could not be saved", async ({ page }) => {
+  await page.clock.install();
+  const network = await mockPhotoStories(page);
+  network.gone.add("tech-1-p9.webp");
+  network.open();
+  await gotoApp(page);
+  await waitForBoardingCard(page);
+  await download(page);
+  const line = page.getByTestId("photo-backfill");
+  await expect(line).toHaveText("1 photo didn’t load, will retry");
+  await page.getByTestId("open-cover-story").click();
+  await expect(page.getByTestId("reader-body")).toContainText("#9 Item");
+  await page.clock.fastForward(31_000);
+  await expect
+    .poll(() => network.requested.filter((path) => path.endsWith("tech-1-p9.webp")).length)
+    .toBe(2);
+  await expect(line).toHaveAttribute("data-phase", "waiting");
+  await page.clock.fastForward(61_000);
+  await expect(page.getByTestId("reader-photos-left")).toHaveText(
+    "1 photo in this story couldn’t be saved"
+  );
 });
 
 for (const mode of ["Text only", "Fewer photos"]) {

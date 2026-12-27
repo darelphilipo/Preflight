@@ -1623,6 +1623,8 @@ export interface PackResult {
   galleryPhotos: number;
   /** Stale images removed from Cache Storage after the edition swap. */
   prunedImages: number;
+  /** Photos still to be saved in the background (`photoBackfill.ts`). */
+  laterPhotos: number;
   topics: string[];
   persisted: boolean;
   durationMs: number;
@@ -2167,6 +2169,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       totalImages: articleImageSet.size,
       galleryPhotos: verifiedGallery.length,
       prunedImages,
+      laterPhotos: new Set([...articleImageUrls, ...galleryUrls].filter(isLater)).size,
       topics: [
         ...chosen.map((topic) => topic.id),
         ...(customTopicPacked ? [MY_FEEDS_TOPIC_ID] : []),

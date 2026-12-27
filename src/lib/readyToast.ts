@@ -7,6 +7,8 @@
  * no storage, no identifiers, no state left behind on a cold boot.
  */
 export const READY_TOAST_MS = 5_000;
+/** Long enough to read the second sentence too. */
+export const LONG_READY_TOAST_MS = 9_000;
 
 let currentToast: string | null = null;
 let clearTimer: number | null = null;
@@ -16,7 +18,7 @@ function emit(): void {
   for (const listener of listeners) listener();
 }
 
-export function announceReadyToast(message: string): void {
+export function announceReadyToast(message: string, durationMs = READY_TOAST_MS): void {
   currentToast = message;
 
   if (typeof window !== "undefined") {
@@ -25,7 +27,7 @@ export function announceReadyToast(message: string): void {
       clearTimer = null;
       currentToast = null;
       emit();
-    }, READY_TOAST_MS);
+    }, durationMs);
   }
 
   emit();

@@ -59,7 +59,7 @@ import { useSharedStory } from "../lib/useSharedStory";
 import { useOnlineStatus, useSimulatedOffline } from "../lib/useOnlineStatus";
 import { overlayKeysFromHash, resolveTab } from "../lib/historyRouting";
 import { recheckPhotoBackfill } from "../lib/photoBackfill";
-import { announceReadyToast } from "../lib/readyToast";
+import { LONG_READY_TOAST_MS, READY_TOAST_MS, announceReadyToast } from "../lib/readyToast";
 import { effectiveRegion, readRegionPreference, subscribeRegionChange } from "../lib/region";
 import {
   DEFAULT_SELECTED_TOPIC_IDS,
@@ -792,7 +792,7 @@ export default function PreflightSetup({
    * The card that started the run also owns the one-time handoff to Read. A card
    * that mounted later (the traveller left and came back) only mirrors it.
    */
-  const followRun = useCallback(async (run: PackRun, handOff?: (packed: PackedEdition) => void) => {
+  const followRun = useCallback(async (run: PackRun, handOff?: (packed: PackedEdition, laterPhotos: number) => void) => {
     try {
       const outcome = await run.promise;
 
@@ -808,7 +808,7 @@ export default function PreflightSetup({
         setPacked(nextPacked);
         setDirty(false);
         revealReadyRef.current = true;
-        handOff?.(nextPacked);
+        handOff?.(nextPacked, outcome.laterPhotos);
       } else {
         setPacked(null);
       }
@@ -878,7 +878,7 @@ export default function PreflightSetup({
       imageMode,
     });
 
-    await followRun(run, (nextPacked) => {
+    await followRun(run, (nextPacked, laterPhotos) => {
       // Issue — a user-initiated download that really landed goes straight
       // to #read instead of stopping at a second confirmation tap. Cancel
       // and failure never reach here; a cold boot never calls handlePack.
@@ -909,7 +909,12 @@ export default function PreflightSetup({
             nextPacked.articleCount,
             "story",
             "stories"
-          )}`
+          )}${
+            laterPhotos > 0
+              ? `. Keep the app open to save ${laterPhotos} more ${plural(laterPhotos, "photo", "photos")}.`
+              : ""
+          }`,
+          laterPhotos > 0 ? LONG_READY_TOAST_MS : READY_TOAST_MS
         );
         void trackEvent("magazine_opened", {
           articleCount: nextPacked.articleCount,

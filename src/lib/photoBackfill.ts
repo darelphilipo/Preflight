@@ -37,9 +37,20 @@ export interface PhotoBackfillStatus {
   total: number;
   /** Photos the site no longer has, or that did not fit. */
   missed: number;
+  /** The part of `missed` that did not fit. */
+  noRoom: number;
+  /** Why it is waiting while online; it tries again by itself. */
+  trouble: "connection" | "photos" | null;
 }
 
-const IDLE: PhotoBackfillStatus = { phase: "idle", settled: 0, total: 0, missed: 0 };
+const IDLE: PhotoBackfillStatus = {
+  phase: "idle",
+  settled: 0,
+  total: 0,
+  missed: 0,
+  noRoom: 0,
+  trouble: null,
+};
 
 /** Results are written in batches: a row per photo would be hundreds of writes. */
 const FLUSH_EVERY_MS = 1_000;
@@ -160,7 +171,13 @@ async function work(signal: AbortSignal): Promise<void> {
   const total = Math.max(status.total, left.size);
   const cache = isConnected() ? await openCache(IMAGE_CACHE_NAME) : null;
   if (signal.aborted) return;
-  setStatus({ ...status, phase: cache ? "saving" : "waiting", total, settled: total - left.size });
+  setStatus({
+    ...status,
+    phase: cache ? "saving" : "waiting",
+    total,
+    settled: total - left.size,
+    trouble: null,
+  });
   if (!cache) return;
 
   const budget = createImageBudget(MAX_PACK_BYTES - (edition?.totalBytes ?? 0));
@@ -171,6 +188,7 @@ async function work(signal: AbortSignal): Promise<void> {
   let refused = 0;
   const failed: string[] = [];
   let sawGone = false;
+  let connected = true;
 
   const flush = (): Promise<void> => {
     const ready = batch;
@@ -193,13 +211,14 @@ async function work(signal: AbortSignal): Promise<void> {
     return url;
   };
 
-  const settle = (url: string, bytes: number | null) => {
+  const settle = (url: string, bytes: number | null, noRoom = false) => {
     if (bytes === null) batch.dropped.add(url);
     else batch.saved.set(url, bytes);
     setStatus({
       ...status,
       settled: Math.min(status.total, status.settled + 1),
       missed: status.missed + (bytes === null ? 1 : 0),
+      noRoom: status.noRoom + (noRoom ? 1 : 0),
     });
   };
 
@@ -214,11 +233,11 @@ async function work(signal: AbortSignal): Promise<void> {
         sawGone = true;
         failed.push(url);
       } else if (verdict.reason === "full") {
-        settle(url, null);
+        settle(url, null, true);
         refused += 1;
         // The device or the 45 MB allowance is full: stop downloading for nothing.
         if (refused >= 3) {
-          for (const rest of left) settle(rest, null);
+          for (const rest of left) settle(rest, null, true);
           left.clear();
         }
       } else {
@@ -231,10 +250,7 @@ async function work(signal: AbortSignal): Promise<void> {
 
   try {
     const lanes = await Promise.allSettled(Array.from({ length: IMAGE_CONCURRENCY }, lane));
-    const connected =
-      failed.length > 0 &&
-      misses < LOST_AFTER_MISSES &&
-      (!sawGone || (await isSiteReachable(signal)));
+    connected = misses < LOST_AFTER_MISSES && (!sawGone || (await isSiteReachable(signal)));
     if (connected && !signal.aborted) {
       const now = Date.now();
       for (const url of failed) {
@@ -255,8 +271,8 @@ async function work(signal: AbortSignal): Promise<void> {
   if (signal.aborted) return;
 
   if (status.settled < status.total) {
-    setStatus({ ...status, phase: "waiting" });
-    retryTimer = setTimeout(wake, retryDelay);
+    setStatus({ ...status, phase: "waiting", trouble: connected ? "photos" : "connection" });
+    retryTimer = setTimeout(wakePhotoBackfill, retryDelay);
     retryDelay = Math.min(MAX_RETRY_MS, retryDelay * 2);
     return;
   }
@@ -269,7 +285,7 @@ async function work(signal: AbortSignal): Promise<void> {
 }
 
 /** Start saving, unless it is already running or something holds it back. */
-function wake(): void {
+export function wakePhotoBackfill(): void {
   if (run || holds > 0) return;
   if (retryTimer !== null) clearTimeout(retryTimer);
   retryTimer = null;
@@ -283,7 +299,7 @@ function wake(): void {
     .then(() => {
       run = null;
       // Stopped halfway: look again, to say honestly what is left and why.
-      if (controller.signal.aborted) wake();
+      if (controller.signal.aborted) wakePhotoBackfill();
     });
   run = { controller, finished };
 }
@@ -299,22 +315,22 @@ export async function holdPhotoBackfill(): Promise<() => void> {
     if (released) return;
     released = true;
     holds -= 1;
-    wake();
+    wakePhotoBackfill();
   };
 }
 
 /** The photo setting changed: look again at what may be downloaded. */
 export function recheckPhotoBackfill(): void {
   if (run) run.controller.abort();
-  else wake();
+  else wakePhotoBackfill();
 }
 
 /** Keep saving for as long as the app is open. Returns the function that stops it. */
 export function startPhotoBackfill(): () => void {
-  const boot = setTimeout(wake, BOOT_DELAY_MS);
+  const boot = setTimeout(wakePhotoBackfill, BOOT_DELAY_MS);
   // Also fires when the app comes back to the foreground.
   const unsubscribe = subscribeOnlineStatus(() => {
-    if (isConnected()) wake();
+    if (isConnected()) wakePhotoBackfill();
     else recheckPhotoBackfill();
   });
   return () => {
