@@ -91,10 +91,11 @@ export const IMAGE_CONCURRENCY = 6;
 /**
  * On a quick connection most of a small photo's time is spent waiting for the
  * server to answer, so more run at once. Each quick photo opens one more lane;
- * a slow one closes the extra lanes again, because on weak signal twelve photos
- * sharing it could all miss their deadline.
+ * a slow one closes the extra lanes again, because on weak signal that many
+ * photos sharing it could all miss their deadline. (Over HTTP/2, as on the live
+ * site; over HTTP/1.1 browsers queue everything past six by themselves.)
  */
-export const FAST_IMAGE_CONCURRENCY = 12;
+export const FAST_IMAGE_CONCURRENCY = 24;
 const QUICK_PHOTO_MS = 1_500;
 const SLOW_PHOTO_MS = 5_000;
 
@@ -1889,6 +1890,10 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     const verified = new Map<string, boolean>();
     const verifiedArticleImages = { count: 0 };
     let missingArticleImages = 0;
+    // A photo that did not come through now is tried again in the background,
+    // unless there was no room for it.
+    const retryLater = new Set<string>();
+    const isPending = (url: string) => isLater(url) || retryLater.has(url);
 
     // Progress and the time left follow the size of the photos, not their count:
     // the big ones come first, so a count would promise a far longer wait.
@@ -1938,6 +1943,9 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
             : { ok: false, bytes: 0 };
 
           verified.set(url, verdict.ok);
+          if (!verdict.ok && verdict.reason !== "full" && imageCache && !isFeedPhoto(url)) {
+            retryLater.add(url);
+          }
           if (verdict.fetchMs !== undefined) lanes = nextLaneCount(lanes, verdict.fetchMs);
           doneWeight += weightOf(url);
           if (isNew(url)) newDoneWeight += weightOf(url);
@@ -2018,7 +2026,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       status,
       imageUrls,
       gallery: verifiedGallery,
-      pendingGallery: galleryEntries.filter((entry) => isLater(entry.src)),
+      pendingGallery: galleryEntries.filter((entry) => isPending(entry.src)),
     };
 
     let keptBookmarks = 0;
@@ -2062,6 +2070,12 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
           article.heroImage && verified.get(article.heroImage)
             ? article.heroImage
             : (verifiedImages[0] ?? null);
+        const pendingImages = [
+          ...new Set([
+            ...(article.heroImage && imageMode !== "lite" ? [article.heroImage] : []),
+            ...(article.imageUrls ?? []),
+          ]),
+        ].filter(isPending);
         // A story that is bookmarked in both editions keeps its reading state.
         const previous = previousById.get(article.id);
 
@@ -2079,7 +2093,11 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
           isDismissed: false,
           verifiedOffline: true,
           verifiedImageCount: (article.imageUrls ?? []).filter((url) => verified.get(url)).length,
-          pendingImages: (article.imageUrls ?? []).filter(isLater),
+          pendingImages,
+          pendingHero:
+            article.heroImage && pendingImages.includes(article.heroImage)
+              ? article.heroImage
+              : null,
           packedAt,
         });
 
@@ -2169,7 +2187,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       totalImages: articleImageSet.size,
       galleryPhotos: verifiedGallery.length,
       prunedImages,
-      laterPhotos: new Set([...articleImageUrls, ...galleryUrls].filter(isLater)).size,
+      laterPhotos: new Set([...articleImageUrls, ...galleryUrls].filter(isPending)).size,
       topics: [
         ...chosen.map((topic) => topic.id),
         ...(customTopicPacked ? [MY_FEEDS_TOPIC_ID] : []),

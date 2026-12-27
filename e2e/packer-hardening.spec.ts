@@ -242,15 +242,26 @@ test.describe("packer hardening", () => {
     }, IMAGE_CACHE);
 
     await downloadForFlight(page);
-    await openReadyPreflight(page);
-    await expect(page.getByTestId("flight-ready")).toContainText("1 photo missing");
 
-    const editions = (await readTable<TestEdition>(page, "editions")) ?? [];
-    expect(editions[0]).toMatchObject({ status: "partial", verifiedImageCount: 3 });
+    // The download itself refuses it...
+    const completed = await waitForAnalyticsEvent(page, "pack_completed");
+    expect(completed.props).toMatchObject({ status: "partial", verifiedImageCount: 3 });
+
+    // ...and the background saving puts the real photo in its place.
+    await expect
+      .poll(async () => (await readTable<TestEdition>(page, "editions"))?.[0])
+      .toMatchObject({ status: "ready", verifiedImageCount: 4 });
+    await openReadyPreflight(page);
+    await expect(page.getByTestId("flight-ready")).not.toContainText("missing");
 
     const cached = await readCachePaths(page);
-    expect(cached.images.some((path) => path === new URL(poisoned).pathname)).toBe(false);
-    expect(cached.images.filter((path) => path.endsWith(".webp"))).toHaveLength(3);
+    expect(cached.images.filter((path) => path.endsWith(".webp"))).toHaveLength(4);
+    const healed = await page.evaluate(
+      async ([cacheName, url]) =>
+        (await (await caches.open(cacheName)).match(url))?.headers.get("content-type"),
+      [IMAGE_CACHE, poisoned]
+    );
+    expect(healed).toBe("image/webp");
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

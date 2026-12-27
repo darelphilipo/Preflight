@@ -381,9 +381,11 @@ test.describe("parallel packing", () => {
     const elapsedMs = Date.now() - startedAt;
 
     // The pack settles on its own: it never waits for the stalled response, but
-    // the stalled photo does get its one retry before being given up on.
+    // the stalled photo does get its one retry before being left for later. The
+    // background saving may already have asked for it once more by now.
     expect(elapsedMs).toBeLessThan(IMAGE_TIMEOUT_MS * IMAGE_FETCH_ATTEMPTS + 25_000);
-    expect(tracker.requests()).toBe(payload.articles.length + 1);
+    expect(tracker.requests()).toBeGreaterThanOrEqual(payload.articles.length + 1);
+    expect(tracker.requests()).toBeLessThanOrEqual(payload.articles.length + 2);
 
     // The other seven photos still made it, and the flight is honest about the
     // one that did not (a missing story photo is `partial`, never `ready`).

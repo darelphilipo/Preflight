@@ -167,6 +167,8 @@ export interface ArticleRow {
   verifiedImageCount: number;
   /** Photos still to be saved in the background (not indexed). */
   pendingImages?: string[];
+  /** The story's own thumbnail, when it is one of `pendingImages`. */
+  pendingHero?: string | null;
   packedAt: number;
 }
 

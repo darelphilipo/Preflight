@@ -412,6 +412,8 @@ export default function PreflightSetup({
   // a packed edition were already on the device. Nothing that depends on stored
   // state renders until both reads settle. A session snapshot means both reads
   // already settled for this page, so a tab return paints immediately.
+  /** Choices made before the saved ones were read; those must not be put back. */
+  const tappedEarly = useRef({ length: false, images: false });
   const [hydrated, setHydrated] = useState(() => initialSnapshot !== null);
   // T15a-b: the card keeps the one path (Topics → Reading time → Pack) and
   // parks everything technical behind a single disclosure. It is deliberately
@@ -564,8 +566,6 @@ export default function PreflightSetup({
 
     // Reading the catalog also warms the catalog cache, so a second pack works
     // even if the airport Wi-Fi dies between visits.
-    // The choices are read once it is here, not before: a reading time tapped
-    // while the catalog was still loading must not be put back.
     fetchCatalogIndex()
       .then(async (index) => {
         const prefs = await getPreferences();
@@ -593,8 +593,9 @@ export default function PreflightSetup({
         setCatalog(index);
         setSelectedTopics(next);
         setMyFeedsOn(prefs.myFeedsMode !== "off");
-        setFlightMinutes(prefs.flightMinutes);
-        setImageMode(prefs.imageMode);
+        // A choice tapped while these were being read is newer than what was read.
+        if (!tappedEarly.current.length) setFlightMinutes(prefs.flightMinutes);
+        if (!tappedEarly.current.images) setImageMode(prefs.imageMode);
 
         if (
           saved.length !== prefs.selectedTopics.length ||
@@ -736,6 +737,7 @@ export default function PreflightSetup({
   // T15a: the Flight Mood presets and `handleVibe` were removed — the topic
   // chips are the only selection control on the card now.
   const handleFlightLength = useCallback((minutes: FlightMinutes) => {
+    tappedEarly.current.length = true;
     setFlightMinutes(minutes);
     setDirty(true);
     void setPreference("flightMinutes", minutes).catch(() => {});
@@ -745,6 +747,7 @@ export default function PreflightSetup({
   // Two switches, one choice: turning one on turns the other off.
   const handleImageMode = useCallback((mode: ImageMode) => {
     const next: ImageMode = imageMode === mode ? "full" : mode;
+    tappedEarly.current.images = true;
     setImageMode(next);
     setDirty(true);
     void setPreference("imageMode", next)

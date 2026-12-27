@@ -48,6 +48,7 @@ import {
   coverStoryOf,
   formatReadingTime,
   getEditionView,
+  patchEditionHeroes,
   patchEditionStory,
   readMinutesOf,
   repriceEditionView,
@@ -56,7 +57,9 @@ import {
   type EditionStory,
   type EditionView,
 } from "../lib/edition";
-import { resolveCatalogUrl, subscribeEditionReplaced } from "../lib/flightPacker";
+import { subscribeEditionReplaced } from "../lib/flightPacker";
+import { subscribePhotosSaved } from "../lib/photoBackfill";
+import { useStoredPhoto } from "../lib/useStoredPhoto";
 import { ENABLE_PUZZLES } from "../lib/features";
 import { formatStoryDate } from "../lib/format";
 import { mergeGalleryEntries } from "../lib/gallery";
@@ -444,18 +447,11 @@ function StoryCard({
   onToggleRead: (story: EditionStory) => void;
   onOpen: (story: EditionStory) => void;
 }) {
-  const [thumbnailFailed, setThumbnailFailed] = useState(false);
   const content = story.content;
+  const thumbnail = useStoredPhoto(content?.heroImage);
   if (!content) return null;
 
   const isRead = story.article.isRead;
-  // Issue #27 — the packer normally records `heroImage` only after verifying
-  // the bytes, but an older/partial pack can leave it empty while the image is
-  // still in Cache Storage. Fall back to the first packed image (the same one
-  // the gallery uses) and drop the frame if it really cannot load.
-  const thumbnailSource = content.heroImage || null;
-  const thumbnail =
-    !thumbnailFailed && thumbnailSource ? resolveCatalogUrl(thumbnailSource) : null;
   // T19b-b — how old the story really is; `null` (undated) prints nothing.
   const stamp = formatStoryDate(content.publishedAt);
 
@@ -523,14 +519,14 @@ function StoryCard({
           )}
         </div>
 
-        {thumbnail && (
+        {thumbnail.src && (
           <img
-            src={thumbnail}
+            src={thumbnail.src}
             alt=""
             data-testid={`thumb-${story.article.id}`}
             decoding="async"
             loading="lazy"
-            onError={() => setThumbnailFailed(true)}
+            onError={thumbnail.onError}
             className="size-[76px] shrink-0 rounded-lg object-cover"
           />
         )}
@@ -579,12 +575,10 @@ function CoverStory({
   onToggleRead: (story: EditionStory) => void;
   onOpen: (story: EditionStory) => void;
 }) {
-  const [heroFailed, setHeroFailed] = useState(false);
   const content = story.content;
+  const { src: hero, onError: onHeroError } = useStoredPhoto(content?.heroImage);
   if (!content) return null;
 
-  const heroSource = content.heroImage || null;
-  const hero = !heroFailed && heroSource ? resolveCatalogUrl(heroSource) : null;
   const isRead = story.article.isRead;
   const stamp = formatStoryDate(content.publishedAt);
 
@@ -604,7 +598,7 @@ function CoverStory({
             alt=""
             data-testid="cover-image"
             decoding="async"
-            onError={() => setHeroFailed(true)}
+            onError={onHeroError}
             className="absolute inset-0 h-full w-full object-cover"
           />
         )}
@@ -959,14 +953,33 @@ export default function EditionHome({
     if (photos === 0) setPhotosOpen(false);
   }, []);
 
+  // Thumbnails saved in the background. The open story gets its own once it is
+  // closed: changing it now would make the reader start over.
+  const waitingHeroes = useRef(new Map<string, string>());
+  const showWaitingHeroes = useCallback(() => {
+    const ready = new Map(
+      [...waitingHeroes.current].filter(([id]) => id !== openStoryIdRef.current)
+    );
+    if (ready.size === 0) return;
+    for (const id of ready.keys()) waitingHeroes.current.delete(id);
+    setView((current) => current && patchEditionHeroes(current, ready));
+  }, []);
+  useEffect(showWaitingHeroes, [readingId, triageReadingId, showWaitingHeroes]);
+
   useEffect(() => {
     const stopReplaced = subscribeEditionReplaced(() => void refreshView());
     const stopCleared = subscribeStorageCleared(() => void refreshView());
+    const stopPhotos = subscribePhotosSaved((heroes) => {
+      if (heroes.size === 0) return;
+      for (const [id, src] of heroes) waitingHeroes.current.set(id, src);
+      showWaitingHeroes();
+    });
     return () => {
       stopReplaced();
       stopCleared();
+      stopPhotos();
     };
-  }, [refreshView]);
+  }, [refreshView, showWaitingHeroes]);
 
   // Settings can clear the edition from on top of the Triage deck. Once Settings
   // steps back, close the empty deck too instead of leaving a dead Back stop.

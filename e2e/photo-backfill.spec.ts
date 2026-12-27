@@ -487,3 +487,135 @@ test("a reading time tapped before the topics load is kept", async ({ page }) =>
   await waitForBoardingCard(page);
   await expect(page.getByTestId("flight-length-360")).toHaveAttribute("aria-pressed", "true");
 });
+
+test("a reading time tapped at the very moment the saved one is read is kept", async ({ page }) => {
+  await mockPhotoStories(page);
+  // Taps right after the read has left, so the read still answers with the old one.
+  await page.addInitScript(() => {
+    for (const name of ["getAll", "openCursor"] as const) {
+      const read = IDBObjectStore.prototype[name] as (...args: unknown[]) => IDBRequest;
+      (IDBObjectStore.prototype as unknown as Record<string, unknown>)[name] = function (
+        this: IDBObjectStore,
+        ...args: unknown[]
+      ) {
+        const request = read.apply(this, args);
+        const button = document.querySelector<HTMLElement>("[data-testid=flight-length-360]");
+        if (this.name === "preferences" && button && !document.body.dataset.tapped) {
+          document.body.dataset.tapped = "yes";
+          button.click();
+        }
+        return request;
+      };
+    }
+  });
+  await gotoApp(page);
+  await waitForBoardingCard(page);
+  await expect(page.locator("body")).toHaveAttribute("data-tapped", "yes");
+  await expect(page.getByTestId("flight-length-360")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a quick connection saves more than six photos at once", async ({ page }) => {
+  await mockPhotoStories(page).then((network) => network.open());
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let started = 0;
+  let waiting = 0;
+  await page.route("**/data/images/**", async (route) => {
+    if (isLater(new URL(route.request().url()).pathname)) {
+      started += 1;
+      if (started > 6) {
+        waiting += 1;
+        await held;
+      }
+    }
+    await route.fallback();
+  });
+  await gotoApp(page);
+  await waitForBoardingCard(page);
+  await download(page);
+  await expect.poll(() => waiting).toBe(LATER - 6);
+  expect(LATER - 6).toBeGreaterThan(6);
+  release();
+  await expect(page.getByTestId("photo-backfill")).toHaveText("All photos saved");
+  expect(await cached(page)).toHaveLength(2 * PHOTOS);
+  expect(await pendingCount(page)).toBe(0);
+});
+
+test("a thumbnail that fails during the download still arrives in the list", async ({ page }) => {
+  await page.clock.install();
+  const errors = watchForErrors(page);
+  const network = await mockPhotoStories(page);
+  network.gone.add("tech-2-p1.webp");
+  network.gone.add("tech-1-p1.webp");
+  await gotoApp(page);
+  await waitForBoardingCard(page);
+  await download(page);
+  const thumb = page.getByTestId("thumb-tech-2");
+  const hero = async (id: string) =>
+    (await readTable<{ id: string; heroImage: string | null }>(page, "articleContent"))!.find(
+      (row) => row.id === id
+    )!.heroImage;
+  // The next photo stands in until the real one is here.
+  expect(await hero("tech-1")).toContain("p2.webp");
+
+  // The open story keeps its place and is not reloaded by its own thumbnail.
+  await page.getByTestId("open-cover-story").click();
+  const body = page.getByTestId("reader-body");
+  await body.evaluate((node) => node.setAttribute("data-same", "yes"));
+  network.open();
+  await expect(page.getByTestId("nav-photo-ring")).toHaveAttribute("data-phase", "waiting");
+  network.gone.clear();
+  await page.clock.fastForward(31_000);
+  await expect.poll(() => pendingCount(page)).toBe(0);
+  await expect(body).toHaveAttribute("data-same", "yes");
+  await page.goBack();
+
+  await expect(page.getByTestId("photo-backfill")).toHaveText("All photos saved");
+  expect(await hero("tech-1")).toContain("p1.webp");
+  expect(await hero("tech-2")).toContain("p1.webp");
+  await expect(thumb).toHaveAttribute("src", /p1\.webp/);
+  await expect(page.getByTestId("cover-story").locator("img")).toHaveAttribute("src", /p1\.webp/);
+  expect(await cached(page)).toHaveLength(2 * PHOTOS);
+  expect(await edition(page)).toMatchObject({ status: "ready" });
+  expect(errors.pageErrors).toEqual([]);
+});
+
+test("a story left without any photo gets its thumbnail back", async ({ page }) => {
+  await page.clock.install();
+  const network = await mockPhotoStories(page);
+  network.gone.add(".webp");
+  network.open();
+  await gotoApp(page);
+  await waitForBoardingCard(page);
+  await download(page);
+  await expect(page.getByTestId("photo-backfill")).toHaveAttribute("data-phase", "waiting");
+  await expect(page.getByTestId("thumb-tech-2")).toHaveCount(0);
+
+  network.gone.clear();
+  await page.clock.fastForward(31_000);
+  await expect(page.getByTestId("thumb-tech-2")).toHaveAttribute("src", /p1\.webp/);
+  await expect(page.getByTestId("photo-backfill")).toHaveText("All photos saved");
+});
+
+test("a saved photo the browser fails to load is shown from the stored copy", async ({ page }) => {
+  const network = await mockPhotoStories(page);
+  network.open();
+  await page.route("**/data/images/**", async (route) => {
+    // What an <img> asks for fails; what the download itself fetches arrives.
+    if (route.request().resourceType() === "image") await route.abort();
+    else await route.fallback();
+  });
+  await gotoApp(page);
+  await waitForBoardingCard(page);
+  await download(page);
+  // The card, not the picture: that one is swapped while it scrolls into view.
+  await page.getByTestId("story-tech-2").scrollIntoViewIfNeeded();
+  for (const image of [page.getByTestId("thumb-tech-2"), page.getByTestId("cover-image")]) {
+    await expect(image).toHaveAttribute("src", /^blob:/);
+    await expect
+      .poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth))
+      .toBeGreaterThan(0);
+  }
+});

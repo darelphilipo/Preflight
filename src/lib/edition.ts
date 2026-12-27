@@ -270,6 +270,21 @@ export async function setArticleRead(articleId: string, isRead: boolean): Promis
  * reader that finishes a story must refresh all three or the masthead would keep
  * promising time that has already been spent. Pure: no Dexie write here.
  */
+/** Give stories the thumbnails that arrived; the cover story stays the same one. */
+export function patchEditionHeroes(
+  view: EditionView,
+  heroes: ReadonlyMap<string, string>
+): EditionView {
+  const stories = view.stories.map((story) => {
+    const heroImage = heroes.get(story.article.id);
+    return heroImage && story.content
+      ? { ...story, content: { ...story.content, heroImage } }
+      : story;
+  });
+  const cover = stories.find((story) => story.article.id === view.cover?.article.id);
+  return { ...view, stories, cover: cover ?? view.cover };
+}
+
 export function patchEditionStory(
   view: EditionView,
   articleId: string,

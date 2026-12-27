@@ -1,3 +1,4 @@
+import { FIRST_PHOTOS } from "../../scripts/picture-lists.mjs";
 import { db, getPreference, type EditionRow } from "../db/preflightDb";
 import { trackEvent } from "./analytics";
 import {
@@ -7,6 +8,7 @@ import {
   createImageBudget,
   isPackCancelled,
   isSiteReachable,
+  nextLaneCount,
   openCache,
   verifyImage,
 } from "./flightPacker";
@@ -73,7 +75,9 @@ let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryDelay = RETRY_MS;
 const rounds = new Map<string, { count: number; at: number }>();
 const statusListeners = new Set<() => void>();
-const savedListeners = new Set<() => void>();
+/** Told which stories got their thumbnail, and its photo. */
+type SavedListener = (heroes: ReadonlyMap<string, string>) => void;
+const savedListeners = new Set<SavedListener>();
 
 export function getPhotoBackfillStatus(): PhotoBackfillStatus {
   return status;
@@ -85,7 +89,7 @@ export function subscribePhotoBackfill(listener: () => void): () => void {
 }
 
 /** Told after each batch is on the device and off the pending lists. */
-export function subscribePhotosSaved(listener: () => void): () => void {
+export function subscribePhotosSaved(listener: SavedListener): () => void {
   savedListeners.add(listener);
   return () => savedListeners.delete(listener);
 }
@@ -100,9 +104,13 @@ interface Settled {
   dropped: Set<string>;
 }
 
-/** Record a batch: the rows only ever claim photos that are really stored. */
-async function writeSettled({ saved, dropped }: Settled): Promise<void> {
-  await db.transaction("rw", db.editions, db.articles, async () => {
+/**
+ * Record a batch: the rows only ever claim photos that are really stored.
+ * Returns the stories that got a thumbnail, with its photo.
+ */
+async function writeSettled({ saved, dropped }: Settled): Promise<Map<string, string>> {
+  const heroes = new Map<string, string>();
+  await db.transaction("rw", db.editions, db.articles, db.articleContent, async () => {
     const edition = await db.editions.orderBy("packedAt").last();
     const owned = new Set<string>();
     let storyPhotos = 0;
@@ -113,6 +121,15 @@ async function writeSettled({ saved, dropped }: Settled): Promise<void> {
       if (left.length === pending.length) continue;
 
       const arrived = pending.filter((url) => saved.has(url));
+      if (arrived.length > 0) {
+        const content = await db.articleContent.get(row.id);
+        const own = arrived.find((url) => url === row.pendingHero);
+        const hero = own ?? (content && !content.heroImage ? arrived[0] : undefined);
+        if (hero) {
+          await db.articleContent.update(row.id, { heroImage: hero });
+          heroes.set(row.id, hero);
+        }
+      }
       await db.articles.update(row.id, {
         pendingImages: left,
         verifiedImageCount: row.verifiedImageCount + arrived.length,
@@ -140,22 +157,48 @@ async function writeSettled({ saved, dropped }: Settled): Promise<void> {
       ),
     } satisfies Partial<EditionRow>);
   });
+  return heroes;
+}
+
+/** An edition that was short of photos and now has them all is complete. */
+async function settleEditionStatus(): Promise<void> {
+  const edition = await db.editions.orderBy("packedAt").last();
+  if (edition?.status !== "partial") return;
+  const owned = new Set(edition.imageUrls ?? []);
+  const contents = await db.articleContent.where("editionId").equals(edition.id).toArray();
+  if (contents.every((content) => (content.imageUrls ?? []).every((url) => owned.has(url)))) {
+    await db.editions.update(edition.id, { status: "ready" });
+  }
 }
 
 async function work(signal: AbortSignal): Promise<void> {
-  // "Text only" and "Fewer photos" are a wish to save data: nothing extra then.
-  if ((await getPreference("imageMode")) !== "full") {
+  const imageMode = await getPreference("imageMode");
+  if (imageMode === "lite") {
     setStatus(IDLE);
     return;
   }
 
   const edition = await db.editions.orderBy("packedAt").last();
   const byStory = new Map<string, string[]>();
+  const bare = new Set<string>();
   for (const row of await db.articles.toArray()) {
-    if (row.pendingImages?.length) byStory.set(row.id, row.pendingImages);
+    let pending = row.pendingImages ?? [];
+    if (imageMode === "fewer" && pending.length > 0) {
+      // "Fewer photos" is a wish to save data: only the first ones, if they failed.
+      const first = (await db.articleContent.get(row.id))?.imageUrls?.slice(0, FIRST_PHOTOS) ?? [];
+      pending = pending.filter((url) => first.includes(url));
+    }
+    if (pending.length > 0) byStory.set(row.id, pending);
+    if (row.pendingHero || row.verifiedImageCount === 0) bare.add(row.id);
   }
-  const gallery: GalleryEntry[] = edition?.pendingGallery ?? [];
-  const left = new Set([...gallery.map((entry) => entry.src), ...[...byStory.values()].flat()]);
+  const gallery: GalleryEntry[] =
+    imageMode === "full" ? (edition?.pendingGallery ?? []) : [];
+  // Thumbnails first: without them the list of stories looks broken.
+  const left = new Set([
+    ...[...byStory].filter(([id]) => bare.has(id)).map(([, pending]) => pending[0]),
+    ...gallery.map((entry) => entry.src),
+    ...[...byStory.values()].flat(),
+  ]);
 
   if ((edition?.id ?? null) !== editionId) {
     editionId = edition?.id ?? null;
@@ -196,14 +239,16 @@ async function work(signal: AbortSignal): Promise<void> {
     batch = { saved: new Map(), dropped: new Set() };
     lastFlush = Date.now();
     flushing = flushing.then(async () => {
-      await writeSettled(ready);
-      for (const listener of [...savedListeners]) listener();
+      const heroes = await writeSettled(ready);
+      for (const listener of [...savedListeners]) listener(heroes);
     });
     return flushing;
   };
 
+  const hasNext = () => !signal.aborted && misses < LOST_AFTER_MISSES && left.size > 0;
+
   const take = (): string | undefined => {
-    if (signal.aborted || misses >= LOST_AFTER_MISSES) return undefined;
+    if (!hasNext()) return undefined;
     // The story being read goes first.
     const open = byStory.get(getOpenStoryId() ?? "")?.find((url) => left.has(url));
     const url = open ?? left.values().next().value;
@@ -222,9 +267,24 @@ async function work(signal: AbortSignal): Promise<void> {
     });
   };
 
+  // As many at once as the connection can take, like the download itself.
+  let limit = IMAGE_CONCURRENCY;
+  let active = 0;
+  const lanes: Promise<void>[] = [];
+  // Only while there is a photo to take: a lane without one ends at once, and
+  // opening another in its place would never stop.
+  const openLanes = () => {
+    while (active < limit && hasNext()) {
+      active += 1;
+      lanes.push(lane());
+    }
+  };
+
   const lane = async () => {
     for (let url = take(); url !== undefined; url = take()) {
       const verdict = await verifyImage(url, cache, budget, undefined, signal);
+      if (verdict.fetchMs !== undefined) limit = nextLaneCount(limit, verdict.fetchMs);
+      openLanes();
       if (verdict.ok) {
         misses = 0;
         refused = 0;
@@ -245,11 +305,19 @@ async function work(signal: AbortSignal): Promise<void> {
         failed.push(url);
       }
       if (Date.now() - lastFlush >= FLUSH_EVERY_MS) await flush();
+      // Counted down at once: lanes that finish together must not all leave.
+      if (active > limit) {
+        break;
+      }
     }
+    active -= 1;
   };
 
   try {
-    const lanes = await Promise.allSettled(Array.from({ length: IMAGE_CONCURRENCY }, lane));
+    openLanes();
+    // Lanes open more lanes, always before they end themselves.
+    for (let index = 0; index < lanes.length; index += 1) await Promise.allSettled([lanes[index]]);
+    const outcomes = await Promise.allSettled(lanes);
     connected = misses < LOST_AFTER_MISSES && (!sawGone || (await isSiteReachable(signal)));
     if (connected && !signal.aborted) {
       const now = Date.now();
@@ -261,7 +329,7 @@ async function work(signal: AbortSignal): Promise<void> {
         if (count >= MAX_ROUNDS) settle(url, null);
       }
     }
-    for (const outcome of lanes) {
+    for (const outcome of outcomes) {
       if (outcome.status === "rejected" && !isPackCancelled(outcome.reason)) throw outcome.reason;
     }
   } finally {
@@ -277,6 +345,7 @@ async function work(signal: AbortSignal): Promise<void> {
     return;
   }
   retryDelay = RETRY_MS;
+  await settleEditionStatus();
   setStatus({ ...status, phase: "done" });
   void trackEvent("extra_photos_saved", {
     photos: status.total - status.missed,
