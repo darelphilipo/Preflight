@@ -410,16 +410,20 @@ export async function queueLink(input: {
   url: string;
   title: string;
   fromArticleId?: string;
-}): Promise<boolean> {
+  fromTitle?: string;
+}): Promise<"saved" | "already" | null> {
   try {
+    // Tapping the same link again must not list it twice.
+    if ((await db.queuedLinks.filter((row) => row.url === input.url).count()) > 0) return "already";
     await db.queuedLinks.add({
       url: input.url,
       title: input.title.slice(0, 200),
       fromArticleId: input.fromArticleId,
+      fromTitle: input.fromTitle,
       savedAt: Date.now(),
     });
-    return true;
+    return "saved";
   } catch {
-    return false;
+    return null;
   }
 }

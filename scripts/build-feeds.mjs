@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { fixStoryLinks } from "./story-links.mjs";
 import { readKnownStories, writePastStories } from "./story-pages.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -373,6 +374,7 @@ async function downloadAndCompressImage(imgUrl, maxWidthPx, budgetState, options
  */
 async function localizeImages(cleanHtml, articleUrl, maxWidthPx, budgetState, options = {}) {
   const dom = new JSDOM(`<!doctype html><html><body>${cleanHtml}</body></html>`, { url: articleUrl });
+  fixStoryLinks(dom.window.document.body, articleUrl);
   const { imageUrls, imageBytes, extraBytes } = await localizeStoryPhotos(dom.window.document.body, {
     title: options.title,
     sourceName: options.sourceName,

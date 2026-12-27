@@ -49,26 +49,35 @@ function formatMinutes(minutes: number): string {
   return minutes > 0 ? `${minutes} min read` : "Quick read";
 }
 
-type SavedFilter = "all" | "later" | "bookmarks" | "read" | "skipped";
+type SavedFilter =
+  | "all"
+  | "later"
+  | "bookmarks"
+  | "highlights"
+  | "links"
+  | "read"
+  | "skipped";
 
 const SAVED_FILTERS: { id: SavedFilter; label: string }[] = [
   { id: "all", label: "All Saved" },
   { id: "later", label: "Later" },
   { id: "bookmarks", label: "Bookmarks" },
+  { id: "highlights", label: "Highlights" },
+  { id: "links", label: "Links" },
   { id: "read", label: "Read" },
   { id: "skipped", label: "Skipped" },
 ];
 
 /** v2.1d — live counts for the filter pills (hidden while zero). */
 function savedFilterCounts(view: SavedLibraryView): Record<SavedFilter, number> {
-  const allIds = new Set<string>();
-  for (const list of [view.bookmarks, view.later, view.read, view.skipped]) {
-    for (const story of list) allIds.add(story.article.id);
-  }
+  // Exactly what "All Saved" lists: a story kept both ways counts once.
+  const stories = new Set([...view.bookmarks, ...view.later].map((story) => story.article.id));
   return {
-    all: allIds.size,
+    all: stories.size + view.highlights.length + view.links.length,
     later: view.later.length,
     bookmarks: view.bookmarks.length,
+    highlights: view.highlights.length,
+    links: view.links.length,
     read: view.read.length,
     skipped: view.skipped.length,
   };
@@ -583,7 +592,7 @@ export default function SavedLibrary({
           Keep what stays with you.
         </h1>
         <p className="mt-3 text-[0.95rem] leading-relaxed text-muted">
-          Bookmarks, saved links and reading moments live on this device only — no account, no
+          Bookmarks, highlights and saved links live on this device only — no account, no
           sync, no signal required.
         </p>
       </div>
@@ -792,7 +801,7 @@ export default function SavedLibrary({
           )}
 
           {/* Kept passages ------------------------------------------------- */}
-          {filter === "all" && (
+          {(filter === "all" || filter === "highlights") && (
           <section
             aria-labelledby="highlights-heading"
             className="scroll-mt-24 space-y-2"
@@ -880,7 +889,7 @@ export default function SavedLibrary({
           )}
 
           {/* Read after landing -------------------------------------------- */}
-          {filter === "all" && (
+          {(filter === "all" || filter === "links") && (
           <section aria-labelledby="links-heading" className="space-y-2">
             <div className="flex items-baseline justify-between gap-3">
               <h2
@@ -983,6 +992,14 @@ export default function SavedLibrary({
                           <span className="mt-0.5 truncate text-[0.75rem] text-muted">
                             {hostOf(link.url)}
                           </span>
+                          {link.fromTitle && (
+                            <span
+                              data-testid={`link-from-${link.id}`}
+                              className="mt-0.5 line-clamp-2 text-[0.75rem] leading-snug text-muted"
+                            >
+                              From {link.fromTitle}
+                            </span>
+                          )}
                         </a>
                       ) : (
                         <div className="min-w-0 flex-1">
@@ -1236,8 +1253,9 @@ export default function SavedLibrary({
                 <span data-testid="stats-days">{view.stats.daysActive}</span>
                 {view.stats.daysActive === 1 ? " day" : " days"} active ·{" "}
                 <span data-testid="stats-offline">{view.stats.offlineEvents}</span>{" "}
-                {view.stats.offlineEvents === 1 ? "moment" : "moments"} offline. All reading
-                stats stay private on your phone. Nothing is ever sent out.
+                {view.stats.offlineEvents === 1 ? "moment" : "moments"} offline. Reading
+                stats are shared only as anonymous counts, never tied to you. You can turn that
+                off in Settings.
               </p>
               <p
                 data-testid="stats-pace-hint"

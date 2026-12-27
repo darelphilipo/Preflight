@@ -625,6 +625,8 @@ export default function ArticleReader({
       articleId,
       text: pendingHighlight,
       note,
+      storyTitle: content?.title,
+      storySource: content?.sourceName,
     });
     setSavingHighlight(false);
 
@@ -645,7 +647,7 @@ export default function ArticleReader({
       textLength: saved.text.length,
       hasNote: Boolean(saved.note),
     });
-  }, [pendingHighlight, savingHighlight, articleId, note, showToast, topicId, content?.sourceId]);
+  }, [pendingHighlight, savingHighlight, articleId, note, showToast, topicId, content]);
 
   /**
    * P0 — lock the page behind the overlay.
@@ -1333,16 +1335,23 @@ export default function ArticleReader({
       event.stopPropagation();
 
       const title = anchor.textContent?.trim() || href;
-      void queueLink({ url: href, title, fromArticleId: articleId }).then((saved) => {
+      void queueLink({
+        url: href,
+        title,
+        fromArticleId: articleId,
+        fromTitle: content?.title,
+      }).then((saved) => {
         showToast(
-          saved
+          saved === "saved"
             ? "Saved for later"
-            : "This device could not save that link."
+            : saved === "already"
+              ? "Already saved for later"
+              : "This device could not save that link."
         );
       });
       void trackEvent("offline_link_queued", { host: hostOf(href) });
     },
-    [articleId, showToast, openImage]
+    [articleId, content?.title, showToast, openImage]
   );
 
   /** T16b — Enter/Space on a focused picture opens the same viewer as a tap. */

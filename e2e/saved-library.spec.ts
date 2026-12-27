@@ -285,6 +285,94 @@ test.describe("saved library", () => {
     expectNoErrors(errors);
   });
 
+  test("saves a link once, names its story, and keeps links and highlights under their own filters", async ({
+    page,
+  }) => {
+    const errors = watchForErrors(page);
+    await openPackedEdition(page);
+
+    // One highlight from before titles were stored, on a story that will leave,
+    // and two old copies of one link.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const open = indexedDB.open("preflight-db");
+          open.onerror = () => reject(open.error);
+          open.onsuccess = () => {
+            const tx = open.result.transaction(["highlights", "queuedLinks"], "readwrite");
+            tx.objectStore("highlights").add({
+              articleId: "science-1",
+              text: "An older passage.",
+              createdAt: 1,
+            });
+            for (const savedAt of [1, 2]) {
+              tx.objectStore("queuedLinks").add({
+                url: "https://example.org/old",
+                title: "old link",
+                fromArticleId: "science-1",
+                savedAt,
+              });
+            }
+            tx.oncomplete = () => {
+              open.result.close();
+              resolve();
+            };
+          };
+        })
+    );
+
+    await toggleSimulatedOffline(page);
+    await page.getByTestId("open-cover-story").click();
+    const link = page
+      .getByTestId("reader-body")
+      .getByRole("link", { name: "Read the full report" });
+    await link.click();
+    await expect(page.getByTestId("reader-toast")).toHaveText("Saved for later");
+    await link.click();
+    await expect(page.getByTestId("reader-toast")).toHaveText("Already saved for later");
+    await page.goBack();
+    await expect(page.getByTestId("article-reader")).toHaveCount(0);
+
+    await openSavedTab(page);
+    const links = page.getByTestId("queued-links");
+    await expect(links.locator("li")).toHaveCount(2);
+    await expect(links).toContainText("From tech story 1");
+    await expect(links).toContainText("From science story 1");
+    await expect(page.getByTestId("saved-filter-all")).toHaveText("All Saved (3)");
+    await expect(page.getByTestId("reading-stats")).toContainText("only as anonymous counts");
+
+    await page.getByTestId("saved-filter-links").click();
+    await expect(page.getByTestId("saved-filter-links")).toHaveText("Links (2)");
+    await expect(links.locator("li")).toHaveCount(2);
+    await expect(page.locator('[data-testid^="saved-highlight-"]')).toHaveCount(0);
+    await waitForFilterEvent(page, "links");
+
+    await page.getByTestId("saved-filter-highlights").click();
+    await expect(page.getByTestId("saved-filter-highlights")).toHaveText("Highlights (1)");
+    await expect(page.locator('[data-testid^="saved-highlight-"]')).toHaveCount(1);
+    await expect(links).toHaveCount(0);
+    await expectNoHorizontalOverflow(page);
+
+    // Removing the downloaded stories must not take the names with them.
+    await openSettingsSheet(page);
+    await page.getByTestId("clear-edition").click();
+    await page.getByTestId("clear-edition").click();
+    await expect.poll(async () => (await readTable(page, "articleContent"))?.length).toBe(0);
+    await page.goBack();
+    await openSavedTab(page);
+    await page.getByTestId("saved-filter-all").click();
+    await expect(page.locator('[data-testid^="saved-highlight-"]')).toContainText(
+      "From science story 1 · Quanta"
+    );
+    await expect(links).toContainText("From science story 1");
+
+    // Removing the link takes both old copies.
+    await links.locator("li").filter({ hasText: "old link" }).getByRole("button").click();
+    await expect(links.locator("li")).toHaveCount(1);
+    await expect.poll(async () => (await readTable(page, "queuedLinks"))?.length).toBe(1);
+    expectNoErrors(errors);
+  });
+
   test("filters saved stories with pills, restores a skipped story and works offline", async ({
     page,
   }) => {
@@ -326,7 +414,7 @@ test.describe("saved library", () => {
 
     // Default pill is All Saved with live counts and the Later section visible.
     await expect(page.getByTestId("saved-filter-all")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByTestId("saved-filter-all")).toHaveText("All Saved (4)");
+    await expect(page.getByTestId("saved-filter-all")).toHaveText("All Saved (2)");
     await expect(page.getByTestId("saved-filter-later")).toHaveAttribute("aria-pressed", "false");
     await expect(page.getByTestId("saved-filter-later")).toHaveText("Later (1)");
     await expect(page.getByTestId("saved-filter-bookmarks")).toHaveText("Bookmarks (1)");
@@ -358,7 +446,7 @@ test.describe("saved library", () => {
     await expect(page.getByTestId("saved-read")).toHaveCount(0);
     await expect(page.getByTestId("saved-skipped")).toHaveCount(0);
 
-    for (const pill of ["all", "later", "bookmarks", "read", "skipped"]) {
+    for (const pill of ["all", "later", "bookmarks", "highlights", "links", "read", "skipped"]) {
       const box = await page.getByTestId(`saved-filter-${pill}`).boundingBox();
       expect(box, `${pill} pill should have a box`).not.toBeNull();
       expect(box!.height, `${pill} pill height`).toBeGreaterThanOrEqual(44);

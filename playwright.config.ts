@@ -52,6 +52,7 @@ const UNIT_SPEC_FILES = [
   "static-pages.spec.ts",
   "story-pages.spec.ts",
   "story-skips.spec.ts",
+  "story-links.spec.ts",
   "support-url.spec.ts",
   "t21-flight-buffer.spec.ts",
   "triage.spec.ts",

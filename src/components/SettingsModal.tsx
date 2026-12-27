@@ -792,7 +792,7 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold">Anonymous analytics</p>
                 <p className="mt-0.5 text-[0.78rem] leading-relaxed text-muted">
-                  Opt out anytime, counted on this device, and never tied to you.
+                  Only anonymous counts are shared, never tied to you. Opt out anytime.
                 </p>
               </div>
               <button
@@ -823,20 +823,20 @@ export default function SettingsModal({ onClose }: SettingsModalProps) {
               <div data-testid="analytics-sent">
                 <p className="font-semibold text-ink">Counted, never quoted</p>
                 <p>
-                  Topics downloaded, stories opened, minutes read, and your display settings —
-                  just basic counts.
+                  Topics downloaded, stories opened, minutes read, the websites they come from,
+                  and your display settings. These are just basic counts.
                 </p>
               </div>
               <div data-testid="analytics-never-sent">
                 <p className="font-semibold text-ink">Never recorded</p>
                 <p>
-                  Story titles and quotes, your highlights and notes, search words, story
-                  links, or anything that identifies you or this device.
+                  Story titles and quotes, your highlights and notes, search words, full
+                  web addresses, or anything that identifies you or this device.
                 </p>
               </div>
               <p>
-                Everything above stays on this device. Turn this off and nothing new is
-                recorded at all.
+                The counts are sent anonymously to help improve Preflight. Turn this off and
+                nothing new is recorded at all.
               </p>
             </div>
           </div>

@@ -156,12 +156,19 @@ export async function getSavedLibrary(): Promise<SavedLibraryView> {
       return {
         highlight,
         topicId: content?.topicId ?? article?.topicId ?? "",
-        title: content?.title ?? "Removed story",
-        sourceName: content?.sourceName ?? "This device",
+        title: content?.title ?? highlight.storyTitle ?? "Removed story",
+        sourceName: content?.sourceName ?? highlight.storySource ?? "This device",
       };
     });
 
-    links = queued;
+    // Copies saved before links were kept once show as one.
+    const seen = new Set<string>();
+    links = queued
+      .filter((link) => !seen.has(link.url) && seen.add(link.url))
+      .map((link) => ({
+        ...link,
+        fromTitle: link.fromTitle ?? contentById.get(link.fromArticleId ?? "")?.title,
+      }));
   } catch {
     // Blocked storage degrades to an empty library, never a crash.
   }
@@ -207,10 +214,11 @@ export async function removeBookmark(articleId: string): Promise<void> {
   }
 }
 
-/** Forget one saved link. */
+/** Forget one saved link, with any older copies of it. */
 export async function removeQueuedLink(id: number): Promise<void> {
   try {
-    await db.queuedLinks.delete(id);
+    const url = (await db.queuedLinks.get(id))?.url;
+    await db.queuedLinks.filter((row) => row.id === id || row.url === url).delete();
   } catch {
     // Blocked storage: the row disappears for this render only.
   }
@@ -323,7 +331,8 @@ export function buildSavedMarkdown(
   } else {
     view.links.forEach((link) => {
       const label = link.title || "Saved link";
-      lines.push(`- [${label}](${link.url}) · ${hostOf(link.url)}`);
+      const from = link.fromTitle ? ` · from ${link.fromTitle}` : "";
+      lines.push(`- [${label}](${link.url}) · ${hostOf(link.url)}${from}`);
     });
     lines.push("");
   }

@@ -15,6 +15,7 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Saved fixes** Highlights keep their story name, links save once with their story, both get a filter, and the privacy text is accurate.
 - [x] **Faster photos** — up to 24 at once in both download phases, 6 on weak signal; a reading time tapped while the card loads is never put back.
 - [x] **Missing thumbnails** — a photo that fails during the download is retried in the background, and its thumbnail appears in Read without a reload.
 - [x] **Background photo progress** — the ready message, a ring on the Read tab, Try now, and honest wording for weak signal, no space and missing photos.

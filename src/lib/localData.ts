@@ -1,6 +1,7 @@
 import { db, getPreference, setPreference } from "../db/preflightDb";
 import { CATALOG_CACHE_NAME, IMAGE_CACHE_NAME, pruneImageCache } from "./flightPacker";
 import { textByteLength } from "./format";
+import { keepStoryNames } from "./highlights";
 import { holdPhotoBackfill } from "./photoBackfill";
 
 /**
@@ -220,7 +221,9 @@ async function clearEditionRows(): Promise<ClearResult> {
       .filter((content) => !keepIds.has(content.id))
       .map((content) => content.id);
 
-    await db.transaction("rw", [db.editions, db.articles, db.articleContent], async () => {
+    const tables = [db.editions, db.articles, db.articleContent, db.highlights, db.queuedLinks];
+    await db.transaction("rw", tables, async () => {
+      await keepStoryNames(contents.filter((content) => !keepIds.has(content.id)));
       await db.editions.clear();
       if (removeArticleIds.length > 0) await db.articles.bulkDelete(removeArticleIds);
       if (removeContentIds.length > 0) await db.articleContent.bulkDelete(removeContentIds);

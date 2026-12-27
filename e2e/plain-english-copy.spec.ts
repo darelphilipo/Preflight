@@ -198,7 +198,7 @@ test.describe("plain-English copy", () => {
       page.getByText("Downloads your saved stories and highlights as a simple text file.")
     ).toBeVisible();
     await expect(page.getByTestId("reading-stats")).toContainText(
-      "All reading stats stay private on your phone. Nothing is ever sent out."
+      "Reading stats are shared only as anonymous counts, never tied to you. You can turn that off in Settings."
     );
     await expect(page.getByText(/receipts from the air/)).toHaveCount(0);
 

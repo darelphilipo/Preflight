@@ -1,4 +1,4 @@
-import { db, type HighlightRow } from "../db/preflightDb";
+import { db, type ArticleContentRow, type HighlightRow } from "../db/preflightDb";
 
 /**
  * T6b — Kept passages.
@@ -39,6 +39,8 @@ export async function addHighlight(input: {
   articleId: string;
   text: string;
   note?: string;
+  storyTitle?: string;
+  storySource?: string;
 }): Promise<HighlightRow | null> {
   const text = normalizeHighlightText(input.text);
   if (!text) return null;
@@ -49,6 +51,8 @@ export async function addHighlight(input: {
     text,
     note,
     createdAt: Date.now(),
+    storyTitle: input.storyTitle,
+    storySource: input.storySource,
   };
 
   try {
@@ -57,4 +61,26 @@ export async function addHighlight(input: {
   } catch {
     return null;
   }
+}
+
+/**
+ * Before stories leave the device, write their title onto the highlights and
+ * links that were kept from them (rows saved before titles were stored).
+ * Call it inside a transaction that includes `highlights` and `queuedLinks`.
+ */
+export async function keepStoryNames(leaving: readonly ArticleContentRow[]): Promise<void> {
+  const byId = new Map(leaving.map((content) => [content.id, content]));
+  if (byId.size === 0) return;
+  await db.highlights
+    .filter((row) => !row.storyTitle && byId.has(row.articleId))
+    .modify((row) => {
+      const story = byId.get(row.articleId);
+      row.storyTitle = story?.title;
+      row.storySource = story?.sourceName;
+    });
+  await db.queuedLinks
+    .filter((row) => !row.fromTitle && byId.has(row.fromArticleId ?? ""))
+    .modify((row) => {
+      row.fromTitle = byId.get(row.fromArticleId ?? "")?.title;
+    });
 }

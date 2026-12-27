@@ -216,7 +216,7 @@ test.describe("issue #27 regressions", () => {
     expect(await meter.textContent()).not.toMatch(/^0 B\b/);
 
     await expect(
-      dialog.getByText("Opt out anytime, counted on this device, and never tied to you.", {
+      dialog.getByText("Only anonymous counts are shared, never tied to you. Opt out anytime.", {
         exact: true,
       })
     ).toBeVisible();

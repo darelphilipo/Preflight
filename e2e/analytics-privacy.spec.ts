@@ -291,7 +291,7 @@ test.describe("zero-PII analytics receipts", () => {
       "Story titles and quotes"
     );
     await expect(dialog.getByTestId("analytics-never-sent")).toContainText("search words");
-    await expect(dialog.getByTestId("analytics-never-sent")).toContainText("story links");
+    await expect(dialog.getByTestId("analytics-never-sent")).toContainText("full web addresses");
 
     // The Saved tab no longer hosts the switch, only the library.
     await expect(page.getByRole("main").getByTestId("analytics-optout")).toHaveCount(0);

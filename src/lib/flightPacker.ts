@@ -23,6 +23,7 @@ import {
 } from "./customFeedFetcher";
 import { readTriageMap } from "./triage";
 import { hashText } from "./hashText";
+import { keepStoryNames } from "./highlights";
 import { textByteLength } from "./format";
 import { galleryEntriesFrom, isGalleryPayload, type GalleryEntry } from "./gallery";
 import { DEFAULT_WPM } from "./readingSpeed";
@@ -2032,7 +2033,8 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     let keptBookmarks = 0;
     let keptImageUrls: string[] = [];
 
-    await db.transaction("rw", db.editions, db.articles, db.articleContent, async () => {
+    const tables = [db.editions, db.articles, db.articleContent, db.highlights, db.queuedLinks];
+    await db.transaction("rw", tables, async () => {
       // Read the current rows inside the same transaction that replaces them, so
       // a bookmark or read mark made at any point during the download counts.
       const [previousArticles, previousContents] = await Promise.all([
@@ -2125,9 +2127,9 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       const removeArticleIds = previousArticles
         .filter((row) => !keptArticleIds.has(row.id))
         .map((row) => row.id);
-      const removeContentIds = previousContents
-        .filter((row) => !keptArticleIds.has(row.id))
-        .map((row) => row.id);
+      const removeContents = previousContents.filter((row) => !keptArticleIds.has(row.id));
+      const removeContentIds = removeContents.map((row) => row.id);
+      await keepStoryNames(removeContents);
 
       if (removeArticleIds.length > 0) await db.articles.bulkDelete(removeArticleIds);
       if (removeContentIds.length > 0) await db.articleContent.bulkDelete(removeContentIds);

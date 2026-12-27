@@ -208,6 +208,9 @@ export interface HighlightRow {
   text: string;
   note?: string;
   createdAt: number;
+  /** The story it came from, kept here because the story itself may leave. */
+  storyTitle?: string;
+  storySource?: string;
 }
 
 export interface QueuedLinkRow {
@@ -215,6 +218,8 @@ export interface QueuedLinkRow {
   url: string;
   title: string;
   fromArticleId?: string;
+  /** Title of that story, kept here because the story itself may leave. */
+  fromTitle?: string;
   savedAt: number;
 }
 
