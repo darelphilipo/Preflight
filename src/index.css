@@ -390,6 +390,14 @@ html[data-theme="oled"] {
     cursor: zoom-in;
   }
 
+  /* Still on its way: a quiet box in the photo's place (`pendingPhotos.ts`). */
+  .reader-body img[data-pending-src] {
+    aspect-ratio: 3 / 2;
+    background: var(--pf-surface-2);
+    color: transparent;
+    cursor: default;
+  }
+
   .reader-body img:focus-visible {
     outline: 2px solid var(--pf-accent);
     outline-offset: 3px;

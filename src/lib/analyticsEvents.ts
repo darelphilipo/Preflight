@@ -32,6 +32,7 @@ export const ALLOWED_ANALYTICS_EVENTS = [
   "custom_feed_toggled",
   "custom_feeds_packed",
   "edition_completed",
+  "extra_photos_saved",
   "filter_used",
   "flight_length_changed",
   "font_size_changed",

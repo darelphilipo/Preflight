@@ -1,4 +1,5 @@
 import { packEdition, type PackOptions, type PackProgress, type PackResult } from "./flightPacker";
+import { holdPhotoBackfill } from "./photoBackfill";
 
 /**
  * The one download in progress, owned by the page rather than by a screen.
@@ -34,16 +35,19 @@ export function startPackRun(
     get progress() {
       return latest;
     },
-    promise: packEdition({
-      ...options,
-      signal: controller.signal,
-      onProgress: (progress) => {
-        latest = progress;
-        for (const listener of [...listeners]) listener(progress);
-      },
-    }).finally(() => {
-      activeRun = null;
-    }),
+    promise: holdPhotoBackfill().then((release) =>
+      packEdition({
+        ...options,
+        signal: controller.signal,
+        onProgress: (progress) => {
+          latest = progress;
+          for (const listener of [...listeners]) listener(progress);
+        },
+      }).finally(() => {
+        activeRun = null;
+        release();
+      })
+    ),
   };
 
   activeRun = run;

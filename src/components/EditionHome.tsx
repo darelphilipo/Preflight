@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import ArticleReader, { type StoryPatch } from "./ArticleReader";
+import PhotoBackfillLine from "./PhotoBackfillLine";
 import PhotoGallery, { GalleryViewer, PhotoInterlude } from "./PhotoGallery";
 import SupportCoffeeLink from "./SupportCoffeeLink";
 import TriageDeck, { untriagedUnreadStories } from "./TriageDeck";
@@ -1766,6 +1767,7 @@ export default function EditionHome({
           {formatReadingTime(visibleTotalMinutes)} of reading
           {visibleReadCount > 0 ? ` · ${visibleReadCount} read` : ""}
         </p>
+        <PhotoBackfillLine />
         {hiddenByFiltersCount > 0 && (
           <p
             data-testid="filters-hidden-notice"

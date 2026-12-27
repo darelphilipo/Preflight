@@ -58,6 +58,7 @@ import {
 import { useSharedStory } from "../lib/useSharedStory";
 import { useOnlineStatus, useSimulatedOffline } from "../lib/useOnlineStatus";
 import { overlayKeysFromHash, resolveTab } from "../lib/historyRouting";
+import { recheckPhotoBackfill } from "../lib/photoBackfill";
 import { announceReadyToast } from "../lib/readyToast";
 import { effectiveRegion, readRegionPreference, subscribeRegionChange } from "../lib/region";
 import {
@@ -563,8 +564,11 @@ export default function PreflightSetup({
 
     // Reading the catalog also warms the catalog cache, so a second pack works
     // even if the airport Wi-Fi dies between visits.
-    Promise.all([fetchCatalogIndex(), getPreferences()])
-      .then(([index, prefs]) => {
+    // The choices are read once it is here, not before: a reading time tapped
+    // while the catalog was still loading must not be put back.
+    fetchCatalogIndex()
+      .then(async (index) => {
+        const prefs = await getPreferences();
         if (cancelled) return;
 
         const available = (index.topics ?? []).map((topic) => topic.id);
@@ -743,7 +747,9 @@ export default function PreflightSetup({
     const next: ImageMode = imageMode === mode ? "full" : mode;
     setImageMode(next);
     setDirty(true);
-    void setPreference("imageMode", next).catch(() => {});
+    void setPreference("imageMode", next)
+      .catch(() => {})
+      .then(recheckPhotoBackfill);
     void trackEvent("image_mode_changed", { imageMode: next });
   }, [imageMode]);
 

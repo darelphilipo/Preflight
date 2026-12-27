@@ -406,7 +406,7 @@ function resolveUrl(path: string): string {
   }
 }
 
-async function openCache(name: string): Promise<Cache | null> {
+export async function openCache(name: string): Promise<Cache | null> {
   if (typeof caches === "undefined") return null;
   try {
     return await caches.open(name);
@@ -1075,6 +1075,8 @@ interface ImageVerdict {
   bytes: number;
   /** How long the download took; absent for a photo already on the phone. */
   fetchMs?: number;
+  /** Why not: the site no longer has it, or there is no room for it. */
+  reason?: "gone" | "full";
 }
 
 /** Only a real `image/*` body counts — an HTML 200 is a captive portal, not a photo. */
@@ -1179,7 +1181,7 @@ export function createImageBudget(limit: number): ImageBudget {
 
 type ImageAttempt =
   | { ok: true; blob: Blob; contentType: string | null }
-  | { ok: false; retryable: boolean };
+  | { ok: false; retryable: boolean; gone?: boolean };
 
 /**
  * One attempt at reading the image bytes, giving up after `timeoutMs` (headers
@@ -1220,6 +1222,7 @@ async function fetchImageBlob(
         ok: false,
         // A 4xx will not change on a second try; a server hiccup might.
         retryable: response.status >= 500 || response.status === 408 || response.status === 429,
+        gone: response.status === 404 || response.status === 410,
       };
     }
 
@@ -1252,6 +1255,8 @@ export interface ImageFetchOptions {
   backoffMs?: number;
   /** Issue — mid-pack cancel: aborts the current attempt and stops retrying. */
   signal?: AbortSignal;
+  /** Called when the site answered that the photo no longer exists. */
+  onGone?: () => void;
   /** Test seams: no production caller passes these. */
   fetchImpl?: typeof fetch;
   wait?: (ms: number) => Promise<void>;
@@ -1306,6 +1311,7 @@ export async function fetchImageWithRetry(
     if (fetched.ok) return { blob: fetched.blob, contentType: fetched.contentType };
     // A permanent failure is final: retrying a 404 or an HTML portal changes
     // nothing, so the photo is skipped without the extra request.
+    if (fetched.gone) options.onGone?.();
     if (!fetched.retryable) return null;
     if (attempt < attempts) await wait(backoffMs);
   }
@@ -1323,7 +1329,7 @@ export async function fetchImageWithRetry(
  * deadline and one automatic retry (see `fetchImageWithRetry`), so a single
  * hotspot hiccup no longer costs the traveller a photo.
  */
-async function verifyImage(
+export async function verifyImage(
   url: string,
   cache: Cache,
   budget: ImageBudget,
@@ -1351,16 +1357,24 @@ async function verifyImage(
       // A cache hit still has to earn its bytes before it may be counted.
       const accepted = await budget.commit(blob.size, async () => {});
       throwIfAborted(signal);
-      return { ok: accepted, bytes: accepted ? blob.size : 0 };
+      return accepted
+        ? { ok: true, bytes: blob.size }
+        : { ok: false, bytes: 0, reason: "full" };
     }
 
+    let gone = false;
     const startedAt = Date.now();
     const fetched = await fetchImageWithRetry(feedPhotoSource ?? absolute, {
       timeoutMs,
       signal,
+      onGone: () => {
+        gone = true;
+      },
     });
     const fetchMs = Date.now() - startedAt;
-    if (!fetched) return { ok: false, bytes: 0, fetchMs };
+    if (!fetched) {
+      return { ok: false, bytes: 0, fetchMs, reason: gone ? "gone" : undefined };
+    }
 
     const blob = feedPhotoSource ? await shrinkFeedPhoto(fetched.blob) : fetched.blob;
     if (!blob) return { ok: false, bytes: 0 };
@@ -1382,7 +1396,9 @@ async function verifyImage(
     });
 
     throwIfAborted(signal);
-    return { ok: accepted, bytes: accepted ? blob.size : 0, fetchMs };
+    return accepted
+      ? { ok: true, bytes: blob.size, fetchMs }
+      : { ok: false, bytes: 0, fetchMs, reason: "full" };
   } catch (error) {
     if (isPackCancelled(error)) throw error;
     return { ok: false, bytes: 0 };
@@ -1456,6 +1472,19 @@ async function dropAbortedImageWrites(
   }
 
   return removed;
+}
+
+/**
+ * Whether the site itself answers, not a hotel Wi-Fi login page. Only then does
+ * "not found" say anything about a photo.
+ */
+export async function isSiteReachable(signal?: AbortSignal): Promise<boolean> {
+  try {
+    const response = await fetch(resolveUrl(INDEX_PATH), { cache: "no-store", signal });
+    return response.ok && isCatalogIndexShape(await response.json());
+  } catch {
+    return false;
+  }
 }
 
 async function requestPersistence(): Promise<boolean> {
@@ -1811,24 +1840,8 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     // budget twice for one set of bytes.
     // Catalog photos before feed photos: those are already sized and budgeted.
     const isFeedPhoto = (url: string) => feedPhotoSources.has(url);
-    // A story can hold up to 100 photos. Its later ones wait until every
-    // story has its first few, so one story cannot use up the space of the rest.
-    const leadPhotos = new Set(
-      plan.articles.flatMap((article) => (article.imageUrls ?? []).slice(0, FIRST_PHOTOS))
-    );
-    const imageQueue = [
-      ...new Set([
-        ...articleImageUrls.filter((url) => !isFeedPhoto(url) && leadPhotos.has(url)),
-        ...feedPhotoSources.keys(),
-        ...articleImageUrls,
-        ...galleryUrls,
-      ]),
-    ];
-    progress.imagesTotal = imageQueue.length;
-    const imagesStartedAt = Date.now();
-    report({ ...progress });
-
-    const imageCache = imageQueue.length > 0 ? await openCache(IMAGE_CACHE_NAME) : null;
+    const imageCache =
+      articleImageUrls.length + galleryUrls.length > 0 ? await openCache(IMAGE_CACHE_NAME) : null;
     // Snapshot before the first byte lands, so a cancel can tell this run's
     // downloads apart from photos the traveller already owned.
     if (imageCache) {
@@ -1842,8 +1855,35 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       }
     }
 
+    const onPhone = abortCache?.before ?? new Set<string>();
+    const isNew = (url: string) => !onPhone.has(resolveUrl(url));
+
+    // The traveller waits for the first few photos of every story and of the
+    // gallery. The rest are saved while they read (`photoBackfill.ts`), except
+    // the ones already on the device, which cost no wait at all.
+    const leadPhotos = new Set([
+      ...plan.articles.flatMap((article) => [
+        ...(article.imageUrls ?? []).slice(0, FIRST_PHOTOS),
+        ...(article.heroImage ? [article.heroImage] : []),
+      ]),
+      ...galleryUrls.slice(0, FIRST_PHOTOS),
+    ]);
+    const isLater = (url: string) =>
+      imageCache !== null && !leadPhotos.has(url) && !isFeedPhoto(url) && isNew(url);
+    const imageQueue = [
+      ...new Set([
+        ...articleImageUrls.filter((url) => !isFeedPhoto(url) && leadPhotos.has(url)),
+        ...feedPhotoSources.keys(),
+        ...articleImageUrls,
+        ...galleryUrls,
+      ]),
+    ].filter((url) => !isLater(url));
+    progress.imagesTotal = imageQueue.length;
+    const imagesStartedAt = Date.now();
+    report({ ...progress });
+
     const budget = createImageBudget(maxBytes - jsonBytes);
-    const articleImageSet = new Set(articleImageUrls);
+    const articleImageSet = new Set(articleImageUrls.filter((url) => !isLater(url)));
     const verified = new Map<string, boolean>();
     const verifiedArticleImages = { count: 0 };
     let missingArticleImages = 0;
@@ -1867,8 +1907,6 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
     for (const url of feedPhotoSources.keys()) weights.set(url, PHOTO_WEIGHT.feed);
     const weightOf = (url: string) => weights.get(url) ?? PHOTO_WEIGHT.later;
     const totalWeight = imageQueue.reduce((sum, url) => sum + weightOf(url), 0);
-    const onPhone = abortCache?.before ?? new Set<string>();
-    const isNew = (url: string) => !onPhone.has(resolveUrl(url));
     const newWeight = imageQueue
       .filter(isNew)
       .reduce((sum, url) => sum + weightOf(url), 0);
@@ -1978,6 +2016,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
       status,
       imageUrls,
       gallery: verifiedGallery,
+      pendingGallery: galleryEntries.filter((entry) => isLater(entry.src)),
     };
 
     let keptBookmarks = 0;
@@ -2038,6 +2077,7 @@ export async function packEdition(options: PackOptions = {}): Promise<PackResult
           isDismissed: false,
           verifiedOffline: true,
           verifiedImageCount: (article.imageUrls ?? []).filter((url) => verified.get(url)).length,
+          pendingImages: (article.imageUrls ?? []).filter(isLater),
           packedAt,
         });
 

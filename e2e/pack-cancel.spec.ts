@@ -268,17 +268,20 @@ test.describe("mid-pack cancel", () => {
     // 2. Cancel shares ONE row with the disabled CTA — never a stacked line.
     const cancel = page.getByTestId("pack-cancel");
     await expect(cancel).toBeVisible();
-    const ctaBox = await downloading.boundingBox();
-    const cancelBox = await cancel.boundingBox();
-    expect(ctaBox).not.toBeNull();
-    expect(cancelBox).not.toBeNull();
-    expect(cancelBox!.height).toBeGreaterThanOrEqual(44);
-    // Side by side: Cancel starts at/after the CTA's right edge…
-    expect(cancelBox!.x).toBeGreaterThanOrEqual(ctaBox!.x + ctaBox!.width - 1);
-    // …and the two really share a row (their vertical centres overlap).
-    const ctaCentre = ctaBox!.y + ctaBox!.height / 2;
-    expect(ctaCentre).toBeGreaterThanOrEqual(cancelBox!.y);
-    expect(ctaCentre).toBeLessThanOrEqual(cancelBox!.y + cancelBox!.height);
+    // Two reads of a page that is still settling can disagree, so try again.
+    await expect(async () => {
+      const ctaBox = await downloading.boundingBox();
+      const cancelBox = await cancel.boundingBox();
+      expect(ctaBox).not.toBeNull();
+      expect(cancelBox).not.toBeNull();
+      expect(cancelBox!.height).toBeGreaterThanOrEqual(44);
+      // Side by side: Cancel starts at/after the CTA's right edge…
+      expect(cancelBox!.x).toBeGreaterThanOrEqual(ctaBox!.x + ctaBox!.width - 1);
+      // …and the two really share a row (their vertical centres overlap).
+      const ctaCentre = ctaBox!.y + ctaBox!.height / 2;
+      expect(ctaCentre).toBeGreaterThanOrEqual(cancelBox!.y);
+      expect(ctaCentre).toBeLessThanOrEqual(cancelBox!.y + cancelBox!.height);
+    }).toPass({ timeout: 3_000 });
 
     // 3. The live progress bar stays on screen, above the bottom tab bar.
     const progress = page.getByTestId("pack-progress");

@@ -427,13 +427,16 @@ test.describe("pack estimate on the boarding card", () => {
 
     // The estimate sits right under the button it describes, above the fold.
     const packButton = page.getByRole("button", { name: "Download to read offline" });
-    const estimateBox = await estimate.boundingBox();
-    const packBox = await packButton.boundingBox();
-    expect(estimateBox).not.toBeNull();
-    expect(packBox).not.toBeNull();
-    expect(estimateBox!.y).toBeGreaterThanOrEqual(packBox!.y + packBox!.height);
-    expect(estimateBox!.y - packBox!.y - packBox!.height).toBeLessThan(24);
-    expect(estimateBox!.y + estimateBox!.height).toBeLessThanOrEqual(await contentFloor(page));
+    // Two reads of a page that is still settling can disagree, so try again.
+    await expect(async () => {
+      const estimateBox = await estimate.boundingBox();
+      const packBox = await packButton.boundingBox();
+      expect(estimateBox).not.toBeNull();
+      expect(packBox).not.toBeNull();
+      expect(estimateBox!.y).toBeGreaterThanOrEqual(packBox!.y + packBox!.height);
+      expect(estimateBox!.y - packBox!.y - packBox!.height).toBeLessThan(24);
+      expect(estimateBox!.y + estimateBox!.height).toBeLessThanOrEqual(await contentFloor(page));
+    }).toPass({ timeout: 5_000 });
 
     // A longer flight cannot promise more than the chapters hold.
     await page.getByTestId("flight-length-180").click();

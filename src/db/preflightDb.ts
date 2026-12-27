@@ -130,6 +130,8 @@ export interface EditionRow {
    * spread can never render a broken frame offline.
    */
   gallery?: GalleryEntry[];
+  /** Gallery photos still to be saved in the background (`photoBackfill.ts`). */
+  pendingGallery?: GalleryEntry[];
 }
 
 /** A place in a story: a paragraph or photo, and how far into it. */
@@ -163,6 +165,8 @@ export interface ArticleRow {
   isDismissed: boolean;
   verifiedOffline: boolean;
   verifiedImageCount: number;
+  /** Photos still to be saved in the background (not indexed). */
+  pendingImages?: string[];
   packedAt: number;
 }
 

@@ -48,6 +48,11 @@ import {
 } from "../lib/contentFilters";
 import { overlayKeysFromHash } from "../lib/historyRouting";
 import { holdOpenStory } from "../lib/openStory";
+import { makeZoomable, parkPendingPhotos, showSavedPhotos } from "../lib/pendingPhotos";
+import { subscribePhotosSaved } from "../lib/photoBackfill";
+import { db } from "../db/preflightDb";
+import { plural } from "../lib/format";
+import { usePhotoBackfill } from "./PhotoBackfillLine";
 import ReaderImageViewer, { type ViewedImage } from "./ReaderImageViewer";
 import ReaderTypography, { LINE_SPACING_HEIGHT } from "./ReaderTypography";
 import SourceSheet from "./SourceSheet";
@@ -63,7 +68,7 @@ import {
   setArticleRead,
   type EditionStory,
 } from "../lib/edition";
-import { isConnected } from "../lib/useOnlineStatus";
+import { isConnected, useOnlineStatus } from "../lib/useOnlineStatus";
 import { resolveCatalogUrl } from "../lib/flightPacker";
 import { useOverlayHistory } from "../lib/useOverlayHistory";
 import { useTheme } from "../lib/useTheme";
@@ -244,10 +249,17 @@ export default function ArticleReader({
    * executable markup. Memoized on the body so scrolling never re-sanitizes a
    * 40 KB story, and `RETURN_DOM`-free (a plain string) so React still owns it.
    */
-  const safeHtml = useMemo(
-    () => (content ? DOMPurify.sanitize(content.html) : ""),
-    [content]
+  const [parked] = useState<ReadonlySet<string>>(
+    () => new Set(preview ? [] : (story.article.pendingImages ?? []))
   );
+  const safeHtml = useMemo(
+    () => (content ? parkPendingPhotos(DOMPurify.sanitize(content.html), parked) : ""),
+    [content, parked]
+  );
+  /** Photos of this story that are not on the device yet. */
+  const [photosLeft, setPhotosLeft] = useState(parked.size);
+  const photosPhase = usePhotoBackfill().phase;
+  const online = useOnlineStatus();
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -744,6 +756,27 @@ export default function ArticleReader({
     };
   }, [content, holdPlace]);
 
+  // Show each parked photo once it is on the device.
+  useEffect(() => {
+    if (parked.size === 0) return;
+    let closed = false;
+    const refresh = async () => {
+      const row = await db.articles.get(articleId).catch(() => undefined);
+      if (closed) return;
+      const pending = new Set(row?.pendingImages ?? []);
+      if (bodyRef.current && scrollRef.current) {
+        void showSavedPhotos(bodyRef.current, scrollRef.current, pending);
+      }
+      setPhotosLeft(pending.size);
+    };
+    void refresh();
+    const unsubscribe = subscribePhotosSaved(() => void refresh());
+    return () => {
+      closed = true;
+      unsubscribe();
+    };
+  }, [articleId, parked, safeHtml]);
+
   // Keep the external-link targets safe for the online case.
   useEffect(() => {
     const root = bodyRef.current;
@@ -754,14 +787,7 @@ export default function ArticleReader({
       anchor.setAttribute("rel", "noopener noreferrer");
     });
 
-    // T16b — every packed picture becomes a keyboard-reachable zoom target, so
-    // the gesture is not touch-only.
-    root.querySelectorAll<HTMLImageElement>("img").forEach((image) => {
-      const alt = image.getAttribute("alt")?.trim();
-      image.setAttribute("tabindex", "0");
-      image.setAttribute("role", "button");
-      image.setAttribute("aria-label", alt ? `Zoom picture: ${alt}` : "Zoom picture");
-    });
+    root.querySelectorAll("img[src]").forEach(makeZoomable);
 
     // Issue — a sample preview's pictures ride the live network, so one can 404
     // or fail to decode. Drop a failed picture (and its lone figure) instead of
@@ -776,6 +802,18 @@ export default function ArticleReader({
 
         if (image.complete && image.naturalWidth === 0) drop();
         else image.addEventListener("error", drop, { once: true });
+      });
+    } else {
+      // A photo that never made it onto the device leaves no broken frame. It is
+      // hidden, not removed, so saved reading places still count the same blocks.
+      root.querySelectorAll<HTMLImageElement>("img").forEach((image) => {
+        const hide = () => {
+          const figure = image.closest("figure");
+          const frame = figure && figure.querySelectorAll("img").length <= 1 ? figure : image;
+          frame.style.display = "none";
+        };
+        if (image.getAttribute("src") && image.complete && image.naturalWidth === 0) hide();
+        else image.addEventListener("error", hide, { once: true });
       });
     }
   }, [content, preview]);
@@ -1490,6 +1528,18 @@ export default function ArticleReader({
                 className="block h-auto w-full object-cover"
               />
             </figure>
+          )}
+
+          {parked.size > 0 && (
+            <p data-testid="reader-photos-left" className="mt-4 text-[0.78rem] text-muted">
+              {photosLeft === 0
+                ? "Photos saved"
+                : photosPhase === "idle"
+                  ? `${photosLeft} ${plural(photosLeft, "photo isn’t", "photos aren’t")} on this device`
+                  : online
+                    ? `Saving ${photosLeft} more ${plural(photosLeft, "photo", "photos")}…`
+                    : `${photosLeft} more ${plural(photosLeft, "photo", "photos")} will download when you’re online`}
+            </p>
           )}
 
           <hr className="mt-5 border-line" />

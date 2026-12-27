@@ -20,6 +20,7 @@ import { emitSessionExit, screenBucketFromRoute } from "./lib/screenBucket";
 import { trackPwaInstalledOnce } from "./lib/installTracking";
 import { readStoredTheme } from "./lib/theme";
 import { leaveSharedPath, sharedStoryIdFromPath } from "./lib/sharedStory";
+import { startPhotoBackfill } from "./lib/photoBackfill";
 import { clearReadyToast, readReadyToast, subscribeReadyToast } from "./lib/readyToast";
 import { interruptedStory, type ReaderTab } from "./lib/readingPosition";
 import {
@@ -271,6 +272,9 @@ export default function App() {
     window.addEventListener("online", flushWhenOnline);
     return () => window.removeEventListener("online", flushWhenOnline);
   }, []);
+
+  // Photos a download left for later are saved for as long as the app is open.
+  useEffect(() => startPhotoBackfill(), []);
 
   // Aggregate drop-off: when the app is backgrounded or closed, record only
   // *which high-level screen* was on view, then flush the batch cleanly. The

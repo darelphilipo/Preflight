@@ -3,6 +3,7 @@ import {
   CATALOG_INDEX,
   CATALOG_TOPICS,
   IMAGE_BYTES,
+  makeArticle,
   waitForBoardingCard,
 } from "./support/catalogFixture";
 import {
@@ -232,7 +233,14 @@ test.describe("flight-path packing track", () => {
     await page.route("**/data/topics/*.json", async (route) => {
       const id = route.request().url().endsWith("/science.json") ? "science" : "tech";
       const topic = structuredClone(CATALOG_TOPICS[id]);
-      if (id === "tech") topic.articles[0].imageUrls = photos;
+      // Six per story: a story's later photos are not part of this wait.
+      if (id === "tech") {
+        topic.articles = Array.from({ length: 8 }, (_, i) => ({
+          ...makeArticle(i + 1, "tech"),
+          wordCount: 1_000,
+          imageUrls: photos.slice(i * 6, i * 6 + 6),
+        }));
+      }
       await route.fulfill({ json: topic });
     });
     await page.route("**/data/images/**", async (route) => {

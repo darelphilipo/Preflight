@@ -63,7 +63,7 @@ function notify(): void {
   for (const listener of listeners) listener();
 }
 
-function subscribe(listener: Listener): () => void {
+export function subscribeOnlineStatus(listener: Listener): () => void {
   listeners.add(listener);
 
   // A real network change must re-render every subscriber too.
@@ -190,10 +190,10 @@ function getSimulatedSnapshot(): boolean {
 
 /** Tracks connectivity (real + simulated) so the shell can switch wording. */
 export function useOnlineStatus(): boolean {
-  return useSyncExternalStore(subscribe, getConnectionSnapshot, () => true);
+  return useSyncExternalStore(subscribeOnlineStatus, getConnectionSnapshot, () => true);
 }
 
 /** The simulation switch's own state, so the toggle can render its position. */
 export function useSimulatedOffline(): boolean {
-  return useSyncExternalStore(subscribe, getSimulatedSnapshot, () => false);
+  return useSyncExternalStore(subscribeOnlineStatus, getSimulatedSnapshot, () => false);
 }

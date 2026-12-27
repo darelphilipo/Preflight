@@ -1,6 +1,7 @@
 import { db, getPreference, setPreference } from "../db/preflightDb";
 import { CATALOG_CACHE_NAME, IMAGE_CACHE_NAME, pruneImageCache } from "./flightPacker";
 import { textByteLength } from "./format";
+import { holdPhotoBackfill } from "./photoBackfill";
 
 /**
  * T5b-b — Reclaiming the device's storage.
@@ -176,6 +177,15 @@ function clearLocalStorageKeys(): string[] {
  * (Issue #45), so it still reads with pictures in airplane mode.
  */
 export async function clearCachedEdition(): Promise<ClearResult> {
+  const release = await holdPhotoBackfill();
+  try {
+    return await clearEditionRows();
+  } finally {
+    release();
+  }
+}
+
+async function clearEditionRows(): Promise<ClearResult> {
   const imageBytesBefore = await imageCacheBytes();
   let freedBytes = 0;
   let keptBookmarks = 0;
@@ -240,6 +250,15 @@ export async function clearCachedEdition(): Promise<ClearResult> {
  * read before the wipe and written back afterwards.
  */
 export async function resetAllLocalData(): Promise<ResetResult> {
+  const release = await holdPhotoBackfill();
+  try {
+    return await eraseEverything();
+  } finally {
+    release();
+  }
+}
+
+async function eraseEverything(): Promise<ResetResult> {
   let freedBytes = await imageCacheBytes();
 
   let analyticsOptOut = false;

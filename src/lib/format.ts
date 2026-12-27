@@ -110,3 +110,7 @@ export function textByteLength(value: string | null | undefined): number {
   if (!value) return 0;
   return utf8.encode(value).byteLength;
 }
+
+export function plural(count: number, one: string, many: string): string {
+  return count === 1 ? one : many;
+}
