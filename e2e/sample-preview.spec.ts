@@ -115,7 +115,7 @@ test.describe("sample preview", () => {
 
     // Source, reading time and the serif headline are all on the card.
     const card = preview.getByTestId("preview-card-tech-1");
-    await expect(card).toContainText("Ars Technica · 14 min read");
+    await expect(card).toContainText("Ars Technica, 14 min read");
     await expect(card).toContainText("tech story 1");
     await expect(card).toContainText("Preview");
 
@@ -358,7 +358,7 @@ test.describe("sample preview", () => {
     await expect(page.getByTestId("article-reader")).toHaveCount(0);
     await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 20_000 });
     await openReadyPreflight(page);
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline");
+    await expect(page.getByTestId("flight-ready")).toContainText("ready offline");
     await expect(page.getByTestId("open-edition")).toBeVisible();
 
     await expectNoHorizontalOverflow(page);
@@ -452,7 +452,7 @@ test.describe("preview reader geometry", () => {
     await page.getByTestId("preview-download").click();
     await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 20_000 });
     await openReadyPreflight(page);
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline");
+    await expect(page.getByTestId("flight-ready")).toContainText("ready offline");
     await expect(page.getByTestId("ios-install-tip-preflight")).toBeVisible();
 
     // A packed edition folds the peek, so open it again before reopening a sample.
@@ -738,7 +738,7 @@ test.describe("region-aware samples", () => {
     // Pack a 1-hour flight, then return to the card that offers the handoff.
     await downloadForFlight(page);
     await openReadyPreflight(page);
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline");
+    await expect(page.getByTestId("flight-ready")).toContainText("ready offline");
     await expect(page.getByTestId("open-edition")).toBeVisible();
 
     // A different region changes which stories that flight should carry, so the
@@ -985,7 +985,7 @@ test.describe("sample thumbnails", () => {
 
     // The failed <img> is removed: no broken icon, no empty grey box.
     await expect(card.locator("img")).toHaveCount(0);
-    await expect(card).toContainText("Ars Technica · 14 min read");
+    await expect(card).toContainText("Ars Technica, 14 min read");
     await expect(card).toContainText("tech story 1");
     await expect(card).toContainText("Preview");
 
@@ -1036,7 +1036,7 @@ test.describe("boarding card cache", () => {
       "aria-pressed",
       "true"
     );
-    await expect(page.getByTestId("packed-summary")).toContainText("Ready offline");
+    await expect(page.getByTestId("packed-summary")).toContainText("ready offline");
     await expect(page.getByTestId("catalog-summary")).toHaveCount(0);
 
     const flashes = await page.evaluate(

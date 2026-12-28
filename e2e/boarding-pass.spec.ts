@@ -103,7 +103,7 @@ test.describe("download card", () => {
     // The pre-pack estimate is just stories and megabytes — the old
     // `· extra reading` suffix is gone.
     const estimate = page.getByTestId("pack-estimate");
-    await expect(estimate).toContainText("≈ 4 stories");
+    await expect(estimate).toContainText("About 4 stories");
     await expect(estimate).not.toContainText("extra reading");
 
     // The action stub still holds the one CTA.

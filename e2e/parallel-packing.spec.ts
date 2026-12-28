@@ -287,7 +287,7 @@ test.describe("parallel packing", () => {
     expect(peak).toBeLessThanOrEqual(FAST_IMAGE_CONCURRENCY);
     expect(tracker.requests()).toBe(8);
 
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline");
+    await expect(page.getByTestId("flight-ready")).toContainText("ready offline");
     await expect(page.getByTestId("flight-ready")).not.toContainText("missing");
 
     const completed = await waitForAnalyticsEvent(page, "pack_completed");
@@ -343,7 +343,7 @@ test.describe("parallel packing", () => {
     expect([...attempts.entries()].find(([path]) => path.endsWith("/retry-3.webp"))?.[1]).toBe(
       IMAGE_FETCH_ATTEMPTS
     );
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline");
+    await expect(page.getByTestId("flight-ready")).toContainText("ready offline");
     await expect(page.getByTestId("flight-ready")).not.toContainText("missing");
 
     const completed = await waitForAnalyticsEvent(page, "pack_completed");

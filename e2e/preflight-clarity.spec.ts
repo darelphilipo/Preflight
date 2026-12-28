@@ -85,7 +85,7 @@ test.describe("pre-flight clarity", () => {
     const replace = page.getByRole("button", { name: "Download a fresh copy" });
     await expect(replace).toBeVisible();
     await expect(page.getByTestId("replace-reassurance")).toHaveText(
-      "Replaces downloaded stories · keeps your bookmarks & highlights."
+      "Replaces your downloaded stories. Bookmarks and highlights stay."
     );
     await expect(page.getByRole("button", { name: "Download to read offline" })).toHaveCount(0);
 

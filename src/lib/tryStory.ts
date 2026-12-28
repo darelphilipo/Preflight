@@ -1,7 +1,7 @@
 import type { CatalogSample } from "./flightPacker";
 
 /**
- * Which story the "Try one story" card shows.
+ * Which story the cover offers to open.
  *
  * Every visit gets the teaser this device has gone longest without seeing, and
  * stories already opened are passed over until all of them have been. The pick

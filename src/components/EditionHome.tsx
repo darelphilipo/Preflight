@@ -488,14 +488,14 @@ function StoryCard({
           </div>
           <p
             data-testid={`story-source-${story.article.id}`}
-            className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[0.75rem] font-medium text-muted"
+            className="mt-0.5 flex flex-wrap items-center gap-x-1 text-[0.75rem] font-medium text-muted"
           >
-            <span>{content.sourceName}</span>
+            <span>
+              {content.sourceName}
+              {stamp && ","}
+            </span>
             {stamp && (
-              /* The separator travels with the stamp, so a wrapped line can
-                 never begin with a dangling `·`. */
-              <span className="inline-flex items-center gap-x-2">
-                <span aria-hidden>·</span>
+              <span>
                 <time
                   dateTime={stamp.iso}
                   title={stamp.absolute}
@@ -651,7 +651,7 @@ function CoverStory({
               {content.sourceName}
               {stamp && (
                 <>
-                  {" · "}
+                  {", "}
                   <time
                     dateTime={stamp.iso}
                     title={stamp.absolute}
@@ -662,8 +662,6 @@ function CoverStory({
                   </time>
                 </>
               )}
-              {" · "}
-              {minutesOf(story)} min read
             </p>
             <div className="flex items-center gap-1.5">
               <button
@@ -692,7 +690,7 @@ function CoverStory({
               hero ? "bg-white text-black" : "bg-ink text-canvas"
             }`}
           >
-            Read story
+            Read story, {minutesOf(story)} min
             <span aria-hidden>→</span>
           </button>
         </div>
@@ -742,7 +740,7 @@ function ContinueReadingCard({
       <span className="min-w-0 flex-1">
         <span className="block text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-accent">
           Continue reading
-          <span className="text-muted"> · {minutesLeft} min left</span>
+          <span className="text-muted">, {minutesLeft} min left</span>
         </span>
         <span className="mt-0.5 line-clamp-2 font-serif text-[1rem] leading-snug font-semibold">
           {story.content?.title}
@@ -1775,10 +1773,9 @@ export default function EditionHome({
         </div>
 
         <p data-testid="edition-summary" className="mt-2 text-[0.82rem] leading-relaxed text-muted">
-          {visibleStories.length} {plural(visibleStories.length, "story", "stories")} ·{" "}
-          {visibleChapters.length} {plural(visibleChapters.length, "topic", "topics")} ·{" "}
-          {formatReadingTime(visibleTotalMinutes)} of reading
-          {visibleReadCount > 0 ? ` · ${visibleReadCount} read` : ""}
+          {visibleStories.length} {plural(visibleStories.length, "story", "stories")} in{" "}
+          {visibleChapters.length} {plural(visibleChapters.length, "topic", "topics")}
+          {visibleReadCount > 0 ? `, ${visibleReadCount} read` : ""}
         </p>
         <PhotoBackfillLine />
         {hiddenByFiltersCount > 0 && (

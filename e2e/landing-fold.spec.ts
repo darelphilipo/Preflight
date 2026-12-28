@@ -55,11 +55,10 @@ test.describe("pre-flight landing", () => {
     // The value prop speaks to non-fliers too, with one honest proof line
     // naming real publications and no decorative stat tiles.
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Good stories, ready when the signal isn’t."
+      "Save stories to read offline"
     );
-    await expect(page.getByTestId("download-trust")).toHaveText(
-      "No ads · No signup"
-    );
+    // Slogans and reassurance belong on the guide pages, not inside the app.
+    await expect(page.getByText(/no ads|no signup/i)).toHaveCount(0);
     await expect(page.getByText("max reading")).toHaveCount(0);
     await expect(page.getByText("storage cap")).toHaveCount(0);
     await expect(page.getByText("accounts")).toHaveCount(0);
@@ -177,15 +176,11 @@ test.describe("pre-flight landing", () => {
 
     const teaser = page.getByTestId("try-one-story");
     await expect(teaser).toBeVisible();
-    await expect(teaser).toContainText("Try one story");
+    await expect(teaser).toContainText("min read");
+    await expect(teaser).not.toContainText("Try one story");
     await expect(teaser).toContainText("science story 2");
-    await expect(page.getByTestId("download-trust")).toBeVisible();
-    await expect(page.getByTestId("download-trust")).toHaveCSS(
-      "text-align",
-      "center"
-    );
-    // The hero proof and trust line both respect the 12px floor.
-    for (const id of ["pack-estimate", "download-trust"] as const) {
+    // The estimate respects the 12px floor.
+    for (const id of ["pack-estimate"] as const) {
       const fontSize = await page
         .getByTestId(id)
         .evaluate((node) => Number.parseFloat(getComputedStyle(node).fontSize));
@@ -215,7 +210,7 @@ test.describe("pre-flight landing", () => {
     expectNoErrors(errors);
   });
 
-  test("keeps the live teaser and trust line above the tab bar at 390x720", async ({
+  test("keeps the live teaser and estimate above the tab bar at 390x720", async ({
     page,
   }) => {
     test.skip(!onMobile(), "390x720 models mobile browser chrome; desktop has room to spare");
@@ -232,7 +227,7 @@ test.describe("pre-flight landing", () => {
       ["hero", page.getByRole("heading", { level: 1 })],
       ["live teaser", page.getByTestId("try-one-story")],
       ["Download to read offline", page.getByRole("button", { name: "Download to read offline" })],
-      ["trust line", page.getByTestId("download-trust")],
+      ["estimate", page.getByTestId("pack-estimate")],
     ] as const) {
       expect(
         await bottomOf(locator),

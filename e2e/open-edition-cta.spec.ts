@@ -46,7 +46,7 @@ test.describe("open edition CTA", () => {
     // A finished user-initiated download lands straight on #read with a short
     // confirmation toast, instead of stopping at a second confirmation tap.
     await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByTestId("ready-toast")).toContainText("Ready offline · 4 stories");
+    await expect(page.getByTestId("ready-toast")).toContainText("4 stories ready offline");
     await expect(page.getByTestId("packed-summary")).toHaveCount(0);
     expect(new URL(page.url()).hash).toBe("#read");
     await expect(primaryNav(page).getByRole("button", { name: "Read" })).toHaveAttribute(
@@ -68,7 +68,7 @@ test.describe("open edition CTA", () => {
     const openEdition = page.getByTestId("open-edition");
     await expect(openEdition).toBeVisible();
     await expect(openEdition).toContainText("Start reading");
-    await expect(page.getByTestId("packed-summary")).toContainText("Ready offline");
+    await expect(page.getByTestId("packed-summary")).toContainText("ready offline");
     await expect(page.getByTestId("packed-summary")).toContainText("4 stories");
     await expect(page.getByTestId("packed-summary")).toContainText("offline");
     await expect(page.getByTestId("repack")).toBeVisible();
@@ -117,7 +117,7 @@ test.describe("open edition CTA", () => {
     const replace = page.getByRole("button", { name: "Download a fresh copy" });
     await expect(replace).toBeVisible();
     await expect(page.getByTestId("replace-reassurance")).toHaveText(
-      "Replaces downloaded stories · keeps your bookmarks & highlights."
+      "Replaces your downloaded stories. Bookmarks and highlights stay."
     );
     await expect(page.getByRole("button", { name: "Download to read offline" })).toHaveCount(0);
 
@@ -164,7 +164,7 @@ test.describe("open edition CTA", () => {
     const openEdition = page.getByTestId("open-edition");
     await expect(openEdition).toBeVisible();
     await expect(page.getByTestId("packed-summary")).toContainText("4 stories");
-    await expect(page.getByTestId("packed-summary")).toContainText("Ready offline");
+    await expect(page.getByTestId("packed-summary")).toContainText("ready offline");
 
     await openEdition.click();
     await expect(page.getByTestId("cover-story")).toBeVisible();

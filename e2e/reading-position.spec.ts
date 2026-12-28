@@ -171,7 +171,7 @@ test("Continue reading leads back to a half-read story until it is finished", as
   await page.goBack();
   await expect(card).toBeVisible();
   await expect(card).toHaveAttribute("data-story-id", "tech-1");
-  await expect(card).toContainText(/Continue reading · \d+ min left/i);
+  await expect(card).toContainText(/Continue reading, \d+ min left/i);
   expect((await card.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await expectNoHorizontalOverflow(page);
 

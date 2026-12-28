@@ -33,12 +33,13 @@ test.describe("auto-open read after download", () => {
     await mockCatalog(page);
     await gotoApp(page);
     await waitForBoardingCard(page);
+    await expect(page.getByTestId("home-cover")).toHaveAttribute("data-newcomer", "true");
 
     await downloadForFlight(page);
 
     await expect(page.getByTestId("cover-story")).toBeVisible();
     const toast = page.getByTestId("ready-toast");
-    await expect(toast).toContainText("Ready offline · 4 stories");
+    await expect(toast).toContainText("4 stories ready offline");
     await expect(toast).toHaveAttribute("role", "status");
     expect(new URL(page.url()).hash).toBe("#read");
     await expect(primaryNav(page).getByRole("button", { name: "Read" })).toHaveAttribute(
@@ -51,8 +52,13 @@ test.describe("auto-open read after download", () => {
 
     // Browser Back lands on the retained ready handoff, never off the site.
     await page.goBack();
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline · 4 stories");
-    await expect(page.getByTestId("packed-summary")).toContainText("Ready offline");
+    await expect(page.getByTestId("flight-ready")).toContainText("4 stories ready offline");
+    await expect(page.getByTestId("packed-summary")).toContainText("ready offline");
+    // The line saying what the app does is only for people new to it.
+    await expect(page.getByTestId("home-cover")).toHaveAttribute("data-newcomer", "false");
+    await page.reload();
+    await expect(page.getByTestId("flight-ready")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveClass("sr-only");
     await expect(page.getByTestId("open-edition")).toContainText("Start reading");
     await expect(page.getByTestId("repack")).toContainText("Download a fresh copy");
     await expect(primaryNav(page).getByRole("button", { name: "Preflight" })).toHaveAttribute(

@@ -485,7 +485,7 @@ test.describe("flight packer", () => {
     await expect(page.getByTestId("saved-story-science-2")).toContainText("science story 2");
     const highlight = page.locator('[data-testid^="saved-highlight-"]');
     await expect(highlight).toContainText("A kept passage about deep ocean mapping.");
-    await expect(highlight).toContainText("From science story 2 · Quanta");
+    await expect(highlight).toContainText("From science story 2, Quanta");
     await expect(highlight).not.toContainText("Removed story");
 
     // And it still opens with the radios off: the body never left the device.

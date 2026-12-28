@@ -79,7 +79,7 @@ test.describe("boarding card", () => {
     // Returning to Preflight keeps the ready handoff intact.
     await openReadyPreflight(page);
     const ready = page.getByTestId("flight-ready");
-    await expect(ready).toContainText("Ready offline");
+    await expect(ready).toContainText("ready offline");
     await expect(ready).toContainText("2 stories");
 
     // The storage meter always states the ceiling in plain megabytes. T18c-b
@@ -199,7 +199,7 @@ test.describe("boarding card", () => {
     await fewer.click();
     await expect(fewer).toHaveAttribute("aria-checked", "true");
     await expect(textOnly).toHaveAttribute("aria-checked", "false");
-    await expect(page.getByTestId("pack-estimate")).toContainText("Fewer photos");
+    await expect(page.getByTestId("pack-estimate")).toContainText("fewer photos");
 
     await downloadForFlight(page);
     const rows = await readTable<{ html: string; imageUrls: string[] }>(page, "articleContent");
@@ -234,7 +234,7 @@ test.describe("boarding card", () => {
     await openReadyPreflight(page);
 
     const ready = page.getByTestId("flight-ready");
-    await expect(ready).toContainText("Ready offline");
+    await expect(ready).toContainText("ready offline");
     await expect(ready).not.toContainText("missing");
 
     expect(catalog.imageRequests()).toBe(0);

@@ -40,12 +40,12 @@ function lineText(status: PhotoBackfillStatus, online: boolean): string {
   if (status.phase === "done") return doneText(status);
   if (!online) return `${left} more ${plural(left, "photo", "photos")} will download when you’re online`;
   if (status.phase === "waiting" && status.trouble === "connection") {
-    return `Weak connection, will retry · ${left} left`;
+    return `Weak connection, will retry. ${left} left`;
   }
   if (status.phase === "waiting" && status.trouble === "photos") {
     return `${photos(left)} didn’t load, will retry`;
   }
-  return `Saving more photos · ${status.settled} of ${status.total} · keep the app open`;
+  return `Saving photos, ${status.settled} of ${status.total}. Keep the app open.`;
 }
 
 /**

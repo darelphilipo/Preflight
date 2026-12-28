@@ -58,24 +58,6 @@ async function tabGeometry(page: Parameters<typeof primaryNav>[0]) {
     );
 }
 
-/** The masthead subtitle must render in full, never as an ellipsis. */
-async function expectSubtitleIntact(page: Parameters<typeof primaryNav>[0]): Promise<void> {
-  const subtitle = page.getByTestId("header-subtitle");
-  await expect(subtitle).toHaveText("Offline reading");
-
-  const metrics = await subtitle.evaluate((node) => ({
-    clientWidth: node.clientWidth,
-    scrollWidth: node.scrollWidth,
-    whiteSpace: getComputedStyle(node).whiteSpace,
-  }));
-
-  expect(metrics.whiteSpace).toBe("nowrap");
-  expect(
-    metrics.scrollWidth,
-    "the OFFLINE READING subtitle must not truncate"
-  ).toBeLessThanOrEqual(metrics.clientWidth + 1);
-}
-
 /** Every bottom-nav label is a single unbroken line, and all tabs match. */
 async function expectTabsOnOneLine(page: Parameters<typeof primaryNav>[0]): Promise<void> {
   for (const { id, label } of [
@@ -119,7 +101,6 @@ test.describe("compact phone shell", () => {
     await gotoApp(page);
 
     await expectTabsOnOneLine(page);
-    await expectSubtitleIntact(page);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
@@ -136,7 +117,6 @@ test.describe("compact phone shell", () => {
     await gotoApp(page);
 
     await expectTabsOnOneLine(page);
-    await expectSubtitleIntact(page);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
@@ -159,7 +139,7 @@ test.describe("compact phone shell", () => {
     await openReadyPreflight(page);
 
     const summary = page.getByTestId("packed-summary");
-    await expect(summary).toContainText("Ready offline");
+    await expect(summary).toContainText("ready offline");
     await expect(page.getByTestId("open-edition")).toBeVisible();
 
     const geometry = await summary.evaluate((node) => {

@@ -309,12 +309,12 @@ function packDetail(progress: PackProgress): string {
 
   const count = `Photo ${progress.imagesDone} of ${progress.imagesTotal}`;
   if (progress.secondsLeft === null) return count;
-  if (progress.secondsLeft <= 5) return `${count} · a few seconds left`;
+  if (progress.secondsLeft <= 5) return `${count}, a few seconds left`;
   // Steps of ten, so the number does not flicker with every photo.
   const seconds = Math.ceil(progress.secondsLeft / 10) * 10;
   return seconds < 60
-    ? `${count} · about ${seconds} sec left`
-    : `${count} · about ${Math.round(seconds / 60)} min left`;
+    ? `${count}, about ${seconds} sec left`
+    : `${count}, about ${Math.round(seconds / 60)} min left`;
 }
 
 /**
@@ -922,11 +922,11 @@ export default function PreflightSetup({
       if (stillOnCard) {
         announceReadyToast(
           {
-            message: `Ready offline · ${nextPacked.articleCount} ${plural(
+            message: `${nextPacked.articleCount} ${plural(
               nextPacked.articleCount,
               "story",
               "stories"
-            )}`,
+            )} ready offline`,
             whileSaving:
               laterPhotos > 0
                 ? `. Keep the app open to save ${laterPhotos} more ${plural(laterPhotos, "photo", "photos")}.`
@@ -1479,6 +1479,7 @@ export default function PreflightSetup({
             fallbackPhoto={packedPhoto}
             loading={!catalogFailed && !showPacked && !isPacking && (!hydrated || !catalog)}
             showImages={imageMode !== "lite" && !(simulatedOffline && !packed)}
+            newcomer={hydrated && !packed}
             underHeader={isOnline}
             covered={previewOpen || myFeedsOpen}
             openingId={previewOpeningId}
@@ -1654,12 +1655,12 @@ export default function PreflightSetup({
                         icon now always sits beside the first line. */}
                     <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden />
                     <span>
-                      Ready offline · {packed.articleCount}{" "}
-                      {plural(packed.articleCount, "story", "stories")}
+                      {packed.articleCount}{" "}
+                      {plural(packed.articleCount, "story", "stories")} ready offline
                       {packed.status === "partial"
                         ? packed.missingImages !== undefined
-                          ? ` · ${packed.missingImages} ${plural(packed.missingImages, "photo", "photos")} missing`
-                          : " · some photos missing"
+                          ? `, ${packed.missingImages} ${plural(packed.missingImages, "photo", "photos")} missing`
+                          : ", some photos missing"
                         : ""}
                     </span>
                   </p>
@@ -1692,7 +1693,7 @@ export default function PreflightSetup({
                     data-testid="replace-reassurance"
                     className="mb-2 text-center text-[0.78rem] leading-relaxed text-muted"
                   >
-                    Replaces downloaded stories · keeps your bookmarks &amp; highlights.
+                    Replaces your downloaded stories. Bookmarks and highlights stay.
                   </p>
                 )}
                 {/* Issue — pack progress in view: while packing, the disabled
@@ -1750,25 +1751,21 @@ export default function PreflightSetup({
                   >
                       {estimate.stories > 0 && (
                         <>
-                          ≈ {estimate.stories}{" "}
-                          {plural(estimate.stories, "story", "stories")} ·{" "}
+                          About {estimate.stories}{" "}
+                          {plural(estimate.stories, "story", "stories")},{" "}
                           {formatBytes(estimate.bytes)}
                         </>
                       )}
                       {feedsUnsized
                         ? estimate.stories > 0
-                          ? " · plus My Feeds"
+                          ? ", plus My Feeds"
                           : "Stories from My Feeds"
                         : ""}
-                      {estimate.cappedByBytes ? " · 45 MB cap" : ""}
-                      {imageMode === "lite" ? " · Text only" : ""}
-                      {imageMode === "fewer" ? " · Fewer photos" : ""}
-                    {" · "}
+                      {estimate.cappedByBytes ? ", 45 MB cap" : ""}
+                      {imageMode === "lite" ? ", text only" : ""}
+                      {imageMode === "fewer" ? ", fewer photos" : ""}
                   </span>
                 )}
-                      <span data-testid="download-trust" className="whitespace-nowrap">
-                        No ads · No signup
-                      </span>
                     </p>
                   </>
                 )}

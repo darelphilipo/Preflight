@@ -88,7 +88,7 @@ function SampleCard({ sample, opening, showImages, onOpen }: SampleCardProps) {
       <span className="flex min-w-0 flex-1 flex-col self-stretch">
         <span className="block text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-muted">
           {sample.sourceName}
-          {" · "}
+          {", "}
           {sampleReadMinutes(sample)} min read
         </span>
         <span className="mt-1 block font-serif text-[0.98rem] leading-[1.25] font-semibold text-balance">

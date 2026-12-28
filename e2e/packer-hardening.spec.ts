@@ -315,7 +315,7 @@ test.describe("packer hardening", () => {
     await page.getByRole("switch", { name: "Text only" }).click();
     await downloadFreshCopy(page);
     await openReadyPreflight(page);
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline");
+    await expect(page.getByTestId("flight-ready")).toContainText("ready offline");
     await expect(page.getByTestId("flight-ready")).not.toContainText("missing");
     await expect
       .poll(async () => (await readCachePaths(page)).images.filter((path) => path.endsWith(".webp")))

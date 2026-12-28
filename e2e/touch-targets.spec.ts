@@ -232,7 +232,7 @@ test.describe("touch targets", () => {
     // appears beside the retained handoff.
     await downloadForFlight(page);
     await openReadyPreflight(page);
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline");
+    await expect(page.getByTestId("flight-ready")).toContainText("ready offline");
 
     if (onMobile()) {
       await expectTouchTarget(page.getByTestId("repack"), "Pack a new edition link");

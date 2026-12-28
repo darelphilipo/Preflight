@@ -342,15 +342,6 @@ export default function App() {
               <span className="block font-serif text-[1.05rem] leading-none font-semibold tracking-tight">
                 Preflight
               </span>
-              {/* Issue #23 — at 375px the 0.2em tracking pushed this line into
-                  the `truncate` ellipsis. Tighter tracking and gaps below 380px
-                  keep the full "Offline reading" subtitle on one line. */}
-              <span
-                data-testid="header-subtitle"
-                className="mt-1 block truncate text-[0.75rem] uppercase tracking-[0.2em] text-muted max-[380px]:tracking-[0.1em]"
-              >
-                Offline reading
-              </span>
             </span>
           </button>
           <div className="ml-auto flex items-center gap-2">

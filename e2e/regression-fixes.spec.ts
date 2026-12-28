@@ -161,7 +161,7 @@ test.describe("live regression fixes", () => {
     await openReadyPreflight(page);
 
     const ready = page.getByTestId("flight-ready");
-    await expect(ready).toContainText("Ready offline");
+    await expect(ready).toContainText("ready offline");
     // tech-1 appears in both `tech` and `science`; it must not be counted twice.
     await expect(ready).toContainText("3 stories");
 

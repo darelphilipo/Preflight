@@ -53,7 +53,7 @@ type EditionRecord = { totalBytes: number };
 async function packEdition(page: Page): Promise<void> {
   await downloadForFlight(page);
   await openReadyPreflight(page);
-  await expect(page.getByTestId("flight-ready")).toContainText("Ready offline");
+  await expect(page.getByTestId("flight-ready")).toContainText("ready offline");
 }
 
 /** First tap arms the confirm; the second tap really clears. */
@@ -94,7 +94,7 @@ test.describe("live UI audit", () => {
 
     release();
     await waitForBoardingCard(page);
-    await expect(page.getByTestId("packed-summary")).toContainText("Ready offline");
+    await expect(page.getByTestId("packed-summary")).toContainText("ready offline");
     await expect(page.getByTestId("open-edition")).toBeVisible();
 
     await expectNoHorizontalOverflow(page);

@@ -234,10 +234,11 @@ test.describe("painted contrast", () => {
   test("muted labels are legible in every theme and neither viewport overflows", async ({ page }) => {
     const errors = watchForErrors(page);
 
+    await mockCatalog(page);
     await gotoApp(page);
 
     // The boarding card is the densest screen of small type in the app.
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByTestId("pack-estimate")).toBeVisible();
 
     // T18c-b: the storage meter (and its labels) live in the ⚙ sheet, which
     // also owns the three-way theme selector — the audit reads both there.
@@ -271,7 +272,7 @@ test.describe("painted contrast", () => {
 
         return {
           eyebrows: Array.from(document.querySelectorAll(
-            '.eyebrow, [data-testid="download-trust"], [data-testid="catalog-summary"]'
+            '.eyebrow, [data-testid="pack-estimate"], [data-testid="catalog-summary"]'
           )).flatMap((element) => {
             if ((element.textContent ?? "").trim().length === 0) return [];
             const described = describe(element);

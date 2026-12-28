@@ -140,7 +140,7 @@ function SavedListRow({
             {title}
           </span>
           <span className="mt-1 block text-[0.75rem] text-muted">
-            {source} · {formatMinutes(minutes)}
+            {source}, {formatMinutes(minutes)}
           </span>
         </span>
         <ChevronRight
@@ -773,7 +773,7 @@ export default function SavedLibrary({
                             {title}
                           </span>
                           <span className="mt-1 block text-[0.75rem] text-muted">
-                            {source} · {formatMinutes(minutes)}
+                            {source}, {formatMinutes(minutes)}
                           </span>
                         </span>
                         {/* T5d-b — a saved row opens the reader; say so. */}
@@ -857,7 +857,7 @@ export default function SavedLibrary({
                           </p>
                         )}
                         <p className="mt-1.5 truncate text-[0.75rem] text-muted">
-                          From {entry.title} · {entry.sourceName}
+                          From {entry.title}, {entry.sourceName}
                         </p>
                       </div>
                       <button
@@ -1251,7 +1251,7 @@ export default function SavedLibrary({
               </div>
               <p className="mt-3 text-[0.75rem] leading-relaxed text-muted">
                 <span data-testid="stats-days">{view.stats.daysActive}</span>
-                {view.stats.daysActive === 1 ? " day" : " days"} active ·{" "}
+                {view.stats.daysActive === 1 ? " day" : " days"} active and{" "}
                 <span data-testid="stats-offline">{view.stats.offlineEvents}</span>{" "}
                 {view.stats.offlineEvents === 1 ? "moment" : "moments"} offline. Reading
                 stats are shared only as anonymous counts, never tied to you. You can turn that

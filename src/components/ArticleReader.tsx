@@ -1453,7 +1453,6 @@ export default function ArticleReader({
         <article className="mx-auto w-full max-w-[40rem] px-5 pt-[calc(env(safe-area-inset-top,0px)+1.5rem)] pb-44">
           <p className="flex flex-wrap items-center gap-x-2 text-[0.75rem] font-semibold uppercase tracking-[0.14em] text-muted">
             <span>{content.topicName}</span>
-            <span aria-hidden>·</span>
             <button
               ref={sourceBadgeRef}
               type="button"
@@ -1477,12 +1476,12 @@ export default function ArticleReader({
           </h1>
 
           <p className="mt-2 flex flex-wrap items-center gap-x-2 text-[0.78rem] font-medium text-muted">
-            {content.byline && <span>{content.byline}</span>}
-            {content.byline && <span aria-hidden>·</span>}
-            <span>{readMinutes} min read</span>
+            <span>
+              {content.byline && `${content.byline}, `}
+              {readMinutes} min read
+            </span>
             {preview && (
               <>
-                <span aria-hidden>·</span>
                 <span
                   data-testid="reader-sample-pill"
                   className="rounded-full border border-accent/40 px-2 py-0.5 text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-accent"
@@ -1493,7 +1492,6 @@ export default function ArticleReader({
             )}
             {story.article.isRead && (
               <>
-                <span aria-hidden>·</span>
                 <span data-testid="reader-finished" className="text-accent">
                   Finished
                 </span>

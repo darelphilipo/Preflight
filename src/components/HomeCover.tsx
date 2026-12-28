@@ -29,6 +29,8 @@ function savesData(): boolean {
 const photoOf = (story: CatalogSample | null) => (story?.cover && story.heroImage) || null;
 
 type HomeCoverProps = {
+  /** Nothing downloaded yet, so say what the app does. */
+  newcomer: boolean;
   /** The story for this visit first, then others the cover may fade to. */
   stories: CatalogSample[];
   /** What to show behind the headline when there is no story to try. */
@@ -57,6 +59,7 @@ export default function HomeCover({
   fallbackPhoto = null,
   loading,
   showImages,
+  newcomer,
   underHeader,
   covered,
   openingId,
@@ -124,6 +127,7 @@ export default function HomeCover({
     <div
       data-testid="home-cover"
       data-under-header={underHeader}
+      data-newcomer={newcomer}
       data-strip={story || loading ? "true" : "false"}
       className="home-cover"
     >
@@ -155,11 +159,16 @@ export default function HomeCover({
       <div className="relative flex flex-col gap-3 text-white lg:gap-5">
         <div>
           <div className="flex items-end justify-between gap-3">
+            {/* Said until the first download; after that the page speaks for itself. */}
             <h1
               id="preflight-heading"
-              className="font-display text-[1.75rem] leading-[1.04] font-semibold tracking-[-0.015em] text-balance max-[340px]:text-[1.5rem] [text-shadow:0_1px_14px_rgb(0_0_0/0.45)] min-[375px]:text-[2.1rem] lg:text-[3.6rem]"
+              className={
+                newcomer
+                  ? "font-display text-[1.75rem] leading-[1.04] font-semibold tracking-[-0.015em] text-balance max-[340px]:text-[1.5rem] [text-shadow:0_1px_14px_rgb(0_0_0/0.45)] min-[375px]:text-[2.1rem] lg:text-[3.6rem]"
+                  : "sr-only"
+              }
             >
-              Good stories, ready when the signal isn’t.
+              Save stories to read offline
             </h1>
             {rotates && (
             <button
@@ -171,7 +180,7 @@ export default function HomeCover({
                 setPlaying(!playing);
                 void trackEvent("cover_slideshow_toggled", { playing: !playing });
               }}
-              className="-mb-1 grid size-11 shrink-0 place-items-center rounded-full bg-black/45 text-white transition-colors hover:bg-black/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              className="-mb-1 ml-auto grid size-11 shrink-0 place-items-center rounded-full bg-black/45 text-white transition-colors hover:bg-black/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               {playing ? (
                 <Pause className="size-4" aria-hidden />
@@ -181,9 +190,6 @@ export default function HomeCover({
             </button>
             )}
           </div>
-          <p className="mt-1.5 text-[0.9rem] leading-snug text-white/90 max-[340px]:text-[0.8rem] lg:mt-3 lg:text-[1.1rem]">
-            Pick topics, download once, read anywhere.
-          </p>
         </div>
 
         {story ? (
@@ -191,19 +197,19 @@ export default function HomeCover({
             type="button"
             data-testid="try-one-story"
             data-sample-id={story.id}
-            aria-label={`Try one story: ${story.title}`}
+            aria-label={`Read ${story.title}`}
             aria-busy={openingId === story.id || undefined}
             disabled={openingId === story.id}
             onClick={() => onOpen(story)}
             className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-surface px-3.5 py-2 text-left text-ink transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-90"
           >
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[0.78rem] font-semibold text-accent">
-                Try one story · {sampleReadMinutes(story)} min
-                {story.sourceName && ` · ${story.sourceName}`}
-              </span>
-              <span className="mt-0.5 block truncate font-display text-[1.08rem] leading-tight font-semibold lg:text-[1.25rem]">
+              <span className="block truncate font-display text-[1.08rem] leading-tight font-semibold lg:text-[1.25rem]">
                 {story.title}
+              </span>
+              <span className="mt-0.5 block truncate text-[0.78rem] text-muted">
+                {story.sourceName && `${story.sourceName}, `}
+                {sampleReadMinutes(story)} min read
               </span>
             </span>
             {openingId === story.id ? (

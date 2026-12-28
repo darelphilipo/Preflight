@@ -67,7 +67,7 @@ test.describe("story freshness stamps", () => {
     await packAndOpenMagazine(page);
 
     // The cover prints its age right after the source, not in a badge elsewhere.
-    await expect(page.getByTestId("cover-story")).toContainText("Ars Technica ·");
+    await expect(page.getByTestId("cover-story")).toContainText("Ars Technica,");
     const coverDate = page.getByTestId("story-date-tech-1");
     await expect(coverDate).toBeVisible();
     await expect(coverDate).toHaveText(/^\d{1,2}m ago$/);

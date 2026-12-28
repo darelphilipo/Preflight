@@ -15,6 +15,7 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Fewer words** — slogans, dotted lines and the "no ads" line are gone, and the swipe help shows only until the first story is sorted.
 - [x] **Reader polish** — photos open whole, paragraphs and photos get proper spacing on every source, and the text panel and share message behave.
 - [x] **Launch fixes** — sharp Public Domain Review photos, a calm home cover, an estimate that matches the download, and cleaner Polygon and DW stories.
 - [x] **Launch polish** — plain files open past the Service Worker, the Length row fits, the ready message never goes stale, and Triage photos fill the card.

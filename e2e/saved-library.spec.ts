@@ -362,7 +362,7 @@ test.describe("saved library", () => {
     await openSavedTab(page);
     await page.getByTestId("saved-filter-all").click();
     await expect(page.locator('[data-testid^="saved-highlight-"]')).toContainText(
-      "From science story 1 · Quanta"
+      "From science story 1, Quanta"
     );
     await expect(links).toContainText("From science story 1");
 

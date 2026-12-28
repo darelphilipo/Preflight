@@ -129,7 +129,7 @@ test("Read opens after six photos a story, and the rest arrive while reading", a
   expect(await cached(page)).toHaveLength(2 * FIRST);
   expect(await pendingCount(page)).toBe(LATER);
   const line = page.getByTestId("photo-backfill");
-  await expect(line).toHaveText(`Saving more photos · 0 of ${LATER} · keep the app open`);
+  await expect(line).toHaveText(`Saving photos, 0 of ${LATER}. Keep the app open.`);
   await expectNoHorizontalOverflow(page);
 
   // The open story shows boxes, not broken pictures, and says what is coming.
@@ -383,7 +383,7 @@ test("the download says what is left, and every tab shows it until it is done", 
 
   const toast = page.getByTestId("ready-toast");
   await expect(toast).toHaveText(
-    `Ready offline · 2 stories. Keep the app open to save ${LATER} more photos.`
+    `2 stories ready offline. Keep the app open to save ${LATER} more photos.`
   );
   const box = (await toast.locator("p").boundingBox())!;
   expect(box.x).toBeGreaterThanOrEqual(0);
@@ -414,7 +414,7 @@ test("the message stops asking to keep the app open once all photos are saved", 
   await waitForBoardingCard(page);
   await download(page);
   await expect(page.getByTestId("photo-backfill")).toHaveText("All photos saved");
-  await expect(page.getByTestId("ready-toast")).toHaveText("Ready offline · 2 stories");
+  await expect(page.getByTestId("ready-toast")).toHaveText("2 stories ready offline");
 });
 
 test("a weak connection is called that, and Try now carries on at once", async ({ page }) => {
@@ -425,7 +425,7 @@ test("a weak connection is called that, and Try now carries on at once", async (
   await waitForBoardingCard(page);
   await download(page);
   const line = page.getByTestId("photo-backfill");
-  await expect(line).toHaveText(`Weak connection, will retry · ${LATER} left`);
+  await expect(line).toHaveText(`Weak connection, will retry. ${LATER} left`);
   await expect(page.getByTestId("nav-photo-ring")).toHaveAttribute("data-phase", "waiting");
   await page.getByTestId("open-cover-story").click();
   await expect(page.getByTestId("reader-photos-left")).toHaveText(

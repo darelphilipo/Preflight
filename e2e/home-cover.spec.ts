@@ -253,7 +253,8 @@ for (const [width, height] of [
     };
     const floor = await contentFloor(page);
     const headline = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
-    expect(headline.y).toBeGreaterThanOrEqual(await bottom("header-subtitle"));
+    const banner = (await page.getByRole("banner").boundingBox())!;
+    expect(headline.y).toBeGreaterThanOrEqual(banner.y + banner.height - 12);
     expect(await bottom("try-one-story")).toBeLessThanOrEqual(floor);
     if (height > width) {
       const cta = (await page

@@ -88,16 +88,10 @@ test.describe("plain-English copy", () => {
     // The promise names what actually lands on the phone: articles, essays and
     // short stories — not "pack" or "edition".
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-      "Good stories, ready when the signal isn’t."
+      "Save stories to read offline"
     );
-    await expect(page.getByTestId("download-trust")).toHaveText(
-      "No ads · No signup"
-    );
-    await expect(
-      page.getByText(
-        "Pick topics, download once, read anywhere."
-      )
-    ).toBeVisible();
+    // Slogans and reassurance belong on the guide pages, not inside the app.
+    await expect(page.getByText(/no ads|no signup/i)).toHaveCount(0);
 
     // Every share card repeats the same two sentences.
     for (const selector of [
@@ -123,7 +117,7 @@ test.describe("plain-English copy", () => {
     // A finished download lands straight on Read with a plain confirmation.
     await downloadForFlight(page);
     await expect(page.getByTestId("cover-story")).toBeVisible();
-    await expect(page.getByTestId("ready-toast")).toContainText("Ready offline · 4 stories");
+    await expect(page.getByTestId("ready-toast")).toContainText("4 stories ready offline");
     expect(new URL(page.url()).hash).toBe("#read");
     await expect(primaryNav(page).getByRole("button", { name: "Read" })).toHaveAttribute(
       "aria-current",
@@ -138,7 +132,7 @@ test.describe("plain-English copy", () => {
       "aria-current",
       "page"
     );
-    await expect(page.getByTestId("packed-summary")).toContainText("Ready offline");
+    await expect(page.getByTestId("packed-summary")).toContainText("ready offline");
     await expect(page.getByTestId("open-edition")).toHaveText(/Start reading/);
     await expect(page.getByTestId("repack")).toHaveText("Download a fresh copy");
 
@@ -163,7 +157,7 @@ test.describe("plain-English copy", () => {
     // or verified images — and the technical disclosure stays behind words.
     await openReadyPreflight(page);
     const summary = page.getByTestId("packed-summary");
-    await expect(summary).toContainText("Ready offline");
+    await expect(summary).toContainText("ready offline");
     await expect(summary).toContainText("stories");
     await expect(summary).not.toContainText("MB");
     await expect(summary).not.toContainText("verified");
@@ -212,8 +206,8 @@ test.describe("plain-English copy", () => {
     await gotoApp(page);
     await waitForBoardingCard(page);
 
-    // The masthead names what the app holds, not a publishing term.
-    await expect(page.getByTestId("header-subtitle")).toHaveText("Offline reading");
+    // The masthead is the name alone.
+    await expect(page.getByRole("banner")).not.toContainText("Offline reading");
 
     // Pre-flight: the flight-length line speaks in hours, and the Text-only
     // explanation exists once — on the switch that actually toggles it.

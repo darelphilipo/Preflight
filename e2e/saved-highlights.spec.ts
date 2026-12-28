@@ -116,7 +116,7 @@ test.describe("saved highlights & markdown export", () => {
     await expect(saved).toBeVisible();
     await expect(saved).toContainText(quote);
     await expect(saved).toContainText("Kept for the wing notes.");
-    await expect(saved).toContainText("From tech story 1 · Ars Technica");
+    await expect(saved).toContainText("From tech story 1, Ars Technica");
 
     // The count in the library header comes from the same rows the list renders.
     const opened = await waitForAnalyticsEvent(page, "saved_opened");

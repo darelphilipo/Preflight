@@ -135,7 +135,7 @@ test.describe("reader & photos UX fixes", () => {
     await openReadyPreflight(page);
 
     const summary = page.getByTestId("packed-summary");
-    await expect(summary).toContainText("Ready offline");
+    await expect(summary).toContainText("ready offline");
     await expect(summary).toContainText("4 stories");
     await expect(summary).toContainText("offline");
     await expect(page.getByTestId("open-edition")).toBeVisible();

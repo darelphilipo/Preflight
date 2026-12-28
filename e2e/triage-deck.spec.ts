@@ -149,6 +149,9 @@ test.describe("triage deck", () => {
       .toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
     expect(await readStoredStatuses(page)).toEqual({});
 
+    // The swipe help is there until the first story is sorted.
+    await expect(page.getByTestId("triage-hint")).toBeVisible();
+
     // Swipe right -> "later".
     await dragCard(page, 130);
     await expect(page.getByTestId("triage-count")).toHaveAttribute("data-count", "3");
@@ -202,6 +205,13 @@ test.describe("triage deck", () => {
     await page.getByTestId("triage-undo").click();
     await expect(page.getByTestId("triage-count")).toHaveAttribute("data-count", "3");
     await expect(card).toHaveAttribute("data-story-id", secondId!);
+
+    // Coming back to the deck, the swipe help stays away.
+    await page.goBack();
+    await expect(page.getByTestId("triage-deck")).toHaveCount(0);
+    await page.getByTestId("open-triage").click();
+    await expect(page.getByTestId("triage-card")).toBeVisible();
+    await expect(page.getByTestId("triage-hint")).toHaveCount(0);
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);

@@ -612,7 +612,7 @@ export default function WindDownMode({ onClose }: { onClose: () => void }) {
               data-testid="winddown-countdown"
               className="text-[0.8rem] tabular-nums text-[#9aa2ad]"
             >
-              Fades out in {formatCountdown(secondsLeft)} · {AMBIENT_FADE_OUT_SECONDS}s gentle fade
+              Fades out in {formatCountdown(secondsLeft)}
             </p>
           )}
         </section>

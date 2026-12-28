@@ -145,7 +145,7 @@ export default function SourceSheet({
                             <span className="mt-1 flex items-center gap-1.5 text-[0.75rem] font-medium text-muted">
                               <Clock3 className="size-3.5" aria-hidden />
                               {formatReadingTime(minutes)} read
-                              {story.article.isRead ? " · Read" : ""}
+                              {story.article.isRead ? ", finished" : ""}
                             </span>
                           </span>
                           <ChevronRight className="size-4 shrink-0 text-accent" aria-hidden />

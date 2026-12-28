@@ -179,7 +179,7 @@ test.describe("download handoff", () => {
     // Back closes only the sheet, onto a card that is ready rather than packing.
     await page.goBack();
     await expect(page.getByTestId("settings-content-filters")).toHaveCount(0);
-    await expect(page.getByTestId("flight-ready")).toContainText("Ready offline");
+    await expect(page.getByTestId("flight-ready")).toContainText("ready offline");
     await expect(page.getByTestId("open-edition")).toBeVisible();
   });
 });

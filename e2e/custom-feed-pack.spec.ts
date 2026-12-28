@@ -569,7 +569,7 @@ test.describe("custom feeds in a packed flight", () => {
     await expect(pill).toHaveAttribute("aria-pressed", "true");
     await expect(pill).toHaveAccessibleName("My Feeds — 2 feeds");
     await expect(page.getByTestId("topic-pills").locator("..")).toContainText("3 of 3 selected");
-    await expect(page.getByTestId("pack-estimate")).toContainText("≈ 4 stories");
+    await expect(page.getByTestId("pack-estimate")).toContainText("About 4 stories");
     await expect(page.getByTestId("pack-estimate")).toContainText("plus My Feeds");
     expect(proxyRequests).toEqual([]);
 
@@ -620,9 +620,9 @@ test.describe("custom feeds in a packed flight", () => {
     // The download measured the feeds, so the estimate can now count them.
     await openReadyPreflight(page);
     await page.getByTestId("repack").click();
-    await expect(page.getByTestId("pack-estimate")).toContainText("≈ 3 stories");
+    await expect(page.getByTestId("pack-estimate")).toContainText("About 3 stories");
     await page.getByTestId("topic-pill-tech").click();
-    await expect(page.getByTestId("pack-estimate")).toContainText("≈ 5 stories");
+    await expect(page.getByTestId("pack-estimate")).toContainText("About 5 stories");
     await expect(download).toHaveCount(0);
 
     await expectNoHorizontalOverflow(page);
@@ -671,7 +671,7 @@ test.describe("custom feeds in a packed flight", () => {
     await expect(page.getByTestId("my-feeds-modal")).toHaveCount(0);
 
     await expect(page.getByTestId("topic-pill-my-feeds")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByTestId("pack-estimate")).toContainText("≈ 6 stories");
+    await expect(page.getByTestId("pack-estimate")).toContainText("About 6 stories");
   });
 
   test("the extra chip keeps the download button in the first view on a small phone", async ({

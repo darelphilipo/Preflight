@@ -57,7 +57,7 @@ async function packEdition(page: Page): Promise<void> {
     .getByRole("navigation", { name: "Primary" })
     .getByRole("button", { name: "Preflight" })
     .click();
-  await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
+  await expect(page.getByTestId("flight-ready")).toContainText("ready offline", {
     timeout: 20_000,
   });
 }

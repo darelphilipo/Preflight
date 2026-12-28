@@ -110,7 +110,7 @@ test.describe("QA stress-test fixes", () => {
     await primaryNav(page).getByRole("button", { name: "Read" }).click();
 
     // READ: card and reader header.
-    await expect(page.getByTestId("cover-story")).toContainText("7 min read");
+    await expect(page.getByTestId("cover-story")).toContainText("Read story, 7 min");
     await page.getByTestId("open-cover-story").click();
     await expect(page.getByTestId("article-reader")).toContainText("7 min read");
     await page.getByTestId("reader-back").click();

@@ -57,7 +57,7 @@ test.describe("edition cover", () => {
     const cover = page.getByTestId("cover-story");
     await expect(cover.getByTestId("cover-title")).toHaveText("tech story 1");
     await expect(cover).toContainText("Ars Technica");
-    await expect(cover).toContainText("14 min read");
+    await expect(cover).toContainText("Read story, 14 min");
     await expect(cover.getByTestId("cover-image")).toBeVisible();
 
     // Chapters expose the whole edition, newest story included.

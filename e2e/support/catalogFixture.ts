@@ -486,14 +486,14 @@ export async function toggleSimulatedOffline(page: Page): Promise<void> {
 export async function downloadForFlight(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Download to read offline" }).click();
   await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId("ready-toast")).toContainText("Ready offline");
+  await expect(page.getByTestId("ready-toast")).toContainText("ready offline");
 }
 
 /** Click the replace CTA and wait for the automatic #read handoff. */
 export async function downloadFreshCopy(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Download a fresh copy" }).click();
   await expect(page.getByTestId("cover-story")).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId("ready-toast")).toContainText("Ready offline");
+  await expect(page.getByTestId("ready-toast")).toContainText("ready offline");
 }
 
 /** Return to Preflight and wait for the retained ready handoff card. */
@@ -502,7 +502,7 @@ export async function openReadyPreflight(page: Page): Promise<void> {
     .getByRole("navigation", { name: "Primary" })
     .getByRole("button", { name: "Preflight" })
     .click();
-  await expect(page.getByTestId("flight-ready")).toContainText("Ready offline", {
+  await expect(page.getByTestId("flight-ready")).toContainText("ready offline", {
     timeout: 20_000,
   });
 }

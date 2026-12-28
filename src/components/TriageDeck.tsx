@@ -183,7 +183,6 @@ function TriageCardFace({
           } flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 text-[0.75rem] font-semibold uppercase tracking-[0.12em] text-muted`}
         >
           <span>{content.sourceName}</span>
-          <span aria-hidden>·</span>
           <span className="inline-flex items-center gap-1">
             <Clock3 className="size-3.5" aria-hidden />
             {readMinutes} min read
@@ -192,6 +191,25 @@ function TriageCardFace({
       </div>
     </>
   );
+}
+
+/** Set after the first sort; the swipe help is not shown again on this device. */
+const SWIPE_HINT_KEY = "preflight:swipeHintSeen";
+
+function swipeHintSeen(): boolean {
+  try {
+    return localStorage.getItem(SWIPE_HINT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function rememberSwipeHint(): void {
+  try {
+    localStorage.setItem(SWIPE_HINT_KEY, "1");
+  } catch {
+    // Blocked storage: the help simply shows again next time.
+  }
 }
 
 export default function TriageDeck({
@@ -255,6 +273,8 @@ export default function TriageDeck({
     filterableStories.every((story) => triageMap[story.article.id] === "skipped");
   const allFiltered = stories.length > 0 && filterableStories.length === 0;
   const hasAnyTriage = Object.keys(triageMap).length > 0;
+  // Decided once per visit to the deck, so the card never changes height mid-swipe.
+  const [showHint] = useState(() => !swipeHintSeen());
 
   useViewportLock();
 
@@ -333,6 +353,7 @@ export default function TriageDeck({
     (status: TriageValue, via: "swipe" | "button") => {
       const story = queue[0];
       if (!story || exitingRef.current) return;
+      rememberSwipeHint();
 
       const remaining = Math.max(0, queue.length - 1);
       swipeStart.current = null;
@@ -721,9 +742,14 @@ export default function TriageDeck({
                   Undo
                 </button>
               </div>
-              <p className="mt-2 text-center text-[0.75rem] leading-relaxed text-muted">
-                Swipe right to keep for later · swipe left to skip. Tap the card to read.
-              </p>
+              {showHint && (
+                <p
+                  data-testid="triage-hint"
+                  className="mt-2 text-center text-[0.75rem] leading-relaxed text-muted"
+                >
+                  Swipe right to keep a story for later, left to skip it. Tap to read.
+                </p>
+              )}
             </div>
           </>
         ) : (

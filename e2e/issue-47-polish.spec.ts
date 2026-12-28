@@ -153,7 +153,8 @@ test.describe("issue 47 polish", () => {
       const text = (await line.innerText()).trim();
       expect(text.startsWith("·"), `dangling separator in "${text}"`).toBe(false);
     }
-    await expect(source).toContainText("·");
+    await expect(source).toContainText(",");
+    await expect(source).not.toContainText("·");
 
     // Mark read is a ghost: no border, no fill, still a 44px thumb target.
     const markRead = page.getByTestId("mark-read-science-1");

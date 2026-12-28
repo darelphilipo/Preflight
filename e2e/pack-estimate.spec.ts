@@ -223,7 +223,7 @@ test.describe("pack estimate (pure)", () => {
   test("keeps World + Sports within 20% of the real packed count in every region", () => {
     // The live 2026-12-05 catalog: World holds 51 stories / 41,323 words and
     // Sports 35 / 21,921, with a regional slice per coarse code. These are the
-    // exact numbers that used to read "≈ 22 stories" under the old flat
+    // exact numbers that used to read "About 22 stories" under the old flat
     // 1,500-word assumption while the packer handed back ~48.
     const world = {
       articleCount: 51,
@@ -411,7 +411,7 @@ test.describe("pack estimate with mixed chapters", () => {
 
     const estimate = page.getByTestId("pack-estimate");
     await expect(estimate).toContainText(
-      `≈ ${expected.stories} stories · ${formatBytes(expected.bytes)}`
+      `About ${expected.stories} stories, ${formatBytes(expected.bytes)}`
     );
     await expect(estimate).not.toContainText(formatBytes(flatAverage));
 
@@ -435,8 +435,8 @@ test.describe("pack estimate with mixed chapters", () => {
     // buffer: ~47 stories fit the 1-hour flight. The old flat 1,500-word
     // assumption promised far fewer.
     const estimate = page.getByTestId("pack-estimate");
-    await expect(estimate).toContainText("≈ 47 stories");
-    await expect(estimate).not.toContainText("≈ 22 stories");
+    await expect(estimate).toContainText("About 47 stories");
+    await expect(estimate).not.toContainText("About 22 stories");
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
@@ -455,11 +455,11 @@ test.describe("pack estimate on the boarding card", () => {
     await expect(estimate).toBeVisible();
     // T21b: a 1h buffered budget (33,000 words ≈ 22 fallback slots) carries the
     // whole twelve-story catalog, so availability — not the budget — is the cap.
-    await expect(estimate).toContainText("≈ 12 stories");
+    await expect(estimate).toContainText("About 12 stories");
     // Issue — the estimate is just the promise: stories and megabytes. The old
     // `· extra reading` suffix asked travellers to decode the buffer.
     await expect(estimate).not.toContainText("extra reading");
-    await expect(estimate).not.toContainText("Text only");
+    await expect(estimate).not.toContainText("text only");
 
     // The estimate sits right under the button it describes, above the fold.
     const packButton = page.getByRole("button", { name: "Download to read offline" });
@@ -476,7 +476,7 @@ test.describe("pack estimate on the boarding card", () => {
 
     // A longer flight cannot promise more than the chapters hold.
     await page.getByTestId("flight-length-180").click();
-    await expect(estimate).toContainText("≈ 12 stories");
+    await expect(estimate).toContainText("About 12 stories");
 
     // Dropping five of the six chapters leaves exactly two stories to promise.
     for (const id of ["longreads", "science", "light", "entertainment", "world"]) {
@@ -486,7 +486,7 @@ test.describe("pack estimate on the boarding card", () => {
         "false"
       );
     }
-    await expect(estimate).toContainText("≈ 2 stories");
+    await expect(estimate).toContainText("About 2 stories");
 
     // No topics at all: the card stops promising anything.
     await page.getByTestId("topic-pill-tech").click();
@@ -517,15 +517,15 @@ test.describe("pack estimate on the boarding card", () => {
 
     const estimate = page.getByTestId("pack-estimate");
     // The shared four-story catalog: the word budget holds more than exists.
-    await expect(estimate).toContainText("≈ 4 stories");
+    await expect(estimate).toContainText("About 4 stories");
     await expect(estimate).not.toContainText("extra reading");
 
     // Image-lite changes the bytes, never the number of stories promised, and
     // says so in two words instead of a decoded suffix.
     await expandMoreOptions(page);
     await page.getByRole("switch", { name: "Text only" }).click();
-    await expect(estimate).toContainText("≈ 4 stories");
-    await expect(estimate).toContainText("Text only");
+    await expect(estimate).toContainText("About 4 stories");
+    await expect(estimate).toContainText("text only");
 
     await downloadForFlight(page);
     await expect(page.getByTestId("cover-story")).toBeVisible();

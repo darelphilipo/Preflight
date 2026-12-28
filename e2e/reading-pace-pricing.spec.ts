@@ -88,9 +88,8 @@ test.describe("edition pricing at the measured pace", () => {
     await packAndOpenMagazine(page);
 
     // 12 + 14 + 11 + 4 + 3 + 5 min at the packing assumption: today's numbers.
-    await expect(page.getByTestId("edition-summary")).toContainText("49m of reading");
     await expect(page.getByTestId("edition-time-left")).toContainText("49m");
-    await expect(page.getByTestId("cover-story")).toContainText("12 min read");
+    await expect(page.getByTestId("cover-story")).toContainText("Read story, 12 min");
 
     // Quick holds all three science stories (4 / 3 / 5).
     await page.getByTestId("length-quick").click();
@@ -112,9 +111,8 @@ test.describe("edition pricing at the measured pace", () => {
     await reopenEdition(page);
 
     // 12→14, 14→16, 11→13, 4→5, 3→3, 5→6: 57 minutes at this traveller's pace.
-    await expect(page.getByTestId("edition-summary")).toContainText("57m of reading");
     await expect(page.getByTestId("edition-time-left")).toContainText("57m");
-    await expect(page.getByTestId("cover-story")).toContainText("14 min read");
+    await expect(page.getByTestId("cover-story")).toContainText("Read story, 14 min");
     await expect(page.getByTestId("story-science-3")).toContainText("6 min read");
 
     // The 5-minute science story became a 6-minute one, so Quick now holds only
@@ -128,7 +126,7 @@ test.describe("edition pricing at the measured pace", () => {
 
     // Deep is unchanged in membership (all three tech stories grew, none shrank).
     await page.getByTestId("length-deep").click();
-    await expect(page.getByTestId("cover-story")).toContainText("14 min read");
+    await expect(page.getByTestId("cover-story")).toContainText("Read story, 14 min");
     await expect(page.getByTestId("story-list").locator("li")).toHaveCount(2);
 
     await expectNoHorizontalOverflow(page);
@@ -144,8 +142,8 @@ test.describe("edition pricing at the measured pace", () => {
     await reopenEdition(page);
 
     // A hand-edited row cannot make a flight look instant: junk reads as 0.
-    await expect(page.getByTestId("edition-summary")).toContainText("49m of reading");
-    await expect(page.getByTestId("cover-story")).toContainText("12 min read");
+    await expect(page.getByTestId("edition-time-left")).toContainText("49m");
+    await expect(page.getByTestId("cover-story")).toContainText("Read story, 12 min");
 
     await expectNoHorizontalOverflow(page);
     expectNoErrors(errors);
