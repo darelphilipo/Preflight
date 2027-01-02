@@ -75,6 +75,7 @@ import IosInstallTip from "./IosInstallTip";
 import MyFeedsModal from "./MyFeedsModal";
 import { getEditionView } from "../lib/edition";
 import HomeCover from "./HomeCover";
+import { useSavedCover } from "../lib/savedCover";
 import SamplePreview from "./SamplePreview";
 import {
   markStoryOpened,
@@ -1405,6 +1406,7 @@ export default function PreflightSetup({
       cancelled = true;
     };
   }, [packed]);
+  const savedCover = useSavedCover(packedPhotos);
 
   // T15b: while packing the dock is progress; once verified it is the handoff.
   // A choice change (dirty), a clear, or leaving for #read retires it.
@@ -1480,7 +1482,7 @@ export default function PreflightSetup({
         <div className="lg:grid lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-12">
           <HomeCover
             stories={coverStories}
-            fallbackPhotos={packedPhotos}
+            savedPhoto={savedCover}
             loading={!catalogFailed && !showPacked && !isPacking && (!hydrated || !catalog)}
             showImages={imageMode !== "lite" && !(simulatedOffline && !packed)}
             newcomer={hydrated && !packed}

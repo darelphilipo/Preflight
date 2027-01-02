@@ -174,17 +174,36 @@ async function downloadWithPhotos(page: Page, wide: string[]): Promise<void> {
   await expect(page.getByTestId("flight-ready")).toBeVisible();
 }
 
+/** The photo on show is the wide one, whatever address it came from. */
+async function expectWideCover(page: Page): Promise<void> {
+  await expect(currentPhoto(page)).toHaveCSS("opacity", "1");
+  expect(
+    await currentPhoto(page).evaluate((image: HTMLImageElement) => image.naturalWidth)
+  ).toBe(840);
+}
+
 test("after a download the cover passes over photos it cannot use", async ({ page }) => {
   const errors = watchForErrors(page);
   await downloadWithPhotos(page, ["science-2.webp"]);
-  await expect(currentPhoto(page)).toHaveAttribute("src", /science-2\.webp$/);
-  await expect(currentPhoto(page)).toHaveCSS("opacity", "1");
+  await expectWideCover(page);
 
   // The same on the next visit, when nothing of the cover is in memory.
   await page.reload();
-  await expect(currentPhoto(page)).toHaveAttribute("src", /science-2\.webp$/);
-  await expect(currentPhoto(page)).toHaveCSS("opacity", "1");
+  await expectWideCover(page);
   expectNoErrors(errors);
+});
+
+test("the cover uses the saved photo when image requests stall or fail", async ({ page }) => {
+  await downloadWithPhotos(page, ["science-2.webp"]);
+  for (const answer of ["stall", "fail"]) {
+    await page.unroute("**/data/images/**");
+    // No answer at all, as on a very weak connection; then a plain failure.
+    await page.route("**/data/images/**", (route) =>
+      answer === "fail" ? route.abort() : undefined
+    );
+    await page.reload();
+    await expectWideCover(page);
+  }
 });
 
 test("with no usable photo the cover is a slim band, not an empty block", async ({ page }) => {

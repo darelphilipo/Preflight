@@ -15,6 +15,7 @@ _(none — next up is a horizontal swipe between stories inside a Topic Chapter)
 ## Done
 _(Older completed tasks archived in `docs/TASKS_ARCHIVE.md`; keep new Done entries to 1 short sentence.)_
 
+- [x] **Empty cover, again** — the home cover reads the copy saved on the device first, so a stalled photo request no longer leaves it blank.
 - [x] **Empty cover** — after a download the home cover tries up to 12 saved photos instead of one, and shrinks when none fits.
 - [x] **Photos and feed report** — only real picture posts reach Photos, and a feed with just old posts is called quiet instead of dead.
 - [x] **Fewer words** — slogans, dotted lines and the "no ads" line are gone, and the swipe help shows only until the first story is sorted.

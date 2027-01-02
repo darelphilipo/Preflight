@@ -33,8 +33,11 @@ type HomeCoverProps = {
   newcomer: boolean;
   /** The story for this visit first, then others the cover may fade to. */
   stories: CatalogSample[];
-  /** What to show behind the headline when there is no story to try. */
-  fallbackPhotos: string[] | null;
+  /**
+   * A downloaded photo for when there is no story to try, already loaded once:
+   * `undefined` while one is being looked for, `null` when none will do.
+   */
+  savedPhoto: string | null | undefined;
   /** Keeps the story strip's place while the catalog is still being read. */
   loading: boolean;
   showImages: boolean;
@@ -56,7 +59,7 @@ type HomeCoverProps = {
  */
 export default function HomeCover({
   stories,
-  fallbackPhotos,
+  savedPhoto,
   loading,
   showImages,
   newcomer,
@@ -90,9 +93,9 @@ export default function HomeCover({
   const photo = showImages
     ? story
       ? photoOf(story)
-      : ([lastPhoto.current, ...(fallbackPhotos ?? [])].find(
-          (src) => src !== null && !failed.includes(src)
-        ) ?? null)
+      : lastPhoto.current && loaded.includes(lastPhoto.current)
+        ? lastPhoto.current
+        : (savedPhoto ?? null)
     : null;
 
   const running = rotates && playing && !covered && openingId === null;
@@ -130,7 +133,7 @@ export default function HomeCover({
       data-testid="home-cover"
       data-under-header={underHeader}
       data-newcomer={newcomer}
-      data-photo={showImages && (photo !== null || fallbackPhotos === null)}
+      data-photo={showImages && (photo !== null || savedPhoto === undefined)}
       data-strip={story || loading ? "true" : "false"}
       className="home-cover"
     >
@@ -143,14 +146,7 @@ export default function HomeCover({
             data-testid="home-cover-photo"
             data-current={src === photo}
             decoding="async"
-            onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
-              // A downloaded story's photo never went through the build's check.
-              const unfit =
-                !story && (fallbackPhotos ?? []).includes(src) && (naturalWidth < 600 || naturalWidth < naturalHeight);
-              (unfit ? setFailed : setLoaded)((list) =>
-                list.includes(src) ? list : [...list, src]
-              );
-            }}
+            onLoad={() => setLoaded((list) => (list.includes(src) ? list : [...list, src]))}
             onError={() => setFailed((list) => [...list, src])}
             className={`home-cover-photo ${src === photo && loaded.includes(src) ? "opacity-100" : "opacity-0"} ${
               playing && !covered ? "" : "[animation-play-state:paused]"
