@@ -6,6 +6,7 @@ import {
   createTally,
   formatFeedTrends,
   isDeadFeed,
+  isQuietFeed,
   parseFeedStats,
   recordBuild,
   recordFilterDrops,
@@ -146,11 +147,23 @@ test.describe("what gets reported", () => {
     );
   });
 
+  test("a working feed with only old posts is quiet, not dead", () => {
+    const own = (run: Parameters<typeof addRun>[2]) =>
+      assessFeeds(addRun(parseFeedStats(null), NOW, run), NOW).feeds[0];
+    const old = Array(8).fill("older than 2d");
+    expect(isQuietFeed(own({ kept: 0, skips: old }))).toBe(true);
+    expect(isQuietFeed(own({ kept: 0, skips: [...old, "paywalled"] }))).toBe(false);
+    expect(isQuietFeed(own({ kept: 0 }))).toBe(false);
+    expect(isQuietFeed(own({ kept: 0, failed: true }))).toBe(false);
+    expect(isQuietFeed(undefined)).toBe(false);
+  });
+
   test("nothing is judged before three days, and the report says so", () => {
     const early = assessFeeds(history(2, () => ({ failed: true })), NOW);
     expect(early.feeds[0].problems).toEqual([]);
     expect(formatFeedTrends(early).join("\n")).toContain("Collecting: 2 day(s) so far");
     expect(formatFeedTrends(assessFeeds(parseFeedStats(null), NOW)).join("\n")).toContain("today's check only");
+    expect(formatFeedTrends(assessFeeds(parseFeedStats(null), NOW), "HTTP 403").join("\n")).toContain("(HTTP 403)");
 
     const report = formatFeedTrends(assessFeeds(history(7, (_, run) => ({ failed: run === 0 })), NOW)).join("\n");
     expect(report).toContain("| `world/npr-news` | feed did not load in 7 of 28 runs |");

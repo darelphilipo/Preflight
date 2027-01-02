@@ -30,6 +30,7 @@ export interface FeedTrend {
   words: number;
   thinDays: number;
   emptyDays: number;
+  onlyOld: boolean;
   photos: number;
   bytesPerRun: number;
   photosFailed: number;
@@ -60,4 +61,5 @@ export declare function readFeedStats(dataDir: string): Promise<FeedStats>;
 export declare function writeFeedStats(dataDir: string, stats: FeedStats): Promise<void>;
 export declare function assessFeeds(stats: FeedStats, now?: number): FeedAssessment;
 export declare function isDeadFeed(trend: FeedTrend | undefined, historyDays: number): boolean;
-export declare function formatFeedTrends(assessment: FeedAssessment): string[];
+export declare function isQuietFeed(ownTrend: FeedTrend | undefined): boolean;
+export declare function formatFeedTrends(assessment: FeedAssessment, unread?: string): string[];

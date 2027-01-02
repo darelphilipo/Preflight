@@ -238,6 +238,14 @@ export function isDeadFeed(trend, historyDays) {
   return trend.emptyDays >= MIN_PROBLEM_DAYS;
 }
 
+/**
+ * Did this build's own check find the feed working, with every post simply past
+ * its age limit? That is a quiet weekend or holiday, not a broken feed.
+ */
+export function isQuietFeed(ownTrend) {
+  return Boolean(ownTrend) && ownTrend.foundPerRun > 0 && ownTrend.onlyOld;
+}
+
 /** Read the last 7 days, against the 7 before them. */
 export function assessFeeds(stats, now = Date.now()) {
   const today = Math.floor(now / DAY_MS);
@@ -263,6 +271,7 @@ export function assessFeeds(stats, now = Date.now()) {
       words: Math.round(total.words / Math.max(1, total.kept)),
       thinDays: week.filter((day) => day.kept && day.words / day.kept < THIN_STORY_WORDS).length,
       emptyDays: emptyDays(week),
+      onlyOld: !total.failedRuns && total.found > 0 && total.old === total.found,
       photos: total.photos / Math.max(1, total.kept),
       bytesPerRun: total.bytes / total.runs,
       photosFailed: total.photosFailed,
@@ -274,13 +283,13 @@ export function assessFeeds(stats, now = Date.now()) {
 }
 
 /** The report section, or a one-line note while there is too little to judge. */
-export function formatFeedTrends(assessment) {
+export function formatFeedTrends(assessment, unread = "") {
   const { days, runs, feeds } = assessment;
   const lines = ["## 6. The Week in Regular Runs", ""];
   if (days < MIN_PROBLEM_DAYS) {
     lines.push(
       days === 0
-        ? "No run statistics could be read, so this report covers today's check only."
+        ? `The run statistics could not be read${unread ? ` (${unread})` : ""}, so this report covers today's check only.`
         : `Collecting: ${days} day(s) so far. Trends start after ${MIN_PROBLEM_DAYS} days.`,
       ""
     );

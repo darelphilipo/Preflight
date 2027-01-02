@@ -294,6 +294,16 @@ test("normalises a Wikimedia featured day into a calm photo card", async () => {
         heroImage: "./data/images/tech-1.webp",
       },
     },
+    // Light & Fun carries articles too; their lead photos stay out of Photos.
+    {
+      article: { id: "light-1" },
+      content: {
+        topicId: "light",
+        sourceName: "Bored Panda",
+        title: "54 roommates",
+        heroImage: "./data/images/light-1.webp",
+      },
+    },
     // Visual story whose photo failed verification: no broken frame.
     {
       article: { id: "visuals-2" },
@@ -347,6 +357,17 @@ test("normalises a Wikimedia featured day into a calm photo card", async () => {
       },
     })
   ).toBe(true);
+
+  // Every picture feed of Light & Fun is in, and none of its article feeds.
+  const inPhotos = (sourceName: string) =>
+    isVisualGalleryStory({ article: { id: "x" }, content: { topicId: "light", sourceName } });
+  const config = JSON.parse(await fs.readFile(path.join(process.cwd(), "feeds.json"), "utf-8")) as {
+    topics: { id: string; feeds: { id: string; name: string }[] }[];
+  };
+  for (const feed of config.topics.find((topic) => topic.id === "light")!.feeds) {
+    const pictures = isImageOnlyFeed(feed.id) || feed.id.startsWith("lemmy-");
+    expect(inPhotos(feed.name), feed.name).toBe(pictures);
+  }
 
   // Wikimedia photos stay first; the visuals follow, de-duplicated by src.
   const merged = mergeGalleryEntries(GALLERY_ENTRIES, stories);

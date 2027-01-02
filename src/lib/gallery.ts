@@ -195,16 +195,19 @@ export function galleryFromEdition(gallery: GalleryEntry[] | undefined): Gallery
 /*  T9d — memes and comics join the back-of-the-magazine spread.              */
 /* -------------------------------------------------------------------------- */
 
-/** Chapters that carry single-image posts (Lemmy memes/photos, comics). */
-const VISUAL_TOPIC_IDS = new Set(["light", "visuals"]);
+/** The old chapter that held nothing but single-image posts. */
+const VISUAL_TOPIC_IDS = new Set(["visuals"]);
 
 /**
- * Comic feeds that belong in the photo spread. Matched by source name because
- * the packed body keeps the display name, not the feed id. The list mirrors
- * `scripts/comic-feeds.mjs`: every image-first chapter feed should be viewable
- * as a picture, not only as a card.
+ * Feeds whose posts *are* the picture. Matched by source name because the packed
+ * body keeps the display name, not the feed id. Light & Fun as a whole does not
+ * count: it also carries articles (Bored Panda, Mental Floss, Atlas Obscura),
+ * whose lead photo says nothing on its own.
  */
-const COMIC_SOURCE_NAMES = new Set([
+const PICTURE_SOURCE_NAMES = new Set([
+  "lemmy memes",
+  "lemmy photography",
+  "nasa image of the day",
   "xkcd",
   "smbc",
   "existential comics",
@@ -229,12 +232,12 @@ export interface GalleryStory {
   content: GalleryStoryContent | null;
 }
 
-/** A packed visual chapter or a comic strip — never an ordinary longread. */
+/** A meme, photo post or comic strip — never the lead photo of an article. */
 export function isVisualGalleryStory(story: GalleryStory): boolean {
   const content = story.content;
   if (!content) return false;
   if (VISUAL_TOPIC_IDS.has(content.topicId ?? "")) return true;
-  return COMIC_SOURCE_NAMES.has((content.sourceName ?? "").trim().toLowerCase());
+  return PICTURE_SOURCE_NAMES.has((content.sourceName ?? "").trim().toLowerCase());
 }
 
 /** `2026-11-30T10:00:00.000Z` → `2026-11-30`, or `""` when unparseable. */

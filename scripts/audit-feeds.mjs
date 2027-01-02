@@ -7,7 +7,9 @@ import {
   assessFeeds,
   formatFeedTrends,
   isDeadFeed,
+  isQuietFeed,
   parseFeedStats,
+  readFeedStats,
 } from "./feed-stats.mjs";
 import {
   aggregatePromoRates,
@@ -46,13 +48,15 @@ async function readLiveStats() {
   const site = process.env.PREFLIGHT_SITE_URL || "https://pre-flight.in/";
   try {
     const res = await fetch(new URL(`data/${FEED_STATS_FILE}`, site), {
+      // Named, so a firewall rule on the site can let this check through.
+      headers: { "User-Agent": "PreflightFeedCheck/1.0 (+https://github.com/darelphilipo/Preflight)" },
       signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return parseFeedStats(await res.json());
+    return { stats: parseFeedStats(await res.json()), unread: "" };
   } catch (err) {
     console.warn(`[feed-stats] live history not read: ${err.message}`);
-    return parseFeedStats(null);
+    return { stats: parseFeedStats(null), unread: `the live site said: ${err.message}` };
   }
 }
 
@@ -141,7 +145,12 @@ async function main() {
     });
   }
 
-  const trends = assessFeeds(await readLiveStats());
+  const live = await readLiveStats();
+  const trends = assessFeeds(live.stats);
+  // What this job's own sync saw a moment ago.
+  const own = new Map(
+    assessFeeds(await readFeedStats(DATA_DIR)).feeds.map((feed) => [feed.key, feed])
+  );
   // Only feeds still in `feeds.json`: a removed one needs no review.
   trends.feeds = trends.feeds.filter((feed) => byFeed.has(feed.key));
   const trendOf = new Map(trends.feeds.map((feed) => [feed.key, feed]));
@@ -155,7 +164,9 @@ async function main() {
     const imgPct = f.articles.length ? Math.round((imgCount / f.articles.length) * 100) : 0;
 
     if (f.articles.length === 0) {
-      (isDeadFeed(trendOf.get(`${f.topicId}/${f.id}`), trends.days) ? deadFeeds : emptyToday).push(f);
+      const key = `${f.topicId}/${f.id}`;
+      const quiet = trends.days < MIN_PROBLEM_DAYS && isQuietFeed(own.get(key));
+      (!quiet && isDeadFeed(trendOf.get(key), trends.days) ? deadFeeds : emptyToday).push(f);
     } else {
       // A feed without photos is normal; one that loses them is in section 6.
       const week = trendOf.get(`${f.topicId}/${f.id}`);
@@ -204,8 +215,11 @@ async function main() {
   if (emptyToday.length) {
     lines.push(`**Empty in this check only (${emptyToday.length}), not counted as dead:**`);
     for (const f of emptyToday) {
-      const kept = trendOf.get(`${f.topicId}/${f.id}`).keptPerRun.toFixed(1);
-      lines.push(`- \`${f.topicId}/${f.id}\` — **${f.name}** (${kept} stories per run this week)`);
+      const key = `${f.topicId}/${f.id}`;
+      const notes = [];
+      if (isQuietFeed(own.get(key))) notes.push("working, but every post is past its age limit");
+      if (trendOf.has(key)) notes.push(`${trendOf.get(key).keptPerRun.toFixed(1)} stories per run this week`);
+      lines.push(`- \`${key}\` — **${f.name}** (${notes.join("; ")})`);
     }
     lines.push("");
   }
@@ -248,7 +262,7 @@ async function main() {
     lines.push("");
   }
 
-  lines.push(...formatFeedTrends(trends));
+  lines.push(...formatFeedTrends(trends, live.unread));
 
   const md = lines.join("\n");
   await fs.writeFile(REPORT_FILE, md, "utf-8");
