@@ -34,7 +34,7 @@ type HomeCoverProps = {
   /** The story for this visit first, then others the cover may fade to. */
   stories: CatalogSample[];
   /** What to show behind the headline when there is no story to try. */
-  fallbackPhoto?: string | null;
+  fallbackPhotos: string[] | null;
   /** Keeps the story strip's place while the catalog is still being read. */
   loading: boolean;
   showImages: boolean;
@@ -56,7 +56,7 @@ type HomeCoverProps = {
  */
 export default function HomeCover({
   stories,
-  fallbackPhoto = null,
+  fallbackPhotos,
   loading,
   showImages,
   newcomer,
@@ -90,7 +90,9 @@ export default function HomeCover({
   const photo = showImages
     ? story
       ? photoOf(story)
-      : (lastPhoto.current ?? fallbackPhoto)
+      : ([lastPhoto.current, ...(fallbackPhotos ?? [])].find(
+          (src) => src !== null && !failed.includes(src)
+        ) ?? null)
     : null;
 
   const running = rotates && playing && !covered && openingId === null;
@@ -128,6 +130,7 @@ export default function HomeCover({
       data-testid="home-cover"
       data-under-header={underHeader}
       data-newcomer={newcomer}
+      data-photo={showImages && (photo !== null || fallbackPhotos === null)}
       data-strip={story || loading ? "true" : "false"}
       className="home-cover"
     >
@@ -143,7 +146,7 @@ export default function HomeCover({
             onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
               // A downloaded story's photo never went through the build's check.
               const unfit =
-                src === fallbackPhoto && (naturalWidth < 600 || naturalWidth < naturalHeight);
+                !story && (fallbackPhotos ?? []).includes(src) && (naturalWidth < 600 || naturalWidth < naturalHeight);
               (unfit ? setFailed : setLoaded)((list) =>
                 list.includes(src) ? list : [...list, src]
               );

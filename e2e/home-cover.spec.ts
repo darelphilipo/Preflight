@@ -155,6 +155,49 @@ test("a photo that is not good enough is never blown up", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 
+/** Every downloaded photo is upright, and so no good as a cover, unless listed. */
+async function downloadWithPhotos(page: Page, wide: string[]): Promise<void> {
+  await mockCatalog(page);
+  await page.route("**/data/images/**", (route) => {
+    const name = new URL(route.request().url()).pathname.split("/").pop()!;
+    const [width, height] = wide.includes(name) ? [840, 480] : [480, 840];
+    return route.fulfill({
+      status: 200,
+      contentType: "image/png",
+      body: pngBytes(width, height),
+    });
+  });
+  await gotoApp(page);
+  await waitForBoardingCard(page);
+  await packAndOpenMagazine(page);
+  await primaryNav(page).getByRole("button", { name: "Preflight" }).click();
+  await expect(page.getByTestId("flight-ready")).toBeVisible();
+}
+
+test("after a download the cover passes over photos it cannot use", async ({ page }) => {
+  const errors = watchForErrors(page);
+  await downloadWithPhotos(page, ["science-2.webp"]);
+  await expect(currentPhoto(page)).toHaveAttribute("src", /science-2\.webp$/);
+  await expect(currentPhoto(page)).toHaveCSS("opacity", "1");
+
+  // The same on the next visit, when nothing of the cover is in memory.
+  await page.reload();
+  await expect(currentPhoto(page)).toHaveAttribute("src", /science-2\.webp$/);
+  await expect(currentPhoto(page)).toHaveCSS("opacity", "1");
+  expectNoErrors(errors);
+});
+
+test("with no usable photo the cover is a slim band, not an empty block", async ({ page }) => {
+  await downloadWithPhotos(page, []);
+  const cover = page.getByTestId("home-cover");
+  await expect(cover).toHaveAttribute("data-photo", "false");
+  await expect(page.getByTestId("home-cover-photo")).toHaveCount(0);
+  if (onMobile()) {
+    await expect.poll(async () => (await cover.boundingBox())!.height).toBeLessThan(120);
+  }
+  await expectNoHorizontalOverflow(page);
+});
+
 test("with only News chosen, the cover borrows a calm story from another topic", async ({ page }) => {
   await mockCovers(page);
   const [news, other] = CATALOG_INDEX.topics;

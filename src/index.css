@@ -218,12 +218,19 @@ html[data-theme="oled"] {
   }
 
   /* Nothing left to introduce: a band of the photo, then the reading. */
-  .home-cover[data-strip="false"][data-newcomer="false"] {
-    height: 11rem;
-  }
+  @media (max-width: 47.99rem) {
+    .home-cover[data-strip="false"][data-newcomer="false"] {
+      height: 11rem;
+    }
 
-  .home-cover[data-strip="false"][data-newcomer="false"] .home-cover-scrim {
-    background: linear-gradient(rgb(8 14 24 / 0.66) 0, rgb(8 14 24 / 0.5) 3.5rem, rgb(8 14 24 / 0.15) 9rem);
+    .home-cover[data-strip="false"][data-newcomer="false"] .home-cover-scrim {
+      background: linear-gradient(rgb(8 14 24 / 0.66) 0, rgb(8 14 24 / 0.5) 3.5rem, rgb(8 14 24 / 0.15) 9rem);
+    }
+
+    /* Not one usable photo: just enough of a band for the header to sit on. */
+    .home-cover[data-strip="false"][data-newcomer="false"][data-photo="false"] {
+      height: 7.25rem;
+    }
   }
 
   @media (min-width: 350px) {
@@ -273,8 +280,7 @@ html[data-theme="oled"] {
       border-radius: var(--radius-card);
     }
 
-    .home-cover[data-strip="false"],
-    .home-cover[data-strip="false"][data-newcomer="false"] {
+    .home-cover[data-strip="false"] {
       height: 22rem;
     }
   }
@@ -282,8 +288,7 @@ html[data-theme="oled"] {
   /* A phone held sideways: the headline and the story fit the short screen. */
   @media (min-width: 48rem) and (max-width: 63.99rem) and (max-height: 34rem) {
     .home-cover,
-    .home-cover[data-strip="false"],
-    .home-cover[data-strip="false"][data-newcomer="false"] {
+    .home-cover[data-strip="false"] {
       height: 13.5rem;
       padding: 1rem 1.25rem;
     }

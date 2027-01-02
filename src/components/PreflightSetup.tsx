@@ -355,6 +355,8 @@ function coverTopicsOf(
 
 /** How many stories the cover fades between. */
 const COVER_STORIES = 3;
+/** Saved photos the cover may try before it goes without one. */
+const COVER_CANDIDATES = 12;
 
 export default function PreflightSetup({
   onOpenMagazine,
@@ -1378,14 +1380,15 @@ export default function PreflightSetup({
   }, [heroSample, indexSampleList, previewFallbackSamples, selectedTopics, activeRegion, sampleBlock]);
 
   // With an edition on the device the cover shows a photo from it, which
-  // is saved here too, so it still has a picture in airplane mode.
-  const [packedPhoto, setPackedPhoto] = useState<string | null>(null);
+  // is saved here too, so it still has a picture in airplane mode. The cover
+  // takes the first of these that loads and is wide enough.
+  const [packedPhotos, setPackedPhotos] = useState<string[] | null>(null);
   useEffect(() => {
     if (!packed) return;
     let cancelled = false;
     void getEditionView().then((view) => {
       // Comics and memes read in a minute, and make a poor backdrop.
-      const story = [view?.cover, ...(view?.stories ?? [])].find(
+      const calm = [view?.cover, ...(view?.stories ?? [])].filter(
         (entry) =>
           entry?.content?.heroImage &&
           (entry.content.readMinutes ?? 0) >= 2 &&
@@ -1395,7 +1398,8 @@ export default function PreflightSetup({
             excerpt: entry.content.excerpt,
           })
       );
-      if (!cancelled) setPackedPhoto(story?.content?.heroImage ?? null);
+      const photos = calm.flatMap((entry) => entry?.content?.heroImage ?? []);
+      if (!cancelled) setPackedPhotos([...new Set(photos)].slice(0, COVER_CANDIDATES));
     });
     return () => {
       cancelled = true;
@@ -1476,7 +1480,7 @@ export default function PreflightSetup({
         <div className="lg:grid lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-12">
           <HomeCover
             stories={coverStories}
-            fallbackPhoto={packedPhoto}
+            fallbackPhotos={packedPhotos}
             loading={!catalogFailed && !showPacked && !isPacking && (!hydrated || !catalog)}
             showImages={imageMode !== "lite" && !(simulatedOffline && !packed)}
             newcomer={hydrated && !packed}
